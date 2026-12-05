@@ -119,6 +119,23 @@ tbody tr:hover{background:#F8FAFF}
 @keyframes s{to{transform:rotate(360deg)}}
 .fu-list .row{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #F2F4F7;cursor:pointer}
 .fu-list .row:hover{background:#F8FAFF}
+/* v2 */
+.frow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;width:100%}
+.frow .lbl{font-size:12px;font-weight:700;color:var(--muted);margin-right:-4px}
+.filters input.sm{width:92px}.filters input.zip{width:170px}
+.lt{display:inline-block;font-size:11px;font-weight:800;padding:3px 7px;border-radius:6px;letter-spacing:.2px}
+.lt-A{background:#155EEF;color:#fff}.lt-B{background:#EEF4FF;color:#155EEF}.lt-E{background:#FEF0C7;color:#93370D}.lt-F{background:#ECFDF3;color:#027A48}
+.sc{display:inline-block;min-width:34px;text-align:center;padding:3px 7px;border-radius:999px;font-weight:800;font-size:12px}
+.sc-hi{background:#D1FADF;color:#05603A}.sc-md{background:#FEF0C7;color:#93370D}.sc-lo{background:#F2F4F7;color:#667085}
+.strat{font-size:11px;color:var(--muted);margin-left:4px}
+.minis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.mini h4{margin:0 0 8px;font-size:13px}.mini .r{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #F2F4F7;cursor:pointer;font-size:13px}
+.mini .r:hover{color:var(--blue)}.mini .r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbars .b{display:grid;grid-template-columns:110px 1fr 40px;gap:10px;align-items:center;padding:4px 0;font-size:13px;font-weight:600}
+.sbars .trk{background:var(--bg);border-radius:6px;height:10px;overflow:hidden}.sbars .fill{height:100%;border-radius:6px;background:var(--blue)}
+.note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
+@media(max-width:1000px){.minis{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.top .in{flex-wrap:wrap;padding:10px 14px;gap:8px}.tabs{order:3;width:100%;overflow-x:auto}.tab{padding:7px 10px}.brand{font-size:16px}main{padding:14px}.kpis{gap:10px}.minis{grid-template-columns:1fr}.drawer .kv{grid-template-columns:1fr 1fr}}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.tabs{margin-left:0}.sync{display:none}}
 </style>
 </head>
@@ -148,8 +165,20 @@ tbody tr:hover{background:#F8FAFF}
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
-var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'Days on Market',asc:false},
-          f:{q:'',status:'',tier:'',state:'',dom:'',ls:'Active',newOnly:false}, cur:null };
+var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'__score',asc:false},
+          f:null, cur:null };
+var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',domMin:'',domMax:'',priceMin:'',priceMax:'',ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
+S.f=(function(){try{var x=JSON.parse(localStorage.getItem('qs_filters')||'null');if(x)return Object.assign({},FDEF,x)}catch(e){}return Object.assign({},FDEF)})();
+function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catch(e){}}
+var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO'};
+var RANKS={best:'Best overall',cash:'Cash offer',wholesale:'Wholesale',dscr:'DSCR rental',sub2:'Sub2 / takeover'};
+var RANKCOL={cash:'Cash Score',wholesale:'Wholesale Score',dscr:'DSCR Score',sub2:'Sub2 Score'};
+function scoreOf(l,r){r=r||S.f.rank;if(r==='best')return Math.max(+l['Cash Score']||0,+l['Wholesale Score']||0,+l['DSCR Score']||0,+l['Sub2 Score']||0);return +l[RANKCOL[r]]||0}
+function scPill(v){v=Math.round(v||0);return '<span class="sc '+(v>=70?'sc-hi':v>=45?'sc-md':'sc-lo')+'">'+v+'</span>'}
+function ltBadge(t){return '<span class="lt lt-'+esc(t)+'">'+esc(TIERS[t]||t||'')+'</span>'}
+function zipMatch(z,spec){z=String(z||'').slice(0,5);return spec.split(/[\s,;]+/).filter(Boolean).some(function(p){
+  if(p.indexOf('-')>0){var a=p.split('-');return z>=a[0].trim()&&z<=a[1].trim()}
+  if(p.slice(-1)==='*')return z.indexOf(p.slice(0,-1))===0;return z===p||(p.length<5&&z.indexOf(p)===0)})}
 
 /* ---------- utils ---------- */
 function $(s,el){return (el||document).querySelector(s)}
@@ -194,10 +223,10 @@ function render(){
 
 /* ---------- dashboard ---------- */
 function renderDash(el){
-  var active=S.leads.filter(function(l){return l['Listing Status']!=='Off Market'});
+  var active=S.leads.filter(function(l){return (l['Listing Status']||'Active')==='Active'});
   var open=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0});
   var k=[
-    ['Active listings',active.length,'on the market now',function(){goLeads({ls:'Active'})}],
+    ['Active listings',active.length,'on the market now, plus '+S.leads.filter(function(l){return l['Listing Status']==='Expired'}).length.toLocaleString()+' expired',function(){goLeads({ls:'Active'})}],
     ['New today',S.leads.filter(function(l){return l['First Seen']===S.today}).length,'added by this morning\'s scan',function(){goLeads({newOnly:true})}],
     ['Follow-ups due',S.leads.filter(isDue).length,'today or overdue',function(){show('fu')}],
     ['Offers out',S.leads.filter(function(l){return ['Offer Sent','Negotiating'].indexOf(l.Status)>=0}).length,'sent or negotiating',function(){goLeads({status:'Offer Sent',ls:''})}],
@@ -208,78 +237,111 @@ function renderDash(el){
   var byState={};active.forEach(function(l){byState[l.State]=(byState[l.State]||0)+1});
   var states=Object.keys(byState).sort(function(a,b){return byState[b]-byState[a]}).slice(0,10);
   var maxT=byState[states[0]]||1;
-  var hot=active.filter(function(l){return l.Tier==='A'&&l.Status==='New'}).sort(function(a,b){return (b['Days on Market']||0)-(a['Days on Market']||0)}).slice(0,8);
-  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">Pre-foreclosure listings, owner or agent listed. No bank owned, no REO.</p>'+
+  var hot=active.filter(function(l){return l.Status==='New'}).sort(function(a,b){return scoreOf(b,'best')-scoreOf(a,'best')}).slice(0,8);
+  var tc={};S.leads.forEach(function(l){tc[l.Tier]=(tc[l.Tier]||0)+1});
+  var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
+  var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
+    return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'" style="font-size:12px;font-weight:600">see all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
+  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+['A','B','E','F'].map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO.</p>'+
    '<div class="kpis">'+k.map(function(x,i){return '<div class="kpi" data-i="'+i+'"><div class="l">'+x[0]+'</div><div class="v">'+x[1].toLocaleString()+'</div><div class="h">'+x[2]+'</div></div>'}).join('')+'</div>'+
    '<div class="grid2"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return '<div class="b" data-s="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byStatus[s]/maxS*100)+'%"></div></div><div class="n">'+byStatus[s].toLocaleString()+'</div></div>'}).join('')+'</div></div>'+
    '<div class="card"><h3>Top states (active)</h3><div class="bars" id="sts">'+states.map(function(s){return '<div class="b" data-st="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byState[s]/maxT*100)+'%;background:#0B2559"></div></div><div class="n">'+byState[s]+'</div></div>'}).join('')+'</div></div></div>'+
-   '<div class="card" style="margin-top:16px"><h3>Hot list: Tier A, not contacted yet, longest on market</h3>'+(hot.length?table(hot,true):'<div class="empty">No untouched Tier A leads. Nice work.</div>')+'</div>';
+   '<div class="card" style="margin-top:16px"><h3>Best deals by strategy (open leads, active or expired)</h3><div class="minis">'+minis+'</div><p class="note">Scores are 0 to 100 estimates to rank leads, built from Realtor.com value estimates, Zillow ZIP rents and Freddie Mac rates. Open a lead to see the math.</p></div>'+
+   '<div class="card" style="margin-top:16px"><h3>Hot list: highest scoring leads not contacted yet</h3>'+(hot.length?table(hot,true):'<div class="empty">No untouched leads. Nice work.</div>')+'</div>';
   $$('.kpi',el).forEach(function(c){c.onclick=k[c.dataset.i][3]});
   $$('#pipe .b',el).forEach(function(b){b.onclick=function(){goLeads({status:b.dataset.s,ls:''})}});
   $$('#sts .b',el).forEach(function(b){b.onclick=function(){goLeads({state:b.dataset.st})}});
+  $$('.mini .r',el).forEach(function(r){r.onclick=function(){openLead(r.dataset.id)}});
+  $$('[data-rank]',el).forEach(function(a){a.onclick=function(e){e.preventDefault();goLeads({rank:a.dataset.rank,ls:'',sortScore:1})}});
+  $$('[data-tier]',el).forEach(function(a){a.onclick=function(e){e.preventDefault();goLeads({tier:a.dataset.tier,ls:''})}});
   bindRows(el);
 }
-function goLeads(f){S.f={q:'',status:'',tier:'',state:'',dom:'',ls:'Active',newOnly:false};for(var k in f)S.f[k]=f[k];S.page=0;show('leads')}
+function goLeads(f){S.f=Object.assign({},FDEF);for(var k in f)if(k in FDEF)S.f[k]=f[k];if(f.rank)S.sort={k:'__score',asc:false};saveF();S.page=0;show('leads')}
 
 /* ---------- leads table ---------- */
-var COLS=[['Tier','Tier'],['Status','Status'],['Address','Property'],['List Price','Price'],['Days on Market','DOM'],['Price Change','Price chg'],['Agent Name','Agent'],['Follow Up','Follow up'],['Offer Amount','Offer']];
+var COLS=[['Tier','Type'],['Status','Status'],['Address','Property'],['List Price','Price'],['Value Est','Value est.'],['Days on Market','DOM'],['__score','Score'],['Agent Name','Agent'],['Follow Up','Follow up']];
 function filtered(){
   var f=S.f,q=f.q.toLowerCase();
   var r=S.leads.filter(function(l){
     if(f.status&&l.Status!==f.status)return false;
     if(f.tier&&l.Tier!==f.tier)return false;
     if(f.state&&l.State!==f.state)return false;
-    if(f.dom&&!((l['Days on Market']||0)>=Number(f.dom)))return false;
+    if(f.ptype&&l.Type!==f.ptype)return false;
+    if(f.zip&&!zipMatch(l.ZIP,f.zip))return false;
+    var d=l['Days on Market'];
+    if(f.domMin!==''&&!(d!==''&&d>=+f.domMin))return false;
+    if(f.domMax!==''&&!(d!==''&&d<=+f.domMax))return false;
+    var p=+l['List Price']||0;
+    if(f.priceMin!==''&&p<+f.priceMin)return false;
+    if(f.priceMax!==''&&p>+f.priceMax)return false;
     if(f.ls&&(l['Listing Status']||'Active')!==f.ls)return false;
+    if(f.fsbo&&l.FSBO!=='Yes')return false;
     if(f.newOnly&&l['First Seen']!==S.today)return false;
-    if(q&&(l.Address+' '+l.City+' '+l.State+' '+l.ZIP+' '+l['Agent Name']).toLowerCase().indexOf(q)<0)return false;
+    if(f.minScore!==''&&scoreOf(l)<+f.minScore)return false;
+    if(q&&(l.Address+' '+l.City+' '+l.State+' '+l.ZIP+' '+l['Agent Name']+' '+l.County).toLowerCase().indexOf(q)<0)return false;
     return true});
+  if(S.sort.k==='__score'){var a0=S.sort.asc?1:-1;r.sort(function(x,y){return (scoreOf(x)-scoreOf(y))*a0});return r}
   var k=S.sort.k,a=S.sort.asc?1:-1;
   r.sort(function(x,y){var u=x[k],v=y[k];if(u===''||u==null)return 1;if(v===''||v==null)return -1;return (u>v?1:u<v?-1:0)*a});
   return r;
 }
 function table(rows,compact){
-  return '<table><thead><tr>'+COLS.map(function(c){var s=S.sort.k===c[0];return '<th data-k="'+c[0]+'" class="'+(s?'s'+(S.sort.asc?' asc':''):'')+(['List Price','Days on Market','Price Change','Offer Amount'].indexOf(c[0])>=0?' num':'')+'">'+c[1]+'</th>'}).join('')+'</tr></thead><tbody>'+
+  var NUMC=['List Price','Value Est','Days on Market','__score'];
+  return '<table><thead><tr>'+COLS.map(function(c){var s=S.sort.k===c[0];var lab=c[0]==='__score'?(S.f.rank==='best'?'Best score':RANKS[S.f.rank].split(' ')[0]+' score'):c[1];return '<th data-k="'+c[0]+'" class="'+(s?'s'+(S.sort.asc?' asc':''):'')+(NUMC.indexOf(c[0])>=0?' num':'')+'">'+lab+'</th>'}).join('')+'</tr></thead><tbody>'+
    rows.map(function(l){
-     var pc=l['Price Change'];
+     var pc=l['Price Change'],sc=scoreOf(l),bs=l['Best Strategy'];
+     var disc=(l['Value Est']&&l['List Price'])?Math.round((1-l['List Price']/l['Value Est'])*100):null;
      return '<tr data-id="'+esc(l['Lead ID'])+'">'+
-      '<td><span class="tier t'+esc(l.Tier)+'">'+esc(l.Tier)+'</span></td>'+
+      '<td>'+ltBadge(l.Tier)+(l.FSBO==='Yes'&&l.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+'</td>'+
       '<td><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span></td>'+
-      '<td><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">NEW</span>':'')+(l['Listing Status']==='Off Market'?'<span class="tag off">OFF MARKET</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+(l.Beds?' &middot; '+l.Beds+' bd / '+(l.Baths||'-')+' ba':'')+(l.SqFt?' &middot; '+Number(l.SqFt).toLocaleString()+' sqft':'')+'</div></td>'+
-      '<td class="num">'+money(l['List Price'])+'</td>'+
+      '<td><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">NEW</span>':'')+(l['Listing Status']&&l['Listing Status']!=='Active'?'<span class="tag off">'+esc(String(l['Listing Status']).toUpperCase())+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+(l.Beds?' &middot; '+l.Beds+' bd / '+(l.Baths||'-')+' ba':'')+(l.SqFt?' &middot; '+Number(l.SqFt).toLocaleString()+' sqft':'')+(l.Type?' &middot; '+esc(String(l.Type).replace(/_/g,' ')):'')+'</div></td>'+
+      '<td class="num">'+money(l['List Price'])+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
+      '<td class="num">'+money(l['Value Est'])+(disc!==null?'<div class="city '+(disc>0?'down':'')+'">list '+(disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
       '<td class="num"><b>'+esc(l['Days on Market'])+'</b></td>'+
-      '<td class="num">'+(pc?'<span class="'+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</span>':'')+'</td>'+
+      '<td class="num">'+scPill(sc)+(S.f.rank==='best'&&bs?'<div class="strat">'+esc(bs)+'</div>':'')+'</td>'+
       '<td>'+esc(l['Agent Name'])+'<div class="city">'+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></td>'+
-      '<td class="'+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td>'+
-      '<td class="num">'+money(l['Offer Amount'])+'</td></tr>'}).join('')+'</tbody></table>';
+      '<td class="'+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function bindRows(el){
   $$('tbody tr',el).forEach(function(tr){tr.onclick=function(){openLead(tr.dataset.id)}});
   $$('th',el).forEach(function(th){th.onclick=function(){var k=th.dataset.k;S.sort={k:k,asc:S.sort.k===k?!S.sort.asc:false};render()}});
 }
 function renderLeads(el){
-  var states=Object.keys(S.leads.reduce(function(a,l){if(l.State)a[l.State]=1;return a},{})).sort();
+  var uniq=function(k){return Object.keys(S.leads.reduce(function(a,l){if(l[k])a[l[k]]=1;return a},{})).sort()};
   var f=S.f;var rows=filtered();var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;
   var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);
-  el.innerHTML='<h2>Leads</h2><p class="sub">'+rows.length.toLocaleString()+' matching &middot; click a row to work the lead</p>'+
+  var typeLab={};uniq('Type').forEach(function(t){typeLab[t]=t.replace(/_/g,' ')});
+  el.innerHTML='<h2>Leads</h2><p class="sub">'+rows.length.toLocaleString()+' matching &middot; ranked by <b>'+esc(RANKS[f.rank])+'</b> &middot; click a row to work the lead</p>'+
    '<div class="filters">'+
-    '<input class="q" id="fq" placeholder="Search address, city, ZIP or agent" value="'+esc(f.q)+'">'+
-    sel('fs','All statuses',S.statuses,f.status)+sel('ft','All tiers',['A','B'],f.tier,{A:'Tier A (pre-foreclosure)',B:'Tier B (short sale)'})+
-    sel('fst','All states',states,f.state)+sel('fd','Any days on market',['60','90','120','180','365'],f.dom,{'60':'60+ days','90':'90+ days','120':'120+ days','180':'180+ days','365':'365+ days'})+
-    sel('fl','Active + off market',['Active','Off Market'],f.ls,{'Active':'Active only','Off Market':'Off market only'})+
-    '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
-    '<button class="btn sm" id="fclr">Clear</button><button class="btn sm" id="fcsv">Export CSV</button></div>'+
+    '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
+     '<span class="lbl">Rank by</span>'+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+
+     '<input class="sm" id="fms" type="number" min="0" max="100" placeholder="Min score" value="'+esc(f.minScore)+'">'+
+     sel('ft','All lead types',['A','B','E','F'],f.tier,TIERS)+
+     '<label class="chk"><input type="checkbox" id="ffs" '+(f.fsbo?'checked':'')+'> FSBO only</label></div>'+
+    '<div class="frow">'+sel('fl','Active + expired + off market',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
+     sel('fst','All states',uniq('State'),f.state)+
+     '<input class="zip" id="fz" placeholder="ZIPs: 75201, 752*, 33601-33620" value="'+esc(f.zip)+'">'+
+     sel('fpt','All property types',uniq('Type'),f.ptype,typeLab)+
+     '<span class="lbl">Days on market</span><input class="sm" id="fd1" type="number" min="0" placeholder="Min" value="'+esc(f.domMin)+'"><input class="sm" id="fd2" type="number" min="0" placeholder="Max" value="'+esc(f.domMax)+'">'+
+     '<span class="lbl">Price</span><input class="sm" id="fp1" type="number" min="0" placeholder="Min $" value="'+esc(f.priceMin)+'"><input class="sm" id="fp2" type="number" min="0" placeholder="Max $" value="'+esc(f.priceMax)+'"></div>'+
+    '<div class="frow">'+sel('fs','All CRM statuses',S.statuses,f.status)+
+     '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
+     '<button class="btn sm" id="fclr">Clear filters</button><button class="btn sm" id="fcsv">Export CSV</button></div></div>'+
    '<div class="tblwrap">'+(slice.length?table(slice):'<div class="empty">No leads match these filters.</div>')+'</div>'+
    '<div class="pager"><span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span></div>';
-  var t;$('#fq').oninput=function(e){clearTimeout(t);t=setTimeout(function(){S.f.q=e.target.value;S.page=0;renderLeads(el);var q=$('#fq');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
-  [['fs','status'],['ft','tier'],['fst','state'],['fd','dom'],['fl','ls']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;S.page=0;renderLeads(el)}});
-  $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;S.page=0;renderLeads(el)};
+  function apply(){saveF();S.page=0;renderLeads(el)}
+  function deb(id,key){var t;$('#'+id).oninput=function(e){clearTimeout(t);t=setTimeout(function(){S.f[key]=e.target.value.trim();apply();var q=$('#'+id);q.focus();try{q.setSelectionRange(q.value.length,q.value.length)}catch(x){}},400)}}
+  deb('fq','q');deb('fz','zip');deb('fd1','domMin');deb('fd2','domMax');deb('fp1','priceMin');deb('fp2','priceMax');deb('fms','minScore');
+  [['fs','status'],['ft','tier'],['fst','state'],['fl','ls'],['fpt','ptype']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;apply()}});
+  $('#frk').onchange=function(e){S.f.rank=e.target.value;S.sort={k:'__score',asc:false};apply()};
+  $('#ffs').onchange=function(e){S.f.fsbo=e.target.checked;apply()};
+  $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;apply()};
   $('#fclr').onclick=function(){goLeads({ls:''})};
   $('#fcsv').onclick=function(){exportCsv(rows)};
   $('#pp').onclick=function(){S.page--;renderLeads(el);scrollTo(0,0)};$('#pn').onclick=function(){S.page++;renderLeads(el);scrollTo(0,0)};
   bindRows(el);
 }
-function sel(id,all,opts,val,labels){return '<select id="'+id+'"><option value="">'+all+'</option>'+opts.map(function(o){return '<option value="'+esc(o)+'" '+(o===val?'selected':'')+'>'+esc(labels&&labels[o]||o)+'</option>'}).join('')+'</select>'}
+function sel(id,all,opts,val,labels){return '<select id="'+id+'">'+(all===null?'':'<option value="">'+all+'</option>')+opts.map(function(o){return '<option value="'+esc(o)+'" '+(o===val?'selected':'')+'>'+esc(labels&&labels[o]||o)+'</option>'}).join('')+'</select>'}
 function exportCsv(rows){
   var c=S.cols;var lines=[c.join(',')].concat(rows.map(function(l){return c.map(function(k){var v=String(l[k]==null?'':l[k]);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')}));
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));a.download='quicksell-leads-'+S.today+'.csv';a.click();
@@ -333,7 +395,7 @@ function drawLead(L){
   '<div class="dh"><button class="x" id="dx">&times;</button>'+
    '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div>'+
    '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
-    '<div>Tier<b>'+esc(L.Tier)+(L.Tier==='A'?' (pre-foreclosure)':' (short sale)')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
+    '<div>Lead type<b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' + FSBO':'')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
    '<div class="actions">'+
     (L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
     (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+
@@ -342,7 +404,8 @@ function drawLead(L){
     '<a class="btn sm" target="_blank" href="https://www.google.com/maps/search/'+encodeURIComponent(L.Address+', '+L.City+', '+L.State+' '+L.ZIP)+'">Map</a>'+
    '</div></div>'+
   '<div class="db">'+
-   '<div class="sec"><div class="why">Why it qualifies: '+esc(L.Reason)+'</div></div>'+
+   '<div class="sec"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
+   analysis(L)+
    '<div class="sec"><h4>Deal</h4><div class="form">'+
     '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
     '<label>Priority<select id="ePrio">'+['','Hot','Warm','Cold'].map(function(s){return '<option '+(s===L.Priority?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
@@ -371,6 +434,30 @@ function drawLead(L){
      .then(function(n){syncLocal(n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
     call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
+}
+function analysis(L){
+  var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}
+  if(!L['Cash Score']&&L['Cash Score']!==0)return '<div class="sec"><h4>Deal analysis</h4><div class="city">Scores appear after the next daily sync.</div></div>';
+  var bars=[['Cash offer','Cash Score'],['Wholesale','Wholesale Score'],['DSCR rental','DSCR Score'],['Sub2 / takeover','Sub2 Score']].map(function(x){var v=+L[x[1]]||0;
+    return '<div class="b"><span>'+x[0]+'</span><div class="trk"><div class="fill" style="width:'+v+'%;background:'+(v>=70?'#12B76A':v>=45?'#F79009':'#98A2B3')+'"></div></div><span>'+v+'</span></div>'}).join('');
+  var disc=(L['Value Est']&&L['List Price'])?Math.round((1-L['List Price']/L['Value Est'])*100):null;
+  var cf=L['Sub2 Cashflow'];
+  return '<div class="sec"><h4>Deal analysis'+(L['Best Strategy']?' &middot; best fit: '+esc(L['Best Strategy']):'')+'</h4><div class="sbars">'+bars+'</div>'+
+   '<div class="kv" style="margin-top:12px">'+
+    kv('Value estimate',money(L['Value Est'])+(L['Value Low']?' ('+money(L['Value Low'])+' to '+money(L['Value High'])+')':''))+
+    kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
+    kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':'')+
+    kv('DSCR',L.DSCR?L.DSCR+' (at '+L['DSCR Rate']+'%, 75% LTV)':'')+
+    kv('Monthly PITIA',L.PITIA?money(L.PITIA):'')+
+    kv('Repairs est.',L['Repair Est']?money(L['Repair Est']):'')+
+    kv('Wholesale MAO',L.MAO?money(L.MAO):'')+
+    kv('Bought',L['Last Sold Date']?esc(L['Last Sold Date'])+' for '+money(L['Last Sold Price']):'')+
+    kv('Their likely rate',L['Est Rate at Purchase']?L['Est Rate at Purchase']+'%':'')+
+    kv('Est. loan balance',L['Est Loan Balance']?money(L['Est Loan Balance']):'')+
+    kv('Est. equity',L['Est Equity']!==''&&L['Est Equity']!=null?money(L['Est Equity']):'')+
+    kv('Sub2 cash flow',cf!==''&&cf!=null?(cf<0?'-':'')+money(Math.abs(cf))+'/mo':'')+
+   '</div><p class="note">Estimates for ranking only. Value from Realtor.com, rent from '+esc(L['Rent Source']||'Zillow')+' adjusted for '+esc(L.Beds||'')+' beds, rates from Freddie Mac. '+
+   'Repairs: '+esc(L.Condition||'')+'. Sub2 assumes a 30-year loan at 90% of the last sale price at that month\'s average rate'+(L['Assumable Mention']==='Yes'?'; <b>listing mentions an assumable loan</b>':'')+'. Taxes and insurance use state averages. Verify before you offer.</p></div>';
 }
 function kv(k,v){return '<div>'+k+'<b>'+(v===''||v==null?'-':esc(v))+'</b></div>'}
 function syncLocal(n){var l=S.leads.find(function(x){return String(x['Lead ID'])===String(n['Lead ID'])});if(!l)return;S.cols.forEach(function(c){if(c in n)l[c]=n[c]});renderShell();render()}
