@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>QuickSell Homes CRM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23155EEF'/%3E%3Cpath d='M10.5 18 20 10.2 29.5 18V29.5h-19Z' fill='none' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M24.6 24.6 32 32' stroke='%239CC0FF' stroke-width='3.2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --blue:#155EEF;--blue-d:#0B2559;--blue-l:#9CC0FF;--blue-bg:#EEF4FF;
+  --ink:#101828;--muted:#667085;--line:#E4E7EC;--bg:#F6F8FC;--card:#fff;
+  --green:#12B76A;--amber:#F79009;--red:#F04438;--r:12px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+button,input,select,textarea{font:inherit}
+a{color:var(--blue);text-decoration:none}
+/* header */
+.top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line)}
+.top .in{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:20px;padding:12px 24px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--ink);letter-spacing:-.2px}
+.brand svg{width:34px;height:34px}
+.brand span span{color:var(--blue)}
+.pill-crm{font-size:11px;font-weight:700;background:var(--blue-bg);color:var(--blue);padding:3px 8px;border-radius:999px;margin-left:2px}
+.tabs{display:flex;gap:4px;margin-left:16px}
+.tab{border:0;background:none;padding:8px 14px;border-radius:8px;color:var(--muted);font-weight:600;cursor:pointer}
+.tab:hover{background:var(--bg);color:var(--ink)}
+.tab.on{background:var(--blue-bg);color:var(--blue)}
+.tab .cnt{background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 6px;margin-left:4px}
+.spacer{flex:1}
+.sync{font-size:12px;color:var(--muted);text-align:right;line-height:1.3}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:#cfd4dc;background:#fafbfc}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{background:#0f4fd1}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.6;cursor:default}
+main{max-width:1400px;margin:0 auto;padding:24px}
+.view{display:none}.view.on{display:block}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.3px}
+.sub{color:var(--muted);margin:0 0 20px}
+/* cards */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:20px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;cursor:pointer;transition:.15s}
+.kpi:hover{border-color:var(--blue-l);box-shadow:0 2px 10px rgba(21,94,239,.08)}
+.kpi .l{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.kpi .v{font-size:28px;font-weight:800;margin-top:6px;letter-spacing:-.5px}
+.kpi .h{font-size:12px;color:var(--muted);margin-top:2px}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.card h3{margin:0 0 14px;font-size:15px}
+.bars .b{display:grid;grid-template-columns:130px 1fr 54px;align-items:center;gap:10px;padding:5px 0;cursor:pointer}
+.bars .b:hover .lbl{color:var(--blue)}
+.bars .lbl{font-weight:600;font-size:13px}
+.bars .trk{background:var(--bg);border-radius:6px;height:12px;overflow:hidden}
+.bars .fill{background:var(--blue);height:100%;border-radius:6px}
+.bars .n{text-align:right;font-weight:700;font-size:13px}
+/* filters + table */
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:12px}
+.filters input,.filters select,.form input,.form select,.form textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);outline:none}
+.filters input:focus,.filters select:focus,.form input:focus,.form select:focus,.form textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(21,94,239,.12)}
+.filters .q{flex:1;min-width:220px}
+.chk{display:flex;align-items:center;gap:6px;color:var(--muted);font-weight:600;font-size:13px}
+.tblwrap{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:#F9FAFB;text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+th.s:after{content:" \25BE"}th.s.asc:after{content:" \25B4"}
+td{padding:11px 12px;border-bottom:1px solid #F2F4F7;vertical-align:middle;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#F8FAFF}
+.addr{font-weight:600}.city{color:var(--muted);font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.st{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#F2F4F7;color:#344054}
+.st-New{background:#EEF4FF;color:#155EEF}.st-Researching{background:#F2F4F7;color:#344054}
+.st-Contacted{background:#FFF6ED;color:#C4320A}.st-Follow{background:#FFFAEB;color:#B54708}
+.st-Offer{background:#ECFDF3;color:#027A48}.st-Negotiating{background:#EEF4FF;color:#3538CD}
+.st-Under{background:#D1FADF;color:#05603A}.st-Closed{background:#039855;color:#fff}.st-Dead{background:#FEF3F2;color:#B42318}
+.tier{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;font-weight:800;font-size:12px}
+.tA{background:var(--blue);color:#fff}.tB{background:var(--blue-bg);color:var(--blue)}
+.tag{font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;margin-left:6px}
+.tag.new{background:#FEF3F2;color:#D92D20}.tag.off{background:#F2F4F7;color:var(--muted)}
+.down{color:var(--green);font-weight:700}.up{color:var(--red);font-weight:700}
+.due{color:var(--red);font-weight:700}
+.pager{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;color:var(--muted)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+/* drawer */
+.shade{position:fixed;inset:0;background:rgba(16,24,40,.35);opacity:0;pointer-events:none;transition:.2s;z-index:30}
+.shade.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:#fff;z-index:31;transform:translateX(100%);transition:.25s;display:flex;flex-direction:column;box-shadow:-10px 0 30px rgba(16,24,40,.12)}
+.drawer.on{transform:none}
+.dh{padding:18px 22px;border-bottom:1px solid var(--line)}
+.dh .t{font-size:18px;font-weight:800;letter-spacing:-.3px}
+.dh .m{color:var(--muted);margin-top:2px}
+.dh .x{float:right;border:0;background:var(--bg);width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:18px}
+.facts{display:flex;gap:18px;margin-top:12px;flex-wrap:wrap}
+.facts div{font-size:12px;color:var(--muted)}.facts b{display:block;font-size:16px;color:var(--ink)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.db{padding:18px 22px;overflow:auto;flex:1}
+.sec{margin-bottom:22px}
+.sec h4{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
+.form .full{grid-column:1/-1}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kv div{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.kv b{display:block;color:var(--ink);font-size:13px;margin-top:2px;white-space:normal;word-break:break-word}
+.desc{background:var(--bg);border-radius:8px;padding:12px;line-height:1.55;font-size:13px;white-space:pre-wrap}
+.why{background:var(--blue-bg);color:var(--blue-d);border-radius:8px;padding:10px 12px;font-weight:600;font-size:13px}
+.tl .i{border-left:2px solid var(--line);padding:0 0 14px 14px;position:relative}
+.tl .i:before{content:"";position:absolute;left:-6px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--blue)}
+.tl .w{font-size:12px;color:var(--muted)}.tl .d{margin-top:2px;white-space:pre-wrap}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;font-weight:600;transition:.25s;z-index:50}
+.toast.on{transform:translateX(-50%)}
+.load{display:grid;place-items:center;height:60vh;color:var(--muted)}
+.spin{width:28px;height:28px;border:3px solid var(--blue-bg);border-top-color:var(--blue);border-radius:50%;animation:s 1s linear infinite;margin:0 auto 12px}
+@keyframes s{to{transform:rotate(360deg)}}
+.fu-list .row{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #F2F4F7;cursor:pointer}
+.fu-list .row:hover{background:#F8FAFF}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.tabs{margin-left:0}.sync{display:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#155EEF"/><path d="M10.5 18 20 10.2 29.5 18V29.5h-19Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="miter"/><path d="M24.6 24.6 32 32" stroke="#9CC0FF" stroke-width="3.2" stroke-linecap="square"/></svg>
+    <span>QuickSell<span> Homes</span></span><em class="pill-crm" style="font-style:normal">CRM</em>
+  </div>
+  <nav class="tabs">
+    <button class="tab on" data-v="dash">Dashboard</button>
+    <button class="tab" data-v="leads">Leads</button>
+    <button class="tab" data-v="fu">Follow-ups <span class="cnt" id="fuCnt" style="display:none"></span></button>
+    <button class="tab" data-v="set">Settings</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="sync" id="syncInfo"></div>
+  <button class="btn sm" id="syncBtn" title="Pull today's list from the bot now">&#8635; Sync</button>
+</div></header>
+
+<main id="app"><div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div></main>
+
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
+var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
+var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'Days on Market',asc:false},
+          f:{q:'',status:'',tier:'',state:'',dom:'',ls:'Active',newOnly:false}, cur:null };
+
+/* ---------- utils ---------- */
+function $(s,el){return (el||document).querySelector(s)}
+function $$(s,el){return Array.prototype.slice.call((el||document).querySelectorAll(s))}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function money(v){return v===''||v==null||isNaN(v)?'':'$'+Number(v).toLocaleString('en-US')}
+function toast(t){var el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove('on')},2600)}
+function stCls(s){return 'st st-'+String(s||'').split(' ')[0]}
+function call(fn){var args=[].slice.call(arguments,1);
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,fn:fn,args:args})})
+   .then(function(r){if(!r.ok)throw new Error('Server error '+r.status);return r.json()})
+   .then(function(j){if(!j.ok){if(j.error==='Access denied'){askKey('That key did not work. Paste your CRM key again.')}throw new Error(j.error)}return j.data})
+   .catch(function(e){toast('Error: '+(e.message||e));throw e})}
+function askKey(msg){$('#app').innerHTML='<div class="card" style="max-width:460px;margin:60px auto"><h3>Open your CRM</h3><p class="city" style="font-size:13px;line-height:1.5">'+esc(msg||'Paste your private CRM key. You only do this once on each device.')+'</p><div class="form"><label class="full">CRM key<input id="kIn" type="password" autocomplete="off"></label><div class="full"><button class="btn pri" id="kGo">Open CRM</button></div></div></div>';
+  $('#kGo').onclick=function(){var v=$('#kIn').value.trim().replace(/^.*k=/,'');if(!v)return;KEY=v;try{localStorage.setItem('qs_key',v)}catch(e){}$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';load().catch(function(){})}}
+function phoneDigits(p){var d=String(p||'').split(',')[0].replace(/\D/g,'');if(d.length===10)d='1'+d;return d?'+'+d:''}
+function firstName(n){return String(n||'').trim().split(/\s+/)[0]||'there'}
+
+/* ---------- load ---------- */
+function load(){
+  return call('getBootstrap').then(function(b){
+    S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
+    S.leads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});return o});
+    renderShell();render();
+  });
+}
+function renderShell(){
+  var m=S.meta;
+  $('#syncInfo').innerHTML=m.lastSync?('Last sync '+new Date(m.lastSync).toLocaleString()+'<br>'+esc(m.lastSyncResult).slice(0,70)):'Not synced yet';
+  var due=S.leads.filter(isDue).length;var c=$('#fuCnt');c.textContent=due;c.style.display=due?'':'none';
+  $('#app').innerHTML=
+   '<section class="view" id="v-dash"></section><section class="view" id="v-leads"></section>'+
+   '<section class="view" id="v-fu"></section><section class="view" id="v-set"></section>';
+}
+function isDue(l){return l['Follow Up']&&l['Follow Up']<=S.today&&['Closed','Dead'].indexOf(l.Status)<0}
+function show(v){S.view=v;$$('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.v===v)});render()}
+function render(){
+  $$('.view').forEach(function(x){x.classList.remove('on')});
+  var el=$('#v-'+S.view);if(!el)return;el.classList.add('on');
+  ({dash:renderDash,leads:renderLeads,fu:renderFU,set:renderSet})[S.view](el);
+}
+
+/* ---------- dashboard ---------- */
+function renderDash(el){
+  var active=S.leads.filter(function(l){return l['Listing Status']!=='Off Market'});
+  var open=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0});
+  var k=[
+    ['Active listings',active.length,'on the market now',function(){goLeads({ls:'Active'})}],
+    ['New today',S.leads.filter(function(l){return l['First Seen']===S.today}).length,'added by this morning\'s scan',function(){goLeads({newOnly:true})}],
+    ['Follow-ups due',S.leads.filter(isDue).length,'today or overdue',function(){show('fu')}],
+    ['Offers out',S.leads.filter(function(l){return ['Offer Sent','Negotiating'].indexOf(l.Status)>=0}).length,'sent or negotiating',function(){goLeads({status:'Offer Sent',ls:''})}],
+    ['Under contract',S.leads.filter(function(l){return l.Status==='Under Contract'}).length,'deals in progress',function(){goLeads({status:'Under Contract',ls:''})}]
+  ];
+  var byStatus={};S.statuses.forEach(function(s){byStatus[s]=0});open.concat(S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)>=0})).forEach(function(l){byStatus[l.Status]=(byStatus[l.Status]||0)+1});
+  var maxS=Math.max.apply(null,Object.keys(byStatus).map(function(k){return byStatus[k]}).concat([1]));
+  var byState={};active.forEach(function(l){byState[l.State]=(byState[l.State]||0)+1});
+  var states=Object.keys(byState).sort(function(a,b){return byState[b]-byState[a]}).slice(0,10);
+  var maxT=byState[states[0]]||1;
+  var hot=active.filter(function(l){return l.Tier==='A'&&l.Status==='New'}).sort(function(a,b){return (b['Days on Market']||0)-(a['Days on Market']||0)}).slice(0,8);
+  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">Pre-foreclosure listings, owner or agent listed. No bank owned, no REO.</p>'+
+   '<div class="kpis">'+k.map(function(x,i){return '<div class="kpi" data-i="'+i+'"><div class="l">'+x[0]+'</div><div class="v">'+x[1].toLocaleString()+'</div><div class="h">'+x[2]+'</div></div>'}).join('')+'</div>'+
+   '<div class="grid2"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return '<div class="b" data-s="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byStatus[s]/maxS*100)+'%"></div></div><div class="n">'+byStatus[s].toLocaleString()+'</div></div>'}).join('')+'</div></div>'+
+   '<div class="card"><h3>Top states (active)</h3><div class="bars" id="sts">'+states.map(function(s){return '<div class="b" data-st="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byState[s]/maxT*100)+'%;background:#0B2559"></div></div><div class="n">'+byState[s]+'</div></div>'}).join('')+'</div></div></div>'+
+   '<div class="card" style="margin-top:16px"><h3>Hot list: Tier A, not contacted yet, longest on market</h3>'+(hot.length?table(hot,true):'<div class="empty">No untouched Tier A leads. Nice work.</div>')+'</div>';
+  $$('.kpi',el).forEach(function(c){c.onclick=k[c.dataset.i][3]});
+  $$('#pipe .b',el).forEach(function(b){b.onclick=function(){goLeads({status:b.dataset.s,ls:''})}});
+  $$('#sts .b',el).forEach(function(b){b.onclick=function(){goLeads({state:b.dataset.st})}});
+  bindRows(el);
+}
+function goLeads(f){S.f={q:'',status:'',tier:'',state:'',dom:'',ls:'Active',newOnly:false};for(var k in f)S.f[k]=f[k];S.page=0;show('leads')}
+
+/* ---------- leads table ---------- */
+var COLS=[['Tier','Tier'],['Status','Status'],['Address','Property'],['List Price','Price'],['Days on Market','DOM'],['Price Change','Price chg'],['Agent Name','Agent'],['Follow Up','Follow up'],['Offer Amount','Offer']];
+function filtered(){
+  var f=S.f,q=f.q.toLowerCase();
+  var r=S.leads.filter(function(l){
+    if(f.status&&l.Status!==f.status)return false;
+    if(f.tier&&l.Tier!==f.tier)return false;
+    if(f.state&&l.State!==f.state)return false;
+    if(f.dom&&!((l['Days on Market']||0)>=Number(f.dom)))return false;
+    if(f.ls&&(l['Listing Status']||'Active')!==f.ls)return false;
+    if(f.newOnly&&l['First Seen']!==S.today)return false;
+    if(q&&(l.Address+' '+l.City+' '+l.State+' '+l.ZIP+' '+l['Agent Name']).toLowerCase().indexOf(q)<0)return false;
+    return true});
+  var k=S.sort.k,a=S.sort.asc?1:-1;
+  r.sort(function(x,y){var u=x[k],v=y[k];if(u===''||u==null)return 1;if(v===''||v==null)return -1;return (u>v?1:u<v?-1:0)*a});
+  return r;
+}
+function table(rows,compact){
+  return '<table><thead><tr>'+COLS.map(function(c){var s=S.sort.k===c[0];return '<th data-k="'+c[0]+'" class="'+(s?'s'+(S.sort.asc?' asc':''):'')+(['List Price','Days on Market','Price Change','Offer Amount'].indexOf(c[0])>=0?' num':'')+'">'+c[1]+'</th>'}).join('')+'</tr></thead><tbody>'+
+   rows.map(function(l){
+     var pc=l['Price Change'];
+     return '<tr data-id="'+esc(l['Lead ID'])+'">'+
+      '<td><span class="tier t'+esc(l.Tier)+'">'+esc(l.Tier)+'</span></td>'+
+      '<td><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span></td>'+
+      '<td><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">NEW</span>':'')+(l['Listing Status']==='Off Market'?'<span class="tag off">OFF MARKET</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+(l.Beds?' &middot; '+l.Beds+' bd / '+(l.Baths||'-')+' ba':'')+(l.SqFt?' &middot; '+Number(l.SqFt).toLocaleString()+' sqft':'')+'</div></td>'+
+      '<td class="num">'+money(l['List Price'])+'</td>'+
+      '<td class="num"><b>'+esc(l['Days on Market'])+'</b></td>'+
+      '<td class="num">'+(pc?'<span class="'+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</span>':'')+'</td>'+
+      '<td>'+esc(l['Agent Name'])+'<div class="city">'+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></td>'+
+      '<td class="'+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td>'+
+      '<td class="num">'+money(l['Offer Amount'])+'</td></tr>'}).join('')+'</tbody></table>';
+}
+function bindRows(el){
+  $$('tbody tr',el).forEach(function(tr){tr.onclick=function(){openLead(tr.dataset.id)}});
+  $$('th',el).forEach(function(th){th.onclick=function(){var k=th.dataset.k;S.sort={k:k,asc:S.sort.k===k?!S.sort.asc:false};render()}});
+}
+function renderLeads(el){
+  var states=Object.keys(S.leads.reduce(function(a,l){if(l.State)a[l.State]=1;return a},{})).sort();
+  var f=S.f;var rows=filtered();var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;
+  var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);
+  el.innerHTML='<h2>Leads</h2><p class="sub">'+rows.length.toLocaleString()+' matching &middot; click a row to work the lead</p>'+
+   '<div class="filters">'+
+    '<input class="q" id="fq" placeholder="Search address, city, ZIP or agent" value="'+esc(f.q)+'">'+
+    sel('fs','All statuses',S.statuses,f.status)+sel('ft','All tiers',['A','B'],f.tier,{A:'Tier A (pre-foreclosure)',B:'Tier B (short sale)'})+
+    sel('fst','All states',states,f.state)+sel('fd','Any days on market',['60','90','120','180','365'],f.dom,{'60':'60+ days','90':'90+ days','120':'120+ days','180':'180+ days','365':'365+ days'})+
+    sel('fl','Active + off market',['Active','Off Market'],f.ls,{'Active':'Active only','Off Market':'Off market only'})+
+    '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
+    '<button class="btn sm" id="fclr">Clear</button><button class="btn sm" id="fcsv">Export CSV</button></div>'+
+   '<div class="tblwrap">'+(slice.length?table(slice):'<div class="empty">No leads match these filters.</div>')+'</div>'+
+   '<div class="pager"><span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span></div>';
+  var t;$('#fq').oninput=function(e){clearTimeout(t);t=setTimeout(function(){S.f.q=e.target.value;S.page=0;renderLeads(el);var q=$('#fq');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  [['fs','status'],['ft','tier'],['fst','state'],['fd','dom'],['fl','ls']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;S.page=0;renderLeads(el)}});
+  $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;S.page=0;renderLeads(el)};
+  $('#fclr').onclick=function(){goLeads({ls:''})};
+  $('#fcsv').onclick=function(){exportCsv(rows)};
+  $('#pp').onclick=function(){S.page--;renderLeads(el);scrollTo(0,0)};$('#pn').onclick=function(){S.page++;renderLeads(el);scrollTo(0,0)};
+  bindRows(el);
+}
+function sel(id,all,opts,val,labels){return '<select id="'+id+'"><option value="">'+all+'</option>'+opts.map(function(o){return '<option value="'+esc(o)+'" '+(o===val?'selected':'')+'>'+esc(labels&&labels[o]||o)+'</option>'}).join('')+'</select>'}
+function exportCsv(rows){
+  var c=S.cols;var lines=[c.join(',')].concat(rows.map(function(l){return c.map(function(k){var v=String(l[k]==null?'':l[k]);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')}));
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));a.download='quicksell-leads-'+S.today+'.csv';a.click();
+}
+
+/* ---------- follow-ups ---------- */
+function renderFU(el){
+  var open=S.leads.filter(function(l){return l['Follow Up']&&['Closed','Dead'].indexOf(l.Status)<0}).sort(function(a,b){return a['Follow Up']<b['Follow Up']?-1:1});
+  var wk=new Date(S.today);wk.setDate(wk.getDate()+7);var wks=wk.toISOString().slice(0,10);
+  var due=open.filter(function(l){return l['Follow Up']<=S.today}),soon=open.filter(function(l){return l['Follow Up']>S.today&&l['Follow Up']<=wks});
+  function list(a,empty){return a.length?'<div class="fu-list">'+a.map(function(l){return '<div class="row" data-id="'+esc(l['Lead ID'])+'"><div><div class="addr">'+esc(l.Address)+', '+esc(l.City)+' '+esc(l.State)+'</div><div class="city"><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span> &nbsp;'+esc(l['Agent Name'])+' '+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></div><div class="'+(l['Follow Up']<=S.today?'due':'')+'">'+esc(l['Follow Up'])+'</div></div>'}).join('')+'</div>':'<div class="empty">'+empty+'</div>'}
+  el.innerHTML='<h2>Follow-ups</h2><p class="sub">Set a follow-up date on any lead and it shows up here.</p>'+
+   '<div class="grid2"><div class="card"><h3>Due today or overdue ('+due.length+')</h3>'+list(due,'Nothing due. You are all caught up.')+'</div>'+
+   '<div class="card"><h3>Next 7 days ('+soon.length+')</h3>'+list(soon,'Nothing scheduled this week.')+'</div></div>';
+  $$('.row',el).forEach(function(r){r.onclick=function(){openLead(r.dataset.id)}});
+}
+
+/* ---------- settings ---------- */
+function renderSet(el){
+  var m=S.meta;
+  el.innerHTML='<h2>Settings</h2><p class="sub">Connection to the daily pre-foreclosure bot.</p>'+
+   '<div class="grid2"><div class="card"><h3>GitHub connection</h3>'+
+   '<p class="city" style="font-size:13px;line-height:1.5">The CRM reads <b>output/latest.csv</b> from your private repo <b>LeoMartinezQS/foreclosure-listing-bot</b> every morning at about 7:30 AM Cairo time. Paste a read-only GitHub token below. It is stored in this script only.</p>'+
+   '<div class="form"><label class="full">GitHub token '+(m.hasToken?'<span style="color:var(--green)">(saved)</span>':'<span style="color:var(--red)">(not set)</span>')+'<input type="password" id="tok" placeholder="github_pat_..." autocomplete="off"></label></div>'+
+   '<p><button class="btn pri" id="tokSave">Save token and sync now</button></p>'+
+   '<p class="city">Last sync: '+(m.lastSync?new Date(m.lastSync).toLocaleString()+'<br>'+esc(m.lastSyncResult):'never')+'</p></div>'+
+   '<div class="card"><h3>Data</h3><p><a class="btn" href="'+esc(m.sheetUrl)+'" target="_blank">Open the Google Sheet</a></p>'+
+   '<p class="city" style="font-size:13px;line-height:1.5">Every lead lives in the <b>Leads</b> tab and every call, text, email, note and status change in the <b>Activity</b> tab. The daily sync updates price, days on market and listing status but never touches your Status, Priority, Follow Up, Offer, Assigned To or notes.</p>'+
+   '<p class="city">Data owner: '+esc(m.user)+'</p><p><button class="btn sm" id="signOut">Forget key on this device</button></p></div></div>';
+  $('#signOut').onclick=function(){try{localStorage.removeItem('qs_key')}catch(e){}KEY='';askKey()};
+  $('#tokSave').onclick=function(){var v=$('#tok').value.trim();if(!v){toast('Paste the token first');return}
+    this.disabled=true;this.textContent='Syncing... (can take a minute)';
+    call('saveGitHubToken',v).then(function(r){toast(r);return load()}).then(function(){show('set')}).catch(function(){$('#tokSave').disabled=false;$('#tokSave').textContent='Save token and sync now'})};
+}
+
+/* ---------- lead drawer ---------- */
+function openLead(id){
+  $('#shade').classList.add('on');var d=$('#drawer');d.classList.add('on');
+  d.innerHTML='<div class="load" style="height:100%"><div><div class="spin"></div>Loading lead...</div></div>';
+  call('getLead',id).then(drawLead);
+}
+function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');S.cur=null}
+function drawLead(L){
+  S.cur=L;var d=$('#drawer');
+  var ph=phoneDigits(L['Agent Phone']);var offer=L['Offer Amount'];
+  var subj='Cash offer on '+L.Address+', '+L.City+', '+L.State;
+  var body='Hi '+firstName(L['Agent Name'])+',\n\nI came across your listing at '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+'. We are cash buyers and can close quickly, as-is, with no financing or repair contingencies. That can help if your seller is working against a deadline with the lender.\n\n'+
+    (offer?'We would like to submit an offer of '+money(offer)+'. ':'We would like to make a cash offer. ')+'Would your seller be open to reviewing it? Happy to send proof of funds.\n\nBest regards,\nLeo Martinez\nCo-Partner, QS Capital';
+  var sms='Hi '+firstName(L['Agent Name'])+', this is Leo with QS Capital. Is '+L.Address+' still available? We are cash buyers and can close fast, as-is. Open to an offer?';
+  d.innerHTML=
+  '<div class="dh"><button class="x" id="dx">&times;</button>'+
+   '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div>'+
+   '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
+    '<div>Tier<b>'+esc(L.Tier)+(L.Tier==='A'?' (pre-foreclosure)':' (short sale)')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
+   '<div class="actions">'+
+    (L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
+    (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+
+    (L['Agent Email']?'<a class="btn sm pri" href="mailto:'+esc(L['Agent Email'])+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body)+'" data-log="Email">Email offer</a>':'')+
+    '<button class="btn sm" id="cpy">Copy email text</button>'+
+    '<a class="btn sm" target="_blank" href="https://www.google.com/maps/search/'+encodeURIComponent(L.Address+', '+L.City+', '+L.State+' '+L.ZIP)+'">Map</a>'+
+   '</div></div>'+
+  '<div class="db">'+
+   '<div class="sec"><div class="why">Why it qualifies: '+esc(L.Reason)+'</div></div>'+
+   '<div class="sec"><h4>Deal</h4><div class="form">'+
+    '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
+    '<label>Priority<select id="ePrio">'+['','Hot','Warm','Cold'].map(function(s){return '<option '+(s===L.Priority?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
+    '<label>Follow up<input type="date" id="eFU" value="'+esc(L['Follow Up'])+'"></label>'+
+    '<label>Offer amount<input id="eOffer" inputmode="numeric" placeholder="$" value="'+esc(L['Offer Amount'])+'"></label>'+
+    '<label class="full">Assigned to<input id="eAsg" value="'+esc(L['Assigned To'])+'" placeholder="Name"></label>'+
+    '<div class="full"><button class="btn pri" id="eSave">Save changes</button></div></div></div>'+
+   '<div class="sec"><h4>Log activity</h4><div class="form">'+
+    '<label>Type<select id="aType">'+['Call','Text','Email','Note'].map(function(s){return '<option>'+s+'</option>'}).join('')+'</select></label>'+
+    '<label>Next follow up<input type="date" id="aFU"></label>'+
+    '<label class="full">What happened<textarea id="aTxt" rows="3" placeholder="Spoke with agent, seller is 3 months behind, auction Jan 15. Open to offers around..."></textarea></label>'+
+    '<div class="full"><button class="btn" id="aAdd">Add to timeline</button></div></div></div>'+
+   '<div class="sec"><h4>Listing agent</h4><div class="kv">'+
+    kv('Agent',L['Agent Name'])+kv('Phone',L['Agent Phone'])+kv('Email',L['Agent Email'])+kv('Office',L.Office)+kv('Broker',L.Broker)+kv('Last contact',L['Last Contact'])+'</div></div>'+
+   '<div class="sec"><h4>Property</h4><div class="kv">'+
+    kv('Beds',L.Beds)+kv('Baths',L.Baths)+kv('Sq ft',L.SqFt?Number(L.SqFt).toLocaleString():'')+kv('Year built',L['Year Built'])+kv('Type',String(L.Type||'').replace(/_/g,' '))+kv('Listed',L['List Date'])+
+    kv('Price change',L['Price Change']?money(L['Price Change']):'None')+kv('First seen',L['First Seen'])+kv('Last seen',L['Last Seen'])+'</div></div>'+
+   (L.Description?'<div class="sec"><h4>Listing remarks</h4><div class="desc">'+esc(L.Description)+'</div></div>':'')+
+   '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
+  '</div>';
+  $('#dx').onclick=closeLead;
+  $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
+  $$('[data-log]',d).forEach(function(a){a.addEventListener('click',function(){$('#aType').value=a.dataset.log;$('#aTxt').focus();toast('Log the '+a.dataset.log.toLowerCase()+' below when done')})});
+  $('#eSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';
+    call('updateLead',L['Lead ID'],{'Status':$('#eStatus').value,'Priority':$('#ePrio').value,'Follow Up':$('#eFU').value,'Offer Amount':$('#eOffer').value.replace(/[^\d.]/g,''),'Assigned To':$('#eAsg').value})
+     .then(function(n){syncLocal(n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
+  $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
+    call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
+}
+function kv(k,v){return '<div>'+k+'<b>'+(v===''||v==null?'-':esc(v))+'</b></div>'}
+function syncLocal(n){var l=S.leads.find(function(x){return String(x['Lead ID'])===String(n['Lead ID'])});if(!l)return;S.cols.forEach(function(c){if(c in n)l[c]=n[c]});renderShell();render()}
+
+/* ---------- wire up ---------- */
+$$('.tab').forEach(function(t){t.onclick=function(){show(t.dataset.v)}});
+$('#shade').onclick=closeLead;
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLead()});
+$('#syncBtn').onclick=function(){var b=this;b.disabled=true;b.textContent='Syncing...';
+  call('syncNow').then(function(r){toast(r);return load()}).finally(function(){b.disabled=false;b.innerHTML='&#8635; Sync'})};
+if(KEY)load().catch(function(){});else askKey();
+</script>
+</body>
+</html>
