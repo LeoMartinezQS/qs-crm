@@ -170,6 +170,8 @@ tbody tr:hover{background:#F8FAFF}
 .cverd{margin-top:10px;font-size:13px;line-height:1.5}
 .thm{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;width:36px;height:34px;cursor:pointer;font-size:16px}
 @media(max-width:700px){.ccols{grid-template-columns:1fr}}
+.card{overflow-x:auto}
+@media(max-width:900px){.top .in{flex-wrap:wrap;gap:10px;padding:10px 14px}.tabs{order:3;width:100%;margin-left:0;overflow-x:auto}.sync{display:none}.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.minis{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
 html[data-theme=dark]{--ink:#E8ECF4;--muted:#98A2B3;--line:#273244;--bg:#0B1220;--card:#121B2E;--blue-bg:#152447;--blue-d:#C7D7FE;color-scheme:dark}
 html[data-theme=dark] .top,html[data-theme=dark] .btn,html[data-theme=dark] .filters,html[data-theme=dark] .filters input,html[data-theme=dark] .filters select,html[data-theme=dark] .form input,html[data-theme=dark] .form select,html[data-theme=dark] .form textarea,html[data-theme=dark] .tblwrap,html[data-theme=dark] .drawer,html[data-theme=dark] .rs a{background:var(--card);color:var(--ink)}
 html[data-theme=dark] th{background:#0F1729}
