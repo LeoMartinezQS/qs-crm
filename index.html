@@ -201,7 +201,7 @@ function firstName(n){return String(n||'').trim().split(/\s+/)[0]||'there'}
 function load(){
   return call('getBootstrap').then(function(b){
     S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
-    S.leads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});return o});
+    S.leads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o});
     renderShell();render();
   });
 }
@@ -384,8 +384,9 @@ function openLead(id){
   call('getLead',id).then(drawLead);
 }
 function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');S.cur=null}
+function fixZip(z){z=String(z==null?'':z).trim();return /^\d{3,4}$/.test(z)?('00000'+z).slice(-5):z}
 function drawLead(L){
-  S.cur=L;var d=$('#drawer');
+  L.ZIP=fixZip(L.ZIP);S.cur=L;var d=$('#drawer');
   var ph=phoneDigits(L['Agent Phone']);var offer=L['Offer Amount'];
   var subj='Cash offer on '+L.Address+', '+L.City+', '+L.State;
   var body='Hi '+firstName(L['Agent Name'])+',\n\nI came across your listing at '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+'. We are cash buyers and can close quickly, as-is, with no financing or repair contingencies. That can help if your seller is working against a deadline with the lender.\n\n'+
