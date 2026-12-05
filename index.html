@@ -464,6 +464,7 @@ function analysis(L){
     kv('Value estimate',money(L['Value Est'])+(L['Value Low']?' ('+money(L['Value Low'])+' to '+money(L['Value High'])+')':''))+
     kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
     kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':'')+
+    '<div>Zillow rent<b>'+(L['Zillow Rent']?money(L['Zillow Rent'])+'/mo':'Not checked yet')+'</b>'+(L['Zillow Rent']?'<span class="city" style="display:block">'+esc(L['Zillow Rent Range']||'')+(L['Zillow Rent Range']?'. ':'')+esc(L['Zillow Rent Source']||'')+'</span>':'')+'</div>'+
     kv('DSCR',L.DSCR?L.DSCR+' (at '+L['DSCR Rate']+'%, 75% LTV)':'')+
     kv('Monthly PITIA',L.PITIA?money(L.PITIA):'')+
     kv('Repairs est.',L['Repair Est']?money(L['Repair Est']):'')+
