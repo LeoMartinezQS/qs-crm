@@ -139,7 +139,7 @@ tbody tr:hover{background:#F8FAFF}
 .drawer{width:min(760px,100%)}
 .dh{padding:20px 26px}.db{padding:20px 26px}
 .dh .t{font-size:22px}
-.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
 .facts div{background:var(--bg);border-radius:10px;padding:10px 12px}
 .facts b{font-size:18px;font-weight:800;margin-top:2px}
 .sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
@@ -150,16 +150,16 @@ tbody tr:hover{background:#F8FAFF}
 .ctab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:7px 13px;font-weight:700;font-size:13px;cursor:pointer}
 .ctab.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .ctab .bf{font-size:10px;margin-left:5px;background:#12B76A;color:#fff;border-radius:999px;padding:1px 6px}
-.cin{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cin{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .cin label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
 .cin input{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);font-weight:800;font-size:15px;width:100%;outline:none}
 .cin input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(21,94,239,.15)}
 .cin input.ed{border-color:var(--blue);background:var(--blue-bg)}
 .csub{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 8px}
-.cres{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.cres{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
 .cres div{border-radius:12px;padding:12px;background:var(--bg);text-align:center}
 .cres small{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
-.cres b{display:block;font-size:22px;font-weight:800;margin-top:4px;letter-spacing:-.3px}
+.cres b{display:block;font-size:clamp(17px,2.4vw,22px);font-weight:800;margin-top:4px;letter-spacing:-.3px}
 .g-t{color:#12B76A!important}.a-t{color:#F79009!important}.r-t{color:#F04438!important}.b-t{color:var(--blue)!important}
 .crow{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}
 .crow b{font-weight:800}.crow.tot{font-size:14px;border-bottom:2px solid var(--line)}
@@ -169,7 +169,7 @@ tbody tr:hover{background:#F8FAFF}
 .cchk .y{background:#D1FADF;color:#05603A}.cchk .n{background:#FEE4E2;color:#B42318}
 .cverd{margin-top:10px;font-size:13px;line-height:1.5}
 .thm{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;width:36px;height:34px;cursor:pointer;font-size:16px}
-@media(max-width:640px){.facts,.cin,.cres{grid-template-columns:1fr 1fr}.ccols{grid-template-columns:1fr}}
+@media(max-width:700px){.ccols{grid-template-columns:1fr}}
 html[data-theme=dark]{--ink:#E8ECF4;--muted:#98A2B3;--line:#273244;--bg:#0B1220;--card:#121B2E;--blue-bg:#152447;--blue-d:#C7D7FE;color-scheme:dark}
 html[data-theme=dark] .top,html[data-theme=dark] .btn,html[data-theme=dark] .filters,html[data-theme=dark] .filters input,html[data-theme=dark] .filters select,html[data-theme=dark] .form input,html[data-theme=dark] .form select,html[data-theme=dark] .form textarea,html[data-theme=dark] .tblwrap,html[data-theme=dark] .drawer,html[data-theme=dark] .rs a{background:var(--card);color:var(--ink)}
 html[data-theme=dark] th{background:#0F1729}
@@ -551,7 +551,8 @@ function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
   $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);toast('Calculator reset to the lead data')};
   $$('.cin input',el).forEach(function(i){i.oninput=function(){var k=i.dataset.k,raw=i.value.replace(/[$,\s%]/g,'');
     if(raw===''){if(i.dataset.auto)CK.v[k]=null;else CK.v[k]=CK.def[k];delete CK.edited[k]}else if(isFinite(+raw)){CK.v[k]=+raw;CK.edited[k]=+raw}
-    i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut()}});
+    i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut()};
+    i.onblur=function(){if(i.value===''&&!i.dataset.auto)i.value=fmtIn(i.dataset.k,CK.v[i.dataset.k])}});
   calcOut()}
 function cInputs(list){return list.map(function(f){var k=f[0],v=CK.v[k];return '<label>'+f[1]+(f[2]?' ('+f[2]+')':'')+'<input data-k="'+k+'"'+(f[3]?' data-auto="1"':'')+' inputmode="decimal" class="'+(k in CK.edited?'ed':'')+'" value="'+(f[3]&&v==null?'':esc(fmtIn(k,v)))+'"></label>'}).join('')}
 function calcBest(){var v=CK.v,o=[['cash',cCash(v)],['sf',cSF(v)],['st',cST(v)],['hy',cHY(v)]].filter(function(x){return x[1].ready}),best=null,bs=-1e9;
