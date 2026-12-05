@@ -66,6 +66,8 @@ h2{font-size:20px;margin:0 0 4px;letter-spacing:-.3px}
 .chk{display:flex;align-items:center;gap:6px;color:var(--muted);font-weight:600;font-size:13px}
 .tblwrap{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:auto}
 table{width:100%;border-collapse:collapse}
+tbody tr{contain:layout style}
+.drawer{will-change:transform;contain:layout paint}.db{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 th{position:sticky;top:0;background:#F9FAFB;text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
 th.s:after{content:" \25BE"}th.s.asc:after{content:" \25B4"}
 td{padding:11px 12px;border-bottom:1px solid #F2F4F7;vertical-align:middle;white-space:nowrap}
@@ -257,24 +259,36 @@ function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){retur
 function money(v){return v===''||v==null||isNaN(v)?'':'$'+Number(v).toLocaleString('en-US')}
 function toast(t){var el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove('on')},2600)}
 function stCls(s){return 'st st-'+String(s||'').split(' ')[0]}
-function call(fn){var args=[].slice.call(arguments,1);
+function call(fn){var args=[].slice.call(arguments,1);return callA(fn,args,false)}
+function callQ(fn){var args=[].slice.call(arguments,1);return callA(fn,args,true)}
+function callA(fn,args,quiet){
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,fn:fn,args:args})})
    .then(function(r){if(!r.ok)throw new Error('Server error '+r.status);return r.json()})
    .then(function(j){if(!j.ok){if(j.error==='Access denied'){askKey('That key did not work. Paste your CRM key again.')}throw new Error(j.error)}return j.data})
-   .catch(function(e){toast('Error: '+(e.message||e));throw e})}
+   .catch(function(e){if(!quiet)toast('Error: '+(e.message||e));throw e})}
+/* ---------- local cache (IndexedDB): instant startup and instant reopen ---------- */
+var CDB=null;function cdb(){if(CDB)return CDB;CDB=new Promise(function(res){try{var r=indexedDB.open('qs_cache',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv')};r.onsuccess=function(){res(r.result)};r.onerror=function(){res(null)}}catch(e){res(null)}});return CDB}
+function cget(k){return cdb().then(function(db){if(!db)return null;return new Promise(function(res){try{var q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=function(){res(q.result||null)};q.onerror=function(){res(null)}}catch(e){res(null)}})})}
+function cset(k,v){return cdb().then(function(db){if(!db)return;try{db.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}})}
 function askKey(msg){$('#app').innerHTML='<div class="card" style="max-width:460px;margin:60px auto"><h3>Open your CRM</h3><p class="city" style="font-size:13px;line-height:1.5">'+esc(msg||'Paste your private CRM key. You only do this once on each device.')+'</p><div class="form"><label class="full">CRM key<input id="kIn" type="password" autocomplete="off"></label><div class="full"><button class="btn pri" id="kGo">Open CRM</button></div></div></div>';
   $('#kGo').onclick=function(){var v=$('#kIn').value.trim().replace(/^.*k=/,'');if(!v)return;KEY=v;try{localStorage.setItem('qs_key',v)}catch(e){}$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';load().catch(function(){})}}
 function phoneDigits(p){var d=String(p||'').split(',')[0].replace(/\D/g,'');if(d.length===10)d='1'+d;return d?'+'+d:''}
 function firstName(n){return String(n||'').trim().split(/\s+/)[0]||'there'}
 
 /* ---------- load ---------- */
+function applyBoot(b){S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
+  S.leads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o})}
 function load(){
-  return call('getBootstrap').then(function(b){
-    S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
-    S.leads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o});
-    renderShell();render();
+  var shown=false;
+  var cached=cget('boot').then(function(b){if(b&&b.rows&&!shown&&!S.leads.length){applyBoot(b);renderShell();render();shown=true}});
+  var fresh=(shown?callQ:call)('getBootstrap').then(function(b){
+    cset('boot',b);var first=!S.leads.length;applyBoot(b);
+    if(first||!$('#nav')){renderShell();render()}else softRender();shown=true;
   });
+  return Promise.race([fresh,cached.then(function(){return shown?true:fresh})]).then(function(){fresh.catch(function(){})});
 }
+function softRender(){var a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){S.dirty=1;return}var y=scrollY;render();scrollTo(0,y)}
+document.addEventListener('focusout',function(){if(S.dirty){setTimeout(function(){var a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){S.dirty=0;softRender()}},50)}});
 function renderShell(){
   var m=S.meta;
   $('#syncInfo').innerHTML=m.lastSync?('Last sync '+new Date(m.lastSync).toLocaleString()+'<br>'+esc(m.lastSyncResult).slice(0,70)):'Not synced yet';
@@ -373,7 +387,7 @@ function table(rows,compact){
       '<td class="'+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function bindRows(el){
-  $$('tbody tr',el).forEach(function(tr){tr.onclick=function(){openLead(tr.dataset.id)}});
+  $$('tbody tr',el).forEach(function(tr){tr.onclick=function(){openLead(tr.dataset.id)};var t;tr.onmouseenter=function(){t=setTimeout(function(){prefetch(tr.dataset.id)},120)};tr.onmouseleave=function(){clearTimeout(t)}});
   $$('th',el).forEach(function(th){th.onclick=function(){var k=th.dataset.k;S.sort={k:k,asc:S.sort.k===k?!S.sort.asc:false};render()}});
 }
 function renderLeads(el){
@@ -466,11 +480,18 @@ function renderSet(el){
 S.lc={};S.nav=[];
 function navIds(){if(S.view==='leads')return filtered().map(function(l){return String(l['Lead ID'])});
   var seen={},out=[];$$('#v-'+S.view+' [data-id]').forEach(function(e){var x=String(e.dataset.id);if(!seen[x]){seen[x]=1;out.push(x)}});return out}
-function fetchLead(id){id=String(id);if(S.lc[id])return S.lc[id];var p=call('getLead',id);S.lc[id]=p;p.catch(function(){delete S.lc[id]});return p}
+function fetchLead(id,quiet){id=String(id);if(S.lc[id])return S.lc[id];var p=(quiet?callQ:call)('getLead',id);S.lc[id]=p;
+  p.then(function(L){cset('L'+id,L)},function(){delete S.lc[id]});return p}
+function prefetch(id){id=String(id);if(!S.lc[id])fetchLead(id,true).catch(function(){})}
 function openLead(id,keepNav){id=String(id);if(!keepNav){S.nav=navIds();if(S.nav.indexOf(id)<0)S.nav=[id]}
   $('#shade').classList.add('on');var d=$('#drawer');var wasOpen=d.classList.contains('on');d.classList.add('on');
   if(wasOpen&&$('#navPos'))$('#navPos').textContent='Loading...';else d.innerHTML='<div class="load" style="height:100%"><div><div class="spin"></div>Loading lead...</div></div>';
-  fetchLead(id).then(function(L){if(S.navWant&&S.navWant!==id)return;drawLead(L);var i=S.nav.indexOf(id);[S.nav[i+1],S.nav[i-1]].forEach(function(n){if(n)fetchLead(n)})});S.navWant=id}
+  S.navWant=id;var drawn=null;
+  var near=function(){var i=S.nav.indexOf(id);[S.nav[i+1],S.nav[i-1],S.nav[i+2],S.nav[i-2]].forEach(function(n){if(n)prefetch(n)})};
+  if(!S.lcDone||!S.lcDone[id])cget('L'+id).then(function(L){if(L&&!drawn&&S.navWant===id){drawn=JSON.stringify(L);drawLead(L);near()}});
+  fetchLead(id).then(function(L){S.lcDone=S.lcDone||{};S.lcDone[id]=1;if(S.navWant!==id)return;var j=JSON.stringify(L);
+    if(drawn===j)return;var a=document.activeElement;if(drawn&&a&&$('#drawer').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+    var y=($('.db')||{}).scrollTop;drawn=j;drawLead(L);if(y&&$('.db'))$('.db').scrollTop=y;near()})}
 function navLead(step){if(!S.cur)return;var i=S.nav.indexOf(String(S.cur['Lead ID'])),n=S.nav[i+step];if(n){snd('tap');openLead(n,true)}}
 document.addEventListener('keydown',function(e){if(!$('#drawer').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName))return;
   if(e.key==='ArrowRight')navLead(1);else if(e.key==='ArrowLeft')navLead(-1);else if(e.key==='Escape')closeLead()});
@@ -530,16 +551,16 @@ function drawLead(L){
   $('#navPrev').onclick=function(){navLead(-1)};$('#navNext').onclick=function(){navLead(1)};
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
-     .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
+     .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
   calcMount(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
   $$('[data-log]',d).forEach(function(a){a.addEventListener('click',function(){$('#aType').value=a.dataset.log;$('#aTxt').focus();toast('Log the '+a.dataset.log.toLowerCase()+' below when done')})});
   $('#eSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';
     call('updateLead',L['Lead ID'],{'Status':$('#eStatus').value,'Priority':$('#ePrio').value,'Follow Up':$('#eFU').value,'Offer Amount':$('#eOffer').value.replace(/[^\d.]/g,''),'Assigned To':$('#eAsg').value})
-     .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
+     .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
-    call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
+    call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
 }
 
 /* ---------- deal calculator: same formulas as the QS Deals app ---------- */
