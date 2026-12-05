@@ -135,6 +135,54 @@ tbody tr:hover{background:#F8FAFF}
 .sbars .trk{background:var(--bg);border-radius:6px;height:10px;overflow:hidden}.sbars .fill{height:100%;border-radius:6px;background:var(--blue)}
 .rs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rs a{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line,#EAECF0);border-radius:10px;text-decoration:none;color:inherit;background:#fff}.rs a:hover{border-color:var(--blue);background:#F5F8FF}.rs b{font-size:13px}.rs span{font-size:11px;color:var(--muted)}
 @media(max-width:640px){.rs{grid-template-columns:1fr 1fr}}
+/* v4 layout + calculator + dark */
+.drawer{width:min(760px,100%)}
+.dh{padding:20px 26px}.db{padding:20px 26px}
+.dh .t{font-size:22px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.facts div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.facts b{font-size:18px;font-weight:800;margin-top:2px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+.sec h4{font-size:12px;font-weight:800;color:var(--ink);opacity:.75;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kv b{font-size:15px;font-weight:800}
+.why{font-size:14px}
+.ctabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.ctab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:7px 13px;font-weight:700;font-size:13px;cursor:pointer}
+.ctab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.ctab .bf{font-size:10px;margin-left:5px;background:#12B76A;color:#fff;border-radius:999px;padding:1px 6px}
+.cin{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cin label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.cin input{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);font-weight:800;font-size:15px;width:100%;outline:none}
+.cin input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(21,94,239,.15)}
+.cin input.ed{border-color:var(--blue);background:var(--blue-bg)}
+.csub{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 8px}
+.cres{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.cres div{border-radius:12px;padding:12px;background:var(--bg);text-align:center}
+.cres small{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.cres b{display:block;font-size:22px;font-weight:800;margin-top:4px;letter-spacing:-.3px}
+.g-t{color:#12B76A!important}.a-t{color:#F79009!important}.r-t{color:#F04438!important}.b-t{color:var(--blue)!important}
+.crow{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}
+.crow b{font-weight:800}.crow.tot{font-size:14px;border-bottom:2px solid var(--line)}
+.ccols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:10px}
+.cchk{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.cchk span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
+.cchk .y{background:#D1FADF;color:#05603A}.cchk .n{background:#FEE4E2;color:#B42318}
+.cverd{margin-top:10px;font-size:13px;line-height:1.5}
+.thm{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;width:36px;height:34px;cursor:pointer;font-size:16px}
+@media(max-width:640px){.facts,.cin,.cres{grid-template-columns:1fr 1fr}.ccols{grid-template-columns:1fr}}
+html[data-theme=dark]{--ink:#E8ECF4;--muted:#98A2B3;--line:#273244;--bg:#0B1220;--card:#121B2E;--blue-bg:#152447;--blue-d:#C7D7FE;color-scheme:dark}
+html[data-theme=dark] .top,html[data-theme=dark] .btn,html[data-theme=dark] .filters,html[data-theme=dark] .filters input,html[data-theme=dark] .filters select,html[data-theme=dark] .form input,html[data-theme=dark] .form select,html[data-theme=dark] .form textarea,html[data-theme=dark] .tblwrap,html[data-theme=dark] .drawer,html[data-theme=dark] .rs a{background:var(--card);color:var(--ink)}
+html[data-theme=dark] th{background:#0F1729}
+html[data-theme=dark] td,html[data-theme=dark] .fu-list .row,html[data-theme=dark] .mini .r{border-color:var(--line)}
+html[data-theme=dark] tbody tr:hover,html[data-theme=dark] .fu-list .row:hover,html[data-theme=dark] .btn:hover,html[data-theme=dark] .rs a:hover{background:#18233B}
+html[data-theme=dark] .btn.pri{background:var(--blue);color:#fff}
+html[data-theme=dark] .st,html[data-theme=dark] .tag.off,html[data-theme=dark] .sc-lo{background:#1E293B;color:#CBD5E1}
+html[data-theme=dark] .sc-hi,html[data-theme=dark] .cchk .y{background:#0E3B26;color:#6CE9A6}
+html[data-theme=dark] .sc-md,html[data-theme=dark] .lt-E{background:#3D2A0A;color:#FEC84B}
+html[data-theme=dark] .cchk .n{background:#3E1715;color:#FDA29B}
+html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}
+html[data-theme=dark] .shade{background:rgba(0,0,0,.55)}
+html[data-theme=dark] .toast{background:#E8ECF4;color:#101828}
 .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
 @media(max-width:1000px){.minis{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.top .in{flex-wrap:wrap;padding:10px 14px;gap:8px}.tabs{order:3;width:100%;overflow-x:auto}.tab{padding:7px 10px}.brand{font-size:16px}main{padding:14px}.kpis{gap:10px}.minis{grid-template-columns:1fr}.drawer .kv{grid-template-columns:1fr 1fr}}
@@ -155,6 +203,7 @@ tbody tr:hover{background:#F8FAFF}
   </nav>
   <div class="spacer"></div>
   <div class="sync" id="syncInfo"></div>
+  <button class="thm" id="thm" title="Switch dark / light">&#9790;</button>
   <button class="btn sm" id="syncBtn" title="Pull today's list from the bot now">&#8635; Sync</button>
 </div></header>
 
@@ -373,7 +422,16 @@ function renderSet(el){
    '<p class="city">Last sync: '+(m.lastSync?new Date(m.lastSync).toLocaleString()+'<br>'+esc(m.lastSyncResult):'never')+'</p></div>'+
    '<div class="card"><h3>Data</h3><p><a class="btn" href="'+esc(m.sheetUrl)+'" target="_blank">Open the Google Sheet</a></p>'+
    '<p class="city" style="font-size:13px;line-height:1.5">Every lead lives in the <b>Leads</b> tab and every call, text, email, note and status change in the <b>Activity</b> tab. The daily sync updates price, days on market and listing status but never touches your Status, Priority, Follow Up, Offer, Assigned To or notes.</p>'+
-   '<p class="city">Data owner: '+esc(m.user)+'</p><p><button class="btn sm" id="signOut">Forget key on this device</button></p></div></div>';
+   '<p class="city">Data owner: '+esc(m.user)+'</p><p><button class="btn sm" id="signOut">Forget key on this device</button></p></div></div>'+
+   '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Your private CRM link</h3><p class="city" style="font-size:13px;line-height:1.5">Open this link once on any phone or computer and the CRM remembers you. Keep it private: it works like a password.</p>'+
+   '<p><button class="btn" id="showLink">Show my link</button> <button class="btn pri" id="copyLink">Copy my link</button></p><div id="linkBox" class="desc" style="display:none;word-break:break-all"></div></div>'+
+   '<div class="card"><h3>Zillow rent autofill</h3><p class="city" style="font-size:13px;line-height:1.5">One-time setup: 1) install the free <b>Tampermonkey</b> browser extension, 2) click <b>Install autofill</b>, 3) enter the email Zillow should use. After that the Zillow rent tool button fills in the address and email and presses Continue for you.</p>'+
+   '<div class="form"><label class="full">Email for Zillow<input id="zEm" type="email" placeholder="you@example.com" value="'+esc(zEmail())+'"></label></div>'+
+   '<p><a class="btn" target="_blank" href="https://www.tampermonkey.net/">1. Get Tampermonkey</a> <a class="btn pri" target="_blank" href="zillow-autofill.user.js">2. Install autofill</a> <button class="btn" id="zSave">3. Save email</button></p></div></div>';
+  var myLink=function(){return location.origin+location.pathname+'#k='+KEY};
+  $('#showLink').onclick=function(){var b=$('#linkBox');b.style.display=b.style.display==='none'?'block':'none';b.textContent=myLink()};
+  $('#copyLink').onclick=function(){navigator.clipboard.writeText(myLink()).then(function(){toast('Private link copied')})};
+  $('#zSave').onclick=function(){var v=$('#zEm').value.trim();try{localStorage.setItem('qs_zemail',v)}catch(e){}toast(v?'Zillow email saved':'Zillow email cleared')};
   $('#signOut').onclick=function(){try{localStorage.removeItem('qs_key')}catch(e){}KEY='';askKey()};
   $('#tokSave').onclick=function(){var v=$('#tok').value.trim();if(!v){toast('Paste the token first');return}
     this.disabled=true;this.textContent='Syncing... (can take a minute)';
@@ -407,10 +465,11 @@ function drawLead(L){
     '<button class="btn sm" id="cpy">Copy email text</button>'+
    '</div></div>'+
   '<div class="db">'+
-   research(L)+
-   '<div class="sec"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
+   '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
    analysis(L)+
+   '<div class="sec" id="calcSec"></div>'+
+   research(L)+
    '<div class="sec"><h4>Deal</h4><div class="form">'+
     '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
     '<label>Priority<select id="ePrio">'+['','Hot','Warm','Cold'].map(function(s){return '<option '+(s===L.Priority?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
@@ -432,6 +491,7 @@ function drawLead(L){
    '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
   '</div>';
   $('#dx').onclick=closeLead;
+  calcMount(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
   $$('[data-log]',d).forEach(function(a){a.addEventListener('click',function(){$('#aType').value=a.dataset.log;$('#aTxt').focus();toast('Log the '+a.dataset.log.toLowerCase()+' below when done')})});
@@ -441,18 +501,110 @@ function drawLead(L){
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
     call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
 }
+
+/* ---------- deal calculator: same formulas as the QS Deals app ---------- */
+function zEmail(){try{return localStorage.getItem('qs_zemail')||''}catch(e){return ''}}
+var CK={tab:'cash',v:null,id:null,L:null};
+var CPMT=function(l,r,n){return r===0?l/n:l*r/(1-Math.pow(1+r,-n))};
+var CBAL=function(c,p,i,m){return i===0?Math.max(0,c-p*m):Math.max(0,c*Math.pow(1+i,m)-p*(Math.pow(1+i,m)-1)/i)};
+function calcDefaults(L){var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}var n=function(x){x=+x;return isFinite(x)?x:0};
+  return {asking:n(L['List Price']),arv:n(L['Value Est'])||n(L['List Price']),rent:n(L['Zillow Rent'])||n(L['Rent Est']),tax:n(m.tax_mo),ins:n(m.ins_mo),hoa:n(m.hoa_mo)||n(L.HOA),
+   repairs:n(L['Repair Est']),fee:10000,bal:Math.round(n(L['Est Loan Balance'])),piti:Math.round(n(L['Est Existing Payment'])),
+   cOffer:null,disc:20,cClose:1.25,cRate:7.5,sfPrice:null,sfDown:10,sfPay:null,sfRate:0,sfBalloon:7,sfAppr:3,sfReq:25,sfArv:null,
+   stPrice:null,stDown:null,hyPrice:null,hyDown:10,hyPay:null,hyRate:0,hyBalloon:7,fRule:70,fClose:1.25,fOffer:null}}
+function cCashAt(v,offer){var cc=offer*v.cClose/100,total=offer+cc+v.fee,loan=total*.8,pi=CPMT(loan,v.cRate/1200,360),down=total-loan,entry=down+(offer>0?8000:0)+v.repairs,piti=pi+v.tax+v.ins,cfm=v.rent*.8-piti-v.hoa;
+  return {offer:offer,cc:cc,total:total,loan:loan,pi:pi,down:down,entry:entry,piti:piti,cfm:cfm,coc:entry>0?cfm*12/entry:0,toBuyer:offer+v.fee}}
+function cCash(v){var o=(v.asking*(1-v.disc/100)-v.fee)/(1+v.cClose/100),auto=v.asking&&o>0?Math.floor(o/100)*100:0,offer=v.cOffer!=null?v.cOffer:auto,r=cCashAt(v,offer);
+  r.auto=auto;r.mao70=v.arv>0?Math.max(0,Math.floor((v.arv*.7-v.repairs-v.fee)/100)*100):0;var lo=0,hi=v.rent*400;
+  if(v.rent>0)for(var k=0;k<70;k++){var mm=(lo+hi)/2;if(cCashAt(v,mm).coc>=.2)lo=mm;else hi=mm}
+  r.max=v.rent>0&&cCashAt(v,lo).coc>=.2-1e-6&&lo>1?Math.floor(lo/500)*500:0;r.ready=offer>0&&v.rent>0;r.target=.2;r.amber=.12;return r}
+function cSF(v){var Pr=v.sfPrice!=null?v.sfPrice:v.asking*1.1,dp=v.sfDown/100,down=Pr*dp,pay=v.sfPay!=null?v.sfPay:v.rent*.4,rate=v.sfRate/100,yrs=v.sfBalloon||7,carry=Pr-down,i=rate/12;
+  var bal=CBAL(carry,pay,i,yrs*12),cfm=v.rent-pay-v.rent*.2-v.tax-v.ins-v.hoa,cc=Pr*.04,entry=down+cc+v.fee+v.repairs,coc=entry>0?cfm*12/entry:0;
+  var arv=v.sfArv!=null?v.sfArv:v.asking,val=arv*Math.pow(1+v.sfAppr/100,yrs),eq=val>0?(val-bal)/val:0,req=v.sfReq/100;
+  return {P:Pr,dp:dp,down:down,pay:pay,rate:rate,yrs:yrs,carry:carry,bal:bal,cfm:cfm,cc:cc,entry:entry,coc:coc,val:val,eq:eq,req:req,refiOk:eq>=req,ready:Pr>0&&v.rent>0,target:.12,amber:.08,autoP:v.asking*1.1,autoPay:v.rent*.4,
+   checks:[['Cash flow $200+/mo',cfm>=200],['Offer $500k or less',Pr<=500000],['CoC 12%+',coc>=.12],['Down 15% or less',dp<=.15],['Entry 15% or less of offer',Pr>0&&entry/Pr<=.15],['Rate 4% or less',rate<=.04],['Balloon 5+ years',yrs>=5]]}}
+function cST(v){var Pr=v.stPrice!=null?v.stPrice:v.asking,bal=v.bal||0,piti=v.piti||0,eqd=Math.max(0,Pr-bal),down=v.stDown!=null?v.stDown:eqd,cc=Pr*.04,entry=down+cc+v.fee+v.repairs,cfm=v.rent*.8-piti-v.hoa,coc=entry>0?cfm*12/entry:0,eq=v.asking>0?Math.max(0,v.asking-bal)/v.asking:0;
+  return {P:Pr,bal:bal,piti:piti,equity:eqd,down:down,cc:cc,entry:entry,cfm:cfm,coc:coc,eq:eq,ready:Pr>0&&v.rent>0&&bal>0&&piti>0,target:.12,amber:.08,netList:v.asking*.93-bal,netUs:Pr*.97-bal,
+   checks:[['Cash flow $150+/mo',cfm>=150],["Seller's equity 15% or less",eq<=.15],['CoC 12%+',coc>=.12],['Down 15% or less',Pr>0&&down/Pr<=.15],['Entry 15% or less of offer',Pr>0&&entry/Pr<=.15]]}}
+function cHY(v){var bal=v.bal||0,piti=v.piti||0,Pr=v.hyPrice!=null?v.hyPrice:v.asking*1.1,dp=v.hyDown/100,down=Pr*dp,carry=Math.max(0,Pr-down-bal),rate=v.hyRate/100,i=rate/12,yrs=v.hyBalloon||7;
+  var autoPay=carry>0?CPMT(carry,i,360):0,pay=v.hyPay!=null?v.hyPay:autoPay,bb=CBAL(carry,pay,i,yrs*12),cfm=v.rent*.8-piti-pay-v.hoa,cc=Pr*.04,entry=down+cc+v.fee+v.repairs,coc=entry>0?cfm*12/entry:0,eq=v.asking>0?Math.max(0,v.asking-bal)/v.asking:0;
+  return {P:Pr,dp:dp,down:down,carry:carry,rate:rate,yrs:yrs,pay:pay,autoPay:autoPay,bb:bb,cfm:cfm,cc:cc,entry:entry,coc:coc,eq:eq,ready:Pr>0&&v.rent>0&&bal>0&&piti>0,target:.12,amber:.08,
+   checks:[["Seller's equity 30%+",eq>=.3],['Cash flow $200+/mo',cfm>=200],['Offer $500k or less',Pr<=500000],['CoC 12%+',coc>=.12],['Down 15% or less',dp<=.15],['Entry 15% or less of offer',Pr>0&&entry/Pr<=.15],['Rate 4% or less',rate<=.04],['Balloon 5+ years',yrs>=5]]}}
+function cFlip(v){var rule=v.fRule/100,cp=v.fClose,net=v.arv*rule-v.repairs-v.fee,auto=net>0?Math.floor(net/(1+cp/100)/100)*100:0,offer=v.fOffer!=null?v.fOffer:auto,cc=offer*cp/100,toBuyer=offer+v.fee,allIn=toBuyer+cc+v.repairs,pa=v.arv?allIn/v.arv:0;
+  return {rule:rule,cp:cp,auto:auto,offer:offer,cc:cc,toBuyer:toBuyer,allIn:allIn,pa:pa,spread:v.arv-allIn,ready:v.arv>0&&offer>0,fits:pa<=rule+1e-9}}
+var CTABS=[['cash','DSCR cash'],['sf','Seller finance'],['st','Takeover (Sub2)'],['hy','Hybrid'],['flip','Fix & flip']];
+var CIN={shared:[['asking','Asking price','$'],['arv','ARV / value','$'],['rent','Rent / mo','$'],['repairs','Repairs','$'],['tax','Taxes / mo','$'],['ins','Insurance / mo','$'],['hoa','HOA / mo','$'],['fee','Assignment fee','$']],
+  cash:[['cOffer','Offer to seller','$','auto'],['disc','Discount off asking','%'],['cClose','Closing costs','%'],['cRate','DSCR loan rate','%']],
+  sf:[['sfPrice','Offer price','$','auto'],['sfDown','Down payment','%'],['sfPay','Monthly payment','$','auto'],['sfRate','Interest rate','%'],['sfBalloon','Balloon (years)',''],['sfArv','ARV today','$','auto'],['sfAppr','Appreciation / yr','%'],['sfReq','Bank needs equity','%']],
+  st:[['bal','Loan balance','$'],['piti','Seller PITI / mo','$'],['stPrice','Offer price','$','auto'],['stDown','Down to seller','$','auto']],
+  hy:[['bal','Loan balance','$'],['piti','Seller PITI / mo','$'],['hyPrice','Offer price','$','auto'],['hyDown','Down payment','%'],['hyPay','Monthly on equity','$','auto'],['hyRate','Rate on equity','%'],['hyBalloon','Balloon (years)','']],
+  flip:[['fRule','Rule (% of ARV)','%'],['fClose','Closing costs','%'],['fOffer','Offer to seller','$','auto']]};
+function cKey(){return 'qs_calc_'+CK.id}
+function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv={};try{sv=JSON.parse(localStorage.getItem(cKey())||'{}')}catch(e){}
+  CK.v=Object.assign({},d,sv);CK.def=d;CK.edited=sv;calcRender()}
+function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
+function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
+  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cReset">Reset to lead data</button></span></h4>'+
+   '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">BEST</span>':'')+'</button>'}).join('')+'</div>'+
+   '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div><div id="cOut"></div>';
+  $$('.ctab',el).forEach(function(b){b.onclick=function(){CK.tab=b.dataset.ct;calcRender()}});
+  $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);toast('Calculator reset to the lead data')};
+  $$('.cin input',el).forEach(function(i){i.oninput=function(){var k=i.dataset.k,raw=i.value.replace(/[$,\s%]/g,'');
+    if(raw===''){if(i.dataset.auto)CK.v[k]=null;else CK.v[k]=CK.def[k];delete CK.edited[k]}else if(isFinite(+raw)){CK.v[k]=+raw;CK.edited[k]=+raw}
+    i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut()}});
+  calcOut()}
+function cInputs(list){return list.map(function(f){var k=f[0],v=CK.v[k];return '<label>'+f[1]+(f[2]?' ('+f[2]+')':'')+'<input data-k="'+k+'"'+(f[3]?' data-auto="1"':'')+' inputmode="decimal" class="'+(k in CK.edited?'ed':'')+'" value="'+(f[3]&&v==null?'':esc(fmtIn(k,v)))+'"></label>'}).join('')}
+function calcBest(){var v=CK.v,o=[['cash',cCash(v)],['sf',cSF(v)],['st',cST(v)],['hy',cHY(v)]].filter(function(x){return x[1].ready}),best=null,bs=-1e9;
+  o.forEach(function(x){var r=x[1],sc=r.coc/r.target;if(r.checks)sc+=r.checks.filter(function(c){return c[1]}).length/r.checks.length;if(sc>bs){bs=sc;best=x[0]}});return best}
+function pc(x,d){return isFinite(x)?(x*100).toFixed(d==null?1:d)+'%':'-'}
+function cm(x){return isFinite(x)&&x!==''?(x<0?'-':'')+'$'+Math.round(Math.abs(x)).toLocaleString('en-US'):'-'}
+function tone(r,x){return x>=r.target?'g-t':x>=r.amber?'a-t':'r-t'}
+function crow(a,b,t){return '<div class="crow'+(t?' tot':'')+'"><span>'+a+'</span><b>'+b+'</b></div>'}
+function cres(items){return '<div class="cres">'+items.map(function(x){return '<div><small>'+x[0]+'</small><b class="'+(x[2]||'')+'">'+x[1]+'</b></div>'}).join('')+'</div>'}
+function cchk(c){return '<div class="cchk">'+c.map(function(x){return '<span class="'+(x[1]?'y':'n')+'">'+(x[1]?'&#10003; ':'&#10007; ')+x[0]+'</span>'}).join('')+'</div>'}
+function calcOut(){var v=CK.v,o=$('#cOut');if(!o)return;var h='';
+  var ph=function(k,x){var i=document.querySelector('.cin input[data-k="'+k+'"]');if(i)i.placeholder='Auto '+cm(x)};
+  if(CK.tab==='cash'){var r=cCash(v);ph('cOffer',r.auto);
+    h=cres([['Offer to seller',cm(r.offer),'b-t'],['Cash flow / mo',cm(r.cfm),r.cfm>=0?'g-t':'r-t'],['Cash-on-cash',pc(r.coc),tone(r,r.coc)],['Max offer at 20% CoC',r.max?cm(r.max):'None']])+
+     '<div class="ccols"><div>'+crow('Rent kept (80%)',cm(v.rent*.8))+crow('Loan P&amp;I ('+v.cRate+'%, 80% LTV)','-'+cm(r.pi))+crow('Taxes + insurance','-'+cm(v.tax+v.ins))+crow('HOA','-'+cm(v.hoa))+crow('Cash flow',cm(r.cfm),1)+'</div>'+
+     '<div>'+crow('Down payment (20%)',cm(r.down))+crow('Closing ('+v.cClose+'%)',cm(r.cc))+crow('Flat costs','$8,000')+crow('Repairs',cm(v.repairs))+crow('Cash to enter',cm(r.entry),1)+crow('Price to buyer (offer + fee)',cm(r.toBuyer))+crow('70% rule MAO',cm(r.mao70))+'</div></div>'}
+  else if(CK.tab==='sf'){var r=cSF(v);ph('sfPrice',r.autoP);ph('sfArv',v.asking);ph('sfPay',r.autoPay);
+    h=cres([['Cash flow / mo',cm(r.cfm),r.cfm>=200?'g-t':'r-t'],['Cash-on-cash',pc(r.coc),tone(r,r.coc)],['Cash to enter',cm(r.entry)],['Balloon owed',cm(r.bal)]])+
+     '<div class="ccols"><div>'+crow('Rent',cm(v.rent))+crow('Payment to seller','-'+cm(r.pay))+crow('Vacancy &amp; mgmt (20%)','-'+cm(v.rent*.2))+crow('Taxes + insurance + HOA','-'+cm(v.tax+v.ins+v.hoa))+crow('Cash flow',cm(r.cfm),1)+'</div>'+
+     '<div>'+crow('Offer price',cm(r.P))+crow('Down ('+pc(r.dp,0)+')',cm(r.down))+crow('Seller carries',cm(r.carry))+crow('Value at balloon',cm(r.val))+crow('Your equity then','<span class="'+(r.refiOk?'g-t':'r-t')+'">'+pc(r.eq,0)+'</span>',1)+'</div></div>'+
+     cchk(r.checks)+'<div class="cverd">'+(r.refiOk?'<b class="g-t">Refinance feasible.</b> A bank lending '+Math.round((1-r.req)*100)+'% of '+cm(r.val)+' pays off the '+cm(r.bal)+' balloon.':'<b class="r-t">Refinance not feasible yet.</b> Try a longer balloon, a bigger payment or a lower price.')+'</div>'}
+  else if(CK.tab==='st'){var r=cST(v);ph('stPrice',v.asking);ph('stDown',r.equity);
+    h=(r.bal?'':'<div class="why" style="margin-bottom:8px">Loan balance and PITI start from the bot\'s estimate (90% loan at the rate when they bought). Replace them with the real numbers once you have them.</div>')+
+     cres([['Cash flow / mo',cm(r.cfm),r.cfm>=150?'g-t':'r-t'],['Cash-on-cash',pc(r.coc),tone(r,r.coc)],['Cash to enter',cm(r.entry)],["Seller's equity",pc(r.eq,0),r.eq<=.15?'g-t':r.eq>=.3?'a-t':'r-t']])+
+     '<div class="ccols"><div>'+crow('Rent kept (80%)',cm(v.rent*.8))+crow('PITI you take over','-'+cm(r.piti))+crow('HOA','-'+cm(v.hoa))+crow('Cash flow',cm(r.cfm),1)+'</div>'+
+     '<div>'+crow('Down to seller',cm(r.down))+crow('Closing (4%)',cm(r.cc))+crow('Fee + repairs',cm(v.fee+v.repairs))+crow('Cash to enter',cm(r.entry),1)+crow('Seller nets: list (-7%)',cm(r.netList))+crow('Seller nets: us (-3%)',cm(r.netUs))+'</div></div>'+cchk(r.checks)+
+     (r.eq>=.3?'<div class="cverd">The seller has <b>'+pc(r.eq,0)+'</b> equity. <a href="#" id="toHy">Hybrid fits better</a>.</div>':'')}
+  else if(CK.tab==='hy'){var r=cHY(v);ph('hyPrice',v.asking*1.1);ph('hyPay',r.autoPay);
+    h=cres([['Cash flow / mo',cm(r.cfm),r.cfm>=200?'g-t':'r-t'],['Cash-on-cash',pc(r.coc),tone(r,r.coc)],['Cash to enter',cm(r.entry)],["Seller's equity",pc(r.eq,0),r.eq>=.3?'g-t':'r-t']])+
+     '<div class="ccols"><div>'+crow('Rent kept (80%)',cm(v.rent*.8))+crow('Mortgage PITI','-'+cm(v.piti))+crow('Payment on equity','-'+cm(r.pay))+crow('HOA','-'+cm(v.hoa))+crow('Cash flow',cm(r.cfm),1)+'</div>'+
+     '<div>'+crow('Offer price',cm(r.P))+crow('Down ('+pc(r.dp,0)+')',cm(r.down))+crow('Seller-financed equity',cm(r.carry))+crow('Balloon in '+r.yrs+' yrs',cm(r.bb))+crow('Cash to enter',cm(r.entry),1)+'</div></div>'+cchk(r.checks)}
+  else {var r=cFlip(v);ph('fOffer',r.auto);
+    h=cres([['Max offer to seller',cm(r.auto),'b-t'],['Price to buyer',cm(r.toBuyer)],['All-in % of ARV',pc(r.pa),r.fits?'g-t':'r-t'],['Buyer room',cm(r.spread),r.spread>0?'g-t':'r-t']])+
+     '<div class="ccols"><div>'+crow('ARV',cm(v.arv))+crow('x '+v.fRule+'%',cm(v.arv*r.rule))+crow('Repairs','-'+cm(v.repairs))+crow('Assignment fee','-'+cm(v.fee))+crow('Closing ('+v.fClose+'%)','-'+cm(r.auto*r.cp/100))+crow('Max offer',cm(r.auto),1)+'</div>'+
+     '<div>'+crow('Your offer',cm(r.offer))+crow('Buyer pays (offer + fee)',cm(r.toBuyer))+crow('Closing',cm(r.cc))+crow('Repairs',cm(v.repairs))+crow('All-in',cm(r.allIn),1)+'</div></div>'}
+  o.innerHTML=h;var th=$('#toHy');if(th)th.onclick=function(e){e.preventDefault();CK.tab='hy';calcRender()};
+  var best=calcBest();$$('.ctab').forEach(function(b){var has=b.querySelector('.bf');if((b.dataset.ct===best)!==!!has){b.innerHTML=CTABS.filter(function(t){return t[0]===b.dataset.ct})[0][1]+(b.dataset.ct===best?'<span class="bf">BEST</span>':'')}})}
+/* theme */
+function applyTheme(t){document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('thm');if(b)b.innerHTML=t==='dark'?'&#9728;':'&#9790;';try{localStorage.setItem('qs_theme',t)}catch(e){}}
+(function(){var t='light';try{t=localStorage.getItem('qs_theme')||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}applyTheme(t);
+  document.addEventListener('click',function(e){if(e.target&&e.target.id==='thm')applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark')})})();
 function countySlug(c){return String(c||'').toLowerCase().replace(/['\u2019]/g,'').replace(/\b(county|parish|borough|municipality)\b/g,'').replace(/\./g,'').replace(/^saint\s+/,'st ').trim().replace(/\s+/g,'_')}
 function research(L){
   var full=L.Address+', '+L.City+', '+L.State+' '+L.ZIP,q=encodeURIComponent(full),cs=countySlug(L.County);
   var rec='https://publicrecords.netronline.com/state/'+encodeURIComponent(L.State)+(cs?'/county/'+encodeURIComponent(cs):'');
   var t=[['Zillow','Home page, Zestimate, history','https://www.zillow.com/homes/'+encodeURIComponent(full.replace(/,/g,''))+'_rb/'],
-    ['Zillow rent tool','Median rent and range (address copied)','https://www.zillow.com/rental-manager/price-my-rental/','rent'],
+    ['Zillow rent tool','Median rent and range'+(zEmail()?' (auto-fills)':' (address copied)'),'https://www.zillow.com/rental-manager/price-my-rental/#qsaddr='+encodeURIComponent(full)+(zEmail()?'&qsemail='+encodeURIComponent(zEmail()):''),'rent'],
     ['Google Maps','Map and Street View','https://www.google.com/maps/search/?api=1&query='+q],
     ['SpotCrime','Crime near this address','https://spotcrime.com/map?address='+q],
     ['County records','Mortgages, deeds, liens'+(L.County?' ('+L.County+')':''),rec],
     ['Realtor.com','Original listing',L['Listing URL']||('https://www.realtor.com/realestateandhomes-search/'+encodeURIComponent(L.ZIP))]];
   return '<div class="sec"><h4>Research</h4><div class="rs">'+t.map(function(x){return '<a target="_blank" rel="noopener" href="'+esc(x[2])+'"'+(x[3]?' data-copy="'+esc(full)+'"':'')+'><b>'+x[0]+'</b><span>'+esc(x[1])+'</span></a>'}).join('')+'</div>'+
-   '<p class="note">County records open the official clerk / recorder site for this county: search the owner or address there to see the recorded mortgage, lender, amount and date.</p></div>';
+   '</div>';
 }
 function analysis(L){
   var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}
@@ -476,8 +628,7 @@ function analysis(L){
     kv('Est. loan balance',L['Est Loan Balance']?money(L['Est Loan Balance']):'')+
     kv('Est. equity',L['Est Equity']!==''&&L['Est Equity']!=null?money(L['Est Equity']):'')+
     kv('Sub2 cash flow',cf!==''&&cf!=null?(cf<0?'-':'')+money(Math.abs(cf))+'/mo':'')+
-   '</div><p class="note">Estimates for ranking only. Value from Realtor.com, rent from '+esc(L['Rent Source']||'Zillow')+' adjusted for '+esc(L.Beds||'')+' beds, rates from Freddie Mac. '+
-   'Repairs: '+esc(L.Condition||'')+'. Sub2 assumes a 30-year loan at 90% of the last sale price at that month\'s average rate'+(L['Assumable Mention']==='Yes'?'; <b>listing mentions an assumable loan</b>':'')+'. Taxes and insurance use state averages. Verify before you offer.</p></div>';
+   '</div></div>';
 }
 function kv(k,v){return '<div>'+k+'<b>'+(v===''||v==null?'-':esc(v))+'</b></div>'}
 function syncLocal(n){var l=S.leads.find(function(x){return String(x['Lead ID'])===String(n['Lead ID'])});if(!l)return;S.cols.forEach(function(c){if(c in n)l[c]=n[c]});renderShell();render()}
