@@ -168,6 +168,7 @@ tbody tr:hover{background:#F8FAFF}
 .cchk span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
 .cchk .y{background:#D1FADF;color:#05603A}.cchk .n{background:#FEE4E2;color:#B42318}
 .cverd{margin-top:10px;font-size:13px;line-height:1.5}
+.dnav{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:6px}.dnav #navPos{font-size:12px;font-weight:700;color:var(--muted);min-width:70px;text-align:center}.dnav .x{float:none}.dnav button:disabled{opacity:.4;cursor:default}
 .thm{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;width:36px;height:34px;cursor:pointer;font-size:16px}
 @media(max-width:700px){.ccols{grid-template-columns:1fr}}
 .card{overflow-x:auto}
@@ -446,10 +447,13 @@ function renderSet(el){
    '<div class="form"><label class="full">Email for Zillow<input id="zEm" type="email" placeholder="you@example.com" value="'+esc(zEmail())+'"></label></div>'+
    '<p><a class="btn" target="_blank" href="https://www.tampermonkey.net/">1. Get Tampermonkey</a> <a class="btn pri" target="_blank" href="zillow-autofill.user.js">2. Install autofill</a> <button class="btn" id="zSave">3. Save email</button></p></div></div>'+
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Quo call pause</h3><p class="city" style="font-size:13px;line-height:1.5">The music pauses when a Quo call connects and comes back when it ends. One-time setup: in Quo go to <b>Settings &gt; Integrations &gt; Webhooks</b>, add this link, and tick <b>call.ringing</b>, <b>call.answered</b> and <b>call.completed</b>.</p>'+
-   '<p><button class="btn pri" id="hookCopy">Copy the Quo webhook link</button></p><div id="hookBox" class="desc" style="display:none;word-break:break-all"></div></div></div>';
+   '<p><button class="btn" id="hookCopy">Copy the Quo webhook link</button></p><div id="hookBox" class="desc" style="display:none;word-break:break-all"></div></div>'+
+   '<div class="card"><h3>Connect Quo (logs calls and texts)</h3><p class="city" style="font-size:13px;line-height:1.5">In Quo open <b>Settings &gt; API</b>, copy your API key and paste it here. The CRM then creates its own webhook and logs every Quo call and text with a lead\'s phone numbers on that lead, and pauses the music during calls.</p>'+
+   '<div class="form"><label class="full">Quo API key<input id="quoKey" type="password" autocomplete="off" placeholder="Paste the key"></label></div><p><button class="btn pri" id="quoGo">Connect Quo</button></p></div></div>';
   var myLink=function(){return location.origin+location.pathname+'#k='+KEY};
   $('#showLink').onclick=function(){var b=$('#linkBox');b.style.display=b.style.display==='none'?'block':'none';b.textContent=myLink()};
   $('#copyLink').onclick=function(){navigator.clipboard.writeText(myLink()).then(function(){toast('Private link copied')})};
+  $('#quoGo').onclick=function(){var b=this;b.disabled=true;b.textContent='Connecting...';call('connectQuo',$('#quoKey').value.trim()).then(function(r){$('#quoKey').value='';toast(r);b.textContent='Connected'}).catch(function(){b.disabled=false;b.textContent='Connect Quo'})};
   $('#hookCopy').onclick=function(){call('getCallHookUrl').then(function(u){var b=$('#hookBox');b.style.display='block';b.textContent=u;navigator.clipboard.writeText(u).then(function(){toast('Quo webhook link copied')})})};
   $('#zSave').onclick=function(){var v=$('#zEm').value.trim();try{localStorage.setItem('qs_zemail',v)}catch(e){}toast(v?'Zillow email saved':'Zillow email cleared')};
   $('#signOut').onclick=function(){try{localStorage.removeItem('qs_key')}catch(e){}KEY='';askKey()};
@@ -459,11 +463,19 @@ function renderSet(el){
 }
 
 /* ---------- lead drawer ---------- */
-function openLead(id){
-  $('#shade').classList.add('on');var d=$('#drawer');d.classList.add('on');
-  d.innerHTML='<div class="load" style="height:100%"><div><div class="spin"></div>Loading lead...</div></div>';
-  call('getLead',id).then(drawLead);
-}
+S.lc={};S.nav=[];
+function navIds(){if(S.view==='leads')return filtered().map(function(l){return String(l['Lead ID'])});
+  var seen={},out=[];$$('#v-'+S.view+' [data-id]').forEach(function(e){var x=String(e.dataset.id);if(!seen[x]){seen[x]=1;out.push(x)}});return out}
+function fetchLead(id){id=String(id);if(S.lc[id])return S.lc[id];var p=call('getLead',id);S.lc[id]=p;p.catch(function(){delete S.lc[id]});return p}
+function openLead(id,keepNav){id=String(id);if(!keepNav){S.nav=navIds();if(S.nav.indexOf(id)<0)S.nav=[id]}
+  $('#shade').classList.add('on');var d=$('#drawer');var wasOpen=d.classList.contains('on');d.classList.add('on');
+  if(wasOpen&&$('#navPos'))$('#navPos').textContent='Loading...';else d.innerHTML='<div class="load" style="height:100%"><div><div class="spin"></div>Loading lead...</div></div>';
+  fetchLead(id).then(function(L){if(S.navWant&&S.navWant!==id)return;drawLead(L);var i=S.nav.indexOf(id);[S.nav[i+1],S.nav[i-1]].forEach(function(n){if(n)fetchLead(n)})});S.navWant=id}
+function navLead(step){if(!S.cur)return;var i=S.nav.indexOf(String(S.cur['Lead ID'])),n=S.nav[i+step];if(n){snd('tap');openLead(n,true)}}
+document.addEventListener('keydown',function(e){if(!$('#drawer').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName))return;
+  if(e.key==='ArrowRight')navLead(1);else if(e.key==='ArrowLeft')navLead(-1);else if(e.key==='Escape')closeLead()});
+(function(){var x0=null;document.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('#drawer'))x0=e.touches[0].clientX},{passive:true});
+  document.addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>80)navLead(dx<0?1:-1)},{passive:true})})();
 function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');S.cur=null}
 function fixZip(z){z=String(z==null?'':z).trim();return /^\d{3,4}$/.test(z)?('00000'+z).slice(-5):z}
 function drawLead(L){
@@ -474,7 +486,7 @@ function drawLead(L){
     (offer?'We would like to submit an offer of '+money(offer)+'. ':'We would like to make a cash offer. ')+'Would your seller be open to reviewing it? Happy to send proof of funds.\n\nBest regards,\nLeo Martinez\nCo-Partner, QS Capital';
   var sms='Hi '+firstName(L['Agent Name'])+', this is Leo with QS Capital. Is '+L.Address+' still available? We are cash buyers and can close fast, as-is. Open to an offer?';
   d.innerHTML=
-  '<div class="dh"><button class="x" id="dx">&times;</button>'+
+  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="x" id="dx">&times;</button></div>'+
    '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div>'+
    '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
     '<div>Lead type<b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' + FSBO':'')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
@@ -502,24 +514,32 @@ function drawLead(L){
     '<label>Next follow up<input type="date" id="aFU"></label>'+
     '<label class="full">What happened<textarea id="aTxt" rows="3" placeholder="Spoke with agent, seller is 3 months behind, auction Jan 15. Open to offers around..."></textarea></label>'+
     '<div class="full"><button class="btn" id="aAdd">Add to timeline</button></div></div></div>'+
-   '<div class="sec"><h4>Listing agent</h4><div class="kv">'+
-    kv('Agent',L['Agent Name'])+kv('Phone',L['Agent Phone'])+kv('Email',L['Agent Email'])+kv('Office',L.Office)+kv('Broker',L.Broker)+kv('Last contact',L['Last Contact'])+'</div></div>'+
+   '<div class="sec"><h4>Contacts'+(L['Contact Edited']==='Yes'?' <span class="city" style="text-transform:none">edited by you</span>':'')+'</h4><div class="form">'+
+    '<label>Agent name<input id="cName" value="'+esc(L['Agent Name'])+'"></label><label>Agent phone<input id="cPhone" value="'+esc(L['Agent Phone'])+'"></label>'+
+    '<label>Agent email<input id="cEmail" value="'+esc(L['Agent Email'])+'"></label><label>Extra phones (comma separated)<input id="cXP" placeholder="Seller, second agent..." value="'+esc(L['Extra Phones'])+'"></label>'+
+    '<label class="full">Extra emails (comma separated)<input id="cXE" placeholder="seller@..., assistant@..." value="'+esc(L['Extra Emails'])+'"></label>'+
+    '<div class="full"><button class="btn pri" id="cSave">Save contacts</button> <span class="city">Calls, texts and emails with any of these are logged here automatically.</span></div></div>'+
+    '<div class="kv" style="margin-top:12px">'+kv('Office',L.Office)+kv('Broker',L.Broker)+kv('Last contact',L['Last Contact'])+'</div></div>'+
    '<div class="sec"><h4>Property</h4><div class="kv">'+
     kv('Beds',L.Beds)+kv('Baths',L.Baths)+kv('Sq ft',L.SqFt?Number(L.SqFt).toLocaleString():'')+kv('Year built',L['Year Built'])+kv('Type',String(L.Type||'').replace(/_/g,' '))+kv('Listed',L['List Date'])+
     kv('Price change',L['Price Change']?money(L['Price Change']):'None')+kv('First seen',L['First Seen'])+kv('Last seen',L['Last Seen'])+'</div></div>'+
    (L.Description?'<div class="sec"><h4>Listing remarks</h4><div class="desc">'+esc(L.Description)+'</div></div>':'')+
    '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
   '</div>';
-  $('#dx').onclick=closeLead;
+  $('#dx').onclick=closeLead;var ni=S.nav.indexOf(String(L['Lead ID']));$('#navPrev').disabled=ni<=0;$('#navNext').disabled=ni<0||ni>=S.nav.length-1;
+  $('#navPrev').onclick=function(){navLead(-1)};$('#navNext').onclick=function(){navLead(1)};
+  $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
+    call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
+     .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
   calcMount(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
   $$('[data-log]',d).forEach(function(a){a.addEventListener('click',function(){$('#aType').value=a.dataset.log;$('#aTxt').focus();toast('Log the '+a.dataset.log.toLowerCase()+' below when done')})});
   $('#eSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';
     call('updateLead',L['Lead ID'],{'Status':$('#eStatus').value,'Priority':$('#ePrio').value,'Follow Up':$('#eFU').value,'Offer Amount':$('#eOffer').value.replace(/[^\d.]/g,''),'Assigned To':$('#eAsg').value})
-     .then(function(n){syncLocal(n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
+     .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
-    call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
+    call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
 }
 
 /* ---------- deal calculator: same formulas as the QS Deals app ---------- */
