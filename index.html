@@ -175,7 +175,8 @@ function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catc
 var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO'};
 var RANKS={best:'Best overall',cash:'Cash offer',wholesale:'Wholesale',dscr:'DSCR rental',sub2:'Sub2 / takeover'};
 var RANKCOL={cash:'Cash Score',wholesale:'Wholesale Score',dscr:'DSCR Score',sub2:'Sub2 Score'};
-function scoreOf(l,r){r=r||S.f.rank;if(r==='best')return Math.max(+l['Cash Score']||0,+l['Wholesale Score']||0,+l['DSCR Score']||0,+l['Sub2 Score']||0);return +l[RANKCOL[r]]||0}
+function priceOff(l){var p=+l['List Price']||0,v=+l['Value Est']||0;return p>0&&v>0&&p<0.4*v}
+function scoreOf(l,r){r=r||S.f.rank;var x=r==='best'?Math.max(+l['Cash Score']||0,+l['Wholesale Score']||0,+l['DSCR Score']||0,+l['Sub2 Score']||0):(+l[RANKCOL[r]]||0);return priceOff(l)?Math.round(x/2):x}
 function scPill(v){v=Math.round(v||0);return '<span class="sc '+(v>=70?'sc-hi':v>=45?'sc-md':'sc-lo')+'">'+v+'</span>'}
 function ltBadge(t){return '<span class="lt lt-'+esc(t)+'">'+esc(TIERS[t]||t||'')+'</span>'}
 function zipMatch(z,spec){z=String(z||'').slice(0,5);return spec.split(/[\s,;]+/).filter(Boolean).some(function(p){
@@ -294,7 +295,7 @@ function table(rows,compact){
      var pc=l['Price Change'],sc=scoreOf(l),bs=l['Best Strategy'];
      var disc=(l['Value Est']&&l['List Price'])?Math.round((1-l['List Price']/l['Value Est'])*100):null;
      return '<tr data-id="'+esc(l['Lead ID'])+'">'+
-      '<td>'+ltBadge(l.Tier)+(l.FSBO==='Yes'&&l.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+'</td>'+
+      '<td>'+ltBadge(l.Tier)+(l.FSBO==='Yes'&&l.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+(priceOff(l)?' <span class="lt lt-E" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span>':'')+'</td>'+
       '<td><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span></td>'+
       '<td><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">NEW</span>':'')+(l['Listing Status']&&l['Listing Status']!=='Active'?'<span class="tag off">'+esc(String(l['Listing Status']).toUpperCase())+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+(l.Beds?' &middot; '+l.Beds+' bd / '+(l.Baths||'-')+' ba':'')+(l.SqFt?' &middot; '+Number(l.SqFt).toLocaleString()+' sqft':'')+(l.Type?' &middot; '+esc(String(l.Type).replace(/_/g,' ')):'')+'</div></td>'+
       '<td class="num">'+money(l['List Price'])+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
@@ -408,6 +409,7 @@ function drawLead(L){
   '<div class="db">'+
    research(L)+
    '<div class="sec"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
+   (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
    analysis(L)+
    '<div class="sec"><h4>Deal</h4><div class="form">'+
     '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
@@ -464,7 +466,7 @@ function analysis(L){
     kv('Value estimate',money(L['Value Est'])+(L['Value Low']?' ('+money(L['Value Low'])+' to '+money(L['Value High'])+')':''))+
     kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
     kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':'')+
-    '<div>Zillow rent<b>'+(L['Zillow Rent']?money(L['Zillow Rent'])+'/mo':'Not checked yet')+'</b>'+(L['Zillow Rent']?'<span class="city" style="display:block">'+esc(L['Zillow Rent Range']||'')+(L['Zillow Rent Range']?'. ':'')+esc(L['Zillow Rent Source']||'')+'</span>':'')+'</div>'+
+    '<div>Zillow rent<b>'+(L['Zillow Rent']?money(L['Zillow Rent'])+'/mo':(L['Zillow Rent Source']?'None available':'Not checked yet'))+'</b>'+(L['Zillow Rent']||L['Zillow Rent Source']?'<span class="city" style="display:block">'+esc(L['Zillow Rent Range']||'')+(L['Zillow Rent Range']?'. ':'')+esc(L['Zillow Rent Source']||'')+'</span>':'')+'</div>'+
     kv('DSCR',L.DSCR?L.DSCR+' (at '+L['DSCR Rate']+'%, 75% LTV)':'')+
     kv('Monthly PITIA',L.PITIA?money(L.PITIA):'')+
     kv('Repairs est.',L['Repair Est']?money(L['Repair Est']):'')+
