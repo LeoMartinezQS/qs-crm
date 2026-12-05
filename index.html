@@ -185,6 +185,21 @@ html[data-theme=dark] .cchk .n{background:#3E1715;color:#FDA29B}
 html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}
 html[data-theme=dark] .shade{background:rgba(0,0,0,.55)}
 html[data-theme=dark] .toast{background:#E8ECF4;color:#101828}
+#mp{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:35;width:min(720px,calc(100% - 20px))}
+.mp-bar{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 10px;box-shadow:0 8px 28px rgba(16,24,40,.18)}
+.mp-bar button{border:0;background:var(--bg);color:var(--ink);width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:14px;flex:0 0 auto}
+.mp-bar .mp-big{background:var(--blue);color:#fff;width:40px;height:40px}
+.mp-now{flex:1;min-width:0;line-height:1.2}.mp-now b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mp-now small{font-size:11px;color:var(--muted)}
+#mpVol{width:90px}
+.mp-lib{display:none;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:8px;box-shadow:0 8px 28px rgba(16,24,40,.18);max-height:60vh;overflow:auto}
+#mp.open .mp-lib{display:block}#mp .mp-lib{order:-1}
+#mp{display:flex;flex-direction:column-reverse}
+.mp-vid{display:flex;justify-content:center;margin-bottom:10px}
+.mp-add{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.mp-add input{flex:1;min-width:160px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);color:var(--ink)}
+.mp-row{display:flex;justify-content:space-between;align-items:center;padding:7px 8px;border-radius:8px;font-size:13px}.mp-row span{cursor:pointer;flex:1}.mp-row.on{background:var(--blue-bg);font-weight:800}
+.mp-row button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px}
+main{padding-bottom:90px}.drawer .db{padding-bottom:90px}
+@media(max-width:640px){#mpVol{display:none}}
 .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
 @media(max-width:1000px){.minis{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.top .in{flex-wrap:wrap;padding:10px 14px;gap:8px}.tabs{order:3;width:100%;overflow-x:auto}.tab{padding:7px 10px}.brand{font-size:16px}main{padding:14px}.kpis{gap:10px}.minis{grid-template-columns:1fr}.drawer .kv{grid-template-columns:1fr 1fr}}
@@ -429,10 +444,13 @@ function renderSet(el){
    '<p><button class="btn" id="showLink">Show my link</button> <button class="btn pri" id="copyLink">Copy my link</button></p><div id="linkBox" class="desc" style="display:none;word-break:break-all"></div></div>'+
    '<div class="card"><h3>Zillow rent autofill</h3><p class="city" style="font-size:13px;line-height:1.5">One-time setup: 1) install the free <b>Tampermonkey</b> browser extension, 2) click <b>Install autofill</b>, 3) enter the email Zillow should use. After that the Zillow rent tool button fills in the address and email and presses Continue for you.</p>'+
    '<div class="form"><label class="full">Email for Zillow<input id="zEm" type="email" placeholder="you@example.com" value="'+esc(zEmail())+'"></label></div>'+
-   '<p><a class="btn" target="_blank" href="https://www.tampermonkey.net/">1. Get Tampermonkey</a> <a class="btn pri" target="_blank" href="zillow-autofill.user.js">2. Install autofill</a> <button class="btn" id="zSave">3. Save email</button></p></div></div>';
+   '<p><a class="btn" target="_blank" href="https://www.tampermonkey.net/">1. Get Tampermonkey</a> <a class="btn pri" target="_blank" href="zillow-autofill.user.js">2. Install autofill</a> <button class="btn" id="zSave">3. Save email</button></p></div></div>'+
+   '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Quo call pause</h3><p class="city" style="font-size:13px;line-height:1.5">The music pauses when a Quo call connects and comes back when it ends. One-time setup: in Quo go to <b>Settings &gt; Integrations &gt; Webhooks</b>, add this link, and tick <b>call.ringing</b>, <b>call.answered</b> and <b>call.completed</b>.</p>'+
+   '<p><button class="btn pri" id="hookCopy">Copy the Quo webhook link</button></p><div id="hookBox" class="desc" style="display:none;word-break:break-all"></div></div></div>';
   var myLink=function(){return location.origin+location.pathname+'#k='+KEY};
   $('#showLink').onclick=function(){var b=$('#linkBox');b.style.display=b.style.display==='none'?'block':'none';b.textContent=myLink()};
   $('#copyLink').onclick=function(){navigator.clipboard.writeText(myLink()).then(function(){toast('Private link copied')})};
+  $('#hookCopy').onclick=function(){call('getCallHookUrl').then(function(u){var b=$('#hookBox');b.style.display='block';b.textContent=u;navigator.clipboard.writeText(u).then(function(){toast('Quo webhook link copied')})})};
   $('#zSave').onclick=function(){var v=$('#zEm').value.trim();try{localStorage.setItem('qs_zemail',v)}catch(e){}toast(v?'Zillow email saved':'Zillow email cleared')};
   $('#signOut').onclick=function(){try{localStorage.removeItem('qs_key')}catch(e){}KEY='';askKey()};
   $('#tokSave').onclick=function(){var v=$('#tok').value.trim();if(!v){toast('Paste the token first');return}
@@ -592,6 +610,66 @@ function calcOut(){var v=CK.v,o=$('#cOut');if(!o)return;var h='';
      '<div>'+crow('Your offer',cm(r.offer))+crow('Buyer pays (offer + fee)',cm(r.toBuyer))+crow('Closing',cm(r.cc))+crow('Repairs',cm(v.repairs))+crow('All-in',cm(r.allIn),1)+'</div></div>'}
   o.innerHTML=h;var th=$('#toHy');if(th)th.onclick=function(e){e.preventDefault();CK.tab='hy';calcRender()};
   var best=calcBest();$$('.ctab').forEach(function(b){var has=b.querySelector('.bf');if((b.dataset.ct===best)!==!!has){b.innerHTML=CTABS.filter(function(t){return t[0]===b.dataset.ct})[0][1]+(b.dataset.ct===best?'<span class="bf">BEST</span>':'')}})}
+/* ---------- sounds + music player + Quo call pause ---------- */
+var SND={on:true,ctx:null};try{SND.on=localStorage.getItem('qs_snd')!=='0'}catch(e){}
+function snd(kind){if(!SND.on)return;try{var c=SND.ctx||(SND.ctx=new (window.AudioContext||window.webkitAudioContext)());var t=c.currentTime;
+  var notes={tap:[[880,.05]],ok:[[660,.08],[990,.12]],open:[[520,.06],[780,.09]],call:[[740,.08],[740,.08]]}[kind]||[[880,.05]],at=t;
+  notes.forEach(function(n){var o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=n[0];g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.12,at+.01);g.gain.exponentialRampToValueAtTime(.0001,at+n[1]);o.connect(g);g.connect(c.destination);o.start(at);o.stop(at+n[1]+.02);at+=n[1]*.8})}catch(e){}}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button,.tab,.ctab,.rs a,a.btn,tbody tr,.mini .r,.kpi');if(!b||b.closest('#mp'))return;
+  snd(/eSave|aAdd/.test(b.id)?'ok':b.matches('tbody tr,.mini .r')?'open':b.dataset&&b.dataset.log==='Call'?'call':'tap')},true);
+var MP={list:[],i:0,vol:60,yt:null,ytReady:false,audio:new Audio(),playing:false,byCall:false,lastCall:0};
+var LANA={type:'ytlist',id:'PLxA687tYuMWgH0K2CzBceLgba5GmKqAfB',title:'Lana Del Rey: the best of'};
+try{var sv=JSON.parse(localStorage.getItem('qs_mp')||'null');if(sv){MP.list=sv.list||[];MP.i=sv.i||0;MP.vol=sv.vol==null?60:sv.vol}}catch(e){}
+if(!MP.list.length)MP.list=[LANA];
+function mpSave(){try{localStorage.setItem('qs_mp',JSON.stringify({list:MP.list,i:MP.i,vol:MP.vol}))}catch(e){}}
+var IDB=null;function idb(){return IDB||(IDB=new Promise(function(res,rej){var r=indexedDB.open('qs_music',1);r.onupgradeneeded=function(){r.result.createObjectStore('songs')};r.onsuccess=function(){res(r.result)};r.onerror=rej}))}
+function idbPut(k,blob){return idb().then(function(db){return new Promise(function(res,rej){var t=db.transaction('songs','readwrite');t.objectStore('songs').put(blob,k);t.oncomplete=res;t.onerror=rej})})}
+function idbGet(k){return idb().then(function(db){return new Promise(function(res,rej){var q=db.transaction('songs').objectStore('songs').get(k);q.onsuccess=function(){res(q.result)};q.onerror=rej})})}
+function idbDel(k){return idb().then(function(db){db.transaction('songs','readwrite').objectStore('songs').delete(k)})}
+function ytParse(u){u=String(u||'').trim();var l=u.match(/[?&]list=([\w-]+)/),v=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
+  if(l&&!v)return {type:'ytlist',id:l[1],title:'YouTube playlist'};if(v)return {type:'yt',id:v[1],title:'YouTube video'};if(/^[\w-]{11}$/.test(u))return {type:'yt',id:u,title:'YouTube video'};if(/^PL[\w-]+$/.test(u))return {type:'ytlist',id:u,title:'YouTube playlist'};return null}
+function mpUI(){var b=document.getElementById('mp');if(b)return b;b=document.createElement('div');b.id='mp';
+  b.innerHTML='<div class="mp-bar"><button id="mpPrev" title="Previous">&#9198;</button><button id="mpPlay" class="mp-big" title="Play / pause">&#9654;</button><button id="mpNext" title="Next">&#9197;</button>'+
+   '<div class="mp-now"><b id="mpTitle">Music</b><small id="mpSub">Click play to start</small></div><input id="mpVol" type="range" min="0" max="100"><button id="mpLib" title="Playlist">&#9776;</button><button id="mpSnd" title="Click sounds"></button></div>'+
+   '<div class="mp-lib" id="mpPanel"><div class="mp-vid"><div id="mpYT"></div></div><div class="mp-add"><input id="mpUrl" placeholder="Paste a YouTube song or playlist link"><button class="btn sm pri" id="mpAdd">Add</button>'+
+   '<button class="btn sm" id="mpUp">Upload songs</button><input id="mpFile" type="file" accept="audio/*" multiple hidden></div>'+
+   '<div class="mp-add"><input id="mpQ" placeholder="Search YouTube for a song or artist"><button class="btn sm" id="mpSearch">Search on YouTube</button><button class="btn sm" id="mpLana">+ Lana Del Rey</button></div>'+
+   '<div id="mpList"></div><p class="city" style="font-size:12px;margin:8px 0 0">Music pauses by itself when a Quo call connects and starts again when it ends.</p></div>';
+  document.body.appendChild(b);
+  $('#mpVol').value=MP.vol;$('#mpVol').oninput=function(){MP.vol=+this.value;MP.audio.volume=MP.vol/100;if(MP.ytReady)MP.yt.setVolume(MP.vol);mpSave()};
+  $('#mpPlay').onclick=function(){MP.byCall=false;MP.playing?mpPause():mpPlay()};$('#mpNext').onclick=function(){mpStep(1)};$('#mpPrev').onclick=function(){mpStep(-1)};
+  $('#mpLib').onclick=function(){b.classList.toggle('open')};
+  var sb=$('#mpSnd');var sl=function(){sb.innerHTML=SND.on?'&#128276;':'&#128277;';sb.title=SND.on?'Click sounds on':'Click sounds off'};sl();sb.onclick=function(){SND.on=!SND.on;try{localStorage.setItem('qs_snd',SND.on?'1':'0')}catch(e){}sl();snd('tap')};
+  $('#mpAdd').onclick=function(){var it=ytParse($('#mpUrl').value);if(!it){toast('Paste a YouTube video or playlist link');return}MP.list.push(it);$('#mpUrl').value='';mpSave();mpList();toast('Added to your playlist')};
+  $('#mpSearch').onclick=function(){var q=$('#mpQ').value.trim();if(!q)return;window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(q),'_blank');toast('Copy the link of the song you like, then paste it above')};
+  $('#mpLana').onclick=function(){MP.list.push(Object.assign({},LANA));mpSave();mpList()};
+  $('#mpUp').onclick=function(){$('#mpFile').click()};
+  $('#mpFile').onchange=function(){var fs=[].slice.call(this.files);Promise.all(fs.map(function(f){var k='f'+Date.now()+Math.random().toString(36).slice(2,7);return idbPut(k,f).then(function(){MP.list.push({type:'file',id:k,title:f.name.replace(/\.[^.]+$/,'')})})})).then(function(){mpSave();mpList();toast(fs.length+' song'+(fs.length>1?'s':'')+' added')}).catch(function(){toast('Could not save that file')})};
+  MP.audio.onended=function(){mpStep(1)};mpList();mpLoadYT();return b}
+function mpList(){var el=$('#mpList');if(!el)return;el.innerHTML=MP.list.map(function(it,i){return '<div class="mp-row'+(i===MP.i?' on':'')+'"><span data-play="'+i+'">'+(it.type==='file'?'&#127925; ':it.type==='ytlist'?'&#9776; ':'&#9654; ')+esc(it.title)+'</span><button data-del="'+i+'" title="Remove">&times;</button></div>'}).join('')||'<div class="city">Your playlist is empty.</div>';
+  $$('[data-play]',el).forEach(function(s){s.onclick=function(){MP.i=+s.dataset.play;mpSave();mpPlay(true)}});
+  $$('[data-del]',el).forEach(function(d){d.onclick=function(){var i=+d.dataset.del,it=MP.list[i];if(it.type==='file')idbDel(it.id);MP.list.splice(i,1);if(MP.i>=MP.list.length)MP.i=0;mpSave();mpList()}})}
+function mpLoadYT(){if(window.YT&&YT.Player){mkYT();return}window.onYouTubeIframeAPIReady=mkYT;var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
+function mkYT(){MP.yt=new YT.Player('mpYT',{width:240,height:135,playerVars:{playsinline:1,rel:0},events:{onReady:function(){MP.ytReady=true;MP.yt.setVolume(MP.vol)},
+  onStateChange:function(e){var it=MP.list[MP.i];if(e.data===1){var d=MP.yt.getVideoData();if(d&&d.title){$('#mpTitle').textContent=d.title;if(it&&it.type==='yt'&&it.title==='YouTube video'){it.title=d.title;mpSave();mpList()}}}
+   if(e.data===0&&it&&(it.type==='yt'||MP.yt.getPlaylistIndex()>=MP.yt.getPlaylist().length-1))mpStep(1)},onError:function(){var it=MP.list[MP.i];if(it&&it.type==='ytlist')MP.yt.nextVideo();else mpStep(1)}}})}
+function mpSet(p){MP.playing=p;var b=$('#mpPlay');if(b)b.innerHTML=p?'&#10074;&#10074;':'&#9654;'}
+function mpPlay(fresh){mpUI();var it=MP.list[MP.i];if(!it){toast('Add a song first');return}
+  $('#mpSub').textContent=MP.byCall?'On a call':(it.type==='file'?'Your upload':it.type==='ytlist'?'YouTube playlist':'YouTube');$('#mpTitle').textContent=it.title;mpList();
+  if(it.type==='file'){if(MP.ytReady)MP.yt.pauseVideo();if(fresh||MP.audio.dataset.k!==it.id){idbGet(it.id).then(function(bl){if(!bl){toast('That upload is missing');return}MP.audio.src=URL.createObjectURL(bl);MP.audio.dataset.k=it.id;MP.audio.volume=MP.vol/100;MP.audio.play()})}else MP.audio.play();mpSet(true);return}
+  MP.audio.pause();if(!MP.ytReady){setTimeout(function(){mpPlay(fresh)},700);return}
+  if(fresh||MP.cur!==it.id){MP.cur=it.id;if(it.type==='ytlist')MP.yt.loadPlaylist({list:it.id,listType:'playlist'});else MP.yt.loadVideoById(it.id)}else MP.yt.playVideo();mpSet(true)}
+function mpPause(){MP.audio.pause();if(MP.ytReady)MP.yt.pauseVideo();mpSet(false)}
+function mpStep(d){var it=MP.list[MP.i];if(it&&it.type==='ytlist'&&MP.ytReady&&d>0&&MP.yt.getPlaylistIndex()<MP.yt.getPlaylist().length-1){MP.yt.nextVideo();return}
+  if(it&&it.type==='ytlist'&&MP.ytReady&&d<0&&MP.yt.getPlaylistIndex()>0){MP.yt.previousVideo();return}
+  if(!MP.list.length)return;MP.i=(MP.i+d+MP.list.length)%MP.list.length;mpSave();mpPlay(true)}
+/* Quo call watcher: pause on call.answered, resume on call.completed */
+function callTick(){if(!KEY||(!MP.playing&&!MP.byCall))return;
+  call('getCallState').then(function(c){if(!c||!c.at||c.at<=MP.lastCall)return;var first=!MP.lastCall;MP.lastCall=c.at;if(first&&Date.now()-c.at>60000)return;
+   if(c.state==='live'&&MP.playing){MP.byCall=true;mpPause();$('#mpSub').textContent='On a call: paused';toast('Call connected. Music paused')}
+   else if(c.state==='ended'&&MP.byCall){MP.byCall=false;setTimeout(function(){mpPlay()},1200);toast('Call ended. Music back on')}}).catch(function(){})}
+setInterval(callTick,4000);
+setTimeout(mpUI,1500);
 /* theme */
 function applyTheme(t){document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('thm');if(b)b.innerHTML=t==='dark'?'&#9728;':'&#9790;';try{localStorage.setItem('qs_theme',t)}catch(e){}}
 (function(){var t='light';try{t=localStorage.getItem('qs_theme')||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}applyTheme(t);
