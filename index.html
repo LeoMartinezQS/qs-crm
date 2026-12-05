@@ -439,7 +439,7 @@ function drawLead(L){
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
     call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
 }
-function countySlug(c){return String(c||'').toLowerCase().replace(/\b(county|parish|borough|municipality)\b/g,'').replace(/\./g,'').replace(/^saint\s+/,'st ').trim().replace(/\s+/g,'_')}
+function countySlug(c){return String(c||'').toLowerCase().replace(/['\u2019]/g,'').replace(/\b(county|parish|borough|municipality)\b/g,'').replace(/\./g,'').replace(/^saint\s+/,'st ').trim().replace(/\s+/g,'_')}
 function research(L){
   var full=L.Address+', '+L.City+', '+L.State+' '+L.ZIP,q=encodeURIComponent(full),cs=countySlug(L.County);
   var rec='https://publicrecords.netronline.com/state/'+encodeURIComponent(L.State)+(cs?'/county/'+encodeURIComponent(cs):'');
@@ -485,7 +485,9 @@ $('#shade').onclick=closeLead;
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLead()});
 $('#syncBtn').onclick=function(){var b=this;b.disabled=true;b.textContent='Syncing...';
   call('syncNow').then(function(r){toast(r);return load()}).finally(function(){b.disabled=false;b.innerHTML='&#8635; Sync'})};
-if(KEY)load().catch(function(){});else askKey();
+function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.length&&n<2)boot(n+1)},60000);load().then(function(){done=true},function(e){done=true;if(/Access denied/.test(String(e&&e.message)))return;if(n<2){setTimeout(function(){boot(n+1)},2000);return}
+  if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
+if(KEY)boot();else askKey();
 </script>
 </body>
 </html>
