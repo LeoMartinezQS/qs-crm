@@ -91,7 +91,7 @@ table{width:100%;border-collapse:collapse}
 .cpempty{display:flex;align-items:center;gap:16px;justify-content:space-between;border:1px dashed var(--line);border-radius:12px;padding:14px 16px}.cpempty b{display:block;font-size:14px}.cpempty span{font-size:13px;color:var(--muted)}
 .cperr{margin-top:10px;background:#FEF3F2;color:#B42318;border-radius:10px;padding:8px 12px;font-size:13px}.cpnote{margin:8px 0;background:#FFFAEB;color:#93370D;border-radius:10px;padding:8px 12px;font-size:13px}
 .cpstat{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;font-weight:700}.spin.sm{width:14px;height:14px;border-width:2px;margin:0}
-.cpcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}.cpc{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.cpc small{display:block;font-size:11px;color:var(--muted);font-weight:700}.cpc b{display:block;font-size:20px;margin:2px 0}.cpc span{font-size:11.5px;color:var(--muted)}.cpc.main{background:rgba(21,94,239,.06);border-color:rgba(21,94,239,.35)}.cpc.main b{font-size:24px;color:var(--blue)}
+.cpcards{display:grid;grid-template-columns:minmax(150px,1.35fr) repeat(4,minmax(100px,1fr));gap:8px;margin:10px 0}.cpc{min-width:0}.cpc b{white-space:nowrap}.cpc{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.cpc small{display:block;font-size:11px;color:var(--muted);font-weight:700}.cpc b{display:block;font-size:20px;margin:2px 0}.cpc span{font-size:11.5px;color:var(--muted)}.cpc.main{background:rgba(21,94,239,.06);border-color:rgba(21,94,239,.35)}.cpc.main b{font-size:24px;color:var(--blue)}@media(max-width:720px){.cpcards{grid-template-columns:repeat(2,minmax(0,1fr))}.cpc.main{grid-column:1/-1}}
 .cpflt{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 16px;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 .cpsl label{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted)}.cpsl label b{color:var(--ink)}.cpsl input{width:100%;accent-color:var(--blue)}
 .cpg{display:flex;align-items:center;gap:6px;font-size:12px}.cpg label{min-width:82px;font-weight:700;color:var(--muted)}.cpg select,.cpg input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px 6px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}.cpg span{color:var(--muted)}
@@ -114,7 +114,7 @@ table{width:100%;border-collapse:collapse}
 .cpleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--muted);margin:-6px 0 12px}.cpleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .cpbox{min-width:0}.cprep{table-layout:fixed}.cprep td:first-child,.cprep td:first-child span{white-space:normal;overflow-wrap:anywhere}.cprep td:last-child{width:128px}.cpcols>*{min-width:0}
 .cpfull{position:fixed;inset:0;z-index:40;background:var(--bg,#F5F7FB);overflow-y:auto;padding:20px 28px 110px;outline:0}.cpfull .cpin2{max-width:1400px;margin:0 auto}
-.cpfull .cphd h4{font-size:16px!important;color:var(--ink)}.cpfull .cpmap{height:440px}.cpfull .cpc b{font-size:24px}
+.drawer.full{width:100%!important;box-shadow:none}.drawer.full .dh>*,.drawer.full .db>*{max-width:1240px;margin-left:auto;margin-right:auto}.drawer.full .cpmap{height:440px}.drawer.full .cpc b{font-size:24px}.drawer.full .cpc.main b{font-size:28px}
 .cpg2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:start}.cpg2>*{min-width:0}.cpg2 .cpdeal,.cpg2 .cpbox,.cpg2 .cpsec{margin-bottom:0}.cpg2>.cpbox{height:100%}
 .cpg2 .cpstack>*+*{margin-top:14px}
 @media(max-width:980px){.cpg2{grid-template-columns:1fr}.cpfull{padding:14px 14px 110px}}
@@ -556,6 +556,8 @@ document.addEventListener('keydown',function(e){var ae=document.activeElement||{
   if(e.key==='ArrowRight')navLead(1);else if(e.key==='ArrowLeft')navLead(-1);else if(e.key==='Escape')closeLead()});
 (function(){var x0=null;document.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('#drawer'))x0=e.touches[0].clientX},{passive:true});
   document.addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>80)navLead(dx<0?1:-1)},{passive:true})})();
+function leadFull(on){S.fullLead=!!on;try{localStorage.setItem('qs_full',on?'1':'')}catch(e){}var d=$('#drawer');d.classList.toggle('full',S.fullLead);var b=$('#dFull');if(b)b.innerHTML=S.fullLead?'&#10530; Exit full page':'&#10530; Full page';if(CP.data)compRender()}
+try{S.fullLead=localStorage.getItem('qs_full')==='1'}catch(e){}
 function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');S.cur=null}
 function fixZip(z){z=String(z==null?'':z).trim();return /^\d{3,4}$/.test(z)?('00000'+z).slice(-5):z}
 function drawLead(L){
@@ -566,7 +568,7 @@ function drawLead(L){
     (offer?'We would like to submit an offer of '+money(offer)+'. ':'We would like to make a cash offer. ')+'Would your seller be open to reviewing it? Happy to send proof of funds.\n\nBest regards,\nLeo Martinez\nCo-Partner, QS Capital';
   var sms='Hi '+firstName(L['Agent Name'])+', this is Leo with QS Capital. Is '+L.Address+' still available? We are cash buyers and can close fast, as-is. Open to an offer?';
   d.innerHTML=
-  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="x" id="dx">&times;</button></div>'+
+  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'&#10530; Exit full page':'&#10530; Full page')+'</button><button class="x" id="dx">&times;</button></div>'+
    '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div>'+
    '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
     '<div>Lead type<b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' + FSBO':'')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
@@ -607,6 +609,7 @@ function drawLead(L){
    (L.Description?'<div class="sec"><h4>Listing remarks</h4><div class="desc">'+esc(L.Description)+'</div></div>':'')+
    '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
   '</div>';
+  d.classList.toggle('full',!!S.fullLead);$('#dFull').onclick=function(){leadFull(!S.fullLead)};
   $('#dx').onclick=closeLead;var ni=S.nav.indexOf(String(L['Lead ID']));$('#navPrev').disabled=ni<=0;$('#navNext').disabled=ni<0||ni>=S.nav.length-1;
   $('#navPrev').onclick=function(){navLead(-1)};$('#navNext').onclick=function(){navLead(1)};
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
@@ -755,15 +758,15 @@ function arvFrom(comps,s,f0){var f=Object.assign({},f0),pick=function(){return c
   if(f.auto){[[1,9],[1.5,12],[2,12],[3,18],[3,24]].forEach(function(st){if(used.length>=3)return;f.dist=Math.max(f.dist,st[0]);f.months=Math.max(f.months,st[1]);used=pick();wid.push(f.dist+' mi / '+f.months+' mo')})}
   if(!used.length)return {n:0,used:[],f:f,wid:wid};
   var pw=used.map(function(c){return [c.ppsf,cpW(c,s)]}),ren=used.filter(function(c){return c.renovated}).map(function(c){return [c.ppsf,cpW(c,s)]}),base=ren.length>=2?ren:pw;
-  var ap=ren.length>=2?wq(ren,.5):wq(pw,.75),sq=+s.sqft,r1=function(x){return Math.round(x/1000)*1000},o;
+  var ap=ren.length>=2?Math.max(wq(ren,.5),wq(pw,.75)):wq(pw,.75),sq=+s.sqft,r1=function(x){return Math.round(x/1000)*1000},o;
   if(sq)o={arv:r1(ap*sq),low:r1(wq(base,.25)*sq),high:r1(wq(base,.9)*sq),asis:r1(wq(pw,.5)*sq)};
   else{var pr=used.map(function(c){return [c.price,cpW(c,s)]});o={arv:r1(wq(pr,.75)),low:r1(wq(pr,.25)),high:r1(wq(pr,.9)),asis:r1(wq(pr,.5))}}
-  o.low=Math.min(o.low,o.arv);o.high=Math.max(o.high,o.arv);
+  o.low=Math.min(Math.max(o.low,o.asis),o.arv);o.high=Math.max(o.high,o.arv);
   var ds=used.map(function(c){return c.dist}).sort(function(a,b){return a-b}),ms=used.map(function(c){return monthsAgo(c.sold)}).sort(function(a,b){return a-b}),md=ds[ds.length>>1],mm=ms[ms.length>>1];
   return Object.assign(o,{n:used.length,nRen:ren.length,ppsf:ap,md:md,mm:mm,conf:used.length>=6&&md<=.5&&mm<=6?'High':used.length>=3&&md<=1.5?'Medium':'Low',used:used,f:f,wid:wid})}
 function cpLoad(){var sv={};try{sv=JSON.parse(localStorage.getItem(cpKey())||'{}')}catch(e){}return sv}
 function cpSave(){try{localStorage.setItem(cpKey(),JSON.stringify({f:CP.f,pct:CP.pct,fee:CP.fee,rep:CP.rep,off:CP.off}))}catch(e){}}
-function cpEl(){return CP.full?$('#cpFullIn'):$('#compSec')}
+function cpEl(){return $('#compSec')}
 function cpOpenFull(){if(!CP.data)return;var o=$('#cpFull');if(!o){o=document.createElement('div');o.id='cpFull';o.className='cpfull';o.tabIndex=-1;o.innerHTML='<div class="cpin2" id="cpFullIn"></div>';document.body.appendChild(o)}
   CP.full=1;document.body.style.overflow='hidden';compRender();o.scrollTop=0;o.focus({preventScroll:true})}
 function cpCloseFull(){var o=$('#cpFull');if(o)o.remove();document.body.style.overflow='';if(CP.full){CP.full=0;if(CP.data)compRender()}}
@@ -814,10 +817,10 @@ function compRender(){var el=cpEl(),d=CP.data;if(!el||!d)return;var s=d.subject|
   var nopt=function(lo,hi,st){var o=[['','Any']];for(var x=lo;x<=hi;x+=st)o.push([x,x]);return o};
   var inR=d.comps.filter(function(c){return c.dist==null||c.dist<=a.f.dist+1e-9||usedSet[c.address+'|'+c.sold]}),others=inR.filter(function(c){return !usedSet[c.address+'|'+c.sold]}),shown=(a.used||[]).concat(CP.all?others:others.slice(0,Math.max(0,60-(a.used||[]).length))).sort(function(x,y){return (x.dist||0)-(y.dist||0)});
   var B={};
-  B.head='<div class="cphd"><div><h4>Sold comps</h4><span class="city">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months &middot; pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span></div><div class="cphb">'+(CP.full?'<button class="btn sm" id="cpFullX">&#10005; Close full page</button>':'<button class="btn sm" id="cpFullO" title="Open the comps as a full page">&#10530; Full page</button>')+'<button class="btn sm" id="cpPull">&#8635; Refresh</button></div></div>';
+  B.head='<div class="cphd"><div><h4>Sold comps</h4><span class="city">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months &middot; pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span></div><div class="cphb">'+'<button class="btn sm" id="cpPull">&#8635; Refresh</button></div></div>';
   B.notes=(d.errors&&d.errors.length?'<div class="cperr">'+d.errors.map(esc).join('<br>')+'</div>':'')+(d.price_note?'<div class="cpnote">'+esc(d.price_note)+'</div>':'')+(a.wid&&a.wid.length?'<div class="cpnote">Fewer than 3 comps matched your filters, so the search widened to <b>'+esc(a.f.dist+' mi / '+a.f.months+' months')+'</b>. Turn off "Auto-widen" to keep your exact filters.</div>':'');
   B.cards='<div class="cpcards">'+
-    '<div class="cpc main"><small>ARV (after repair value)</small><b>'+cm(a.arv)+'</b><span>'+(a.n?cm(a.low)+' to '+cm(a.high):'Not enough comps')+'</span></div>'+
+    '<div class="cpc main"><small>ARV &middot; after repairs</small><b>'+cm(a.arv)+'</b><span>'+(a.n?cm(a.low)+' to '+cm(a.high):'Not enough comps')+'</span></div>'+
     '<div class="cpc"><small>As-is value</small><b>'+cm(a.asis)+'</b><span>median of the comps used</span></div>'+
     '<div class="cpc"><small>Comps used</small><b>'+(a.n||0)+'</b><span>'+(a.nRen||0)+' renovated &middot; $'+(a.ppsf?a.ppsf.toFixed(0):'-')+'/sqft</span></div>'+
     '<div class="cpc"><small>Confidence</small><b class="'+(a.conf==='High'?'g-t':a.conf==='Medium'?'a-t':'r-t')+'">'+(a.conf||'-')+'</b><span>'+(a.n?'median '+a.md.toFixed(2)+' mi, '+a.mm.toFixed(1)+' mo ago':'')+'</span></div>'+
@@ -867,9 +870,9 @@ function compRender(){var el=cpEl(),d=CP.data;if(!el||!d)return;var s=d.subject|
     shown.map(function(c){var k=c.address+'|'+c.sold,u=usedSet[k],tags=[];if(c.self)tags.push('<span class="tg">This property</span>');if(c.renovated)tags.push('<span class="tg g" title="'+esc(c.renovated)+'">Renovated</span>');if(c.distressed)tags.push('<span class="tg r" title="'+esc(c.distressed)+'">Distressed</span>');if(!c.mls)tags.push('<span class="tg" title="Public record sale, no MLS listing">Public record</span>');if(s.type&&c.type&&c.type!==s.type)tags.push('<span class="tg">'+esc(String(c.type).replace(/_/g,' '))+'</span>');
       return '<tr class="'+(u?'use':'')+'" data-k="'+esc(k)+'"><td><input type="checkbox" data-ck="'+esc(k)+'"'+(CP.off[k]?'':' checked')+(c.self?' disabled':'')+'></td><td><b>'+esc(c.address)+'</b><span>'+esc(c.city)+' '+esc(c.zip)+'</span></td><td>'+esc(c.sold)+'</td><td><b>'+cm(c.price)+'</b>'+(c.price_src==='list'?'<span title="Sale price is private in this state; last list price shown">list price</span>':'')+'</td><td>'+(c.ppsf?'$'+Math.round(c.ppsf):'-')+'</td><td>'+(c.beds!=null?c.beds:'-')+'/'+(c.baths!=null?c.baths:'-')+'</td><td>'+(c.sqft?Number(c.sqft).toLocaleString():'-')+'</td><td>'+(c.year||'-')+'</td><td>'+(c.dist!=null?c.dist.toFixed(2):'-')+'</td><td>'+tags.join(' ')+'</td><td class="lk">'+cpLinks(c)+'</td></tr>'}).join('')+
    '</tbody></table></div>'+(inR.length>shown.length&&!CP.all?'<button class="btn sm" id="cpAll">Show all '+inR.length+' sales in range</button>':'')+
-   '<div class="cpsrc">Source: '+esc(d.source||'Realtor.com sold records')+'. Every row links to its sold record so you can check it. ARV uses the median $/sqft of renovated comps when there are 2 or more, otherwise the 75th percentile of all comps used, weighted toward the closest, newest and most similar sales.</div>'+'</div>';
+   '<div class="cpsrc">Source: '+esc(d.source||'Realtor.com sold records')+'. Every row links to its sold record so you can check it. ARV uses the higher of the median $/sqft of renovated comps (when there are 2 or more) and the 75th percentile of all comps used, so it is never below the as-is value, weighted toward the closest, newest and most similar sales.</div>'+'</div>';
   var TABS=[['deal','Offer numbers'],['comps','Comps & map ('+(a.n||0)+')'],['rep','Repairs'],['buy','Buyers & odds']];if(!CP.tab)CP.tab='deal';
-  if(CP.full){var ph=$('#compSec');if(ph)ph.innerHTML='<div class="cphd"><div><h4>Sold comps</h4><span class="city">Open in full page view</span></div><div class="cphb"><button class="btn sm" id="cpFullB">Show here instead</button></div></div>';
+  if($('#drawer').classList.contains('full')){var ph=null;if(ph)ph.innerHTML='<div class="cphd"><div><h4>Sold comps</h4><span class="city">Open in full page view</span></div><div class="cphb"><button class="btn sm" id="cpFullB">Show here instead</button></div></div>';
     el.innerHTML=B.head+B.notes+B.cards+'<div class="cpg2"><div class="cpstack">'+B.flt+'<div>'+B.map+'</div></div><div>'+B.deal+'</div></div><div class="cpg2">'+B.rep+B.buy+'</div>'+B.tbl}
   else el.innerHTML=B.head+B.notes+B.cards+'<div class="cptabs">'+TABS.map(function(t){return '<button data-cpt="'+t[0]+'"'+(CP.tab===t[0]?' class="on"':'')+'>'+t[1]+'</button>'}).join('')+'</div>'+
     (CP.tab==='comps'?B.flt+B.map+B.tbl:CP.tab==='rep'?B.rep:CP.tab==='buy'?B.buy:B.deal);
