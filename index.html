@@ -87,6 +87,27 @@ table{width:100%;border-collapse:collapse}
 .dbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dbtns button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
 .dbtns button:hover{border-color:var(--blue);color:var(--blue)}.dbtns button.dead:hover{border-color:#D92D20;color:#D92D20}.dbtns button.busy{opacity:.6}.dsep{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-left:4px}
 .dispo input{margin-top:8px;width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}
+.cpempty{display:flex;align-items:center;gap:16px;justify-content:space-between;border:1px dashed var(--line);border-radius:12px;padding:14px 16px}.cpempty b{display:block;font-size:14px}.cpempty span{font-size:13px;color:var(--muted)}
+.cperr{margin-top:10px;background:#FEF3F2;color:#B42318;border-radius:10px;padding:8px 12px;font-size:13px}.cpnote{margin:8px 0;background:#FFFAEB;color:#93370D;border-radius:10px;padding:8px 12px;font-size:13px}
+.cpstat{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;font-weight:700}.spin.sm{width:14px;height:14px;border-width:2px;margin:0}
+.cpcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}.cpc{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.cpc small{display:block;font-size:11px;color:var(--muted);font-weight:700}.cpc b{display:block;font-size:20px;margin:2px 0}.cpc span{font-size:11.5px;color:var(--muted)}.cpc.main{background:rgba(21,94,239,.06);border-color:rgba(21,94,239,.35)}.cpc.main b{font-size:24px;color:var(--blue)}
+.cpflt{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 16px;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.cpsl label{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted)}.cpsl label b{color:var(--ink)}.cpsl input{width:100%;accent-color:var(--blue)}
+.cpg{display:flex;align-items:center;gap:6px;font-size:12px}.cpg label{min-width:82px;font-weight:700;color:var(--muted)}.cpg select,.cpg input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px 6px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}.cpg span{color:var(--muted)}
+.cpchk{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px}
+.cpmap{height:300px;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px;z-index:0;position:relative}
+.cpdeal{border:1px solid rgba(21,94,239,.35);border-radius:12px;padding:12px;margin-bottom:12px;background:rgba(21,94,239,.03)}.cph{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;margin:2px 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.cph span{text-transform:none;font-weight:600;color:var(--muted);letter-spacing:0}
+.cpin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.cpin label{font-size:12px;font-weight:700;color:var(--muted)}.cpin input{display:block;width:100%;margin-top:3px;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;font-weight:700;font-size:14px;background:var(--card);color:var(--ink)}
+.cprow{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:8px 0}.cprow div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}.cprow small{display:block;font-size:11px;color:var(--muted);font-weight:700}.cprow b{display:block;font-size:18px}.cprow span{font-size:11px;color:var(--muted)}
+.cptake{font-size:13.5px;line-height:1.55;margin:10px 0}.cpai{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.cpcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px}.cpbox{border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px}.cpbox ul{margin:6px 0 0;padding-left:18px}.cpbox li{margin:3px 0}.cpbig{font-size:20px;font-weight:800}.cpsub{font-size:11px;font-weight:800;text-transform:uppercase;color:var(--muted);margin-top:10px}
+.cprep{width:100%;margin-top:8px;border-collapse:collapse}.cprep td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}.cprep td span{display:block;font-size:11.5px;color:var(--muted)}.cprep td:last-child{text-align:right;white-space:nowrap;font-weight:700}
+.cpph{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:10px}.cpph img{width:100%;height:64px;object-fit:cover;border-radius:6px;display:block}
+.cplk{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}.cplk b{font-size:18px}.cplk span{font-size:11px;color:var(--muted);margin-right:8px}
+.cptbl{overflow-x:auto;border:1px solid var(--line);border-radius:12px}.cptbl table{width:100%;border-collapse:collapse;font-size:12.5px}.cptbl th{position:static;text-align:left;font-size:11px;color:var(--muted);padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.cptbl td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.cptbl td span{display:block;font-size:11px;color:var(--muted)}.cptbl tr.use{background:rgba(18,183,106,.08)}.cptbl tr.use td:nth-child(2) b{color:#067647}
+.lk a{margin-right:6px;font-weight:700;font-size:12px}.tg{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#F2F4F7;color:#344054;margin:1px}.tg.g{background:#ECFDF3;color:#067647}.tg.r{background:#FEF3F2;color:#B42318}
+.cpsrc{font-size:11.5px;color:var(--muted);margin-top:8px}
+html[data-theme=dark] .tg{background:#1D2939;color:#D0D5DD}html[data-theme=dark] .cperr{background:#3B1514;color:#FDA29B}html[data-theme=dark] .cpnote{background:#3A2A0C;color:#FEC84B}
 tbody tr{contain:layout style}
 .drawer{will-change:transform;contain:layout paint}.db{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 th{position:sticky;top:0;background:#F9FAFB;text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
@@ -547,6 +568,7 @@ function drawLead(L){
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
    research(L)+
+   '<div class="sec" id="compSec"></div>'+
    '<div class="sec" id="calcSec"></div>'+
    analysis(L)+
    '<div class="sec"><h4>Deal</h4><div class="form">'+
@@ -578,7 +600,7 @@ function drawLead(L){
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
-  calcMount(L);
+  calcMount(L);compMount(L);
   $('#sendOffer').onclick=function(){openOffer(L)};wireDispo(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
@@ -699,6 +721,171 @@ function snd(kind){if(!SND.on)return;try{var c=SND.ctx||(SND.ctx=new (window.Aud
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button,.tab,.ctab,.rs a,a.btn,tbody tr,.mini .r,.kpi');if(!b||b.closest('#mp'))return;
   snd(/eSave|aAdd/.test(b.id)?'ok':b.matches('tbody tr,.mini .r')?'open':b.dataset&&b.dataset.log==='Call'?'call':'tap')},true);
 
+
+/* ---------- SOLD COMPS: recorded sales, live filters, map, ARV, wholesale numbers ---------- */
+var CP={};
+function cpKey(){return 'qs_comp_'+CP.id}
+function monthsAgo(d){var a=new Date(S.today+'T12:00:00'),b=new Date(String(d).slice(0,10)+'T12:00:00');return (a-b)/864e5/30.44}
+function cpDefaults(s){var b=+s.beds,ba=+s.baths,sq=+s.sqft,yr=+s.year;
+  return {dist:1,months:6,bedsMin:b?b-1:'',bedsMax:b?b+1:'',bathsMin:ba?Math.max(1,ba-1):'',bathsMax:ba?ba+1:'',sqftMin:sq?Math.round(sq*.8):'',sqftMax:sq?Math.round(sq*1.2):'',
+    yearMin:yr?yr-15:'',yearMax:yr?yr+15:'',sameType:true,sameZip:false,nbhd:'',distressed:false,mlsOnly:false,auto:true}}
+function cpUse(c,s,f){if(c.self||CP.off[c.address+'|'+c.sold])return false;if(c.dist==null||c.dist>f.dist+1e-9)return false;if(monthsAgo(c.sold)>f.months+1e-9)return false;
+  var rng=function(v,lo,hi){if(v==null||v==='')return true;if(lo!==''&&lo!=null&&v<+lo-1e-9)return false;if(hi!==''&&hi!=null&&v>+hi+1e-9)return false;return true};
+  if(!rng(c.beds,f.bedsMin,f.bedsMax)||!rng(c.baths,f.bathsMin,f.bathsMax)||!rng(c.sqft,f.sqftMin,f.sqftMax)||!rng(c.year,f.yearMin,f.yearMax))return false;
+  if((f.sqftMin!==''||f.sqftMax!=='')&&!c.sqft)return false;
+  if(f.sameType&&s.type&&c.type&&c.type!==s.type)return false;if(f.sameZip&&s.zip&&c.zip!==s.zip)return false;
+  if(f.nbhd&&String(c.nbhd||'').toLowerCase().indexOf(f.nbhd.toLowerCase())<0)return false;
+  if(!f.distressed&&c.distressed)return false;if(f.mlsOnly&&!c.mls)return false;return true}
+function wq(a,q){a=a.filter(function(x){return x[0]!=null&&x[1]>0}).sort(function(x,y){return x[0]-y[0]});if(!a.length)return null;var t=0,acc=0;a.forEach(function(x){t+=x[1]});
+  for(var i=0;i<a.length;i++){acc+=a[i][1];if(acc>=q*t-1e-9)return a[i][0]}return a[a.length-1][0]}
+function cpW(c,s){var w=1/(.25+(c.dist||0));w*=Math.max(.25,1-monthsAgo(c.sold)/30);if(s.sqft&&c.sqft)w*=Math.max(.3,1-Math.abs(c.sqft-s.sqft)/s.sqft);return w}
+function arvFrom(comps,s,f0){var f=Object.assign({},f0),pick=function(){return comps.filter(function(c){return cpUse(c,s,f)&&c.ppsf})},used=pick(),wid=[];
+  if(f.auto){[[1,9],[1.5,12],[2,12],[3,18],[3,24]].forEach(function(st){if(used.length>=3)return;f.dist=Math.max(f.dist,st[0]);f.months=Math.max(f.months,st[1]);used=pick();wid.push(f.dist+' mi / '+f.months+' mo')})}
+  if(!used.length)return {n:0,used:[],f:f,wid:wid};
+  var pw=used.map(function(c){return [c.ppsf,cpW(c,s)]}),ren=used.filter(function(c){return c.renovated}).map(function(c){return [c.ppsf,cpW(c,s)]}),base=ren.length>=2?ren:pw;
+  var ap=ren.length>=2?wq(ren,.5):wq(pw,.75),sq=+s.sqft,r1=function(x){return Math.round(x/1000)*1000},o;
+  if(sq)o={arv:r1(ap*sq),low:r1(wq(base,.25)*sq),high:r1(wq(base,.9)*sq),asis:r1(wq(pw,.5)*sq)};
+  else{var pr=used.map(function(c){return [c.price,cpW(c,s)]});o={arv:r1(wq(pr,.75)),low:r1(wq(pr,.25)),high:r1(wq(pr,.9)),asis:r1(wq(pr,.5))}}
+  o.low=Math.min(o.low,o.arv);o.high=Math.max(o.high,o.arv);
+  var ds=used.map(function(c){return c.dist}).sort(function(a,b){return a-b}),ms=used.map(function(c){return monthsAgo(c.sold)}).sort(function(a,b){return a-b}),md=ds[ds.length>>1],mm=ms[ms.length>>1];
+  return Object.assign(o,{n:used.length,nRen:ren.length,ppsf:ap,md:md,mm:mm,conf:used.length>=6&&md<=.5&&mm<=6?'High':used.length>=3&&md<=1.5?'Medium':'Low',used:used,f:f,wid:wid})}
+function cpLoad(){var sv={};try{sv=JSON.parse(localStorage.getItem(cpKey())||'{}')}catch(e){}return sv}
+function cpSave(){try{localStorage.setItem(cpKey(),JSON.stringify({f:CP.f,pct:CP.pct,fee:CP.fee,rep:CP.rep,off:CP.off}))}catch(e){}}
+function compMount(L){var id=String(L['Lead ID']);if(CP.id!==id)CP={id:id,L:L,data:null,polling:null};CP.L=L;var el=$('#compSec');if(!el)return;
+  if(CP.data){compRender();return}
+  el.innerHTML='<h4>Sold comps</h4><div class="city">Checking for saved comps...</div>';
+  callQ('getComps',id).then(function(d){if(CP.id!==id)return;if(d&&d.status==='ready'){compSet(d)}else compEmpty()}).catch(function(){compEmpty()})}
+function compEmpty(msg){var el=$('#compSec');if(!el)return;
+  el.innerHTML='<h4>Sold comps</h4><div class="cpempty"><div><b>Pull recorded sales near this property</b><span>Sold homes from MLS and public records within 3 miles over 24 months, with a map, ARV, your wholesale numbers, a repair estimate from the listing photos, and how likely it is to sell. Takes about 1 to 2 minutes.</span></div><button class="btn pri" id="cpPull">&#128269; Pull sold comps</button></div>'+(msg?'<div class="cperr">'+msg+'</div>':'');
+  $('#cpPull').onclick=compPull}
+function compPull(){var id=CP.id,el=$('#compSec');if(CP.polling)return;var t0=Date.now();
+  var bar=function(txt){var b=$('#cpStat');if(!b){var d=document.createElement('div');d.id='cpStat';d.className='cpstat';el.insertBefore(d,el.children[1]||null);b=d}b.innerHTML='<span class="spin sm"></span>'+txt+' <span class="city">'+Math.round((Date.now()-t0)/1000)+'s</span>'};
+  bar('Starting the comps job...');
+  call('pullComps',id).then(function(r){var req=r.req,n=0;
+    CP.polling=setInterval(function(){n++;if(CP.id!==id){clearInterval(CP.polling);CP.polling=null;return}
+      var step=n<3?'Searching recorded sales near the property...':n<7?'Reading listing photos for the repair estimate...':'Saving the comps...';bar(step);
+      if(n%2)return;callQ('getComps',id,req).then(function(d){if(CP.id!==id)return;
+        if(d.status==='ready'){clearInterval(CP.polling);CP.polling=null;compSet(d);snd('ok');toast('Comps ready: '+d.comps.length+' recorded sales')}
+        else if(d.status==='failed'||n>75){clearInterval(CP.polling);CP.polling=null;var m='The comps job '+(d.status==='failed'?'failed':'took too long')+'. '+(d.run&&d.run.url?'<a target="_blank" href="'+esc(d.run.url)+'">See what happened</a>. ':'')+'Try again in a minute.';
+          if(CP.data)toast('Comps job failed');else compEmpty(m);var b=$('#cpStat');if(b)b.remove()}}).catch(function(){})},4000)
+  }).catch(function(e){var b=$('#cpStat');if(b)b.remove();if(!CP.data)compEmpty(esc(e.message||e))})}
+function compSet(d){CP.data=d;var sv=cpLoad(),s=d.subject||{};CP.def=cpDefaults(s);CP.f=Object.assign({},CP.def,sv.f||{});CP.off=sv.off||{};
+  var ai=d.ai||null,rr=d.repairs_rules||{};CP.aiRep=ai&&ai.repair_high?Math.round((ai.repair_low+ai.repair_high)/2/500)*500:rr.repair_high?Math.round((rr.repair_low+rr.repair_high)/2/500)*500:0;
+  CP.pct=sv.pct||70;CP.fee=sv.fee!=null?sv.fee:10000;CP.rep=sv.rep!=null?sv.rep:CP.aiRep;compRender()}
+function cpLinks(c){var full=c.address+', '+c.city+', '+c.state+' '+c.zip,q=encodeURIComponent(full);
+  return '<a target="_blank" rel="noopener" href="'+esc(c.url||'https://www.realtor.com/realestateandhomes-search/'+c.zip)+'" title="Realtor.com sold record">Realtor</a>'+
+   '<a target="_blank" rel="noopener" href="https://www.zillow.com/homes/'+encodeURIComponent(full.replace(/,/g,''))+'_rb/" title="Zillow">Zillow</a>'+
+   '<a target="_blank" rel="noopener" href="https://www.zillow.com/rental-manager/price-my-rental/#qsaddr='+q+(zEmail()?'&qsemail='+encodeURIComponent(zEmail()):'')+'" title="Zillow rent tool">Rent</a>'}
+function cpLikely(a,mao,asking,mk){var sc=50,why=[];
+  if(!a.arv){return {pct:null,label:'Unknown',why:['Not enough comps to judge']}}
+  var gap=asking?(asking-mao)/asking:0;
+  if(asking&&asking<=mao){sc+=25;why.push('Asking is at or under your max offer')}else if(gap<=.1){sc+=10;why.push('Asking is within 10% of your max offer')}else if(gap>.25){sc-=20;why.push('Asking is '+Math.round(gap*100)+'% over your max offer, so the seller must come down a lot')}else{sc-=5;why.push('Asking is '+Math.round(gap*100)+'% over your max offer')}
+  if(mk.per>=3){sc+=10;why.push(mk.per.toFixed(1)+' sales a month nearby: an active market')}else if(mk.per<1){sc-=10;why.push('Few sales nearby ('+mk.per.toFixed(1)+' a month)')}
+  if(mk.dom!=null){if(mk.dom<=30){sc+=10;why.push('Nearby homes sold in about '+mk.dom+' days')}else if(mk.dom>90){sc-=10;why.push('Nearby homes took about '+mk.dom+' days to sell')}}
+  if(a.conf==='High')sc+=5;else if(a.conf==='Low'){sc-=10;why.push('ARV confidence is low (few close, recent comps)')}
+  sc=Math.max(5,Math.min(95,sc));return {pct:sc,label:sc>=65?'High':sc>=40?'Medium':'Low',why:why}}
+function compRender(){var el=$('#compSec'),d=CP.data;if(!el||!d)return;var s=d.subject||{},f=CP.f,a=arvFrom(d.comps,s,f),L=CP.L,asking=+L['List Price']||+s.price||0;
+  var usedSet={};(a.used||[]).forEach(function(c){usedSet[c.address+'|'+c.sold]=1});
+  var near=d.comps.filter(function(c){return !c.self&&c.dist!=null&&c.dist<=1&&monthsAgo(c.sold)<=6}),doms=near.map(function(c){return c.dom}).filter(function(x){return x!=null}).sort(function(x,y){return x-y});
+  var mk={n:near.length,per:near.length/6,dom:doms.length?doms[doms.length>>1]:null};
+  var rep=+CP.rep||0,pct=+CP.pct,fee=+CP.fee||0,arv=a.arv||0,buyer=Math.max(0,arv*pct/100-rep),mao=Math.max(0,buyer-fee),open=Math.floor(mao*.9/1000)*1000,lk=cpLikely(a,mao,asking,mk);
+  var flipProfit=arv-buyer-rep-arv*.1;
+  var ai=d.ai,rr=d.repairs_rules||{},repSrc=ai?(ai.method==='photos'?'Read from '+(ai.photos_sent||'')+' listing photos':'From the listing text')+' (free AI)':'Rule-based (listing wording and age)';
+  var nb={};d.comps.forEach(function(c){String(c.nbhd||'').split(',').forEach(function(x){x=x.trim();if(x)nb[x]=(nb[x]||0)+1})});var nbs=Object.keys(nb).sort(function(x,y){return nb[y]-nb[x]}).slice(0,25);
+  var sel=function(id,v,opts){return '<select id="'+id+'">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(v)===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'};
+  var nopt=function(lo,hi,st){var o=[['','Any']];for(var x=lo;x<=hi;x+=st)o.push([x,x]);return o};
+  var inR=d.comps.filter(function(c){return c.dist==null||c.dist<=a.f.dist+1e-9||usedSet[c.address+'|'+c.sold]}),others=inR.filter(function(c){return !usedSet[c.address+'|'+c.sold]}),shown=(a.used||[]).concat(CP.all?others:others.slice(0,Math.max(0,60-(a.used||[]).length))).sort(function(x,y){return (x.dist||0)-(y.dist||0)});
+  el.innerHTML='<h4>Sold comps <span class="city" style="text-transform:none;font-weight:600">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months &middot; pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span><button class="btn sm" id="cpPull">&#8635; Refresh</button></h4>'+
+   (d.errors&&d.errors.length?'<div class="cperr">'+d.errors.map(esc).join('<br>')+'</div>':'')+
+   '<div class="cpcards">'+
+    '<div class="cpc main"><small>ARV (after repair value)</small><b>'+cm(a.arv)+'</b><span>'+(a.n?cm(a.low)+' to '+cm(a.high):'Not enough comps')+'</span></div>'+
+    '<div class="cpc"><small>As-is value</small><b>'+cm(a.asis)+'</b><span>median of the comps used</span></div>'+
+    '<div class="cpc"><small>Comps used</small><b>'+(a.n||0)+'</b><span>'+(a.nRen||0)+' renovated &middot; $'+(a.ppsf?a.ppsf.toFixed(0):'-')+'/sqft</span></div>'+
+    '<div class="cpc"><small>Confidence</small><b class="'+(a.conf==='High'?'g-t':a.conf==='Medium'?'a-t':'r-t')+'">'+(a.conf||'-')+'</b><span>'+(a.n?'median '+a.md.toFixed(2)+' mi, '+a.mm.toFixed(1)+' mo ago':'')+'</span></div>'+
+    '<div class="cpc"><small>Market (1 mi, 6 mo)</small><b>'+mk.per.toFixed(1)+'/mo</b><span>'+(mk.dom!=null?'median '+mk.dom+' days on market':mk.n+' sales')+'</span></div>'+
+   '</div>'+(a.wid&&a.wid.length?'<div class="cpnote">Fewer than 3 comps matched your filters, so the search widened to <b>'+esc(a.f.dist+' mi / '+a.f.months+' months')+'</b>. Turn off "Auto-widen" to keep your exact filters.</div>':'')+
+   '<div class="cpflt">'+
+    '<div class="cpsl"><label>Distance <b id="cpDv">'+f.dist+' mi</b></label><input type="range" id="cpD" min="0.25" max="3" step="0.25" value="'+f.dist+'"></div>'+
+    '<div class="cpsl"><label>Sold within <b id="cpMv">'+f.months+' months</b></label><input type="range" id="cpM" min="1" max="24" step="1" value="'+f.months+'"></div>'+
+    '<div class="cpg"><label>Beds</label>'+sel('cpBl',f.bedsMin,nopt(0,8,1))+'<span>to</span>'+sel('cpBh',f.bedsMax,nopt(0,8,1))+'</div>'+
+    '<div class="cpg"><label>Baths</label>'+sel('cpAl',f.bathsMin,nopt(1,6,.5))+'<span>to</span>'+sel('cpAh',f.bathsMax,nopt(1,6,.5))+'</div>'+
+    '<div class="cpg"><label>Sq ft</label><input id="cpSl" inputmode="numeric" value="'+esc(f.sqftMin)+'" placeholder="min"><span>to</span><input id="cpSh" inputmode="numeric" value="'+esc(f.sqftMax)+'" placeholder="max"></div>'+
+    '<div class="cpg"><label>Year built</label><input id="cpYl" inputmode="numeric" value="'+esc(f.yearMin)+'" placeholder="min"><span>to</span><input id="cpYh" inputmode="numeric" value="'+esc(f.yearMax)+'" placeholder="max"></div>'+
+    '<div class="cpg"><label>Neighborhood</label>'+sel('cpN',f.nbhd,[['','Any']].concat(nbs.map(function(x){return [x,x+' ('+nb[x]+')']})))+'</div>'+
+    '<div class="cpchk"><label class="chk"><input type="checkbox" id="cpT"'+(f.sameType?' checked':'')+'> Same property type'+(s.type?' ('+esc(String(s.type).replace(/_/g,' '))+')':'')+'</label>'+
+     '<label class="chk"><input type="checkbox" id="cpZ"'+(f.sameZip?' checked':'')+'> Same ZIP only ('+esc(s.zip||'')+')</label>'+
+     '<label class="chk"><input type="checkbox" id="cpX"'+(f.distressed?' checked':'')+'> Include distressed sales (REO, short sale, auction, as-is)</label>'+
+     '<label class="chk"><input type="checkbox" id="cpO"'+(f.mlsOnly?' checked':'')+'> MLS sales only</label>'+
+     '<label class="chk"><input type="checkbox" id="cpW"'+(f.auto?' checked':'')+'> Auto-widen if fewer than 3</label>'+
+     '<button class="btn sm" id="cpReset">Reset filters</button></div>'+
+   '</div>'+
+   '<div class="cpmap" id="cpMap"></div>'+
+   '<div class="cpdeal"><div class="cph">Wholesale numbers</div>'+
+    '<div class="cpsl"><label>ARV percentage <b id="cpPv">'+pct+'%</b></label><input type="range" id="cpP" min="50" max="90" step="1" value="'+pct+'"></div>'+
+    '<div class="cpin"><label>Repairs<input id="cpR" inputmode="numeric" value="'+Math.round(rep)+'"></label><label>Assignment fee<input id="cpF" inputmode="numeric" value="'+Math.round(fee)+'"></label><label>Asking price<input value="'+cm(asking)+'" disabled></label></div>'+
+    '<div class="cprow"><div><small>Max offer to seller (MAO)</small><b>'+cm(mao)+'</b><span>ARV x '+pct+'% - repairs - fee</span></div><div><small>Suggested opening offer</small><b>'+cm(open)+'</b><span>about 10% under MAO, room to negotiate</span></div>'+
+    '<div><small>Sell the contract to a buyer at</small><b>'+cm(buyer)+'</b><span>ARV x '+pct+'% - repairs</span></div><div><small>Asking vs your MAO</small><b class="'+(asking<=mao?'g-t':'r-t')+'">'+(asking?(asking<=mao?cm(mao-asking)+' under':cm(asking-mao)+' over'):'-')+'</b><span>'+(asking&&asking>mao?'needs a '+Math.round((asking-mao)/asking*100)+'% price cut':asking?'room for your fee':'')+'</span></div></div>'+
+    '<div class="cptake"><b>My suggestion as a wholesaler:</b> '+cpTake(a,mao,open,buyer,asking,rep,fee,flipProfit,lk)+(ai&&ai.wholesaler_take?'<div class="cpai"><b>AI read of this deal:</b> '+esc(ai.wholesaler_take)+'</div>':'')+'</div>'+
+    '<button class="btn sm pri" id="cpUse">Use this ARV and repairs in the calculator</button>'+
+   '</div>'+
+   '<div class="cpcols">'+
+    '<div class="cpbox"><div class="cph">Repair estimate <span>'+esc(repSrc)+'</span></div>'+
+     (ai?'<div class="cpbig">'+cm(ai.repair_low)+' to '+cm(ai.repair_high)+'</div><div class="city">'+esc(ai.rehab_level||'')+' rehab &middot; condition '+esc(ai.condition_score||'')+'/5 '+esc(ai.condition||'')+'</div>':'<div class="cpbig">'+cm(rr.repair_low)+' to '+cm(rr.repair_high)+'</div><div class="city">'+esc(rr.rehab_level||'')+' rehab</div>')+
+     '<table class="cprep"><tbody>'+((ai&&ai.repairs)||rr.repairs||[]).map(function(x){return '<tr><td><b>'+esc(x.item)+'</b><span>'+esc(x.why||'')+'</span></td><td>'+cm(x.low)+' - '+cm(x.high)+'</td></tr>'}).join('')+'</tbody></table>'+
+     (ai&&ai.photo_findings&&ai.photo_findings.length?'<div class="cpsub">Seen in the photos</div><ul>'+ai.photo_findings.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
+     (s.photos&&s.photos.length?'<div class="cpph">'+s.photos.slice(0,8).map(function(u){return '<a target="_blank" href="'+esc(u)+'"><img loading="lazy" src="'+esc(u)+'"></a>'}).join('')+'</div>':'')+
+    '</div>'+
+    '<div class="cpbox"><div class="cph">Why buyers would buy this</div>'+
+     ((ai&&ai.buyer_reasons&&ai.buyer_reasons.length)?'<ul>'+ai.buyer_reasons.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<ul>'+cpReasons(a,asking,buyer,rep,flipProfit,mk).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>')+
+     (ai&&ai.buyer_types?'<div class="city">Best fit: '+ai.buyer_types.map(esc).join(', ')+'</div>':'')+
+     '<div class="cph" style="margin-top:14px">How likely it is to sell</div>'+
+     '<div class="cplk"><b class="'+(lk.label==='High'?'g-t':lk.label==='Medium'?'a-t':'r-t')+'">'+lk.label+(lk.pct!=null?' &middot; '+lk.pct+'%':'')+'</b><span>from the numbers</span>'+(ai&&ai.sell_likelihood?'<b class="'+(ai.sell_likelihood==='High'?'g-t':ai.sell_likelihood==='Medium'?'a-t':'r-t')+'">'+esc(ai.sell_likelihood)+(ai.sell_likelihood_pct!=null?' &middot; '+esc(ai.sell_likelihood_pct)+'%':'')+'</b><span>AI read</span>':'')+'</div>'+
+     '<ul>'+lk.why.concat((ai&&ai.sell_reasons)||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>'+
+     (ai&&ai.risks&&ai.risks.length?'<div class="cpsub">Risks</div><ul>'+ai.risks.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
+    '</div>'+
+   '</div>'+
+   '<div class="cph">Comps <span>'+(a.n||0)+' used (green). Untick a row to leave it out of the ARV.</span></div>'+
+   '<div class="cptbl"><table><thead><tr><th></th><th>Address</th><th>Sold</th><th>Price</th><th>$/sqft</th><th>Bd/Ba</th><th>Sq ft</th><th>Built</th><th>Dist</th><th>Notes</th><th>Links</th></tr></thead><tbody>'+
+    shown.map(function(c){var k=c.address+'|'+c.sold,u=usedSet[k],tags=[];if(c.self)tags.push('<span class="tg">This property</span>');if(c.renovated)tags.push('<span class="tg g" title="'+esc(c.renovated)+'">Renovated</span>');if(c.distressed)tags.push('<span class="tg r" title="'+esc(c.distressed)+'">Distressed</span>');if(!c.mls)tags.push('<span class="tg" title="Public record sale, no MLS listing">Public record</span>');if(s.type&&c.type&&c.type!==s.type)tags.push('<span class="tg">'+esc(String(c.type).replace(/_/g,' '))+'</span>');
+      return '<tr class="'+(u?'use':'')+'" data-k="'+esc(k)+'"><td><input type="checkbox" data-ck="'+esc(k)+'"'+(CP.off[k]?'':' checked')+(c.self?' disabled':'')+'></td><td><b>'+esc(c.address)+'</b><span>'+esc(c.city)+' '+esc(c.zip)+'</span></td><td>'+esc(c.sold)+'</td><td><b>'+cm(c.price)+'</b></td><td>'+(c.ppsf?'$'+Math.round(c.ppsf):'-')+'</td><td>'+(c.beds!=null?c.beds:'-')+'/'+(c.baths!=null?c.baths:'-')+'</td><td>'+(c.sqft?Number(c.sqft).toLocaleString():'-')+'</td><td>'+(c.year||'-')+'</td><td>'+(c.dist!=null?c.dist.toFixed(2):'-')+'</td><td>'+tags.join(' ')+'</td><td class="lk">'+cpLinks(c)+'</td></tr>'}).join('')+
+   '</tbody></table></div>'+(inR.length>shown.length&&!CP.all?'<button class="btn sm" id="cpAll">Show all '+inR.length+' sales in range</button>':'')+
+   '<div class="cpsrc">Source: '+esc(d.source||'Realtor.com sold records')+'. Every row links to its sold record so you can check it. ARV uses the median $/sqft of renovated comps when there are 2 or more, otherwise the 75th percentile of all comps used, weighted toward the closest, newest and most similar sales.</div>';
+  $('#cpPull').onclick=compPull;
+  var upd=function(){cpSave();compRender()},num=function(v){v=String(v).replace(/[^\d.]/g,'');return v===''?'':+v};
+  $('#cpD').oninput=function(){$('#cpDv').textContent=this.value+' mi'};$('#cpD').onchange=function(){f.dist=+this.value;upd()};
+  $('#cpM').oninput=function(){$('#cpMv').textContent=this.value+' months'};$('#cpM').onchange=function(){f.months=+this.value;upd()};
+  [['cpBl','bedsMin'],['cpBh','bedsMax'],['cpAl','bathsMin'],['cpAh','bathsMax']].forEach(function(x){$('#'+x[0]).onchange=function(){f[x[1]]=this.value===''?'':+this.value;upd()}});
+  [['cpSl','sqftMin'],['cpSh','sqftMax'],['cpYl','yearMin'],['cpYh','yearMax']].forEach(function(x){$('#'+x[0]).onchange=function(){f[x[1]]=num(this.value);upd()}});
+  $('#cpN').onchange=function(){f.nbhd=this.value;upd()};
+  [['cpT','sameType'],['cpZ','sameZip'],['cpX','distressed'],['cpO','mlsOnly'],['cpW','auto']].forEach(function(x){$('#'+x[0]).onchange=function(){f[x[1]]=this.checked;upd()}});
+  $('#cpReset').onclick=function(){CP.f=Object.assign({},CP.def);CP.off={};upd()};
+  $('#cpP').oninput=function(){$('#cpPv').textContent=this.value+'%'};$('#cpP').onchange=function(){CP.pct=+this.value;upd()};
+  $('#cpR').onchange=function(){CP.rep=num(this.value)||0;upd()};$('#cpF').onchange=function(){CP.fee=num(this.value)||0;upd()};
+  $$('[data-ck]',el).forEach(function(c){c.onchange=function(){if(this.checked)delete CP.off[this.dataset.ck];else CP.off[this.dataset.ck]=1;upd()}});
+  if($('#cpAll'))$('#cpAll').onclick=function(){CP.all=1;compRender()};
+  $('#cpUse').onclick=function(){if(!a.arv){toast('No ARV yet');return}if(!CK.v||CK.id!==CP.id)calcMount(CP.L);cSetV('arv',a.arv);cSetV('repairs',Math.round(rep));cSetV('fee',fee);toast('Calculator updated: ARV '+cm(a.arv)+', repairs '+cm(rep))};
+  cpMap(s,d.comps,usedSet,a.f.dist)}
+function cpTake(a,mao,open,buyer,asking,rep,fee,profit,lk){if(!a.arv)return 'Not enough matching sales to set an ARV. Widen the distance or months, or loosen the filters.';
+  var t='ARV is about <b>'+cm(a.arv)+'</b> ('+a.n+' comps, '+a.conf.toLowerCase()+' confidence). With '+cm(rep)+' in repairs and a '+cm(fee)+' fee, your max to the seller is <b>'+cm(mao)+'</b>. ';
+  if(!asking)t+='Open around <b>'+cm(open)+'</b>.';
+  else if(asking<=mao)t+='The asking price is already under your max, so offer close to asking or open at <b>'+cm(open)+'</b> and lock it up fast before another investor does.';
+  else if((asking-mao)/asking<=.15)t+='Asking is '+cm(asking-mao)+' above your max. Open at <b>'+cm(open)+'</b> and meet the seller near <b>'+cm(mao)+'</b>; a short sale or motivated seller can often get there.';
+  else t+='Asking is '+cm(asking-mao)+' above your max ('+Math.round((asking-mao)/asking*100)+'%). Only pursue it if the lender or seller will take about <b>'+cm(mao)+'</b>; otherwise consider a seller finance or takeover offer instead of cash.';
+  t+=' A flipper buying at '+cm(buyer)+' would clear about <b>'+cm(profit)+'</b> after repairs and about 10% selling and holding costs.';return t}
+function cpReasons(a,asking,buyer,rep,profit,mk){var r=[];if(a.arv&&buyer)r.push('About '+cm(profit)+' estimated flip profit at your buyer price');if(a.arv&&asking)r.push('Asking is '+Math.round((1-asking/a.arv)*100)+'% under the ARV');
+  if(mk.per>=2)r.push('Homes nearby sell often ('+mk.per.toFixed(1)+' a month)');if(mk.dom!=null&&mk.dom<=45)r.push('Nearby homes sell fast (median '+mk.dom+' days)');if(a.nRen>=2)r.push(a.nRen+' renovated homes nearby prove the after-repair price');return r.length?r:['Run the comps with wider filters to see buyer appeal']}
+var LEAF=null;function leaflet(){if(LEAF)return LEAF;LEAF=new Promise(function(res,rej){var c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
+  var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=function(){res(window.L_)};s.onerror=rej;document.head.appendChild(s)});return LEAF}
+function cpMap(s,comps,usedSet,dist){var box=$('#cpMap');if(!box)return;if(s.lat==null){box.innerHTML='<div class="city" style="padding:12px">No map: the address was not found on Realtor.com.</div>';return}
+  leaflet().then(function(){var Lf=window.L;if(!Lf||!$('#cpMap'))return;if(CP.map){try{CP.map.remove()}catch(e){}}
+    var m=Lf.map('cpMap',{scrollWheelZoom:false,attributionControl:true});CP.map=m;
+    Lf.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(m);
+    Lf.circle([s.lat,s.lon],{radius:dist*1609.34,color:'#155EEF',weight:1,fillOpacity:.04}).addTo(m);
+    comps.forEach(function(c){if(c.lat==null||c.self)return;var u=usedSet[c.address+'|'+c.sold];if(!u&&c.dist>dist+.01)return;
+      Lf.circleMarker([c.lat,c.lon],{radius:u?7:4,color:u?'#067647':c.distressed?'#D92D20':'#98A2B3',fillColor:u?'#12B76A':c.distressed?'#F97066':'#D0D5DD',fillOpacity:.9,weight:1})
+       .bindPopup('<b>'+esc(c.address)+'</b><br>Sold '+esc(c.sold)+' for '+cm(c.price)+'<br>'+(c.beds||'-')+' bd / '+(c.baths||'-')+' ba, '+(c.sqft?Number(c.sqft).toLocaleString()+' sqft':'')+'<br>'+c.dist.toFixed(2)+' mi away'+(c.url?'<br><a target="_blank" href="'+esc(c.url)+'">Sold record</a>':'')).addTo(m)});
+    Lf.marker([s.lat,s.lon],{title:'This property'}).bindPopup('<b>This property</b><br>'+esc(s.address)).addTo(m);
+    m.fitBounds(Lf.latLng(s.lat,s.lon).toBounds(dist*2*1609.34))}).catch(function(){box.innerHTML='<div class="city" style="padding:12px">Map could not load.</div>'})}
 
 /* ---------- one-click disposition ---------- */
 function addDays(n){var d=new Date(S.today+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
