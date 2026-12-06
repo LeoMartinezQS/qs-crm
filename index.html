@@ -83,7 +83,8 @@ table{width:100%;border-collapse:collapse}
 .bpanel{display:none;position:absolute;right:0;top:42px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(16,24,40,.2);z-index:25}.bpanel.on{display:block}
 .bh{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}.bh b{flex:1}.bi{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}.bi:hover{background:rgba(21,94,239,.06)}.bi.un{border-left:3px solid var(--blue)}
 .bt{display:flex;justify-content:space-between;gap:8px}.bt small{color:var(--muted);white-space:nowrap}.bf{font-size:12px;color:var(--muted);margin-top:2px}.bp{font-size:13px;margin-top:4px}
-.dispo{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:rgba(21,94,239,.04)}.dispo .dt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+.dpw{position:relative;display:inline-block}.dpbtn b{font-weight:800}.dpbtn .car{font-size:10px;opacity:.7;margin-left:2px}
+.dispo{display:none;position:absolute;top:calc(100% + 6px);right:0;width:min(470px,calc(100vw - 40px));z-index:20;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);box-shadow:0 12px 32px rgba(16,24,40,.18)}.dpw.on .dispo{display:block}.dh{position:relative;z-index:3}.dispo .dt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
 .dbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dbtns button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
 .dbtns button:hover{border-color:var(--blue);color:var(--blue)}.dbtns button.dead:hover{border-color:#D92D20;color:#D92D20}.dbtns button.busy{opacity:.6}.dsep{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-left:4px}
 .dispo input{margin-top:8px;width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}
@@ -107,6 +108,17 @@ table{width:100%;border-collapse:collapse}
 .cptbl{overflow-x:auto;border:1px solid var(--line);border-radius:12px}.cptbl table{width:100%;border-collapse:collapse;font-size:12.5px}.cptbl th{position:static;text-align:left;font-size:11px;color:var(--muted);padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.cptbl td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.cptbl td span{display:block;font-size:11px;color:var(--muted)}.cptbl tr.use{background:rgba(18,183,106,.08)}.cptbl tr.use td:nth-child(2) b{color:#067647}
 .lk a{margin-right:6px;font-weight:700;font-size:12px}.tg{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#F2F4F7;color:#344054;margin:1px}.tg.g{background:#ECFDF3;color:#067647}.tg.r{background:#FEF3F2;color:#B42318}
 .cpsrc{font-size:11.5px;color:var(--muted);margin-top:8px}
+.cphd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}.cphd h4{margin:0 0 2px!important}.cphd .city{font-size:12px}.cphb{display:flex;gap:6px;flex-shrink:0}
+.cptabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:12px 0 12px;overflow-x:auto}.cptabs button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}.cptabs button.on{color:var(--blue);border-bottom-color:var(--blue)}.cptabs button:hover{color:var(--ink)}
+.cpsec{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}.cpsec>.cph{margin-top:0}.cpsec .cpflt{border:0;padding:0;margin:0}
+.cpleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--muted);margin:-6px 0 12px}.cpleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.cpbox{min-width:0}.cprep td:first-child{overflow-wrap:anywhere}.cpcols>*{min-width:0}
+.cpfull{position:fixed;inset:0;z-index:40;background:var(--bg,#F5F7FB);overflow-y:auto;padding:20px 28px 110px;outline:0}.cpfull .cpin2{max-width:1400px;margin:0 auto}
+.cpfull .cphd h4{font-size:16px!important;color:var(--ink)}.cpfull .cpmap{height:440px}.cpfull .cpc b{font-size:24px}
+.cpg2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:start}.cpg2>*{min-width:0}.cpg2 .cpdeal,.cpg2 .cpbox,.cpg2 .cpsec{margin-bottom:0}.cpg2>.cpbox{height:100%}
+.cpg2 .cpstack>*+*{margin-top:14px}
+@media(max-width:980px){.cpg2{grid-template-columns:1fr}.cpfull{padding:14px 14px 110px}}
+
 html[data-theme=dark] .tg{background:#1D2939;color:#D0D5DD}html[data-theme=dark] .cperr{background:#3B1514;color:#FDA29B}html[data-theme=dark] .cpnote{background:#3A2A0C;color:#FEC84B}
 tbody tr{contain:layout style}
 .drawer{will-change:transform;contain:layout paint}.db{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -562,8 +574,8 @@ function drawLead(L){
     (L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
     (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+
     '<button class="btn sm pri" id="sendOffer">&#9993; Send offer</button>'+
-    '<button class="btn sm" id="cpy">Copy email text</button>'+
-   '</div>'+dispoBar(L)+'</div>'+
+    '<button class="btn sm" id="cpy">Copy email text</button>'+dispoBar(L)+
+   '</div></div>'+
   '<div class="db">'+
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
@@ -751,15 +763,21 @@ function arvFrom(comps,s,f0){var f=Object.assign({},f0),pick=function(){return c
   return Object.assign(o,{n:used.length,nRen:ren.length,ppsf:ap,md:md,mm:mm,conf:used.length>=6&&md<=.5&&mm<=6?'High':used.length>=3&&md<=1.5?'Medium':'Low',used:used,f:f,wid:wid})}
 function cpLoad(){var sv={};try{sv=JSON.parse(localStorage.getItem(cpKey())||'{}')}catch(e){}return sv}
 function cpSave(){try{localStorage.setItem(cpKey(),JSON.stringify({f:CP.f,pct:CP.pct,fee:CP.fee,rep:CP.rep,off:CP.off}))}catch(e){}}
-function compMount(L){var id=String(L['Lead ID']);if(CP.id!==id)CP={id:id,L:L,data:null,polling:null};CP.L=L;var el=$('#compSec');if(!el)return;
+function cpEl(){return CP.full?$('#cpFullIn'):$('#compSec')}
+function cpOpenFull(){if(!CP.data)return;var o=$('#cpFull');if(!o){o=document.createElement('div');o.id='cpFull';o.className='cpfull';o.tabIndex=-1;o.innerHTML='<div class="cpin2" id="cpFullIn"></div>';document.body.appendChild(o)}
+  CP.full=1;document.body.style.overflow='hidden';compRender();o.scrollTop=0;o.focus({preventScroll:true})}
+function cpCloseFull(){var o=$('#cpFull');if(o)o.remove();document.body.style.overflow='';if(CP.full){CP.full=0;if(CP.data)compRender()}}
+document.addEventListener('keydown',function(e){if(!CP.full)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cpCloseFull();return}
+  if(/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||''))return;e.stopImmediatePropagation()},true);
+function compMount(L){var id=String(L['Lead ID']);if(CP.id!==id){cpCloseFull();CP={id:id,L:L,data:null,polling:null}}CP.L=L;var el=$('#compSec');if(!el)return;
   if(CP.data){compRender();return}
   el.innerHTML='<h4>Sold comps</h4><div class="city">Checking for saved comps...</div>';
   callQ('getComps',id).then(function(d){if(CP.id!==id)return;if(d&&d.status==='ready'){compSet(d)}else compEmpty()}).catch(function(){compEmpty()})}
 function compEmpty(msg){var el=$('#compSec');if(!el)return;
   el.innerHTML='<h4>Sold comps</h4><div class="cpempty"><div><b>Pull recorded sales near this property</b><span>Sold homes from MLS and public records within 3 miles over 24 months, with a map, ARV, your wholesale numbers, a repair estimate from the listing photos, and how likely it is to sell. Takes about 1 to 2 minutes.</span></div><button class="btn pri" id="cpPull">&#128269; Pull sold comps</button></div>'+(msg?'<div class="cperr">'+msg+'</div>':'');
   $('#cpPull').onclick=compPull}
-function compPull(){var id=CP.id,el=$('#compSec');if(CP.polling)return;var t0=Date.now();
-  var bar=function(txt){var b=$('#cpStat');if(!b){var d=document.createElement('div');d.id='cpStat';d.className='cpstat';el.insertBefore(d,el.children[1]||null);b=d}b.innerHTML='<span class="spin sm"></span>'+txt+' <span class="city">'+Math.round((Date.now()-t0)/1000)+'s</span>'};
+function compPull(){var id=CP.id,el=cpEl();if(CP.polling)return;var t0=Date.now();
+  var bar=function(txt){var b=$('#cpStat');el=cpEl()||el;if(!b){var d=document.createElement('div');d.id='cpStat';d.className='cpstat';el.insertBefore(d,el.children[1]||null);b=d}b.innerHTML='<span class="spin sm"></span>'+txt+' <span class="city">'+Math.round((Date.now()-t0)/1000)+'s</span>'};
   bar('Starting the comps job...');
   call('pullComps',id).then(function(r){var req=r.req,n=0;
     CP.polling=setInterval(function(){n++;if(CP.id!==id){clearInterval(CP.polling);CP.polling=null;return}
@@ -784,7 +802,7 @@ function cpLikely(a,mao,asking,mk){var sc=50,why=[];
   if(mk.dom!=null){if(mk.dom<=30){sc+=10;why.push('Nearby homes sold in about '+mk.dom+' days')}else if(mk.dom>90){sc-=10;why.push('Nearby homes took about '+mk.dom+' days to sell')}}
   if(a.conf==='High')sc+=5;else if(a.conf==='Low'){sc-=10;why.push('ARV confidence is low (few close, recent comps)')}
   sc=Math.max(5,Math.min(95,sc));return {pct:sc,label:sc>=65?'High':sc>=40?'Medium':'Low',why:why}}
-function compRender(){var el=$('#compSec'),d=CP.data;if(!el||!d)return;var s=d.subject||{},f=CP.f,a=arvFrom(d.comps,s,f),L=CP.L,asking=+L['List Price']||+s.price||0;
+function compRender(){var el=cpEl(),d=CP.data;if(!el||!d)return;var s=d.subject||{},f=CP.f,a=arvFrom(d.comps,s,f),L=CP.L,asking=+L['List Price']||+s.price||0;
   var usedSet={};(a.used||[]).forEach(function(c){usedSet[c.address+'|'+c.sold]=1});
   var near=d.comps.filter(function(c){return !c.self&&c.dist!=null&&c.dist<=1&&monthsAgo(c.sold)<=6}),doms=near.map(function(c){return c.dom}).filter(function(x){return x!=null}).sort(function(x,y){return x-y});
   var mk={n:near.length,per:near.length/6,dom:doms.length?doms[doms.length>>1]:null};
@@ -795,16 +813,17 @@ function compRender(){var el=$('#compSec'),d=CP.data;if(!el||!d)return;var s=d.s
   var sel=function(id,v,opts){return '<select id="'+id+'">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(v)===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'};
   var nopt=function(lo,hi,st){var o=[['','Any']];for(var x=lo;x<=hi;x+=st)o.push([x,x]);return o};
   var inR=d.comps.filter(function(c){return c.dist==null||c.dist<=a.f.dist+1e-9||usedSet[c.address+'|'+c.sold]}),others=inR.filter(function(c){return !usedSet[c.address+'|'+c.sold]}),shown=(a.used||[]).concat(CP.all?others:others.slice(0,Math.max(0,60-(a.used||[]).length))).sort(function(x,y){return (x.dist||0)-(y.dist||0)});
-  el.innerHTML='<h4>Sold comps <span class="city" style="text-transform:none;font-weight:600">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months &middot; pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span><button class="btn sm" id="cpPull">&#8635; Refresh</button></h4>'+
-   (d.errors&&d.errors.length?'<div class="cperr">'+d.errors.map(esc).join('<br>')+'</div>':'')+
-   (d.price_note?'<div class="cperr" style="border-color:#c9a227;color:#8a6d00;background:#fff8e1">'+esc(d.price_note)+'</div>':'')+
-   '<div class="cpcards">'+
+  var B={};
+  B.head='<div class="cphd"><div><h4>Sold comps</h4><span class="city">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months &middot; pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span></div><div class="cphb">'+(CP.full?'<button class="btn sm" id="cpFullX">&#10005; Close full page</button>':'<button class="btn sm" id="cpFullO" title="Open the comps as a full page">&#10530; Full page</button>')+'<button class="btn sm" id="cpPull">&#8635; Refresh</button></div></div>';
+  B.notes=(d.errors&&d.errors.length?'<div class="cperr">'+d.errors.map(esc).join('<br>')+'</div>':'')+(d.price_note?'<div class="cpnote">'+esc(d.price_note)+'</div>':'')+(a.wid&&a.wid.length?'<div class="cpnote">Fewer than 3 comps matched your filters, so the search widened to <b>'+esc(a.f.dist+' mi / '+a.f.months+' months')+'</b>. Turn off "Auto-widen" to keep your exact filters.</div>':'');
+  B.cards='<div class="cpcards">'+
     '<div class="cpc main"><small>ARV (after repair value)</small><b>'+cm(a.arv)+'</b><span>'+(a.n?cm(a.low)+' to '+cm(a.high):'Not enough comps')+'</span></div>'+
     '<div class="cpc"><small>As-is value</small><b>'+cm(a.asis)+'</b><span>median of the comps used</span></div>'+
     '<div class="cpc"><small>Comps used</small><b>'+(a.n||0)+'</b><span>'+(a.nRen||0)+' renovated &middot; $'+(a.ppsf?a.ppsf.toFixed(0):'-')+'/sqft</span></div>'+
     '<div class="cpc"><small>Confidence</small><b class="'+(a.conf==='High'?'g-t':a.conf==='Medium'?'a-t':'r-t')+'">'+(a.conf||'-')+'</b><span>'+(a.n?'median '+a.md.toFixed(2)+' mi, '+a.mm.toFixed(1)+' mo ago':'')+'</span></div>'+
     '<div class="cpc"><small>Market (1 mi, 6 mo)</small><b>'+mk.per.toFixed(1)+'/mo</b><span>'+(mk.dom!=null?'median '+mk.dom+' days on market':mk.n+' sales')+'</span></div>'+
-   '</div>'+(a.wid&&a.wid.length?'<div class="cpnote">Fewer than 3 comps matched your filters, so the search widened to <b>'+esc(a.f.dist+' mi / '+a.f.months+' months')+'</b>. Turn off "Auto-widen" to keep your exact filters.</div>':'')+
+   '</div>';
+  B.flt='<div class="cpsec"><div class="cph">Filters</div>'+
    '<div class="cpflt">'+
     '<div class="cpsl"><label>Distance <b id="cpDv">'+f.dist+' mi</b></label><input type="range" id="cpD" min="0.25" max="3" step="0.25" value="'+f.dist+'"></div>'+
     '<div class="cpsl"><label>Sold within <b id="cpMv">'+f.months+' months</b></label><input type="range" id="cpM" min="1" max="24" step="1" value="'+f.months+'"></div>'+
@@ -819,52 +838,57 @@ function compRender(){var el=$('#compSec'),d=CP.data;if(!el||!d)return;var s=d.s
      '<label class="chk"><input type="checkbox" id="cpO"'+(f.mlsOnly?' checked':'')+'> MLS sales only</label>'+
      '<label class="chk"><input type="checkbox" id="cpW"'+(f.auto?' checked':'')+'> Auto-widen if fewer than 3</label>'+
      '<button class="btn sm" id="cpReset">Reset filters</button></div>'+
-   '</div>'+
-   '<div class="cpmap" id="cpMap"></div>'+
-   '<div class="cpdeal"><div class="cph">Wholesale numbers</div>'+
+   '</div>'+'</div>';
+  B.map='<div class="cpmap" id="cpMap"></div><div class="cpleg"><span><i style="background:#12B76A"></i>Used in the ARV</span><span><i style="background:#D0D5DD"></i>Other sales in range</span><span><i style="background:#F97066"></i>Distressed sale</span><span>Pin: this property</span></div>';
+  B.deal=   '<div class="cpdeal"><div class="cph">Wholesale numbers</div>'+
     '<div class="cpsl"><label>ARV percentage <b id="cpPv">'+pct+'%</b></label><input type="range" id="cpP" min="50" max="90" step="1" value="'+pct+'"></div>'+
     '<div class="cpin"><label>Repairs<input id="cpR" inputmode="numeric" value="'+Math.round(rep)+'"></label><label>Assignment fee<input id="cpF" inputmode="numeric" value="'+Math.round(fee)+'"></label><label>Asking price<input value="'+cm(asking)+'" disabled></label></div>'+
     '<div class="cprow"><div><small>Max offer to seller (MAO)</small><b>'+cm(mao)+'</b><span>ARV x '+pct+'% - repairs - fee</span></div><div><small>Suggested opening offer</small><b>'+cm(open)+'</b><span>about 10% under MAO, room to negotiate</span></div>'+
     '<div><small>Sell the contract to a buyer at</small><b>'+cm(buyer)+'</b><span>ARV x '+pct+'% - repairs</span></div><div><small>Asking vs your MAO</small><b class="'+(asking<=mao?'g-t':'r-t')+'">'+(asking?(asking<=mao?cm(mao-asking)+' under':cm(asking-mao)+' over'):'-')+'</b><span>'+(asking&&asking>mao?'needs a '+Math.round((asking-mao)/asking*100)+'% price cut':asking?'room for your fee':'')+'</span></div></div>'+
     '<div class="cptake"><b>My suggestion as a wholesaler:</b> '+cpTake(a,mao,open,buyer,asking,rep,fee,flipProfit,lk)+(ai&&ai.wholesaler_take?'<div class="cpai"><b>AI read of this deal:</b> '+esc(ai.wholesaler_take)+'</div>':'')+'</div>'+
     '<button class="btn sm pri" id="cpUse">Use this ARV and repairs in the calculator</button>'+
-   '</div>'+
-   '<div class="cpcols">'+
-    '<div class="cpbox"><div class="cph">Repair estimate <span>'+esc(repSrc)+'</span></div>'+
+   '</div>';
+  B.rep='<div class="cpbox"><div class="cph">Repair estimate <span>'+esc(repSrc)+'</span></div>'+
      (ai?'<div class="cpbig">'+cm(ai.repair_low)+' to '+cm(ai.repair_high)+'</div><div class="city">'+esc(ai.rehab_level||'')+' rehab &middot; condition '+esc(ai.condition_score||'')+'/5 '+esc(ai.condition||'')+'</div>':'<div class="cpbig">'+cm(rr.repair_low)+' to '+cm(rr.repair_high)+'</div><div class="city">'+esc(rr.rehab_level||'')+' rehab</div>')+
      '<table class="cprep"><tbody>'+((ai&&ai.repairs)||rr.repairs||[]).map(function(x){return '<tr><td><b>'+esc(x.item)+'</b><span>'+esc(x.why||'')+'</span></td><td>'+cm(x.low)+' - '+cm(x.high)+'</td></tr>'}).join('')+'</tbody></table>'+
      (ai&&ai.photo_findings&&ai.photo_findings.length?'<div class="cpsub">Seen in the photos</div><ul>'+ai.photo_findings.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
      (s.photos&&s.photos.length?'<div class="cpph">'+s.photos.slice(0,8).map(function(u){return '<a target="_blank" href="'+esc(u)+'"><img loading="lazy" src="'+esc(u)+'"></a>'}).join('')+'</div>':'')+
-    '</div>'+
-    '<div class="cpbox"><div class="cph">Why buyers would buy this</div>'+
+    '</div>';
+  B.buy='<div class="cpbox"><div class="cph">Why buyers would buy this</div>'+
      ((ai&&ai.buyer_reasons&&ai.buyer_reasons.length)?'<ul>'+ai.buyer_reasons.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<ul>'+cpReasons(a,asking,buyer,rep,flipProfit,mk).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>')+
      (ai&&ai.buyer_types?'<div class="city">Best fit: '+ai.buyer_types.map(esc).join(', ')+'</div>':'')+
      '<div class="cph" style="margin-top:14px">How likely it is to sell</div>'+
      '<div class="cplk"><b class="'+(lk.label==='High'?'g-t':lk.label==='Medium'?'a-t':'r-t')+'">'+lk.label+(lk.pct!=null?' &middot; '+lk.pct+'%':'')+'</b><span>from the numbers</span>'+(ai&&ai.sell_likelihood?'<b class="'+(ai.sell_likelihood==='High'?'g-t':ai.sell_likelihood==='Medium'?'a-t':'r-t')+'">'+esc(ai.sell_likelihood)+(ai.sell_likelihood_pct!=null?' &middot; '+esc(ai.sell_likelihood_pct)+'%':'')+'</b><span>AI read</span>':'')+'</div>'+
      '<ul>'+lk.why.concat((ai&&ai.sell_reasons)||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>'+
      (ai&&ai.risks&&ai.risks.length?'<div class="cpsub">Risks</div><ul>'+ai.risks.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
-    '</div>'+
-   '</div>'+
-   '<div class="cph">Comps <span>'+(a.n||0)+' used (green). Untick a row to leave it out of the ARV.</span></div>'+
+    '</div>';
+  B.tbl='<div class="cpsec">'+'<div class="cph">Comps <span>'+(a.n||0)+' used (green). Untick a row to leave it out of the ARV.</span></div>'+
    '<div class="cptbl"><table><thead><tr><th></th><th>Address</th><th>Sold</th><th>Price</th><th>$/sqft</th><th>Bd/Ba</th><th>Sq ft</th><th>Built</th><th>Dist</th><th>Notes</th><th>Links</th></tr></thead><tbody>'+
     shown.map(function(c){var k=c.address+'|'+c.sold,u=usedSet[k],tags=[];if(c.self)tags.push('<span class="tg">This property</span>');if(c.renovated)tags.push('<span class="tg g" title="'+esc(c.renovated)+'">Renovated</span>');if(c.distressed)tags.push('<span class="tg r" title="'+esc(c.distressed)+'">Distressed</span>');if(!c.mls)tags.push('<span class="tg" title="Public record sale, no MLS listing">Public record</span>');if(s.type&&c.type&&c.type!==s.type)tags.push('<span class="tg">'+esc(String(c.type).replace(/_/g,' '))+'</span>');
       return '<tr class="'+(u?'use':'')+'" data-k="'+esc(k)+'"><td><input type="checkbox" data-ck="'+esc(k)+'"'+(CP.off[k]?'':' checked')+(c.self?' disabled':'')+'></td><td><b>'+esc(c.address)+'</b><span>'+esc(c.city)+' '+esc(c.zip)+'</span></td><td>'+esc(c.sold)+'</td><td><b>'+cm(c.price)+'</b>'+(c.price_src==='list'?'<span title="Sale price is private in this state; last list price shown">list price</span>':'')+'</td><td>'+(c.ppsf?'$'+Math.round(c.ppsf):'-')+'</td><td>'+(c.beds!=null?c.beds:'-')+'/'+(c.baths!=null?c.baths:'-')+'</td><td>'+(c.sqft?Number(c.sqft).toLocaleString():'-')+'</td><td>'+(c.year||'-')+'</td><td>'+(c.dist!=null?c.dist.toFixed(2):'-')+'</td><td>'+tags.join(' ')+'</td><td class="lk">'+cpLinks(c)+'</td></tr>'}).join('')+
    '</tbody></table></div>'+(inR.length>shown.length&&!CP.all?'<button class="btn sm" id="cpAll">Show all '+inR.length+' sales in range</button>':'')+
-   '<div class="cpsrc">Source: '+esc(d.source||'Realtor.com sold records')+'. Every row links to its sold record so you can check it. ARV uses the median $/sqft of renovated comps when there are 2 or more, otherwise the 75th percentile of all comps used, weighted toward the closest, newest and most similar sales.</div>';
-  $('#cpPull').onclick=compPull;
+   '<div class="cpsrc">Source: '+esc(d.source||'Realtor.com sold records')+'. Every row links to its sold record so you can check it. ARV uses the median $/sqft of renovated comps when there are 2 or more, otherwise the 75th percentile of all comps used, weighted toward the closest, newest and most similar sales.</div>'+'</div>';
+  var TABS=[['deal','Offer numbers'],['comps','Comps & map ('+(a.n||0)+')'],['rep','Repairs'],['buy','Buyers & odds']];if(!CP.tab)CP.tab='deal';
+  if(CP.full){var ph=$('#compSec');if(ph)ph.innerHTML='<div class="cphd"><div><h4>Sold comps</h4><span class="city">Open in full page view</span></div><div class="cphb"><button class="btn sm" id="cpFullB">Show here instead</button></div></div>';
+    el.innerHTML=B.head+B.notes+B.cards+'<div class="cpg2"><div class="cpstack">'+B.flt+'<div>'+B.map+'</div></div><div>'+B.deal+'</div></div><div class="cpg2">'+B.rep+B.buy+'</div>'+B.tbl}
+  else el.innerHTML=B.head+B.notes+B.cards+'<div class="cptabs">'+TABS.map(function(t){return '<button data-cpt="'+t[0]+'"'+(CP.tab===t[0]?' class="on"':'')+'>'+t[1]+'</button>'}).join('')+'</div>'+
+    (CP.tab==='comps'?B.flt+B.map+B.tbl:CP.tab==='rep'?B.rep:CP.tab==='buy'?B.buy:B.deal);
+  var Q=function(q){return $(q)||{}};
+  Q('#cpPull').onclick=compPull;Q('#cpFullO').onclick=cpOpenFull;Q('#cpFullX').onclick=cpCloseFull;Q('#cpFullB').onclick=cpCloseFull;
+  $$('[data-cpt]',el).forEach(function(b){b.onclick=function(){CP.tab=b.dataset.cpt;compRender()}});
   var upd=function(){cpSave();compRender()},num=function(v){v=String(v).replace(/[^\d.]/g,'');return v===''?'':+v};
-  $('#cpD').oninput=function(){$('#cpDv').textContent=this.value+' mi'};$('#cpD').onchange=function(){f.dist=+this.value;upd()};
-  $('#cpM').oninput=function(){$('#cpMv').textContent=this.value+' months'};$('#cpM').onchange=function(){f.months=+this.value;upd()};
-  [['cpBl','bedsMin'],['cpBh','bedsMax'],['cpAl','bathsMin'],['cpAh','bathsMax']].forEach(function(x){$('#'+x[0]).onchange=function(){f[x[1]]=this.value===''?'':+this.value;upd()}});
-  [['cpSl','sqftMin'],['cpSh','sqftMax'],['cpYl','yearMin'],['cpYh','yearMax']].forEach(function(x){$('#'+x[0]).onchange=function(){f[x[1]]=num(this.value);upd()}});
-  $('#cpN').onchange=function(){f.nbhd=this.value;upd()};
-  [['cpT','sameType'],['cpZ','sameZip'],['cpX','distressed'],['cpO','mlsOnly'],['cpW','auto']].forEach(function(x){$('#'+x[0]).onchange=function(){f[x[1]]=this.checked;upd()}});
-  $('#cpReset').onclick=function(){CP.f=Object.assign({},CP.def);CP.off={};upd()};
-  $('#cpP').oninput=function(){$('#cpPv').textContent=this.value+'%'};$('#cpP').onchange=function(){CP.pct=+this.value;upd()};
-  $('#cpR').onchange=function(){CP.rep=num(this.value)||0;upd()};$('#cpF').onchange=function(){CP.fee=num(this.value)||0;upd()};
+  Q('#cpD').oninput=function(){Q('#cpDv').textContent=this.value+' mi'};Q('#cpD').onchange=function(){f.dist=+this.value;upd()};
+  Q('#cpM').oninput=function(){Q('#cpMv').textContent=this.value+' months'};Q('#cpM').onchange=function(){f.months=+this.value;upd()};
+  [['cpBl','bedsMin'],['cpBh','bedsMax'],['cpAl','bathsMin'],['cpAh','bathsMax']].forEach(function(x){Q('#'+x[0]).onchange=function(){f[x[1]]=this.value===''?'':+this.value;upd()}});
+  [['cpSl','sqftMin'],['cpSh','sqftMax'],['cpYl','yearMin'],['cpYh','yearMax']].forEach(function(x){Q('#'+x[0]).onchange=function(){f[x[1]]=num(this.value);upd()}});
+  Q('#cpN').onchange=function(){f.nbhd=this.value;upd()};
+  [['cpT','sameType'],['cpZ','sameZip'],['cpX','distressed'],['cpO','mlsOnly'],['cpW','auto']].forEach(function(x){Q('#'+x[0]).onchange=function(){f[x[1]]=this.checked;upd()}});
+  Q('#cpReset').onclick=function(){CP.f=Object.assign({},CP.def);CP.off={};upd()};
+  Q('#cpP').oninput=function(){Q('#cpPv').textContent=this.value+'%'};Q('#cpP').onchange=function(){CP.pct=+this.value;upd()};
+  Q('#cpR').onchange=function(){CP.rep=num(this.value)||0;upd()};Q('#cpF').onchange=function(){CP.fee=num(this.value)||0;upd()};
   $$('[data-ck]',el).forEach(function(c){c.onchange=function(){if(this.checked)delete CP.off[this.dataset.ck];else CP.off[this.dataset.ck]=1;upd()}});
-  if($('#cpAll'))$('#cpAll').onclick=function(){CP.all=1;compRender()};
-  $('#cpUse').onclick=function(){if(!a.arv){toast('No ARV yet');return}if(!CK.v||CK.id!==CP.id)calcMount(CP.L);cSetV('arv',a.arv);cSetV('repairs',Math.round(rep));cSetV('fee',fee);toast('Calculator updated: ARV '+cm(a.arv)+', repairs '+cm(rep))};
+  Q('#cpAll').onclick=function(){CP.all=1;compRender()};
+  Q('#cpUse').onclick=function(){if(!a.arv){toast('No ARV yet');return}if(!CK.v||CK.id!==CP.id)calcMount(CP.L);cSetV('arv',a.arv);cSetV('repairs',Math.round(rep));cSetV('fee',fee);toast('Calculator updated: ARV '+cm(a.arv)+', repairs '+cm(rep))};
   cpMap(s,d.comps,usedSet,a.f.dist)}
 function cpTake(a,mao,open,buyer,asking,rep,fee,profit,lk){if(!a.arv)return 'Not enough matching sales to set an ARV. Widen the distance or months, or loosen the filters.';
   var t='ARV is about <b>'+cm(a.arv)+'</b> ('+a.n+' comps, '+a.conf.toLowerCase()+' confidence). With '+cm(rep)+' in repairs and a '+cm(fee)+' fee, your max to the seller is <b>'+cm(mao)+'</b>. ';
@@ -894,11 +918,14 @@ var DISPO=[['na','No answer','Logs the call, follow up tomorrow'],['ct','Talked 
   ['f1','Tomorrow','Follow up tomorrow'],['f3','3 days','Follow up in 3 days'],['f7','1 week','Follow up in 1 week'],['f14','2 weeks','Follow up in 2 weeks'],
   ['of','Offer sent',''],['ng','Negotiating',''],['uc','Under contract',''],['dd','Dead / not interested','']];
 function dispoBar(L){var fu=L['Follow Up']?' &middot; follow up '+esc(L['Follow Up']):'';
-  return '<div class="dispo"><div class="dt"><b>Disposition</b><span class="city">Now: <span class="'+stCls(L.Status)+'">'+esc(L.Status)+'</span>'+fu+'</span></div>'+
+  return '<span class="dpw" id="dpw"><button class="btn sm dpbtn" id="dpBtn" title="Log a call or change the status">Status: <b>'+esc(L.Status||'New')+'</b><span class="car">&#9660;</span></button>'+
+   '<div class="dispo"><div class="dt"><b>Disposition</b><span class="city">Now: <span class="'+stCls(L.Status)+'">'+esc(L.Status)+'</span>'+fu+'</span></div>'+
    '<div class="dbtns"><button data-d="na">&#128222; No answer</button><button data-d="ct">&#9989; Talked to agent</button><span class="dsep">Follow up:</span><button data-d="f1">Tomorrow</button><button data-d="f3">3 days</button><button data-d="f7">1 week</button><button data-d="f14">2 weeks</button>'+
    '<span class="dsep"></span><button data-d="of">Offer sent</button><button data-d="ng">Negotiating</button><button data-d="uc">Under contract</button><button data-d="dd" class="dead">Dead</button></div>'+
-   '<input id="dNote" placeholder="Quick note (optional), saved with the button you click"></div>'}
+   '<input id="dNote" placeholder="Quick note (optional), saved with the button you click"></div></span>'}
+document.addEventListener('click',function(e){var w=$('#dpw');if(w&&w.classList.contains('on')&&!w.contains(e.target))w.classList.remove('on')});
 function wireDispo(L){var id=L['Lead ID'];
+  var dw=$('#dpw');if(dw)$('#dpBtn').onclick=function(e){e.stopPropagation();dw.classList.toggle('on');if(dw.classList.contains('on'))setTimeout(function(){var n=$('#dNote');if(n)n.focus({preventScroll:true})},30)};
   $$('#drawer [data-d]').forEach(function(b){b.onclick=function(){var d=b.dataset.d,note=$('#dNote').value.trim(),p;
     $$('#drawer [data-d]').forEach(function(x){x.disabled=true});b.classList.add('busy');
     if(d==='na')p=call('addActivity',id,'Call','No answer'+(note?'. '+note:''),addDays(1));
