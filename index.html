@@ -83,6 +83,10 @@ table{width:100%;border-collapse:collapse}
 .bpanel{display:none;position:absolute;right:0;top:42px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(16,24,40,.2);z-index:25}.bpanel.on{display:block}
 .bh{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}.bh b{flex:1}.bi{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}.bi:hover{background:rgba(21,94,239,.06)}.bi.un{border-left:3px solid var(--blue)}
 .bt{display:flex;justify-content:space-between;gap:8px}.bt small{color:var(--muted);white-space:nowrap}.bf{font-size:12px;color:var(--muted);margin-top:2px}.bp{font-size:13px;margin-top:4px}
+.dispo{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:rgba(21,94,239,.04)}.dispo .dt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+.dbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.dbtns button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
+.dbtns button:hover{border-color:var(--blue);color:var(--blue)}.dbtns button.dead:hover{border-color:#D92D20;color:#D92D20}.dbtns button.busy{opacity:.6}.dsep{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-left:4px}
+.dispo input{margin-top:8px;width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;background:var(--card);color:var(--ink)}
 tbody tr{contain:layout style}
 .drawer{will-change:transform;contain:layout paint}.db{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 th{position:sticky;top:0;background:#F9FAFB;text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
@@ -315,7 +319,7 @@ function renderShell(){
    '<section class="view" id="v-dash"></section><section class="view" id="v-leads"></section>'+
    '<section class="view" id="v-fu"></section><section class="view" id="v-set"></section>';
 }
-function isDue(l){return l['Follow Up']&&l['Follow Up']<=S.today&&['Closed','Dead'].indexOf(l.Status)<0}
+function isDue(l){if(['Closed','Dead'].indexOf(l.Status)>=0)return false;return l['Follow Up']?l['Follow Up']<=S.today:l.Status==='Follow Up'}
 function show(v){S.view=v;$$('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.v===v)});render()}
 function render(){
   $$('.view').forEach(function(x){x.classList.remove('on')});
@@ -451,13 +455,14 @@ function exportCsv(rows){
 
 /* ---------- follow-ups ---------- */
 function renderFU(el){
-  var open=S.leads.filter(function(l){return l['Follow Up']&&['Closed','Dead'].indexOf(l.Status)<0}).sort(function(a,b){return a['Follow Up']<b['Follow Up']?-1:1});
+  var open=S.leads.filter(function(l){return (l['Follow Up']||l.Status==='Follow Up')&&['Closed','Dead'].indexOf(l.Status)<0}).sort(function(a,b){return (a['Follow Up']||'')<(b['Follow Up']||'')?-1:1});
   var wk=new Date(S.today);wk.setDate(wk.getDate()+7);var wks=wk.toISOString().slice(0,10);
-  var due=open.filter(function(l){return l['Follow Up']<=S.today}),soon=open.filter(function(l){return l['Follow Up']>S.today&&l['Follow Up']<=wks});
+  var due=open.filter(isDue),soon=open.filter(function(l){return l['Follow Up']>S.today&&l['Follow Up']<=wks}),later=open.filter(function(l){return l['Follow Up']>wks});
   function list(a,empty){return a.length?'<div class="fu-list">'+a.map(function(l){return '<div class="row" data-id="'+esc(l['Lead ID'])+'"><div><div class="addr">'+esc(l.Address)+', '+esc(l.City)+' '+esc(l.State)+'</div><div class="city"><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span> &nbsp;'+esc(l['Agent Name'])+' '+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></div><div class="'+(l['Follow Up']<=S.today?'due':'')+'">'+esc(l['Follow Up'])+'</div></div>'}).join('')+'</div>':'<div class="empty">'+empty+'</div>'}
-  el.innerHTML='<h2>Follow-ups</h2><p class="sub">Set a follow-up date on any lead and it shows up here.</p>'+
+  el.innerHTML='<h2>Follow-ups</h2><p class="sub">Anything you mark Follow up shows here. No date means it is due now.</p>'+
    '<div class="grid2"><div class="card"><h3>Due today or overdue ('+due.length+')</h3>'+list(due,'Nothing due. You are all caught up.')+'</div>'+
-   '<div class="card"><h3>Next 7 days ('+soon.length+')</h3>'+list(soon,'Nothing scheduled this week.')+'</div></div>';
+   '<div class="card"><h3>Next 7 days ('+soon.length+')</h3>'+list(soon,'Nothing scheduled this week.')+'</div></div>'+
+   (later.length?'<div class="card" style="margin-top:16px"><h3>Later ('+later.length+')</h3>'+list(later,'')+'</div>':'');
   $$('.row',el).forEach(function(r){r.onclick=function(){openLead(r.dataset.id)}});
 }
 
@@ -537,13 +542,13 @@ function drawLead(L){
     (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+
     '<button class="btn sm pri" id="sendOffer">&#9993; Send offer</button>'+
     '<button class="btn sm" id="cpy">Copy email text</button>'+
-   '</div></div>'+
+   '</div>'+dispoBar(L)+'</div>'+
   '<div class="db">'+
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
-   analysis(L)+
-   '<div class="sec" id="calcSec"></div>'+
    research(L)+
+   '<div class="sec" id="calcSec"></div>'+
+   analysis(L)+
    '<div class="sec"><h4>Deal</h4><div class="form">'+
     '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
     '<label>Priority<select id="ePrio">'+['','Hot','Warm','Cold'].map(function(s){return '<option '+(s===L.Priority?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
@@ -574,12 +579,13 @@ function drawLead(L){
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
   calcMount(L);
-  $('#sendOffer').onclick=function(){openOffer(L)};
+  $('#sendOffer').onclick=function(){openOffer(L)};wireDispo(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
   $$('[data-log]',d).forEach(function(a){a.addEventListener('click',function(){$('#aType').value=a.dataset.log;$('#aTxt').focus();toast('Log the '+a.dataset.log.toLowerCase()+' below when done')})});
   $('#eSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';
-    call('updateLead',L['Lead ID'],{'Status':$('#eStatus').value,'Priority':$('#ePrio').value,'Follow Up':$('#eFU').value,'Offer Amount':$('#eOffer').value.replace(/[^\d.]/g,''),'Assigned To':$('#eAsg').value})
+    var st=$('#eStatus').value,fu=$('#eFU').value;if(st==='Follow Up'&&!fu)fu=addDays(1);if(st==='Dead'||st==='Closed')fu='';
+    call('updateLead',L['Lead ID'],{'Status':st,'Priority':$('#ePrio').value,'Follow Up':fu,'Offer Amount':$('#eOffer').value.replace(/[^\d.]/g,''),'Assigned To':$('#eAsg').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
     call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
@@ -589,11 +595,20 @@ function drawLead(L){
 function zEmail(){try{return localStorage.getItem('qs_zemail')||''}catch(e){return ''}}
 var CK={tab:'cash',v:null,id:null,L:null};
 var CPMT=function(l,r,n){return r===0?l/n:l*r/(1-Math.pow(1+r,-n))};
+/* one DSCR loan rate for every lead (default 7.78%) */
+function dscrRate(){var x=S.meta&&+S.meta.dscrRate;if(x>0)return x;try{x=+localStorage.getItem('qs_dscr')}catch(e){}return x>0?x:7.78}
+var DSR={t:null};
+function setDscrRate(x){x=Math.round(+x*1000)/1000;if(!(x>0&&x<30))return;if(S.meta)S.meta.dscrRate=x;try{localStorage.setItem('qs_dscr',String(x))}catch(e){}
+  if(CK.v){CK.v.cRate=x;if(CK.def)CK.def.cRate=x;delete CK.edited.cRate;try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}}
+  clearTimeout(DSR.t);DSR.t=setTimeout(function(){callQ('setDscrRate',x).then(function(){toast('DSCR loan rate is now '+x+'% on every lead')},function(){toast('DSCR rate saved on this device only')})},900)}
+function leadDscr(L){var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}var r=dscrRate(),loan=+m.dscr_loan;
+  if(!(loan>0))return null;var pitia=CPMT(loan,r/1200,360)+(+m.tax_mo||0)+(+m.ins_mo||0)+(+m.hoa_mo||0),rent=+L['Zillow Rent']||+L['Rent Est']||0;
+  return {rate:r,pitia:Math.round(pitia),dscr:rent&&pitia?Math.round(rent/pitia*100)/100:null}}
 var CBAL=function(c,p,i,m){return i===0?Math.max(0,c-p*m):Math.max(0,c*Math.pow(1+i,m)-p*(Math.pow(1+i,m)-1)/i)};
 function calcDefaults(L){var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}var n=function(x){x=+x;return isFinite(x)?x:0};
   return {asking:n(L['List Price']),arv:n(L['Value Est'])||n(L['List Price']),rent:n(L['Zillow Rent'])||n(L['Rent Est']),tax:n(m.tax_mo),ins:n(m.ins_mo),hoa:n(m.hoa_mo)||n(L.HOA),
    repairs:n(L['Repair Est']),fee:10000,bal:Math.round(n(L['Est Loan Balance'])),piti:Math.round(n(L['Est Existing Payment'])),
-   cOffer:null,disc:20,cClose:1.25,cRate:7.5,sfPrice:null,sfDown:10,sfPay:null,sfRate:0,sfBalloon:7,sfAppr:3,sfReq:25,sfArv:null,
+   cOffer:null,disc:20,cClose:1.25,cRate:dscrRate(),sfPrice:null,sfDown:10,sfPay:null,sfRate:0,sfBalloon:7,sfAppr:3,sfReq:25,sfArv:null,
    stPrice:null,stDown:null,hyPrice:null,hyDown:10,hyPay:null,hyRate:0,hyBalloon:7,fRule:70,fClose:1.25,fOffer:null}}
 function cCashAt(v,offer){var cc=offer*v.cClose/100,total=offer+cc+v.fee,loan=total*.8,pi=CPMT(loan,v.cRate/1200,360),down=total-loan,entry=down+(offer>0?8000:0)+v.repairs,piti=pi+v.tax+v.ins,cfm=v.rent*.8-piti-v.hoa;
   return {offer:offer,cc:cc,total:total,loan:loan,pi:pi,down:down,entry:entry,piti:piti,cfm:cfm,coc:entry>0?cfm*12/entry:0,toBuyer:offer+v.fee}}
@@ -623,7 +638,7 @@ var CIN={shared:[['asking','Asking price','$'],['arv','ARV / value','$'],['rent'
   hy:[['bal','Loan balance','$'],['piti','Seller PITI / mo','$'],['hyPrice','Offer price','$','auto'],['hyDown','Down payment','%'],['hyPay','Monthly on equity','$','auto'],['hyRate','Rate on equity','%'],['hyBalloon','Balloon (years)','']],
   flip:[['fRule','Rule (% of ARV)','%'],['fClose','Closing costs','%'],['fOffer','Offer to seller','$','auto']]};
 function cKey(){return 'qs_calc_'+CK.id}
-function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv={};try{sv=JSON.parse(localStorage.getItem(cKey())||'{}')}catch(e){}
+function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv={};try{sv=JSON.parse(localStorage.getItem(cKey())||'{}')}catch(e){}delete sv.cRate;
   CK.v=Object.assign({},d,sv);CK.def=d;CK.edited=sv;calcRender()}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
@@ -635,6 +650,7 @@ function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
   $$('.ctab',el).forEach(function(b){b.onclick=function(){CK.tab=b.dataset.ct;calcRender()}});
   $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);toast('Calculator reset to the lead data')};
   $$('.cin input',el).forEach(function(i){i.oninput=function(){var k=i.dataset.k,raw=i.value.replace(/[$,\s%]/g,'');
+    if(k==='cRate'){if(raw!==''&&+raw>0){setDscrRate(+raw)}calcOut();return}
     if(raw===''){if(i.dataset.auto)CK.v[k]=null;else CK.v[k]=CK.def[k];delete CK.edited[k]}else if(isFinite(+raw)){CK.v[k]=+raw;CK.edited[k]=+raw}
     i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut()};
     i.onblur=function(){if(i.value===''&&!i.dataset.auto)i.value=fmtIn(i.dataset.k,CK.v[i.dataset.k])}});
@@ -683,9 +699,32 @@ function snd(kind){if(!SND.on)return;try{var c=SND.ctx||(SND.ctx=new (window.Aud
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button,.tab,.ctab,.rs a,a.btn,tbody tr,.mini .r,.kpi');if(!b||b.closest('#mp'))return;
   snd(/eSave|aAdd/.test(b.id)?'ok':b.matches('tbody tr,.mini .r')?'open':b.dataset&&b.dataset.log==='Call'?'call':'tap')},true);
 
+
+/* ---------- one-click disposition ---------- */
+function addDays(n){var d=new Date(S.today+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
+var DISPO=[['na','No answer','Logs the call, follow up tomorrow'],['ct','Talked to agent','Status: Contacted Agent'],
+  ['f1','Tomorrow','Follow up tomorrow'],['f3','3 days','Follow up in 3 days'],['f7','1 week','Follow up in 1 week'],['f14','2 weeks','Follow up in 2 weeks'],
+  ['of','Offer sent',''],['ng','Negotiating',''],['uc','Under contract',''],['dd','Dead / not interested','']];
+function dispoBar(L){var fu=L['Follow Up']?' &middot; follow up '+esc(L['Follow Up']):'';
+  return '<div class="dispo"><div class="dt"><b>Disposition</b><span class="city">Now: <span class="'+stCls(L.Status)+'">'+esc(L.Status)+'</span>'+fu+'</span></div>'+
+   '<div class="dbtns"><button data-d="na">&#128222; No answer</button><button data-d="ct">&#9989; Talked to agent</button><span class="dsep">Follow up:</span><button data-d="f1">Tomorrow</button><button data-d="f3">3 days</button><button data-d="f7">1 week</button><button data-d="f14">2 weeks</button>'+
+   '<span class="dsep"></span><button data-d="of">Offer sent</button><button data-d="ng">Negotiating</button><button data-d="uc">Under contract</button><button data-d="dd" class="dead">Dead</button></div>'+
+   '<input id="dNote" placeholder="Quick note (optional), saved with the button you click"></div>'}
+function wireDispo(L){var id=L['Lead ID'];
+  $$('#drawer [data-d]').forEach(function(b){b.onclick=function(){var d=b.dataset.d,note=$('#dNote').value.trim(),p;
+    $$('#drawer [data-d]').forEach(function(x){x.disabled=true});b.classList.add('busy');
+    if(d==='na')p=call('addActivity',id,'Call','No answer'+(note?'. '+note:''),addDays(1));
+    else{var ch={};if(d[0]==='f'){ch.Status='Follow Up';ch['Follow Up']=addDays(+d.slice(1))}
+      else ch.Status={ct:'Contacted Agent',of:'Offer Sent',ng:'Negotiating',uc:'Under Contract',dd:'Dead'}[d];
+      if(d==='ct'&&!L['Follow Up'])ch['Follow Up']=addDays(2);
+      if(d==='dd'||d==='uc')ch['Follow Up']='';
+      p=call('updateLead',id,ch);if(note)p=p.then(function(){return call('addActivity',id,'Note',note,'')})}
+    p.then(function(n){syncLocal(n);S.lc[String(id)]=Promise.resolve(n);cset('L'+id,n);drawLead(n);snd('ok');
+      toast(n.Status+(n['Follow Up']?', follow up '+n['Follow Up']:''))}).catch(function(){$$('#drawer [data-d]').forEach(function(x){x.disabled=false});b.classList.remove('busy')})}})}
+
 /* ---------- calculator quick buttons (from QS Deals) ---------- */
 var CHIPS=[];
-function cSetV(k,x){if(x==null){CK.v[k]=null;delete CK.edited[k]}else{x=Math.round(x*100)/100;CK.v[k]=x;CK.edited[k]=x}try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcRender()}
+function cSetV(k,x){if(k==='cRate'){setDscrRate(x);calcRender();return}if(x==null){CK.v[k]=null;delete CK.edited[k]}else{x=Math.round(x*100)/100;CK.v[k]=x;CK.edited[k]=x}try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcRender()}
 function cChips(){CHIPS=[];var v=CK.v,sq=+(CK.L&&CK.L.SqFt)||0;
   var g=function(label,items){return '<div class="cchip"><span>'+label+'</span>'+items.map(function(it){CHIPS.push(it[1]);return '<button data-chip="'+(CHIPS.length-1)+'"'+(it[2]?' class="on"':'')+'>'+it[0]+'</button>'}).join('')+'</div>'};
   var pick=function(k,vals,suf,pre){return vals.map(function(x){return [(pre||'')+x+(suf||''),function(){cSetV(k,x)},+v[k]===x]})};
@@ -695,7 +734,7 @@ function cChips(){CHIPS=[];var v=CK.v,sq=+(CK.L&&CK.L.SqFt)||0;
   if(CK.tab==='cash'){h+=g('Offer',[10,15,20,25].map(function(x){return ['&minus;'+x+'%',function(){CK.v.cOffer=null;delete CK.edited.cOffer;cSetV('disc',x)},v.cOffer==null&&+v.disc===x]}).concat([
       ['Max for 20% CoC',function(){var m=cCash(CK.v).max;if(m)cSetV('cOffer',m);else toast('20% cash-on-cash is not reachable at this rent')}],
       ['70% rule',function(){var m=cCash(CK.v).mao70;if(m)cSetV('cOffer',m);else toast('Add the ARV and repairs first')}]]))+
-    g('Closing',pick('cClose',[1,1.25,1.5,2],'%'))+g('DSCR rate',pick('cRate',[6.5,7,7.5,8],'%'))}
+    g('Closing',pick('cClose',[1,1.25,1.5,2],'%'))+g('DSCR rate (all leads)',pick('cRate',[7.25,7.5,7.78,8],'%'))}
   else if(CK.tab==='sf'){h+=g('Price',[['Asking',function(){cSetV('sfPrice',v.asking)}],['+5%',function(){cSetV('sfPrice',Math.round(v.asking*1.05/500)*500)}],['+10%',function(){cSetV('sfPrice',null)},v.sfPrice==null],['+15%',function(){cSetV('sfPrice',Math.round(v.asking*1.15/500)*500)}]])+
     g('Down',pick('sfDown',[5,10,15,20],'%'))+g('Payment',[['30% of rent',function(){cSetV('sfPay',Math.round(v.rent*.3/25)*25)}],['40% of rent',function(){cSetV('sfPay',null)},v.sfPay==null],['50% of rent',function(){cSetV('sfPay',Math.round(v.rent*.5/25)*25)}]])+
     g('Balloon',pick('sfBalloon',[5,7,8,10],' yrs'))+g('Bank needs',pick('sfReq',[25,30,35],'%'))}
@@ -715,7 +754,7 @@ function openWif(){var v=CK.v,base=cCash(v);if(!v.rent||!(v.asking||base.offer))
     Object.keys(W).forEach(function(k){$('#wv-'+k).textContent=k==='rate'?(+W[k]).toFixed(3).replace(/0+$/,'').replace(/\.$/,'')+'%':cm(W[k])})};
   Object.keys(W).forEach(function(k){$('#wr-'+k).oninput=function(e){W[k]=parseFloat(e.target.value);calc()}});
   $('#wRst').onclick=function(){openWif()};$('#wX').onclick=function(){$('#wif').innerHTML=''};
-  $('#wAp').onclick=function(){['rent','fee','repairs'].forEach(function(k){CK.v[k]=W[k];CK.edited[k]=W[k]});CK.v.cRate=W.rate;CK.edited.cRate=W.rate;
+  $('#wAp').onclick=function(){['rent','fee','repairs'].forEach(function(k){CK.v[k]=W[k];CK.edited[k]=W[k]});setDscrRate(W.rate);
     if(W.offer!==base.offer){CK.v.cOffer=W.offer;CK.edited.cOffer=W.offer}CK.tab='cash';try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcRender();toast('Applied to the calculator')};
   calc()}
 
@@ -894,8 +933,7 @@ function analysis(L){
     kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
     kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':'')+
     '<div>Zillow rent<b>'+(L['Zillow Rent']?money(L['Zillow Rent'])+'/mo':(L['Zillow Rent Source']?'None available':'Not checked yet'))+'</b>'+(L['Zillow Rent']||L['Zillow Rent Source']?'<span class="city" style="display:block">'+esc(L['Zillow Rent Range']||'')+(L['Zillow Rent Range']?'. ':'')+esc(L['Zillow Rent Source']||'')+'</span>':'')+'</div>'+
-    kv('DSCR',L.DSCR?L.DSCR+' (at '+L['DSCR Rate']+'%, 75% LTV)':'')+
-    kv('Monthly PITIA',L.PITIA?money(L.PITIA):'')+
+    (function(){var d=leadDscr(L);return d?kv('DSCR',d.dscr?d.dscr+' (at '+d.rate+'%, 75% LTV)':'')+kv('Monthly PITIA',money(d.pitia)):kv('DSCR',L.DSCR?L.DSCR+' (at '+L['DSCR Rate']+'%, 75% LTV)':'')+kv('Monthly PITIA',L.PITIA?money(L.PITIA):'')})()+
     kv('Repairs est.',L['Repair Est']?money(L['Repair Est']):'')+
     kv('Wholesale MAO',L.MAO?money(L.MAO):'')+
     kv('Bought',L['Last Sold Date']?esc(L['Last Sold Date'])+' for '+money(L['Last Sold Price']):'')+
