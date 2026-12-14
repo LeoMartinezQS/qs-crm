@@ -331,8 +331,13 @@ function phoneDigits(p){var d=String(p||'').split(',')[0].replace(/\D/g,'');if(d
 function firstName(n){return String(n||'').trim().split(/\s+/)[0]||'there'}
 
 /* ---------- load ---------- */
+/* No short sales (Leo, Dec 14 2026). The bot no longer sends them; older ones stay in the Sheet but are hidden here
+   unless "Show old short sales" is ticked on the Leads page. */
+function isShortSale(l){return l.Tier==='B'||/^\s*(expired\s+)?short[\s-]?sale/i.test(String(l.Reason||''))}
+try{S.showSS=localStorage.getItem('qs_showss')==='1'}catch(e){}
+function applyLeads(){S.leads=S.showSS?S.allLeads:S.allLeads.filter(function(l){return !isShortSale(l)})}
 function applyBoot(b){S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
-  S.leads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o})}
+  S.allLeads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o});applyLeads()}
 function load(){
   var shown=false;
   var cached=cget('boot').then(function(b){if(b&&b.rows&&!shown&&!S.leads.length){applyBoot(b);renderShell();render();shown=true}});
@@ -381,7 +386,7 @@ function renderDash(el){
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
     return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'" style="font-size:12px;font-weight:600">see all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
-  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+['A','B','E','F'].map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO.</p>'+
+  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+(S.showSS?['A','B','E','F']:['A','E','F']).map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO, no short sales.</p>'+
    '<div class="kpis">'+k.map(function(x,i){return '<div class="kpi" data-i="'+i+'"><div class="l">'+x[0]+'</div><div class="v">'+x[1].toLocaleString()+'</div><div class="h">'+x[2]+'</div></div>'}).join('')+'</div>'+
    '<div class="grid2"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return '<div class="b" data-s="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byStatus[s]/maxS*100)+'%"></div></div><div class="n">'+byStatus[s].toLocaleString()+'</div></div>'}).join('')+'</div></div>'+
    '<div class="card"><h3>Top states (active)</h3><div class="bars" id="sts">'+states.map(function(s){return '<div class="b" data-st="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byState[s]/maxT*100)+'%;background:#0B2559"></div></div><div class="n">'+byState[s]+'</div></div>'}).join('')+'</div></div></div>'+
@@ -455,7 +460,7 @@ function renderLeads(el){
     '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      '<span class="lbl">Rank by</span>'+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+
      '<input class="sm" id="fms" type="number" min="0" max="100" placeholder="Min score" value="'+esc(f.minScore)+'">'+
-     sel('ft','All lead types',['A','B','E','F'],f.tier,TIERS)+
+     sel('ft','All lead types',S.showSS?['A','B','E','F']:['A','E','F'],f.tier,TIERS)+
      '<label class="chk"><input type="checkbox" id="ffs" '+(f.fsbo?'checked':'')+'> FSBO only</label></div>'+
     '<div class="frow">'+sel('fl','Active + expired + off market',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
      sel('fst','All states',uniq('State'),f.state)+
@@ -465,6 +470,7 @@ function renderLeads(el){
      '<span class="lbl">Price</span><input class="sm" id="fp1" type="number" min="0" placeholder="Min $" value="'+esc(f.priceMin)+'"><input class="sm" id="fp2" type="number" min="0" placeholder="Max $" value="'+esc(f.priceMax)+'"></div>'+
     '<div class="frow">'+sel('fs','All CRM statuses',S.statuses,f.status)+
      '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
+     '<label class="chk" title="Short sales are no longer pulled. Tick to see old ones still in the Sheet."><input type="checkbox" id="fss" '+(S.showSS?'checked':'')+'> Show old short sales</label>'+
      '<button class="btn sm" id="fclr">Clear filters</button><button class="btn sm" id="fcsv">Export CSV</button></div></div>'+
    '<div class="tblwrap">'+(slice.length?table(slice):'<div class="empty">No leads match these filters.</div>')+'</div>'+
    '<div class="pager"><span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span></div>';
@@ -475,6 +481,7 @@ function renderLeads(el){
   $('#frk').onchange=function(e){S.f.rank=e.target.value;S.sort={k:'__score',asc:false};apply()};
   $('#ffs').onchange=function(e){S.f.fsbo=e.target.checked;apply()};
   $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;apply()};
+  $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}apply()};
   $('#fclr').onclick=function(){goLeads({ls:''})};
   $('#fcsv').onclick=function(){exportCsv(rows)};
   $('#pp').onclick=function(){S.page--;renderLeads(el);scrollTo(0,0)};$('#pn').onclick=function(){S.page++;renderLeads(el);scrollTo(0,0)};
