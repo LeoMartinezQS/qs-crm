@@ -241,7 +241,9 @@ function nameMatch(a, b) {
  *  mobile:  Veriphone says it is a valid mobile (or, if not checked, the site said wireless)
  *  recent:  last seen 2 years ago or later
  *  reverse: a reverse search of the number came back to the owner
+ *  cbc_tps: the number is on BOTH CyberBackgroundCheck and TruePeopleSearch for this owner (the main cross-check)
  *  A = name + address + 2 sources + mobile + recent  (call first)
+ *    or name + address + on BOTH CBC and TPS + recent (unless it is a known landline)
  *  B = name + address + (2 sources or reverse, or mobile + recent)
  *  C = name + address
  *  D = anything less
@@ -253,18 +255,23 @@ function gradePhone(r, t, year) {
   var keys = (t.streets || []).map(streetKey).filter(Boolean);
   var pa = String(r.person_addresses || '').split('|').map(streetKey).filter(Boolean);
   var addr = keys.some(function (k) { return pa.indexOf(k) >= 0; });
-  var srcCount = String(r.sources || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean).length;
+  var srcList = String(r.sources || '').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean)
+    .filter(function (s, i, a) { return a.indexOf(s) === i; });
+  var srcCount = srcList.length;
+  var cbcTps = srcList.indexOf('CBC') >= 0 && srcList.indexOf('TPS') >= 0;   // the cross-check Leo relies on
   var lt = String(r.line_type || '').toLowerCase(), st = String(r.site_type || '').toLowerCase();
   var mobile = lt ? (lt === 'mobile' && r.valid !== 'no') : /wireless|mobile|cell/.test(st);
   var ly = yearOf_(r.last_seen), recent = ly >= year - 1;
   var rev = !!(r.reverse_match && (t.names || []).some(function (tn) { return nameMatch(r.reverse_match, tn); }));
-  var checks = { name: nm, address: addr, sources: srcCount, two_sources: srcCount >= 2, mobile: mobile,
+  var landline = /fixed|land/.test(lt) || (!lt && /landline/.test(st));
+  var checks = { name: nm, address: addr, sources: srcCount, two_sources: srcCount >= 2, cbc_tps: cbcTps, mobile: mobile,
     mobile_checked_by: lt ? 'Veriphone' : (st ? 'site only' : 'not checked'), recent: recent, last_seen_year: ly || '', reverse: rev,
     dnc: String(r.dnc || 'not checked') };
   var v = String(r.verdict || '').toLowerCase(), grade;
   if (v === 'owner') grade = 'Confirmed';
   else if (v === 'wrong' || v === 'disconnected' || r.valid === 'no') grade = 'Wrong';
   else if (nm && addr && srcCount >= 2 && mobile && recent) grade = 'A';
+  else if (nm && addr && cbcTps && recent && !landline) grade = 'A';   // on BOTH CBC and TPS for the owner, seen lately
   else if (nm && addr && (srcCount >= 2 || rev || (mobile && recent))) grade = 'B';
   else if (nm && addr) grade = 'C';
   else grade = 'D';
