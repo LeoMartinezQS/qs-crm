@@ -526,7 +526,11 @@ function renderSet(el){
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Quo call pause</h3><p class="city" style="font-size:13px;line-height:1.5">The music pauses when a Quo call connects and comes back when it ends. One-time setup: in Quo go to <b>Settings &gt; Integrations &gt; Webhooks</b>, add this link, and tick <b>call.ringing</b>, <b>call.answered</b> and <b>call.completed</b>.</p>'+
    '<p><button class="btn" id="hookCopy">Copy the Quo webhook link</button></p><div id="hookBox" class="desc" style="display:none;word-break:break-all"></div></div>'+
    '<div class="card"><h3>Connect Quo (logs calls and texts)</h3><p class="city" style="font-size:13px;line-height:1.5">In Quo open <b>Settings &gt; API</b>, copy your API key and paste it here. The CRM then creates its own webhook and logs every Quo call and text with a lead\'s phone numbers on that lead, and pauses the music during calls.</p>'+
-   '<div class="form"><label class="full">Quo API key<input id="quoKey" type="password" autocomplete="off" placeholder="Paste the key"></label></div><p><button class="btn pri" id="quoGo">Connect Quo</button></p></div></div>';
+   '<div class="form"><label class="full">Quo API key<input id="quoKey" type="password" autocomplete="off" placeholder="Paste the key"></label></div><p><button class="btn pri" id="quoGo">Connect Quo</button></p></div></div>'+
+   '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Owner phone finder</h3><p class="city" style="font-size:13px;line-height:1.5">Shows the owner of record, mailing address and the people behind an LLC on each lead, and grades the owner phone numbers you save. Paste the Phone Finder link and key from the setup steps (apps-script/README.md).</p>'+
+   '<div class="form"><label class="full">Phone Finder link<input id="pfUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(pfUrl())+'"></label><label class="full">Phone Finder key<input id="pfKey" type="password" autocomplete="off" placeholder="'+(pfKey()?'(saved)':'Paste the key')+'"></label></div>'+
+   '<p><button class="btn pri" id="pfSave">Save and test</button> <a class="btn" target="_blank" href="owner-phones.user.js">Install the phone saver add-on</a></p><div id="pfMsg" class="city"></div></div>'+
+   '<div class="card"><h3>How the phone grades work</h3><p class="city" style="font-size:13px;line-height:1.6"><b>A</b>: the person matches the owner, is tied to the property or mailing address, the number shows on 2 sites, it is a mobile, and it was seen in the last 2 years. Call these first.<br><b>B</b>: name and address match plus 2 sites, or mobile and recent.<br><b>C</b>: name and address match only.<br><b>D</b>: not tied to the owner yet.<br><b>Confirmed</b>: the owner said yes on a call or text. Only this one is 100%.</p></div></div>';
   var myLink=function(){return location.origin+location.pathname+'#k='+KEY};
   $('#showLink').onclick=function(){var b=$('#linkBox');b.style.display=b.style.display==='none'?'block':'none';b.textContent=myLink()};
   $('#copyLink').onclick=function(){navigator.clipboard.writeText(myLink()).then(function(){toast('Private link copied')})};
@@ -534,6 +538,8 @@ function renderSet(el){
   $('#hookCopy').onclick=function(){call('getCallHookUrl').then(function(u){var b=$('#hookBox');b.style.display='block';b.textContent=u;navigator.clipboard.writeText(u).then(function(){toast('Quo webhook link copied')})})};
   $('#zSave').onclick=function(){var v=$('#zEm').value.trim();try{localStorage.setItem('qs_zemail',v)}catch(e){}toast(v?'Zillow email saved':'Zillow email cleared')};
   $('#signOut').onclick=function(){try{localStorage.removeItem('qs_key')}catch(e){}KEY='';askKey()};
+  $('#pfSave').onclick=function(){var u=$('#pfUrl').value.trim(),k=$('#pfKey').value.trim();try{localStorage.setItem('qs_pf_url',u);if(k)localStorage.setItem('qs_pf_key',k)}catch(e){}
+    $('#pfMsg').textContent='Testing...';pfCall('ping').then(function(r){$('#pfMsg').innerHTML='Connected. <a target="_blank" href="'+esc(r.sheet)+'">Open the Phone Finder sheet</a>'}).catch(function(e){$('#pfMsg').textContent='Not connected: '+(e.message||e)})};
   $('#tokSave').onclick=function(){var v=$('#tok').value.trim();if(!v){toast('Paste the token first');return}
     this.disabled=true;this.textContent='Syncing... (can take a minute)';
     call('saveGitHubToken',v).then(function(r){toast(r);return load()}).then(function(){show('set')}).catch(function(){$('#tokSave').disabled=false;$('#tokSave').textContent='Save token and sync now'})};
@@ -589,6 +595,7 @@ function drawLead(L){
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
    research(L)+
+   '<div class="sec" id="pfSec"></div>'+
    '<div class="sec" id="compSec"></div>'+
    '<div class="sec" id="calcSec"></div>'+
    analysis(L)+
@@ -622,7 +629,7 @@ function drawLead(L){
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
-  calcMount(L);compMount(L);
+  calcMount(L);compMount(L);pfMount(L);
   $('#sendOffer').onclick=function(){openOffer(L)};wireDispo(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
@@ -633,6 +640,48 @@ function drawLead(L){
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Saved')}).catch(function(){b.disabled=false;b.textContent='Save changes'})};
   $('#aAdd').onclick=function(){var t=$('#aTxt').value.trim();if(!t){toast('Write what happened first');return}var b=this;b.disabled=true;
     call('addActivity',L['Lead ID'],$('#aType').value,t,$('#aFU').value).then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Logged')}).catch(function(){b.disabled=false})};
+}
+
+/* ---------- owner phone finder (separate free Apps Script, see apps-script/PhoneFinder.gs) ---------- */
+function pfUrl(){try{return localStorage.getItem('qs_pf_url')||''}catch(e){return ''}}
+function pfKey(){try{return localStorage.getItem('qs_pf_key')||''}catch(e){return ''}}
+function pfCall(fn){var args=[].slice.call(arguments,1);if(!pfUrl()||!pfKey())return Promise.reject(new Error('Phone Finder is not set up (Settings)'));
+  return fetch(pfUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:pfKey(),fn:fn,args:args})})
+   .then(function(r){if(!r.ok)throw new Error('Phone Finder error '+r.status);return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error);return j.data})}
+var PFG={A:['#067647','#DCFAE6','A: call first'],B:['#175CD3','#D1E9FF','B: good'],C:['#B54708','#FEF0C7','C: weak'],D:['#475467','#F2F4F7','D: not tied to owner'],Confirmed:['#fff','#067647','Confirmed owner'],Wrong:['#B42318','#FEE4E2','Wrong / dead']};
+function pfBadge(g){var x=PFG[g]||PFG.D;return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;color:'+x[0]+';background:'+x[1]+'">'+esc(x[2])+'</span>'}
+function pfFmt(n){return String(n).replace(/^(\d{3})(\d{3})(\d{4})$/,'($1) $2-$3')}
+function pfMount(L){var el=$('#pfSec');if(!el)return;var id=String(L['Lead ID']);
+  if(!pfUrl()){el.innerHTML='<h4>Owner &amp; phones</h4><div class="city">Set up the free owner phone finder in <b>Settings</b> to see the owner of record and graded owner numbers here.</div>';return}
+  el.innerHTML='<h4>Owner &amp; phones</h4><div class="city">Loading owner...</div>';
+  pfCall('getOwner',id).then(function(r){if(S.cur&&String(S.cur['Lead ID'])===id)pfDraw(L,r||{})}).catch(function(e){el.innerHTML='<h4>Owner &amp; phones</h4><div class="city">Phone Finder: '+esc(e.message||e)+'</div>'})}
+function pfDraw(L,r){var el=$('#pfSec');if(!el)return;var o=r.owner||{},id=String(L['Lead ID']),ph=r.phones||[];
+  var label=L.Address+', '+L.City+((o.manual_owner||o.owner_name)?' (owner: '+(o.manual_owner||o.owner_name)+')':'');
+  var lk=function(u,t,tip){return u?'<a class="btn sm" target="_blank" rel="noopener" data-qslead="'+esc(id)+'" data-qslabel="'+esc(label)+'" href="'+esc(u)+'" title="'+esc(tip||'')+'">'+t+'</a>':''};
+  var ownerName=o.manual_owner||o.owner_name;
+  var chk=function(ok,t){return '<span title="'+esc(t)+'" style="margin-right:6px;color:'+(ok?'var(--green)':'var(--muted)')+'">'+(ok?'&#10003;':'&#10007;')+' '+t+'</span>'};
+  el.innerHTML='<h4>Owner &amp; phones <span class="city" style="text-transform:none">free public records</span></h4>'+
+   '<div class="kv">'+kv('Owner of record',ownerName?ownerName+(o.manual_owner?' (typed by you)':''):'Not found yet')+kv('Owner type',o.owner_type||'')+kv('Mailing address',(o.manual_mailing||o.mailing_address||'')+(o.absentee==='yes'?' (lives elsewhere)':''))+'</div>'+
+   (o.owner_source?'<div class="city" style="margin-top:6px">Source: '+esc(o.owner_source)+(o.owner_as_of?', '+esc(o.owner_as_of):'')+'</div>':'')+
+   (o.owner_note?'<div class="city" style="margin-top:4px">'+esc(o.owner_note)+'</div>':'')+
+   (o.entity_people?'<div style="margin-top:8px"><b>People behind the company:</b> '+esc(o.entity_people)+' <span class="city">('+esc(o.entity_source)+')</span></div>':(o.owner_type==='business'?'<div class="city" style="margin-top:8px">Company owner: look up who runs it with the business search button, then type the person below.</div>':''))+
+   (o.contact_note?'<div class="why" style="margin-top:8px">'+esc(o.contact_note)+'</div>':'')+
+   '<div class="actions" style="margin-top:10px;flex-wrap:wrap">'+lk(o.link_cbc,'CyberBackgroundCheck','Search the owner')+lk(o.link_tps,'TruePeopleSearch','Search the owner')+lk(o.link_fps,'FastPeopleSearch','Search the owner')+lk(o.link_thatsthem,'ThatsThem','Age, relatives and phone prefixes only')+
+    lk(o.link_cbc_mailing,'CBC (mailing city)','Owner lives elsewhere: search where they get their mail')+lk(o.link_tps_mailing,'TPS (mailing city)','')+lk(o.link_assessor,'County records','Free county assessor and recorder sites')+lk(o.link_entity,'Business search','Who is behind the LLC')+'</div>'+
+   '<details style="margin-top:8px"'+(ownerName?'':' open')+'><summary class="city" style="cursor:pointer">'+(ownerName?'Correct the owner':'Type the owner from the county site')+'</summary><div class="form" style="margin-top:8px"><label>Owner name (person)<input id="pfOwn" value="'+esc(o.manual_owner||'')+'" placeholder="First Last"></label><label>Mailing address<input id="pfMail" value="'+esc(o.manual_mailing||'')+'" placeholder="Street, City, ST ZIP"></label><div class="full"><button class="btn sm" id="pfOwnSave">Save owner</button></div></div></details>'+
+   '<div style="margin-top:12px"><b>Owner numbers</b> <span class="city">saved with the browser add-on from the people-search pages above</span></div>'+
+   (ph.length?ph.map(function(p){var c=p.checks||{},n=String(p.number);
+     return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><a href="tel:+1'+esc(n)+'"><b>'+pfFmt(n)+'</b></a> '+pfBadge(p.grade)+'</span><span class="city">'+esc(p.person||'')+(p.age?', age '+esc(p.age):'')+'</span></div>'+
+      '<div style="margin-top:4px;font-size:12px">'+chk(c.name,'Owner name')+chk(c.address,'Address tie')+chk(c.two_sources,(c.sources||0)+' site'+(c.sources===1?'':'s'))+chk(c.mobile,'Mobile ('+(c.mobile_checked_by||'')+')')+chk(c.recent,'Seen '+(c.last_seen_year||'?'))+(c.reverse?chk(true,'Reverse match'):'')+'</div>'+
+      '<div class="city" style="font-size:12px;margin-top:2px">'+esc([String(p.line_type||'').replace('fixed_line','landline').replace('_',' '),p.carrier,p.sources].filter(Boolean).join(' · '))+' · Do Not Call: <b style="color:'+(/ON Do Not/.test(p.dnc)?'var(--red)':'inherit')+'">'+esc(p.dnc||'not checked')+'</b>'+(p.verdict?' · Your verdict: <b>'+esc(p.verdict)+'</b>':'')+'</div>'+
+      '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-pfv="owner" data-n="'+n+'">Owner confirmed</button><button class="btn sm" data-pfv="wrong" data-n="'+n+'">Wrong person</button><button class="btn sm" data-pfv="disconnected" data-n="'+n+'">Disconnected</button>'+(p.verdict?'<button class="btn sm" data-pfv="" data-n="'+n+'">Clear verdict</button>':'')+'<button class="btn sm" data-pfadd="'+n+'">Add to lead phones</button><button class="btn sm" data-pfdel="'+n+'" title="Remove this number">&times;</button></div></div>'}).join(''):'<div class="city" style="margin-top:6px">No numbers saved yet. Open CyberBackgroundCheck or TruePeopleSearch above, open the owner\'s own page, and press <b>Save to lead</b> on the QuickSell panel.</div>')+
+   '<div class="city" style="margin-top:8px;font-size:12px">Only <b>Confirmed</b> is 100%. Before the first call, check Do Not Call. Nothing is ever texted or called automatically.</div>';
+  var redo=function(p){p.then(function(x){pfDraw(L,x)}).catch(function(e){toast('Error: '+(e.message||e))})};
+  $('#pfOwnSave').onclick=function(){redo(pfCall('saveOwnerManual',id,{owner_name:$('#pfOwn').value.trim(),mailing_address:$('#pfMail').value.trim()}))};
+  $$('[data-pfv]',el).forEach(function(b){b.onclick=function(){redo(pfCall('setVerdict',id,b.dataset.n,b.dataset.pfv,''))}});
+  $$('[data-pfdel]',el).forEach(function(b){b.onclick=function(){if(confirm('Remove '+pfFmt(b.dataset.pfdel)+' from this lead?'))redo(pfCall('removePhone',id,b.dataset.pfdel))}});
+  $$('[data-pfadd]',el).forEach(function(b){b.onclick=function(){var cur=String(L['Extra Phones']||''),n=pfFmt(b.dataset.pfadd);if(cur.replace(/\D/g,'').indexOf(b.dataset.pfadd)>=0){toast('Already in the lead phones');return}
+    call('updateLead',L['Lead ID'],{'Extra Phones':cur?cur+', '+n:n}).then(function(x){syncLocal(x);S.lc[String(x['Lead ID'])]=Promise.resolve(x);cset('L'+x['Lead ID'],x);drawLead(x);toast('Added to the lead phones. Calls and texts with it are now logged here.')})}});
 }
 
 /* ---------- deal calculator: same formulas as the QS Deals app ---------- */
