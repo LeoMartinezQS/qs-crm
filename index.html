@@ -80,6 +80,8 @@ table{width:100%;border-collapse:collapse}
 .osig{margin-top:10px;padding:10px 14px;border-radius:10px;background:#fff;opacity:.9}
 .of{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.of .city{flex:1;font-size:12px}.btn.warn{background:#D92D20!important;border-color:#D92D20!important;color:#fff!important}
 .bellw{position:relative}.bcnt{position:absolute;top:-6px;right:-6px;background:#D92D20;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:17px;padding:0 4px}
+.osch{padding:12px 18px;border-top:1px solid var(--line);background:var(--bg,#F8FAFC);font-size:13px}.osch .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.osch input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;color:var(--ink);background:var(--card)}.osch .when{margin-top:8px;line-height:1.5}.osch .when.bad{color:#B42318}
+.osrow{padding:10px 14px;border-top:1px solid var(--line);font-size:13px}.osrow .bt{display:flex;justify-content:space-between;gap:8px}.osrow .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ost{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#EEF4FF;color:#3538CD}.ost-sent{background:#DCFAE6;color:#067647}.ost-failed,.ost-missed{background:#FEE4E2;color:#B42318}.ost-cancelled{background:#F2F4F7;color:#475467}
 .bpanel{display:none;position:absolute;right:0;top:42px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(16,24,40,.2);z-index:25}.bpanel.on{display:block}
 .bh{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}.bh b{flex:1}.bi{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}.bi:hover{background:rgba(21,94,239,.06)}.bi.un{border-left:3px solid var(--blue)}
 .bt{display:flex;justify-content:space-between;gap:8px}.bt small{color:var(--muted);white-space:nowrap}.bf{font-size:12px;color:var(--muted);margin-top:2px}.bp{font-size:13px;margin-top:4px}
@@ -295,6 +297,7 @@ html[data-theme=dark] .rail .ri.cur{background:#152447}html[data-theme=dark] .ra
   <div class="spacer"></div>
   <div class="sync" id="syncInfo"></div>
   <span class="bellw"><button class="thm" id="bell" title="Replies to your emails">&#128276;<span class="bcnt" id="bcnt" style="display:none"></span></button><div class="bpanel" id="bpanel"></div></span>
+  <span class="bellw"><button class="thm" id="osBtn" title="Scheduled offers">&#128339;<span class="bcnt" id="osCnt" style="display:none;background:#155EEF"></span></button><div class="bpanel" id="osPanel"></div></span>
   <button class="thm" id="thm" title="Switch dark / light">&#9790;</button>
   <button class="btn sm" id="syncBtn" title="Pull today's list from the bot now">&#8635; Sync</button>
 </div></header>
@@ -582,7 +585,15 @@ function renderSet(el){
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Owner phone finder</h3><p class="city" style="font-size:13px;line-height:1.5">Shows the owner of record, mailing address and the people behind an LLC on each lead, and grades the owner phone numbers you save. Paste the Phone Finder link and key from the setup steps (apps-script/README.md).</p>'+
    '<div class="form"><label class="full">Phone Finder link<input id="pfUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(pfUrl())+'"></label><label class="full">Phone Finder key<input id="pfKey" type="password" autocomplete="off" placeholder="'+(pfKey()?'(saved)':'Paste the key')+'"></label></div>'+
    '<p><button class="btn pri" id="pfSave">Save and test</button> <a class="btn" target="_blank" href="owner-phones.user.js">Install the phone saver add-on</a></p><div id="pfMsg" class="city"></div></div>'+
-   '<div class="card"><h3>How the phone grades work</h3><p class="city" style="font-size:13px;line-height:1.6"><b>A</b>: the person matches the owner, is tied to the property or mailing address, the number shows on 2 sites, it is a mobile, and it was seen in the last 2 years. Call these first.<br><b>B</b>: name and address match plus 2 sites, or mobile and recent.<br><b>C</b>: name and address match only.<br><b>D</b>: not tied to the owner yet.<br><b>Confirmed</b>: the owner said yes on a call or text. Only this one is 100%.</p></div></div>';
+   '<div class="card"><h3>How the phone grades work</h3><p class="city" style="font-size:13px;line-height:1.6"><b>A</b>: the person matches the owner, is tied to the property or mailing address, the number shows on 2 sites, it is a mobile, and it was seen in the last 2 years. Call these first.<br><b>B</b>: name and address match plus 2 sites, or mobile and recent.<br><b>C</b>: name and address match only.<br><b>D</b>: not tied to the owner yet.<br><b>Confirmed</b>: the owner said yes on a call or text. Only this one is 100%.</p></div></div>'+
+   '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Offer schedule send</h3><p class="city" style="font-size:13px;line-height:1.5">Lets you write an offer now and pick when it goes out. At that time the scheduler sends it through this CRM, from the same Gmail, with the same signature and logging as <b>Send offer</b>. Paste the Offer Scheduler link and key from the setup steps (apps-script/README.md).</p>'+
+   '<div class="form"><label class="full">Offer Scheduler link<input id="osUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(osUrl())+'"></label><label class="full">Offer Scheduler key<input id="osKey" type="password" autocomplete="off" placeholder="'+(osKey()?'(saved)':'Paste the key')+'"></label></div>'+
+   '<p><button class="btn pri" id="osSave">Save and test</button></p><div id="osMsg" class="city"></div></div>'+
+   '<div class="card"><h3>How schedule send works</h3><p class="city" style="font-size:13px;line-height:1.6">In <b>Send offer</b>, press <b>Schedule send</b>, pick the day and time (in the agent\'s time zone) and press <b>Schedule offer</b>. The clock button at the top lists every scheduled offer: change the time, cancel or send now.<br>The scheduler checks every 5 minutes, so an offer goes out up to 5 minutes after its time. If it is more than 6 hours late it is held as <b>Missed</b> and nothing goes out until you press Send now. Nothing is ever sent unless you scheduled it.</p></div></div>'+
+   '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Email signature: where we buy</h3><p class="city" style="font-size:13px;line-height:1.5">The disclaimer at the bottom of every offer email says which states QS Capital buys in. Type the states with commas between them.</p>'+
+   '<div class="form"><label class="full">States we buy in<input id="buyIn" value="'+esc(buyStates())+'" placeholder="'+esc(BUY_DEF)+'"></label></div>'+
+   '<p><button class="btn pri" id="buySave">Save</button> <button class="btn" id="buyReset">Back to default</button></p><div class="city" style="font-size:12px">Saved on this device. Scheduled offers keep the wording they had when you scheduled them.</div></div>'+
+   '<div class="card"><h3>Preview</h3><div id="buyPrev" style="font-size:12px;overflow:auto"></div></div></div>';
   var myLink=function(){return location.origin+location.pathname+'#k='+KEY};
   $('#showLink').onclick=function(){var b=$('#linkBox');b.style.display=b.style.display==='none'?'block':'none';b.textContent=myLink()};
   $('#copyLink').onclick=function(){navigator.clipboard.writeText(myLink()).then(function(){toast('Private link copied')})};
@@ -590,6 +601,11 @@ function renderSet(el){
   $('#hookCopy').onclick=function(){call('getCallHookUrl').then(function(u){var b=$('#hookBox');b.style.display='block';b.textContent=u;navigator.clipboard.writeText(u).then(function(){toast('Quo webhook link copied')})})};
   $('#zSave').onclick=function(){var v=$('#zEm').value.trim();try{localStorage.setItem('qs_zemail',v)}catch(e){}toast(v?'Zillow email saved':'Zillow email cleared')};
   $('#signOut').onclick=function(){try{localStorage.removeItem('qs_key')}catch(e){}KEY='';askKey()};
+  var buyPrev=function(){$('#buyPrev').innerHTML=sigHtml($('#buyIn').value.trim()||BUY_DEF)};buyPrev();$('#buyIn').oninput=buyPrev;
+  $('#buySave').onclick=function(){var v=$('#buyIn').value.trim();try{if(v&&v!==BUY_DEF)localStorage.setItem('qs_buy_states',v);else localStorage.removeItem('qs_buy_states')}catch(e){}toast('Signature saved: only in '+buyText(v||BUY_DEF))};
+  $('#buyReset').onclick=function(){$('#buyIn').value=BUY_DEF;buyPrev();try{localStorage.removeItem('qs_buy_states')}catch(e){}toast('Back to the default states')};
+  $('#osSave').onclick=function(){var u=$('#osUrl').value.trim(),k=$('#osKey').value.trim();try{localStorage.setItem('qs_os_url',u);if(k)localStorage.setItem('qs_os_key',k)}catch(e){}
+    $('#osMsg').textContent='Testing...';osCall('connect',API,KEY).then(function(r){$('#osMsg').innerHTML='Connected to the CRM, 5-minute check is on. <a target="_blank" href="'+esc(r.sheet)+'">Open the scheduler sheet</a>';osTick()}).catch(function(e){$('#osMsg').textContent='Not connected: '+(e.message||e)})};
   $('#pfSave').onclick=function(){var u=$('#pfUrl').value.trim(),k=$('#pfKey').value.trim();try{localStorage.setItem('qs_pf_url',u);if(k)localStorage.setItem('qs_pf_key',k)}catch(e){}
     $('#pfMsg').textContent='Testing...';pfCall('ping').then(function(r){$('#pfMsg').innerHTML='Connected. <a target="_blank" href="'+esc(r.sheet)+'">Open the Phone Finder sheet</a>'}).catch(function(e){$('#pfMsg').textContent='Not connected: '+(e.message||e)})};
   $('#tokSave').onclick=function(){var v=$('#tok').value.trim();if(!v){toast('Paste the token first');return}
@@ -662,6 +678,7 @@ function drawLead(L){
     '<button class="btn sm" id="cpy">Copy email text</button>'+dispoBar(L)+
    '</div></div>'+
   '<div class="db">'+
+   '<div id="osLead"></div>'+
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
    research(L)+
@@ -700,7 +717,7 @@ function drawLead(L){
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
-  calcMount(L);compMount(L);pfMount(L);
+  calcMount(L);compMount(L);pfMount(L);osLeadMount(L);
   $('#sendOffer').onclick=function(){openOffer(L)};wireDispo(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
@@ -1106,7 +1123,13 @@ function openWif(){var v=CK.v,base=cCash(v);if(!v.rent||!(v.asking||base.offer))
   calc()}
 
 /* ---------- offer email (your "Two Offers" template) ---------- */
-var SIG='<div style="margin-top:22px;color:#888">-- </div><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;color:rgb(11,18,32);font-family:Arial,sans-serif"><tbody><tr><td valign="middle" width="90" style="width:90px;padding:0 18px 0 0"><img src="https://lh3.googleusercontent.com/d/1eZJSgKa_c1LfrQNVrQwV8Ik0FwHKXDzb" width="72" height="72" alt="QS Capital" style="display:block;width:72px;height:72px;border:0;border-radius:14px"></td><td valign="middle" style="padding:0 0 0 18px;border-left:2px solid rgb(21,94,239)"><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr><td style="padding:0 0 4px"><img src="https://lh3.googleusercontent.com/d/1dqWE-swTQ7gSehhhCMhXQZtBWBCI7LpT" width="209" height="54" alt="Leo Martinez" style="display:block;width:209px;height:54px;border:0"></td></tr><tr><td style="font-size:11px;font-weight:bold;color:rgb(21,94,239);letter-spacing:2.5px;text-transform:uppercase;padding:0">CO-PARTNER &nbsp;|&nbsp; QS CAPITAL</td></tr></tbody></table></td></tr><tr><td colspan="2" style="padding:14px 0"><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr><td style="background:rgb(11,18,32);font-size:10px;font-weight:bold;color:#fff;letter-spacing:2px;text-transform:uppercase;padding:6px 12px">CASH</td><td style="width:4px"></td><td style="background:rgb(21,94,239);font-size:10px;font-weight:bold;color:#fff;letter-spacing:2px;text-transform:uppercase;padding:6px 12px">SELLER FINANCE</td><td style="width:4px"></td><td style="background:rgb(156,192,255);font-size:10px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;padding:6px 12px">MORTGAGE TAKEOVER</td></tr></tbody></table></td></tr><tr><td colspan="2" style="font-size:10px;line-height:15px;color:rgb(138,148,166);padding:10px 0 0;border-top:1px solid rgb(227,232,240)"><span style="font-weight:bold;color:rgb(58,69,88);letter-spacing:1px">DISCLAIMER:</span> QS Capital is currently buying properties <b style="color:rgb(58,69,88)">only in Pennsylvania, Texas, Georgia and Michigan</b>.</td></tr></tbody></table>';
+var SIG='<div style="margin-top:22px;color:#888">-- </div><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;color:rgb(11,18,32);font-family:Arial,sans-serif"><tbody><tr><td valign="middle" width="90" style="width:90px;padding:0 18px 0 0"><img src="https://lh3.googleusercontent.com/d/1eZJSgKa_c1LfrQNVrQwV8Ik0FwHKXDzb" width="72" height="72" alt="QS Capital" style="display:block;width:72px;height:72px;border:0;border-radius:14px"></td><td valign="middle" style="padding:0 0 0 18px;border-left:2px solid rgb(21,94,239)"><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr><td style="padding:0 0 4px"><img src="https://lh3.googleusercontent.com/d/1dqWE-swTQ7gSehhhCMhXQZtBWBCI7LpT" width="209" height="54" alt="Leo Martinez" style="display:block;width:209px;height:54px;border:0"></td></tr><tr><td style="font-size:11px;font-weight:bold;color:rgb(21,94,239);letter-spacing:2.5px;text-transform:uppercase;padding:0">CO-PARTNER &nbsp;|&nbsp; QS CAPITAL</td></tr></tbody></table></td></tr><tr><td colspan="2" style="padding:14px 0"><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr><td style="background:rgb(11,18,32);font-size:10px;font-weight:bold;color:#fff;letter-spacing:2px;text-transform:uppercase;padding:6px 12px">CASH</td><td style="width:4px"></td><td style="background:rgb(21,94,239);font-size:10px;font-weight:bold;color:#fff;letter-spacing:2px;text-transform:uppercase;padding:6px 12px">SELLER FINANCE</td><td style="width:4px"></td><td style="background:rgb(156,192,255);font-size:10px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;padding:6px 12px">MORTGAGE TAKEOVER</td></tr></tbody></table></td></tr><tr><td colspan="2" style="font-size:10px;line-height:15px;color:rgb(138,148,166);padding:10px 0 0;border-top:1px solid rgb(227,232,240)"><span style="font-weight:bold;color:rgb(58,69,88);letter-spacing:1px">DISCLAIMER:</span> QS Capital is currently buying properties <b style="color:rgb(58,69,88)">only in {{STATES}}</b>.</td></tr></tbody></table>';
+/* "Where we buy" in the signature disclaimer: editable in Settings (Leo, Dec 16 2026). Saved on this device. */
+var BUY_DEF='Pennsylvania, Texas, Georgia, Michigan';
+function buyStates(){try{return localStorage.getItem('qs_buy_states')||BUY_DEF}catch(e){return BUY_DEF}}
+function buyText(v){var a=String(v==null?buyStates():v).split(/\s*(?:,|;|\band\b|&)\s*/i).map(function(x){return x.trim()}).filter(Boolean);
+  return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]}
+function sigHtml(v){return SIG.replace('{{STATES}}',esc(buyText(v)))}
 var OF={opts:{cash:1,sf:1,st:0,hy:0}};
 function rnd(x,n){return Math.round(x/(n||100))*(n||100)}
 function offerParts(L){if(!CK.v||CK.id!==String(L['Lead ID']))calcMount(L);var v=CK.v,o=OF.opts,parts=[],first=0,sum=[];
@@ -1141,8 +1164,9 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
    '<div class="ofld"><label>To<input id="oTo" list="oEm" value="'+esc(to)+'" placeholder="agent@email.com"><datalist id="oEm">'+em.map(function(e){return '<option value="'+esc(e)+'">'}).join('')+'</datalist></label><label>Cc<input id="oCc" placeholder="optional"></label></div>'+
    '<div class="ofld"><label style="flex:1">Subject<input id="oSub"></label></div>'+
    '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">&#8226; List</button><button id="oAB" class="pri">&#9733; Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
-   '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div><div class="osig">'+SIG+'</div></div>'+
-   '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
+   '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div><div class="osig">'+sigHtml()+'</div></div>'+
+   '<div class="osch" id="oSchBox" style="display:none"></div>'+
+   '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn" id="oSch" title="Pick a date and time for this offer to go out">&#128339; Schedule send</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
   ov.classList.add('on');
   var build=function(){var b=offerBody(L);$('#oEd').innerHTML=b.html;$('#oSub').value=offerSubject(L,b.n);OF.first=b.first;OF.sum=b.sum;$('#oSum').textContent=b.sum||'Turn on at least one option'};build();
   $$('#ofr [data-o]').forEach(function(c){c.onchange=function(){OF.opts[c.dataset.o]=c.checked?1:0;build()}});
@@ -1152,12 +1176,90 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
   var close=function(){ov.classList.remove('on');ov.innerHTML=''};$('#oX').onclick=close;$('#oCan').onclick=close;
   var armed=0;$('#oSend').onclick=function(){var b=this,to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the agent email first');$('#oTo').focus();return}
     if(!armed){armed=1;b.textContent='Click again to send';b.classList.add('warn');setTimeout(function(){armed=0;if(b.isConnected){b.textContent='Send offer';b.classList.remove('warn')}},4000);return}
-    if($('#oABs').checked)autoBold($('#oEd'));
-    var html='<div style="font-family:Arial,sans-serif;font-size:14px;line-height:21px;color:#0b1220">'+$('#oEd').innerHTML+'</div>'+SIG;
+    var html=offerHtml();
     b.disabled=true;b.textContent='Sending...';
     call('sendOffer',L['Lead ID'],{to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:html,amount:OF.first,summary:OF.sum}).then(function(n){
       syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);close();drawLead(n);snd('ok');toast('Offer sent to '+to)}).catch(function(){b.disabled=false;b.textContent='Send offer';armed=0})};
+  $('#oSch').onclick=function(){osPicker(L,{to:$('#oTo').value.trim()})};
   setTimeout(function(){$('#oEd').focus()},50)}
+function offerHtml(){if($('#oABs').checked)autoBold($('#oEd'));return '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:21px;color:#0b1220">'+$('#oEd').innerHTML+'</div>'+sigHtml()}
+
+/* ---------- offer schedule send (separate free Apps Script, see apps-script/OfferScheduler.gs) ---------- */
+function osUrl(){try{return localStorage.getItem('qs_os_url')||''}catch(e){return ''}}
+function osKey(){try{return localStorage.getItem('qs_os_key')||''}catch(e){return ''}}
+function osCall(fn){var args=[].slice.call(arguments,1);if(!osUrl()||!osKey())return Promise.reject(new Error('Offer schedule send is not set up yet (Settings)'));
+  return fetch(osUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:osKey(),fn:fn,args:args})})
+   .then(function(r){if(!r.ok)throw new Error('Scheduler error '+r.status);return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error);return j.data})}
+/* Time zones: the picker works in the agent's time zone (from the lead's state) and also shows Leo's own time. */
+var TZ_C='AL AR IL IA KS LA MN MS MO NE ND OK SD TN TX WI',TZ_M='CO ID MT NM UT WY',TZ_P='CA NV OR WA';
+function stateTz(st){st=String(st||'').trim().toUpperCase();if(st==='AZ')return 'America/Phoenix';if(st==='AK')return 'America/Anchorage';if(st==='HI')return 'Pacific/Honolulu';
+  if(TZ_C.split(' ').indexOf(st)>=0)return 'America/Chicago';if(TZ_M.split(' ').indexOf(st)>=0)return 'America/Denver';if(TZ_P.split(' ').indexOf(st)>=0)return 'America/Los_Angeles';return 'America/New_York'}
+function myTz(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return 'UTC'}}
+function tzWall(ms,tz){var o={};new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short'}).formatToParts(new Date(ms)).forEach(function(p){o[p.type]=p.value});
+  return {y:+o.year,m:+o.month,d:+o.day,h:+o.hour%24,mi:+o.minute,wd:o.weekday}}
+function wallToMs(y,m,d,h,mi,tz){var g=Date.UTC(y,m-1,d,h,mi);for(var i=0;i<2;i++){var w=tzWall(g,tz),off=Date.UTC(w.y,w.m-1,w.d,w.h,w.mi)-g;g=Date.UTC(y,m-1,d,h,mi)-off}return g}
+function tzFmt(ms,tz,noZone){try{return new Date(ms).toLocaleString('en-US',{timeZone:tz,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:noZone?undefined:'short'})}catch(e){return new Date(ms).toString()}}
+function tzName(tz){return tzFmt(Date.now(),tz).split(' ').pop()}
+function pad2(n){return (n<10?'0':'')+n}
+function osPick(tz,addDays,h,weekday){var w=tzWall(Date.now(),tz),dt=new Date(Date.UTC(w.y,w.m-1,w.d+addDays));
+  if(weekday!=null){var k=0;do{dt=new Date(Date.UTC(w.y,w.m-1,w.d+(++k)))}while(dt.getUTCDay()!==weekday)}
+  return wallToMs(dt.getUTCFullYear(),dt.getUTCMonth()+1,dt.getUTCDate(),h,0,tz)}
+function osPicker(L){var box=$('#oSchBox');if(box.style.display!=='none'){box.style.display='none';return}
+  box.style.display='';
+  if(!osUrl()){box.innerHTML='<b>Schedule send is not set up yet.</b> Open <b>Settings &gt; Offer schedule send</b> and follow the steps once.';return}
+  var tz=stateTz(L.State),zn=tzName(tz),me=myTz(),meName=me.split('/').pop().replace(/_/g,' ');
+  var chips=[['Tomorrow 9 AM',osPick(tz,1,9)],['Tomorrow 1 PM',osPick(tz,1,13)],['Monday 9 AM',osPick(tz,0,9,1)]];
+  box.innerHTML='<div class="row"><b>Send on</b><input type="date" id="osD"><input type="time" id="osT" step="300"><span>'+esc(zn)+' (agent\'s time)</span>'+
+   chips.map(function(c,i){return '<button class="btn sm" data-osc="'+i+'">'+c[0]+'</button>'}).join('')+'</div>'+
+   '<div class="when" id="osWhen"></div><div class="row" style="margin-top:8px"><button class="btn pri" id="osGo">Schedule offer</button><span class="city">It goes out from the CRM at that time. Change or cancel it from the clock button at the top.</span></div>';
+  var upd=function(){var ms=getMs(),el=$('#osWhen');if(!ms){el.className='when';el.textContent='Pick a day and time.';return}
+    var w=tzWall(ms,tz),warn=[],past=ms<Date.now()+60000;if(past)warn.push('That time has already passed.');
+    if(w.wd==='Sat'||w.wd==='Sun')warn.push('That is a weekend for the agent.');if(w.h<8||w.h>=19)warn.push('That is outside 8 AM to 7 PM for the agent.');
+    el.className='when'+(past?' bad':'');el.innerHTML='Goes out <b>'+esc(tzFmt(ms,tz))+'</b>, which is <b>'+esc(tzFmt(ms,me,1))+'</b> your time ('+esc(meName)+').'+(warn.length?' <span style="color:#B54708">'+esc(warn.join(' '))+'</span>':'')};
+  var setMs=function(ms){var w=tzWall(ms,tz);$('#osD').value=w.y+'-'+pad2(w.m)+'-'+pad2(w.d);$('#osT').value=pad2(w.h)+':'+pad2(w.mi);upd()};
+  var getMs=function(){var d=$('#osD').value.split('-'),t=$('#osT').value.split(':');if(d.length<3||t.length<2)return 0;return wallToMs(+d[0],+d[1],+d[2],+t[0],+t[1],tz)};
+  $$('[data-osc]',box).forEach(function(b){b.onclick=function(){setMs(chips[+b.dataset.osc][1])}});
+  $('#osD').oninput=upd;$('#osT').oninput=upd;setMs(chips[0][1]);
+  $('#osGo').onclick=function(){var b=this,ms=getMs(),to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the agent email first');$('#oTo').focus();return}
+    if(!ms||ms<Date.now()+60000){toast('Pick a time at least 1 minute from now');return}
+    b.disabled=true;b.textContent='Scheduling...';
+    osCall('scheduleOffer',{lead_id:String(L['Lead ID']),address:L.Address+', '+L.City+', '+L.State,to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:offerHtml(),amount:OF.first,summary:OF.sum,send_at:ms})
+     .then(function(r){var ov=$('#ofr');ov.classList.remove('on');ov.innerHTML='';snd('ok');toast('Offer scheduled for '+tzFmt(r.send_at,tz));osTick();if(S.cur&&String(S.cur['Lead ID'])===String(L['Lead ID']))osLeadMount(L)})
+     .catch(function(e){b.disabled=false;b.textContent='Schedule offer';toast('Not scheduled: '+(e.message||e))})}}
+var OS={list:[]};
+var OSL={scheduled:'Scheduled',sending:'Sending',sent:'Sent',failed:'Failed',cancelled:'Cancelled',missed:'Missed (held)'};
+function osTzOf(r){var l=(S.leads||[]).filter(function(x){return String(x['Lead ID'])===String(r.lead_id)})[0];return stateTz(l?l.State:String(r.address||'').split(',').pop())}
+function osRow(r){var tz=osTzOf(r),open=r.status==='scheduled'||r.status==='missed'||r.status==='failed';
+  return '<div class="osrow"><div class="bt"><b>'+esc(r.address||'Lead')+'</b><span class="ost ost-'+esc(r.status)+'">'+esc(OSL[r.status]||r.status)+'</span></div>'+
+   '<div class="city">'+(r.status==='sent'&&r.sent_at?'Sent '+esc(tzFmt(r.sent_at,tz)):esc(tzFmt(r.send_at,tz))+' &middot; '+esc(tzFmt(r.send_at,myTz(),1))+' your time')+'</div>'+
+   '<div class="city">To '+esc(r.to)+(r.cc?', cc '+esc(r.cc):'')+' &middot; '+esc(r.summary||r.subject)+'</div>'+(r.error?'<div class="city" style="color:#B42318">'+esc(r.error)+'</div>':'')+
+   '<div class="ac"><button class="btn sm" data-osopen="'+esc(r.lead_id)+'">Open lead</button>'+(open?'<button class="btn sm" data-osre="'+esc(r.id)+'">Change time</button><button class="btn sm" data-ossend="'+esc(r.id)+'">Send now</button><button class="btn sm" data-oscan="'+esc(r.id)+'">Cancel</button>':'')+'</div>'+
+   '<div class="osre" style="display:none;margin-top:6px"></div></div>'}
+function osWire(root,after){
+  $$('[data-osopen]',root).forEach(function(b){b.onclick=function(){$('#osPanel').classList.remove('on');openLead(b.dataset.osopen)}});
+  $$('[data-oscan]',root).forEach(function(b){b.onclick=function(e){e.stopPropagation();if(!confirm('Cancel this scheduled offer? It will not be sent.'))return;osCall('cancelOffer',b.dataset.oscan).then(function(){toast('Scheduled offer cancelled');return osTick()}).then(after).catch(function(x){toast('Error: '+(x.message||x))})}});
+  $$('[data-ossend]',root).forEach(function(b){var armed=0;b.onclick=function(e){e.stopPropagation();if(!armed){armed=1;b.textContent='Click again to send now';b.classList.add('warn');setTimeout(function(){armed=0;if(b.isConnected){b.textContent='Send now';b.classList.remove('warn')}},4000);return}
+    b.disabled=true;b.textContent='Sending...';osCall('sendOfferNow',b.dataset.ossend).then(function(r){toast(r.status==='sent'?'Offer sent to '+r.to:'Not sent: '+(r.error||r.status));if(r.status==='sent')snd('ok');return osTick()}).then(after).catch(function(x){toast('Error: '+(x.message||x));b.disabled=false;b.textContent='Send now'})}});
+  $$('[data-osre]',root).forEach(function(b){b.onclick=function(e){e.stopPropagation();var row=b.closest('.osrow'),r=OS.list.filter(function(x){return x.id===b.dataset.osre})[0],tz=osTzOf(r),bx=$('.osre',row),w=tzWall(Math.max(r.send_at,Date.now()+3600000),tz);
+    bx.style.display='';bx.innerHTML='<input type="date" value="'+w.y+'-'+pad2(w.m)+'-'+pad2(w.d)+'"> <input type="time" step="300" value="'+pad2(w.h)+':'+pad2(w.mi)+'"> '+esc(tzName(tz))+' <button class="btn sm pri">Save time</button>';
+    bx.onclick=function(ev){ev.stopPropagation()};
+    $('.btn',bx).onclick=function(){var d=$('input[type=date]',bx).value.split('-'),t=$('input[type=time]',bx).value.split(':'),ms=wallToMs(+d[0],+d[1],+d[2],+t[0],+t[1],tz);
+      osCall('rescheduleOffer',r.id,ms).then(function(x){toast('Moved to '+tzFmt(x.send_at,tz));return osTick()}).then(after).catch(function(x){toast('Error: '+(x.message||x))})}}})}
+function osTick(){if(!osUrl()||!osKey())return Promise.resolve();return osCall('listOffers').then(function(rows){OS.list=rows||[];var n=OS.list.filter(function(r){return r.status==='scheduled'}).length,bad=OS.list.filter(function(r){return r.status==='failed'||r.status==='missed'}).length,c=$('#osCnt');
+    if(c){c.textContent=n+(bad?'!':'');c.style.display=(n||bad)?'':'none';c.style.background=bad?'#D92D20':'#155EEF'}
+    if($('#osPanel').classList.contains('on'))osDraw()}).catch(function(){})}
+function osDraw(){var p=$('#osPanel'),rk={failed:0,missed:0,sending:1,scheduled:2,sent:3,cancelled:4},L=OS.list.slice().sort(function(a,b){return (rk[a.status]-rk[b.status])||(a.status==='scheduled'?a.send_at-b.send_at:b.send_at-a.send_at)});
+  p.innerHTML='<div class="bh"><b>Scheduled offers</b></div>'+(!osUrl()?'<div class="bp" style="padding:16px">Set up schedule send in <b>Settings &gt; Offer schedule send</b>.</div>':
+   L.length?L.slice(0,40).map(osRow).join(''):'<div class="bp" style="padding:16px">No scheduled offers. In <b>Send offer</b>, press <b>Schedule send</b>.</div>');
+  osWire(p,function(){})}
+function osLeadMount(L){var el=$('#osLead');if(!el||!osUrl())return;var id=String(L['Lead ID']);
+  var draw=function(){if(!S.cur||String(S.cur['Lead ID'])!==id)return;var mine=OS.list.filter(function(r){return String(r.lead_id)===id&&r.status!=='cancelled'&&r.status!=='sent'});
+    el.innerHTML=mine.length?'<div class="sec" style="padding:8px 14px"><div class="why" style="background:#EEF4FF;color:#3538CD"><b>Scheduled offer'+(mine.length>1?'s':'')+' for this lead</b></div>'+mine.map(osRow).join('')+'</div>':'';
+    osWire(el,draw)};
+  draw();osTick().then(draw)}
+$('#osBtn').onclick=function(e){e.stopPropagation();var p=$('#osPanel');p.classList.toggle('on');if(p.classList.contains('on')){osDraw();osTick()}};
+document.addEventListener('click',function(e){var p=$('#osPanel');if(p&&p.classList.contains('on')&&!e.target.closest('.bellw'))p.classList.remove('on')});
+setTimeout(osTick,5000);setInterval(osTick,120000);
 
 /* ---------- reply notifications ---------- */
 var NT={list:[],seen:null};
