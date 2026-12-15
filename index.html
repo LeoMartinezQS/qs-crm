@@ -293,7 +293,14 @@ var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
 var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'__score',asc:false},
           f:null, cur:null };
-var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',domMin:'',domMax:'',priceMin:'',priceMax:'',ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
+var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
+/* Property type groups (Leo, Dec 15 2026). Realtor types are grouped; manufactured is also caught from the description. */
+var PT={sfh:'Single family',condo:'Condo',town:'Townhouse',multi:'Multi family (2-4)',apt:'Apartments (5+)',mfg:'Manufactured / mobile',land:'Land / farm',other:'Other'};
+function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Description||'');
+  if(/mobile|manufactured/.test(t)||/\b(manufactured|mobile\s+home|double[\s-]?wide|single[\s-]?wide)\b/i.test(d))return 'mfg';
+  if(/apartment|five_plus/.test(t))return 'apt';if(/condo|coop|co_op/.test(t))return 'condo';if(/town|row/.test(t))return 'town';
+  if(/multi|duplex|triplex|quad/.test(t))return 'multi';if(/land|lot|farm|ranch/.test(t))return 'land';if(/single/.test(t))return 'sfh';return 'other'}
+function numv(v){var n=parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n}
 S.f=(function(){try{var x=JSON.parse(localStorage.getItem('qs_filters')||'null');if(x)return Object.assign({},FDEF,x)}catch(e){}return Object.assign({},FDEF)})();
 function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catch(e){}}
 var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut'};
@@ -411,6 +418,20 @@ function filtered(){
     if(f.tier&&l.Tier!==f.tier)return false;
     if(f.state&&l.State!==f.state)return false;
     if(f.ptype&&l.Type!==f.ptype)return false;
+    if(f.ptypes&&f.ptypes.length&&f.ptypes.indexOf(ptGroup(l))<0)return false;
+    var bd=numv(l.Beds),ba=numv(l.Baths),sq=numv(l.SqFt),yb=numv(l['Year Built']);
+    if(f.bedsMin!==''&&!(bd!==null&&bd>=+f.bedsMin))return false;
+    if(f.bathsMin!==''&&!(ba!==null&&ba>=+f.bathsMin))return false;
+    if(f.sqftMin!==''&&!(sq!==null&&sq>=+f.sqftMin))return false;
+    if(f.sqftMax!==''&&!(sq!==null&&sq<=+f.sqftMax))return false;
+    if(f.yearMin!==''&&!(yb!==null&&yb>=+f.yearMin))return false;
+    if(f.yearMax!==''&&!(yb!==null&&yb<=+f.yearMax))return false;
+    var cut=Math.abs(numv(l['Price Change'])||0);
+    if(f.cutOnly&&!cut)return false;
+    if(f.cutMin!==''&&cut<+f.cutMin)return false;
+    if(f.maxDisc!==''){var lp=numv(l['List Price']),mao=numv(l.MAO);if(!lp||mao===null||(lp-mao)/lp*100>+f.maxDisc)return false}
+    if(f.noHoa&&(numv(l.HOA)||0)>0)return false;
+    if(f.kw){var desc=(String(l.Description||'')+' '+String(l.Reason||'')).toLowerCase();if(!f.kw.split(',').some(function(k){k=k.trim().toLowerCase();return k&&desc.indexOf(k)>=0}))return false}
     if(f.zip&&!zipMatch(l.ZIP,f.zip))return false;
     var d=l['Days on Market'];
     if(f.domMin!==''&&!(d!==''&&d>=+f.domMin))return false;
@@ -454,7 +475,7 @@ function renderLeads(el){
   var uniq=function(k){return Object.keys(S.leads.reduce(function(a,l){if(l[k])a[l[k]]=1;return a},{})).sort()};
   var f=S.f;var rows=filtered();var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;
   var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);
-  var typeLab={};uniq('Type').forEach(function(t){typeLab[t]=t.replace(/_/g,' ')});
+  var ptCount={};S.leads.forEach(function(l){var g=ptGroup(l);ptCount[g]=(ptCount[g]||0)+1});
   el.innerHTML='<h2>Leads</h2><p class="sub">'+rows.length.toLocaleString()+' matching &middot; ranked by <b>'+esc(RANKS[f.rank])+'</b> &middot; click a row to work the lead</p>'+
    '<div class="filters">'+
     '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
@@ -465,9 +486,18 @@ function renderLeads(el){
     '<div class="frow">'+sel('fl','Active + expired + off market',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
      sel('fst','All states',uniq('State'),f.state)+
      '<input class="zip" id="fz" placeholder="ZIPs: 75201, 752*, 33601-33620" value="'+esc(f.zip)+'">'+
-     sel('fpt','All property types',uniq('Type'),f.ptype,typeLab)+
      '<span class="lbl">Days on market</span><input class="sm" id="fd1" type="number" min="0" placeholder="Min" value="'+esc(f.domMin)+'"><input class="sm" id="fd2" type="number" min="0" placeholder="Max" value="'+esc(f.domMax)+'">'+
      '<span class="lbl">Price</span><input class="sm" id="fp1" type="number" min="0" placeholder="Min $" value="'+esc(f.priceMin)+'"><input class="sm" id="fp2" type="number" min="0" placeholder="Max $" value="'+esc(f.priceMax)+'"></div>'+
+    '<div class="frow"><span class="lbl">Property type</span>'+Object.keys(PT).map(function(k){return '<label class="chk"><input type="checkbox" class="fptc" value="'+k+'" '+((f.ptypes||[]).indexOf(k)>=0?'checked':'')+'> '+esc(PT[k])+' ('+(ptCount[k]||0).toLocaleString()+')</label>'}).join('')+'</div>'+
+    '<div class="frow"><span class="lbl">Beds</span><input class="sm" id="fbd" type="number" min="0" placeholder="Min" value="'+esc(f.bedsMin)+'">'+
+     '<span class="lbl">Baths</span><input class="sm" id="fba" type="number" min="0" step="0.5" placeholder="Min" value="'+esc(f.bathsMin)+'">'+
+     '<span class="lbl">Sq ft</span><input class="sm" id="fsq1" type="number" min="0" placeholder="Min" value="'+esc(f.sqftMin)+'"><input class="sm" id="fsq2" type="number" min="0" placeholder="Max" value="'+esc(f.sqftMax)+'">'+
+     '<span class="lbl">Year built</span><input class="sm" id="fy1" type="number" min="1800" placeholder="From" value="'+esc(f.yearMin)+'"><input class="sm" id="fy2" type="number" min="1800" placeholder="To" value="'+esc(f.yearMax)+'"></div>'+
+    '<div class="frow"><label class="chk"><input type="checkbox" id="fcut" '+(f.cutOnly?'checked':'')+'> Price cut only</label>'+
+     '<input class="sm" id="fcm" type="number" min="0" placeholder="Min cut $" value="'+esc(f.cutMin)+'">'+
+     '<span class="lbl" title="MAO = 70% of value minus repairs minus your $10K fee. 15 means the MAO is no more than 15% under the list price.">MAO within % of list</span><input class="sm" id="fmd" type="number" placeholder="e.g. 15" value="'+esc(f.maxDisc)+'">'+
+     '<label class="chk"><input type="checkbox" id="fnh" '+(f.noHoa?'checked':'')+'> No HOA</label>'+
+     '<input class="q" id="fkw" style="max-width:320px" placeholder="Words in listing: as-is, cash only, vacant" value="'+esc(f.kw)+'"></div>'+
     '<div class="frow">'+sel('fs','All CRM statuses',S.statuses,f.status)+
      '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
      '<label class="chk" title="Short sales are no longer pulled. Tick to see old ones still in the Sheet."><input type="checkbox" id="fss" '+(S.showSS?'checked':'')+'> Show old short sales</label>'+
@@ -476,8 +506,10 @@ function renderLeads(el){
    '<div class="pager"><span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span></div>';
   function apply(){saveF();S.page=0;renderLeads(el)}
   function deb(id,key){var t;$('#'+id).oninput=function(e){clearTimeout(t);t=setTimeout(function(){S.f[key]=e.target.value.trim();apply();var q=$('#'+id);q.focus();try{q.setSelectionRange(q.value.length,q.value.length)}catch(x){}},400)}}
-  deb('fq','q');deb('fz','zip');deb('fd1','domMin');deb('fd2','domMax');deb('fp1','priceMin');deb('fp2','priceMax');deb('fms','minScore');
-  [['fs','status'],['ft','tier'],['fst','state'],['fl','ls'],['fpt','ptype']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;apply()}});
+  deb('fq','q');deb('fz','zip');deb('fd1','domMin');deb('fd2','domMax');deb('fp1','priceMin');deb('fp2','priceMax');deb('fms','minScore');deb('fbd','bedsMin');deb('fba','bathsMin');deb('fsq1','sqftMin');deb('fsq2','sqftMax');deb('fy1','yearMin');deb('fy2','yearMax');deb('fcm','cutMin');deb('fmd','maxDisc');deb('fkw','kw');
+  el.querySelectorAll('.fptc').forEach(function(c){c.onchange=function(){S.f.ptypes=[].slice.call(el.querySelectorAll('.fptc')).filter(function(x){return x.checked}).map(function(x){return x.value});S.f.ptype='';apply()}});
+  $('#fcut').onchange=function(e){S.f.cutOnly=e.target.checked;apply()};$('#fnh').onchange=function(e){S.f.noHoa=e.target.checked;apply()};
+  [['fs','status'],['ft','tier'],['fst','state'],['fl','ls']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;apply()}});
   $('#frk').onchange=function(e){S.f.rank=e.target.value;S.sort={k:'__score',asc:false};apply()};
   $('#ffs').onchange=function(e){S.f.fsbo=e.target.checked;apply()};
   $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;apply()};
