@@ -18,6 +18,12 @@ assert.strictEqual(g(Object.assign({}, full, { verdict: 'wrong' })).grade, 'Wron
 assert.strictEqual(g(Object.assign({}, full, { valid: 'no' })).grade, 'Wrong', 'invalid number');
 assert.strictEqual(g(Object.assign({}, full, { line_type: '', site_type: 'Wireless', sources: 'CBC' })).checks.mobile_checked_by, 'site only');
 assert.strictEqual(g(Object.assign({}, full, { person: 'Someone Else', aka: 'Tareq Cyrus Kabir | T Mollah' })).grade, 'A', 'alias matches');
+var unchecked = Object.assign({}, full, { line_type: '', valid: '' });
+assert.strictEqual(g(unchecked).grade, 'A', 'on CBC + TPS, recent, line type not checked = A');
+assert.ok(g(unchecked).checks.cbc_tps, 'cbc_tps check is set');
+assert.strictEqual(g(Object.assign({}, unchecked, { sources: 'CBC, FPS' })).grade, 'B', 'two sites but not CBC + TPS, unchecked = B');
+assert.strictEqual(g(Object.assign({}, full, { line_type: 'fixed_line' })).grade, 'B', 'CBC + TPS but landline = B');
+assert.strictEqual(g(Object.assign({}, unchecked, { sources: 'cbc, CBC' })).checks.sources, 1, 'same site twice counts once');
 assert.ok(G.nameMatch('MOLLAH TAREQ', 'Tareq Mollah'), 'LAST FIRST order');
 assert.ok(!G.nameMatch('Mollah', 'Tareq Mollah'));
 assert.strictEqual(G.streetKey('130 N. Claremont Avenue Apt 2'), '130 CLAREMONT');
