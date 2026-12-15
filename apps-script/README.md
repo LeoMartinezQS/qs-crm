@@ -50,3 +50,20 @@ The National Do Not Call Registry gives free access to up to 5 area codes. It ne
 3. Open the person who matches the owner (age, city, relatives). On their page the QuickSell panel lists the numbers. Untick any you don't want and click **Save to lead**.
 4. Do the same on the second site. A number found on both gets credit for 2 sources.
 5. Back in the CRM, call **A** numbers first. After the call, press **Owner confirmed**, **Wrong person** or **Disconnected**. Only **Confirmed** is 100%.
+
+---
+
+# Offer schedule send: setup (about 5 minutes, free)
+
+Write an offer in the CRM now and pick when it goes out. A small separate Apps Script (`OfferScheduler.gs`) holds the offer and, at that time, sends it through the CRM's own **Send offer**. So it goes out from the same Gmail, with the same signature, and the CRM logs it and sets the lead to Offer Sent just like pressing Send offer yourself.
+
+1. Sign in to the Google account that owns the CRM. Go to **script.google.com**, click **New project**, delete the sample code and paste in everything from `apps-script/OfferScheduler.gs`. Name it `QuickSell Offer Scheduler` and save.
+2. **Project Settings** (gear) > **Script properties** > **Add script property**: `OS_KEY` = a long random password you make up. This is the Offer Scheduler key.
+3. **Deploy > New deployment** > type **Web app**, **Execute as: Me**, **Who has access: Anyone** > **Deploy** > **Authorize access** and allow it (it asks for Sheets, outside requests and triggers). Copy the **Web app URL** (ends in `/exec`).
+4. In the CRM: **Settings > Offer schedule send**, paste the link and key, click **Save and test**. It should say **Connected to the CRM, 5-minute check is on**. (This hands the scheduler your CRM link and key and turns on the check that runs every 5 minutes. It does a read-only test and sends nothing.)
+
+How it behaves:
+- In **Send offer**, press **Schedule send**, pick the day and time in the agent's time zone (from the lead's state; your own time is shown next to it), then **Schedule offer**.
+- The clock button at the top lists scheduled, sent, failed and missed offers, with **Change time**, **Send now** and **Cancel**. A lead with a scheduled offer shows it at the top of the lead page.
+- Offers go out up to 5 minutes after their time. If the check runs more than 6 hours late, the offer is held as **Missed** and nothing goes out until you press Send now. A failed send is never retried by itself. Each offer is sent at most once.
+- Nothing is ever sent unless you scheduled it.
