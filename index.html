@@ -180,7 +180,7 @@ tbody tr:hover{background:#F8FAFF}
 .frow .lbl{font-size:12px;font-weight:700;color:var(--muted);margin-right:-4px}
 .filters input.sm{width:92px}.filters input.zip{width:170px}
 .lt{display:inline-block;font-size:11px;font-weight:800;padding:3px 7px;border-radius:6px;letter-spacing:.2px}
-.lt-A{background:#155EEF;color:#fff}.lt-B{background:#EEF4FF;color:#155EEF}.lt-E{background:#FEF0C7;color:#93370D}.lt-F{background:#ECFDF3;color:#027A48}
+.lt-A{background:#155EEF;color:#fff}.lt-B{background:#EEF4FF;color:#155EEF}.lt-E{background:#FEF0C7;color:#93370D}.lt-F{background:#ECFDF3;color:#027A48}.lt-W{background:#F4EBFF;color:#6941C6}
 .sc{display:inline-block;min-width:34px;text-align:center;padding:3px 7px;border-radius:999px;font-weight:800;font-size:12px}
 .sc-hi{background:#D1FADF;color:#05603A}.sc-md{background:#FEF0C7;color:#93370D}.sc-lo{background:#F2F4F7;color:#667085}
 .strat{font-size:11px;color:var(--muted);margin-left:4px}
@@ -239,7 +239,7 @@ html[data-theme=dark] .st,html[data-theme=dark] .tag.off,html[data-theme=dark] .
 html[data-theme=dark] .sc-hi,html[data-theme=dark] .cchk .y{background:#0E3B26;color:#6CE9A6}
 html[data-theme=dark] .sc-md,html[data-theme=dark] .lt-E{background:#3D2A0A;color:#FEC84B}
 html[data-theme=dark] .cchk .n{background:#3E1715;color:#FDA29B}
-html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}
+html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}html[data-theme=dark] .lt-W{background:#2C1C5F;color:#D6BBFB}
 html[data-theme=dark] .shade{background:rgba(0,0,0,.55)}
 html[data-theme=dark] .toast{background:#E8ECF4;color:#101828}
 #mp{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:35;width:min(720px,calc(100% - 20px))}
@@ -296,7 +296,7 @@ var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, 
 var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',domMin:'',domMax:'',priceMin:'',priceMax:'',ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
 S.f=(function(){try{var x=JSON.parse(localStorage.getItem('qs_filters')||'null');if(x)return Object.assign({},FDEF,x)}catch(e){}return Object.assign({},FDEF)})();
 function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catch(e){}}
-var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO'};
+var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut'};
 var RANKS={best:'Best overall',cash:'Cash offer',wholesale:'Wholesale',dscr:'DSCR rental',sub2:'Sub2 / takeover'};
 var RANKCOL={cash:'Cash Score',wholesale:'Wholesale Score',dscr:'DSCR Score',sub2:'Sub2 Score'};
 function priceOff(l){var p=+l['List Price']||0,v=+l['Value Est']||0;return p>0&&v>0&&p<0.4*v}
@@ -386,7 +386,7 @@ function renderDash(el){
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
     return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'" style="font-size:12px;font-weight:600">see all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
-  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+(S.showSS?['A','B','E','F']:['A','E','F']).map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO, no short sales.</p>'+
+  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+(S.showSS?['A','B','E','F','W']:['A','E','F','W']).map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO, no short sales.</p>'+
    '<div class="kpis">'+k.map(function(x,i){return '<div class="kpi" data-i="'+i+'"><div class="l">'+x[0]+'</div><div class="v">'+x[1].toLocaleString()+'</div><div class="h">'+x[2]+'</div></div>'}).join('')+'</div>'+
    '<div class="grid2"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return '<div class="b" data-s="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byStatus[s]/maxS*100)+'%"></div></div><div class="n">'+byStatus[s].toLocaleString()+'</div></div>'}).join('')+'</div></div>'+
    '<div class="card"><h3>Top states (active)</h3><div class="bars" id="sts">'+states.map(function(s){return '<div class="b" data-st="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byState[s]/maxT*100)+'%;background:#0B2559"></div></div><div class="n">'+byState[s]+'</div></div>'}).join('')+'</div></div></div>'+
@@ -460,7 +460,7 @@ function renderLeads(el){
     '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      '<span class="lbl">Rank by</span>'+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+
      '<input class="sm" id="fms" type="number" min="0" max="100" placeholder="Min score" value="'+esc(f.minScore)+'">'+
-     sel('ft','All lead types',S.showSS?['A','B','E','F']:['A','E','F'],f.tier,TIERS)+
+     sel('ft','All lead types',S.showSS?['A','B','E','F','W']:['A','E','F','W'],f.tier,TIERS)+
      '<label class="chk"><input type="checkbox" id="ffs" '+(f.fsbo?'checked':'')+'> FSBO only</label></div>'+
     '<div class="frow">'+sel('fl','Active + expired + off market',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
      sel('fst','All states',uniq('State'),f.state)+
