@@ -256,6 +256,23 @@ html[data-theme=dark] .toast{background:#E8ECF4;color:#101828}
 .mp-row{display:flex;justify-content:space-between;align-items:center;padding:7px 8px;border-radius:8px;font-size:13px}.mp-row span{cursor:pointer;flex:1}.mp-row.on{background:var(--blue-bg);font-weight:800}
 .mp-row button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px}
 main{padding-bottom:90px}.drawer .db{padding-bottom:90px}
+/* Split lead view (Leo, Dec 15 2026): lead in the middle, the rest of the list on the right */
+.rail{position:fixed;top:0;right:0;bottom:0;width:340px;background:#F8FAFC;border-left:1px solid #E4E7EC;z-index:32;transform:translateX(100%);transition:.25s;display:flex;flex-direction:column}
+.rail.on{transform:none}.rail .rh{padding:14px 14px 10px;border-bottom:1px solid #E4E7EC}.rail .rh b{font-size:14px}.rail .rh .city{font-size:12px;margin-top:2px}
+.rail .kb{display:inline-block;border:1px solid #D0D5DD;border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11px;font-weight:700;background:#fff;color:#344054;margin:0 1px}
+.rail .rl{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px 8px 90px}
+.rail .ri{display:block;padding:9px 10px;border-radius:9px;cursor:pointer;border:1px solid transparent;margin-bottom:2px}
+.rail .ri:hover{background:#EEF4FF}.rail .ri.cur{background:#fff;border-color:#155EEF;box-shadow:0 1px 4px rgba(21,94,239,.15)}
+.rail .ri .a{font-size:13px;font-weight:700;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail .ri .m{font-size:12px;color:#667085;display:flex;gap:6px;align-items:center;margin-top:3px;white-space:nowrap;overflow:hidden}.rail .ri .lt{font-size:10px;padding:1px 6px}
+.drawer.split{right:340px;width:calc(100% - 340px)!important;box-shadow:none}
+.drawer.split:not(.on){transform:translateX(calc(100% + 340px))}
+.drawer.split .dh>*,.drawer.split .db>*{max-width:980px;margin-left:auto;margin-right:auto}
+html[data-theme=dark] .rail{background:#0F1728;border-color:#1F2A44}html[data-theme=dark] .rail .rh{border-color:#1F2A44}html[data-theme=dark] .rail .ri .a{color:#F2F4F7}
+html[data-theme=dark] .rail .ri.cur{background:#152447}html[data-theme=dark] .rail .ri:hover{background:#152447}html[data-theme=dark] .rail .kb{background:#1F2A44;color:#D0D5DD;border-color:#344054}
+@media(max-width:1099px){.rail{display:none}.drawer.split{right:0;width:min(760px,100%)!important}}
+/* Tidier filters: the extra filters fold away */
+.filters .more{display:none}.filters.open .more{display:flex}.fmore{font-weight:700}
 @media(max-width:640px){#mpVol{display:none}}
 .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
 @media(max-width:1000px){.minis{grid-template-columns:1fr 1fr}}
@@ -285,7 +302,7 @@ main{padding-bottom:90px}.drawer .db{padding-bottom:90px}
 <main id="app"><div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div></main>
 
 <div class="shade" id="shade"></div>
-<aside class="drawer" id="drawer"></aside>
+<aside class="drawer" id="drawer"></aside><aside class="rail" id="rail"></aside>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -476,8 +493,10 @@ function renderLeads(el){
   var f=S.f;var rows=filtered();var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;
   var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);
   var ptCount={};S.leads.forEach(function(l){var g=ptGroup(l);ptCount[g]=(ptCount[g]||0)+1});
+  var nMore=['bedsMin','bathsMin','sqftMin','sqftMax','yearMin','yearMax','cutMin','maxDisc','kw'].filter(function(k){return f[k]!==''}).length+((f.ptypes||[]).length?1:0)+(f.cutOnly?1:0)+(f.noHoa?1:0);
+  if(S.moreF==null)S.moreF=nMore>0;
   el.innerHTML='<h2>Leads</h2><p class="sub">'+rows.length.toLocaleString()+' matching &middot; ranked by <b>'+esc(RANKS[f.rank])+'</b> &middot; click a row to work the lead</p>'+
-   '<div class="filters">'+
+   '<div class="filters'+(S.moreF?' open':'')+'">'+
     '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      '<span class="lbl">Rank by</span>'+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+
      '<input class="sm" id="fms" type="number" min="0" max="100" placeholder="Min score" value="'+esc(f.minScore)+'">'+
@@ -488,12 +507,12 @@ function renderLeads(el){
      '<input class="zip" id="fz" placeholder="ZIPs: 75201, 752*, 33601-33620" value="'+esc(f.zip)+'">'+
      '<span class="lbl">Days on market</span><input class="sm" id="fd1" type="number" min="0" placeholder="Min" value="'+esc(f.domMin)+'"><input class="sm" id="fd2" type="number" min="0" placeholder="Max" value="'+esc(f.domMax)+'">'+
      '<span class="lbl">Price</span><input class="sm" id="fp1" type="number" min="0" placeholder="Min $" value="'+esc(f.priceMin)+'"><input class="sm" id="fp2" type="number" min="0" placeholder="Max $" value="'+esc(f.priceMax)+'"></div>'+
-    '<div class="frow"><span class="lbl">Property type</span>'+Object.keys(PT).map(function(k){return '<label class="chk"><input type="checkbox" class="fptc" value="'+k+'" '+((f.ptypes||[]).indexOf(k)>=0?'checked':'')+'> '+esc(PT[k])+' ('+(ptCount[k]||0).toLocaleString()+')</label>'}).join('')+'</div>'+
-    '<div class="frow"><span class="lbl">Beds</span><input class="sm" id="fbd" type="number" min="0" placeholder="Min" value="'+esc(f.bedsMin)+'">'+
+    '<div class="frow more"><span class="lbl">Property type</span>'+Object.keys(PT).map(function(k){return '<label class="chk"><input type="checkbox" class="fptc" value="'+k+'" '+((f.ptypes||[]).indexOf(k)>=0?'checked':'')+'> '+esc(PT[k])+' ('+(ptCount[k]||0).toLocaleString()+')</label>'}).join('')+'</div>'+
+    '<div class="frow more"><span class="lbl">Beds</span><input class="sm" id="fbd" type="number" min="0" placeholder="Min" value="'+esc(f.bedsMin)+'">'+
      '<span class="lbl">Baths</span><input class="sm" id="fba" type="number" min="0" step="0.5" placeholder="Min" value="'+esc(f.bathsMin)+'">'+
      '<span class="lbl">Sq ft</span><input class="sm" id="fsq1" type="number" min="0" placeholder="Min" value="'+esc(f.sqftMin)+'"><input class="sm" id="fsq2" type="number" min="0" placeholder="Max" value="'+esc(f.sqftMax)+'">'+
      '<span class="lbl">Year built</span><input class="sm" id="fy1" type="number" min="1800" placeholder="From" value="'+esc(f.yearMin)+'"><input class="sm" id="fy2" type="number" min="1800" placeholder="To" value="'+esc(f.yearMax)+'"></div>'+
-    '<div class="frow"><label class="chk"><input type="checkbox" id="fcut" '+(f.cutOnly?'checked':'')+'> Price cut only</label>'+
+    '<div class="frow more"><label class="chk"><input type="checkbox" id="fcut" '+(f.cutOnly?'checked':'')+'> Price cut only</label>'+
      '<input class="sm" id="fcm" type="number" min="0" placeholder="Min cut $" value="'+esc(f.cutMin)+'">'+
      '<span class="lbl" title="MAO = 70% of value minus repairs minus your $10K fee. 15 means the MAO is no more than 15% under the list price.">MAO within % of list</span><input class="sm" id="fmd" type="number" placeholder="e.g. 15" value="'+esc(f.maxDisc)+'">'+
      '<label class="chk"><input type="checkbox" id="fnh" '+(f.noHoa?'checked':'')+'> No HOA</label>'+
@@ -501,7 +520,7 @@ function renderLeads(el){
     '<div class="frow">'+sel('fs','All CRM statuses',S.statuses,f.status)+
      '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
      '<label class="chk" title="Short sales are no longer pulled. Tick to see old ones still in the Sheet."><input type="checkbox" id="fss" '+(S.showSS?'checked':'')+'> Show old short sales</label>'+
-     '<button class="btn sm" id="fclr">Clear filters</button><button class="btn sm" id="fcsv">Export CSV</button></div></div>'+
+     '<button class="btn sm fmore" id="fmore">'+(S.moreF?'Fewer filters':'More filters')+(nMore?' ('+nMore+' on)':'')+'</button><button class="btn sm" id="fclr">Clear filters</button><button class="btn sm" id="fcsv">Export CSV</button></div></div>'+
    '<div class="tblwrap">'+(slice.length?table(slice):'<div class="empty">No leads match these filters.</div>')+'</div>'+
    '<div class="pager"><span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span></div>';
   function apply(){saveF();S.page=0;renderLeads(el)}
@@ -515,6 +534,7 @@ function renderLeads(el){
   $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;apply()};
   $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}apply()};
   $('#fclr').onclick=function(){goLeads({ls:''})};
+  $('#fmore').onclick=function(){S.moreF=!S.moreF;renderLeads(el)};
   $('#fcsv').onclick=function(){exportCsv(rows)};
   $('#pp').onclick=function(){S.page--;renderLeads(el);scrollTo(0,0)};$('#pn').onclick=function(){S.page++;renderLeads(el);scrollTo(0,0)};
   bindRows(el);
@@ -585,7 +605,8 @@ function fetchLead(id,quiet){id=String(id);if(S.lc[id])return S.lc[id];var p=(qu
   p.then(function(L){cset('L'+id,L)},function(){delete S.lc[id]});return p}
 function prefetch(id){id=String(id);if(!S.lc[id])fetchLead(id,true).catch(function(){})}
 function openLead(id,keepNav){id=String(id);if(!keepNav){S.nav=navIds();if(S.nav.indexOf(id)<0)S.nav=[id]}
-  $('#shade').classList.add('on');var d=$('#drawer');var wasOpen=d.classList.contains('on');d.classList.add('on');
+  $('#shade').classList.add('on');var d=$('#drawer');var wasOpen=d.classList.contains('on');d.classList.add('on');d.classList.toggle('split',splitOn());
+  S.cur=S.cur&&String(S.cur['Lead ID'])===id?S.cur:{'Lead ID':id};railRender();
   if(wasOpen&&$('#navPos'))$('#navPos').textContent='Loading...';else d.innerHTML='<div class="load" style="height:100%"><div><div class="spin"></div>Loading lead...</div></div>';
   S.navWant=id;var drawn=null;
   var near=function(){var i=S.nav.indexOf(id);[S.nav[i+1],S.nav[i-1],S.nav[i+2],S.nav[i-2]].forEach(function(n){if(n)prefetch(n)})};
@@ -595,6 +616,9 @@ function openLead(id,keepNav){id=String(id);if(!keepNav){S.nav=navIds();if(S.nav
     var y=($('.db')||{}).scrollTop;drawn=j;drawLead(L);if(y&&$('.db'))$('.db').scrollTop=y;near()})}
 function navLead(step){if(!S.cur)return;var i=S.nav.indexOf(String(S.cur['Lead ID'])),n=S.nav[i+step];if(n){snd('tap');openLead(n,true)}}
 document.addEventListener('keydown',function(e){var ae=document.activeElement||{};if(!$('#drawer').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test(ae.tagName)||ae.isContentEditable||($('#ofr')&&$('#ofr').classList.contains('on')))return;
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='j'||e.key==='J'||(splitOn()&&e.key==='ArrowDown')){e.preventDefault();navLead(1);return}
+  if(e.key==='k'||e.key==='K'||(splitOn()&&e.key==='ArrowUp')){e.preventDefault();navLead(-1);return}
   var db=$('#drawer .db'),st={ArrowDown:70,ArrowUp:-70,PageDown:.85,PageUp:-.85}[e.key];
   if(db&&st){e.preventDefault();var base=db._t!=null&&Math.abs(db._t-db.scrollTop)>2?db._t:db.scrollTop;var to=Math.max(0,Math.min(db.scrollHeight-db.clientHeight,base+(Math.abs(st)<1?st*db.clientHeight:st)));db._t=to;db.scrollTo({top:to,behavior:'smooth'});return}
   if(db&&(e.key==='Home'||e.key==='End')){e.preventDefault();db.scrollTo({top:e.key==='Home'?0:db.scrollHeight,behavior:'smooth'});return}
@@ -603,7 +627,21 @@ document.addEventListener('keydown',function(e){var ae=document.activeElement||{
   document.addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>80)navLead(dx<0?1:-1)},{passive:true})})();
 function leadFull(on){S.fullLead=!!on;try{localStorage.setItem('qs_full',on?'1':'')}catch(e){}var d=$('#drawer');d.classList.toggle('full',S.fullLead);var b=$('#dFull');if(b)b.innerHTML=S.fullLead?'&#10530; Exit full page':'&#10530; Full page';if(CP.data)compRender()}
 try{S.fullLead=localStorage.getItem('qs_full')==='1'}catch(e){}
-function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');S.cur=null}
+function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');$('#rail').classList.remove('on');S.cur=null}
+try{S.split=localStorage.getItem('qs_split')!=='0'}catch(e){S.split=true}
+function splitOn(){return S.split&&window.innerWidth>=1100}
+function leadSplit(on){S.split=!!on;try{localStorage.setItem('qs_split',on?'1':'0')}catch(e){}if(S.cur)drawLead(S.cur);else{$('#rail').classList.remove('on')}}
+/* Right-hand list of the other leads. Built once per list, then only the highlight moves. */
+function railRender(){var r=$('#rail');if(!splitOn()||!$('#drawer').classList.contains('on')){r.classList.remove('on');return}
+  var cur=S.cur?String(S.cur['Lead ID']):'';var key=S.nav.join(',');
+  if(r._key!==key){r._key=key;var by={};S.allLeads.forEach(function(l){by[String(l['Lead ID'])]=l});
+    var ids=S.nav;var i0=Math.max(0,ids.indexOf(cur)-1500);ids=ids.slice(i0,i0+3000);
+    r.innerHTML='<div class="rh"><b>'+S.nav.length.toLocaleString()+' leads in this list</b><div class="city">Move with <span class="kb">&uarr;</span><span class="kb">&darr;</span> or <span class="kb">J</span><span class="kb">K</span> &middot; <span class="kb">Esc</span> closes</div></div><div class="rl">'+
+      ids.map(function(id){var l=by[id]||{};var dom=l['Days on Market'];return '<div class="ri" data-rid="'+esc(id)+'"><div class="a">'+esc(l.Address||('Lead '+id))+'</div><div class="m">'+ltBadge(l.Tier)+'<span>'+esc((l.City||'')+(l.State?', '+l.State:''))+'</span><span><b>'+money(l['List Price'])+'</b></span>'+(dom!==''&&dom!=null?'<span>'+esc(dom)+'d</span>':'')+'</div></div>'}).join('')+'</div>';
+    r.querySelector('.rl').onclick=function(e){var it=e.target.closest('[data-rid]');if(it){snd('tap');openLead(it.dataset.rid,true)}}}
+  r.classList.add('on');var old=r.querySelector('.ri.cur');if(old)old.classList.remove('cur');
+  var it=r.querySelector('[data-rid="'+(window.CSS&&CSS.escape?CSS.escape(cur):cur)+'"]');if(it){it.classList.add('cur');var rl=r.querySelector('.rl'),t=it.offsetTop-rl.clientHeight/2+it.offsetHeight/2;rl.scrollTo({top:Math.max(0,t),behavior:'smooth'})}}
+window.addEventListener('resize',function(){if(S.cur){$('#drawer').classList.toggle('split',splitOn());railRender()}})
 function fixZip(z){z=String(z==null?'':z).trim();return /^\d{3,4}$/.test(z)?('00000'+z).slice(-5):z}
 function drawLead(L){
   L.ZIP=fixZip(L.ZIP);S.cur=L;var d=$('#drawer');
@@ -613,7 +651,7 @@ function drawLead(L){
     (offer?'We would like to submit an offer of '+money(offer)+'. ':'We would like to make a cash offer. ')+'Would your seller be open to reviewing it? Happy to send proof of funds.\n\nBest regards,\nLeo Martinez\nCo-Partner, QS Capital';
   var sms='Hi '+firstName(L['Agent Name'])+', this is Leo with QS Capital. Is '+L.Address+' still available? We are cash buyers and can close fast, as-is. Open to an offer?';
   d.innerHTML=
-  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'&#10530; Exit full page':'&#10530; Full page')+'</button><button class="x" id="dx">&times;</button></div>'+
+  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="btn sm" id="dSplit" title="Show the rest of the leads on the right">'+(S.split?'Hide lead list':'Show lead list')+'</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'&#10530; Exit full page':'&#10530; Full page')+'</button><button class="x" id="dx">&times;</button></div>'+
    '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div>'+
    '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
     '<div>Lead type<b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' + FSBO':'')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
@@ -655,7 +693,8 @@ function drawLead(L){
    (L.Description?'<div class="sec"><h4>Listing remarks</h4><div class="desc">'+esc(L.Description)+'</div></div>':'')+
    '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
   '</div>';
-  d.classList.toggle('full',!!S.fullLead);$('#dFull').onclick=function(){leadFull(!S.fullLead)};
+  d.classList.toggle('full',!!S.fullLead);d.classList.toggle('split',splitOn());$('#dFull').onclick=function(){leadFull(!S.fullLead)};
+  $('#dSplit').onclick=function(){leadSplit(!S.split)};railRender();
   $('#dx').onclick=closeLead;var ni=S.nav.indexOf(String(L['Lead ID']));$('#navPrev').disabled=ni<=0;$('#navNext').disabled=ni<0||ni>=S.nav.length-1;
   $('#navPrev').onclick=function(){navLead(-1)};$('#navNext').onclick=function(){navLead(1)};
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
