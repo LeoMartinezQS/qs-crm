@@ -12,7 +12,7 @@
 (function (root) {
 'use strict';
 
-var HOOD_VER = 3;              // bump to drop old cached results
+var HOOD_VER = 4;              // bump to drop old cached results
 var RADIUS_MI = 0.5;
 var WINDOW_MONTHS = 12;
 var TTL_MS = 3 * 864e5;        // live results are cached 3 days
@@ -49,8 +49,18 @@ function e(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (
 function timeout(p, ms, what) {
   return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error((what || 'Source') + ' did not answer in time')); }, ms); })]);
 }
-function getJSON(url, ms) {
-  return timeout(fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }), ms || 20000);
+function getJSON(url, ms, tries) {
+  tries = tries == null ? 2 : tries;
+  return timeout(fetch(url).then(function (r) { if (!r.ok) { var er = new Error('HTTP ' + r.status); er.code = r.status; throw er; } return r.json(); }), ms || 20000)
+    .catch(function (er) {
+      // one quiet retry for busy servers (the FBI API sometimes answers 503)
+      if (tries > 1 && (!er.code || er.code >= 500 || er.code === 429)) return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return getJSON(url, ms, tries - 1); });
+      throw er;
+    });
+}
+function placeName(n) {
+  return String(n || '').replace(/ consolidated government \(balance\)| metropolitan government \(balance\)| metro government \(balance\)| unified government \(balance\)| \(balance\)/i, '')
+    .replace(/ (city|town|village|borough|CDP|municipality|city and borough)$/i, '');
 }
 var JP = 0;
 function jsonp(url, ms) {
@@ -311,11 +321,11 @@ function floodText(f) {
 }
 
 /* ---------- 5. Nearby public schools (NCES) ---------- */
-var SCH = 'https://services1.arcgis.com/Ua5sjt3LWTPigjyD/arcgis/rest/services/School_Characteristics_Current/FeatureServer/0/query';
+var SCH = 'https://services1.arcgis.com/Ua5sjt3LWTPigjyD/arcgis/rest/services/School_Characteristics_Current/FeatureServer/1/query';
 function schools(g) {
   var b = bbox(g.lat, g.lon, 4);
   var u = SCH + '?f=json&inSR=4326&outSR=4326&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&returnGeometry=true&resultRecordCount=400' +
-    '&where=' + encodeURIComponent("VIRTUAL<>'Yes' AND SCHOOL_TYPE_TEXT='Regular School'") +
+    '&where=' + encodeURIComponent("VIRTUAL='Not Virtual' AND SCHOOL_TYPE_TEXT='Regular School'") +
     '&outFields=SCH_NAME,SCHOOL_LEVEL,STUTERATIO,TOTAL,FRELCH,REDLCH,DIRECTCERT,CHARTER_TEXT,SURVYEAR,GSLO,GSHI&geometry=' + [b.w, b.s, b.e, b.n].join(',');
   return getJSON(u, 25000).then(function (j) {
     if (j.error) throw new Error(j.error.message);
@@ -406,8 +416,8 @@ function gather(L) {
       dataFile('tract/' + st + '.json').then(function (d) { H.tract = g.tract ? d[g.tract] || null : null; }),
       dataFile('place/' + st + '.json').then(function (d) {
         var p = g.place && d[g.place.geoid];
-        if (p) H.pop = { name: g.place.name, pop: p[1], base: p[2], src: p[3], kind: g.place.kind };
-        else if (g.place) H.pop = { name: g.place.name, pop: null, kind: g.place.kind };
+        if (p && p[1]) H.pop = { name: placeName(g.place.name), pop: p[1], base: p[2], src: p[3], kind: g.place.kind };
+        else if (g.place) H.pop = { name: placeName(g.place.name), pop: null, kind: g.place.kind };
       }),
       dataFile('county.json').then(function (d) { var c = g.county && d[g.county]; if (c) H.county = { name: c[0], pop: c[1], base: c[2] }; }),
       z3.length === 5 ? dataFile('zip/' + z3.slice(0, 3) + '.json').then(function (d) { H.zip = d[z3] || null; }).catch(function () { H.zip = null; }) : Promise.resolve(),
@@ -458,7 +468,7 @@ function draw(L, H) {
     if (pop.base && pop.src === 'pep') popSub += '<br>' + sgn(100 * (pop.pop / pop.base - 1)) + ' since 2020';
   } else if (H.county && H.county.pop) {
     popTxt = n0(H.county.pop);
-    popSub = 'Not inside a city or town. ' + e(H.county.name) + ' shown<br>Census estimate, July 1, ' + (M.pep && M.pep.year);
+    popSub = (pop ? 'No Census count for ' + e(pop.name) + '. ' : 'Not inside a city or town. ') + e(H.county.name) + ' shown<br>Census estimate, July 1, ' + (M.pep && M.pep.year);
   }
   var sh = H.shoot || {}, shTxt, shSub;
   if (sh.status === 'ok') {
