@@ -387,6 +387,11 @@ html[data-theme=dark] .bars .trk,html[data-theme=dark] .sbars .trk{background:#1
 html[data-theme=dark] .hd-card,html[data-theme=dark] .hd-notes li,html[data-theme=dark] .hd-sch>div{background:#192132}
 html[data-theme=dark] .hd-tb th{background:#111827}html[data-theme=dark] .hd-tb td{border-color:var(--line)}
 html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,html[data-theme=dark] .gD,html[data-theme=dark] .gF,html[data-theme=dark] .gx{--gb:rgba(255,255,255,.06)}
+.dtop{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.hd-top{display:flex;gap:8px;cursor:pointer}.hd-top:empty{display:none}
+.hd-tc{display:flex;flex-direction:column;align-items:flex-start;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:84px}
+.hd-tc small{font-size:11px;color:var(--muted);white-space:nowrap}.hd-tc b{font-size:16px!important;font-weight:650;line-height:1.3}
+.hd-top:hover .hd-tc{border-color:var(--blue)}
 </style>
 </head>
 <body>
@@ -781,7 +786,7 @@ function drawLead(L){
   var sms='Hi '+firstName(L['Agent Name'])+', this is Leo with QS Capital. Is '+L.Address+' still available? We are cash buyers and can close fast, as-is. Open to an offer?';
   d.innerHTML=
   '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="btn sm" id="dSplit" title="Show the rest of the leads on the right">'+(S.split?'Hide lead list':'Show lead list')+'</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'&#10530; Exit full page':'&#10530; Full page')+'</button><button class="x" id="dx">&times;</button></div>'+
-   '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div>'+
+   '<div class="dtop"><div><div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div></div><div class="hd-top" id="hdTop" title="Open the neighborhood details"></div></div>'+
    '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
     '<div>Lead type<b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' + FSBO':'')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
    '<div class="actions">'+
