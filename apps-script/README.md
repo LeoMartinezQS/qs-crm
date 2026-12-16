@@ -68,13 +68,11 @@ How it behaves:
 - Offers go out up to 5 minutes after their time. If the check runs more than 6 hours late, the offer is held as **Missed** and nothing goes out until you press Send now. A failed send is never retried by itself. Each offer is sent at most once.
 - Nothing is ever sent unless you scheduled it.
 
-# Full reply emails: setup (about 3 minutes, free)
+# Full emails and offer replies (in the CRM backend, no setup)
 
-When you click a reply in the bell, the email opens in the middle of the page. The CRM backend only keeps the first ~220 characters of each reply. This small read-only script (`ReplyReader.gs`) reads the whole email and the conversation from the Gmail that sends your offers. It never sends, labels, moves or deletes anything.
+The CRM backend ("QuickSell Homes CRM" Apps Script, deployed as version 16 on Dec 16, 2026) now does this itself, read only, from the Gmail that sends the offers. The code added to it is kept in `apps-script/CRM-backend-emails.gs` for reference.
 
-1. Sign in to the Google account that sends your offers (the CRM's Gmail). Go to **script.google.com**, click **New project**, delete the sample code and paste in everything from `apps-script/ReplyReader.gs`. Name it `QuickSell Reply Reader` and save.
-2. **Project Settings** (gear) > **Script properties** > **Add script property**: `RR_KEY` = a long random password you make up. This is the Reply Reader key.
-3. **Deploy > New deployment** > type **Web app**, **Execute as: Me**, **Who has access: Anyone** > **Deploy** > **Authorize access** and allow it (it asks to read Gmail). Copy the **Web app URL** (ends in `/exec`).
-4. In the CRM: **Settings > Full reply emails**, paste the link and key, click **Save and test**. It should say **Connected. Reading replies from** your offer Gmail address.
-
-The key is needed for every request, so nobody without it can read your mail.
+- `getEmail(k, q)`: finds one email (an offer you sent or a reply) and returns it in full with the whole conversation. Used by the email popup, the lead's **Emails** list, the **View email** links in the Timeline and the bell's **Sent** tab.
+- `getSentOffers(k)`: the last 50 offers you sent (Offers sheet), for the bell's **Sent** tab.
+- Reply fix: `syncGmail_` now also matches a reply to an offer by the offer's subject, so a reply still reaches the bell when the agent answers from a different address or the offer's Gmail thread id was not saved. The new address is added to the lead's Extra Emails. `sendOffer` now retries the thread id lookup for up to 9 seconds.
+- `catchUpOfferReplies()`: run once from the editor to bring in replies from the last 14 days that were missed. Safe to run again (it skips replies already in the bell).
