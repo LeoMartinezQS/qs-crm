@@ -402,6 +402,10 @@ html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,ht
 .rm-n{margin:4px 20px 0;padding:8px 10px;border-radius:10px;background:var(--bg);color:var(--muted);font-size:12.5px}
 .rm-a{display:flex;gap:8px;flex-wrap:wrap;padding:14px 20px 18px}
 .hd-spot{margin-top:10px;align-self:flex-start;display:inline-flex}
+.rm-q{margin-top:10px}.rm-q summary,.rm-c summary{cursor:pointer;color:var(--blue);font-size:13px}.rm-q>div{margin-top:8px;padding-left:10px;border-left:3px solid var(--line);color:var(--muted);font-size:13.5px}
+.rm-c{margin:6px 20px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}.rm-m{padding:10px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.55}.rm-m:first-of-type{border-top:0}.rm-m.cur{background:rgba(63,95,191,.05);margin:0 -12px;padding:10px 12px}
+.rm-mh{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}.rm-mh small{color:var(--muted)}.rm-files{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.rm{max-height:90vh}.rm-n .spin{display:inline-block;vertical-align:middle;margin:0 6px 0 0}
 </style>
 </head>
 <body>
@@ -712,6 +716,10 @@ function renderSet(el){
    '<div class="form"><label class="full">Offer Scheduler link<input id="osUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(osUrl())+'"></label><label class="full">Offer Scheduler key<input id="osKey" type="password" autocomplete="off" placeholder="'+(osKey()?'(saved)':'Paste the key')+'"></label></div>'+
    '<p><button class="btn pri" id="osSave">Save and test</button></p><div id="osMsg" class="city"></div></div>'+
    '<div class="card"><h3>How schedule send works</h3><p class="city" style="font-size:13px;line-height:1.6">In <b>Send offer</b>, press <b>Schedule send</b>, pick the day and time (in the agent\'s time zone) and press <b>Schedule offer</b>. The clock button at the top lists every scheduled offer: change the time, cancel or send now.<br>The scheduler checks every 5 minutes, so an offer goes out up to 5 minutes after its time. If it is more than 6 hours late it is held as <b>Missed</b> and nothing goes out until you press Send now. Nothing is ever sent unless you scheduled it.</p></div></div>'+
+   '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Full reply emails</h3><p class="city" style="font-size:13px;line-height:1.5">When you click a reply in the bell, the email opens in the middle of the page. The CRM only keeps the start of each reply. This small reader shows the whole email and the conversation, straight from the CRM\'s Gmail. It only reads, it never sends or changes anything. Paste the Reply Reader link and key from the setup steps (apps-script/README.md).</p>'+
+   '<div class="form"><label class="full">Reply Reader link<input id="rrUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(rrUrl())+'"></label><label class="full">Reply Reader key<input id="rrKey" type="password" autocomplete="off" placeholder="'+(rrKey()?'(saved)':'Paste the key')+'"></label></div>'+
+   '<p><button class="btn pri" id="rrSave">Save and test</button></p><div id="rrMsg" class="city"></div></div>'+
+   '<div class="card"><h3>Setup in 4 steps (one time)</h3><p class="city" style="font-size:13px;line-height:1.6">1. Sign in to the Google account that sends your offers. Open <b>script.google.com</b>, click <b>New project</b>, paste in <b>apps-script/ReplyReader.gs</b>, name it QuickSell Reply Reader, save.<br>2. <b>Project Settings &gt; Script properties</b>: add <b>RR_KEY</b> = a long password you make up.<br>3. <b>Deploy &gt; New deployment &gt; Web app</b>, Execute as <b>Me</b>, access <b>Anyone</b>, Deploy, allow Gmail. Copy the link.<br>4. Paste the link and key here and press <b>Save and test</b>.</p></div></div>'+
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Email signature: where we buy</h3><p class="city" style="font-size:13px;line-height:1.5">The disclaimer at the bottom of every offer email says which states QS Capital buys in. Type the states with commas between them.</p>'+
    '<div class="form"><label class="full">States we buy in<input id="buyIn" value="'+esc(buyStates())+'" placeholder="'+esc(BUY_DEF)+'"></label></div>'+
    '<p><button class="btn pri" id="buySave">Save</button> <button class="btn" id="buyReset">Back to default</button></p><div class="city" style="font-size:12px">Saved on this device. Scheduled offers keep the wording they had when you scheduled them.</div></div>'+
@@ -734,6 +742,8 @@ function renderSet(el){
   $('#buyReset').onclick=function(){$('#buyIn').value=BUY_DEF;buyPrev();try{localStorage.removeItem('qs_buy_states')}catch(e){}toast('Back to the default states')};
   $('#osSave').onclick=function(){var u=$('#osUrl').value.trim(),k=$('#osKey').value.trim();try{localStorage.setItem('qs_os_url',u);if(k)localStorage.setItem('qs_os_key',k)}catch(e){}
     $('#osMsg').textContent='Testing...';osCall('connect',API,KEY).then(function(r){$('#osMsg').innerHTML='Connected to the CRM, 5-minute check is on. <a target="_blank" href="'+esc(r.sheet)+'">Open the scheduler sheet</a>';osTick()}).catch(function(e){$('#osMsg').textContent='Not connected: '+(e.message||e)})};
+  $('#rrSave').onclick=function(){var u=$('#rrUrl').value.trim(),k=$('#rrKey').value.trim();try{localStorage.setItem('qs_rr_url',u);if(k)localStorage.setItem('qs_rr_key',k)}catch(e){}RR={};
+    $('#rrMsg').textContent='Testing...';rrCall('ping').then(function(r){$('#rrMsg').textContent='Connected. Reading replies from '+r.account+'.'}).catch(function(e){$('#rrMsg').textContent='Not connected: '+(e.message||e)})};
   $('#pfSave').onclick=function(){var u=$('#pfUrl').value.trim(),k=$('#pfKey').value.trim();try{localStorage.setItem('qs_pf_url',u);if(k)localStorage.setItem('qs_pf_key',k)}catch(e){}
     $('#pfMsg').textContent='Testing...';pfCall('ping').then(function(r){$('#pfMsg').innerHTML='Connected. <a target="_blank" href="'+esc(r.sheet)+'">Open the Phone Finder sheet</a>'}).catch(function(e){$('#pfMsg').textContent='Not connected: '+(e.message||e)})};
   $('#tokSave').onclick=function(){var v=$('#tok').value.trim();if(!v){toast('Paste the token first');return}
@@ -1405,23 +1415,49 @@ function drawBell(){var p=$('#bpanel'),un=NT.list.filter(function(r){return !r.r
   $$('.bi',p).forEach(function(el){el.onclick=function(){var r=NT.list[+el.dataset.i];p.classList.remove('on');if(!r.read){r.read=true;callQ('readNotes',[r.row]).catch(function(){});notesBadge()}openLead(r.id);showReply(r)}});
   if($('#bAll'))$('#bAll').onclick=function(e){e.stopPropagation();var rows=NT.list.filter(function(r){return !r.read}).map(function(r){r.read=true;return r.row});callQ('readNotes',rows).catch(function(){});notesBadge();drawBell()};
   if($('#bDesk'))$('#bDesk').onclick=function(e){e.stopPropagation();Notification.requestPermission().then(drawBell)}}
-/* Reply popup: the agent's email in the middle of the page, X shows the lead behind it. */
+/* Reply popup: the agent's email in the middle of the page, X shows the lead behind it.
+   With the Reply Reader set up (Settings > Full reply emails) it loads the whole email and the conversation. */
+function rrUrl(){try{return localStorage.getItem('qs_rr_url')||''}catch(e){return ''}}
+function rrKey(){try{return localStorage.getItem('qs_rr_key')||''}catch(e){return ''}}
+function rrCall(fn){var args=[].slice.call(arguments,1);if(!rrUrl()||!rrKey())return Promise.reject(new Error('Full reply emails are not set up yet (Settings)'));
+  return fetch(rrUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:rrKey(),fn:fn,args:args})})
+   .then(function(r){if(!r.ok)throw new Error('Reply Reader error '+r.status);return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error);return j.data})}
+var RR={};
+function rmWho(f){f=String(f||'');return {name:f.replace(/<.*>/,'').replace(/"/g,'').trim()||f,addr:(f.match(/<([^>]+)>/)||[])[1]||(/@/.test(f)?f.trim():'')}}
+function rmBody(t){t=String(t||'').replace(/\r/g,'').trim();
+  var m=t.search(/\n(On [^\n]{4,200}(\n[^\n]{0,120})?wrote:|-{2,}\s*Original Message\s*-{2,}|From: [^\n]+\n(Sent|Date): )/i);
+  var main=m>0?t.slice(0,m).trim():t,quote=m>0?t.slice(m).trim():'';
+  var h=function(x){return esc(x).replace(/\n/g,'<br>')};
+  return '<div>'+(main?h(main):'<i>No text in this email.</i>')+'</div>'+(quote?'<details class="rm-q"><summary>Show quoted text</summary><div>'+h(quote)+'</div></details>':'')}
+function rmDate(ms){try{return new Date(+ms).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}}
 function showReply(r){var ov=$('#rmail');if(!ov){ov=document.createElement('div');ov.id='rmail';document.body.appendChild(ov)}
-  var from=String(r.from||''),name=from.replace(/<.*>/,'').trim()||from,addr=(from.match(/<([^>]+)>/)||[])[1]||(/@/.test(from)?from.trim():'');
-  var txt=String(r.preview||'').trim(),cut=txt.length>=200;
+  var w=rmWho(r.from),name=w.name,addr=w.addr;
   var gm='https://mail.google.com/mail/u/0/#search/'+encodeURIComponent('subject:"'+String(r.subject||'').replace(/"/g,'')+'"'+(addr?' from:'+addr:''));
   var re='Re: '+String(r.subject||'').replace(/^re:\s*/i,'');
+  var txt=String(r.preview||'').trim(),cut=txt.length>=200,on=!!(rrUrl()&&rrKey());
   ov.innerHTML='<div class="rm" role="dialog" aria-label="Email reply"><div class="rm-h"><div><small>Reply on '+esc(r.address||'a lead')+'</small><b>'+esc(r.subject||'(no subject)')+'</b></div><button class="rm-x" id="rmX" title="Close and see the lead (Esc)">&times;</button></div>'+
    '<div class="rm-f"><span class="rm-av">'+esc((name[0]||'?').toUpperCase())+'</span><div><b>'+esc(name)+'</b>'+(addr?'<small>'+esc(addr)+'</small>':'')+'</div><small class="rm-w">'+esc(r.when||'')+'</small></div>'+
-   '<div class="rm-b">'+(txt?esc(txt).replace(/\n/g,'<br>')+(cut?'&hellip;':''):'<i>No text in this reply.</i>')+'</div>'+
-   (cut?'<div class="rm-n">The CRM keeps the start of each reply. Open it in Gmail to read the whole email.</div>':'')+
-   '<div class="rm-a">'+(addr?'<a class="btn sm pri" href="mailto:'+esc(addr)+'?subject='+encodeURIComponent(re)+'" id="rmRe">Reply</a>':'')+
-   '<a class="btn sm" href="'+esc(gm)+'" target="_blank" rel="noopener">Open in Gmail</a><button class="btn sm" id="rmLead">See the lead</button></div></div>';
+   '<div class="rm-b" id="rmBody">'+(txt?esc(txt).replace(/\n/g,'<br>')+(cut?'&hellip;':''):'<i>No text in this reply.</i>')+'</div>'+
+   '<div class="rm-n" id="rmNote">'+(on?'<span class="spin sm"></span> Loading the full email...':(cut?'This is the start of the email. To see every reply in full here, set up <b>Full reply emails</b> in Settings (one time).':''))+'</div>'+
+   '<div id="rmConv"></div>'+
+   '<div class="rm-a">'+(addr?'<a class="btn sm pri" href="mailto:'+esc(addr)+'?subject='+encodeURIComponent(re)+'">Reply</a>':'')+
+   '<a class="btn sm" href="'+esc(gm)+'" target="_blank" rel="noopener" id="rmGm">Open in Gmail</a><button class="btn sm" id="rmLead">See the lead</button></div></div>';
   ov.classList.add('on');
   var close=function(){ov.classList.remove('on');document.removeEventListener('keydown',esc_,true)};
   var esc_=function(e){if(e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}};
   document.addEventListener('keydown',esc_,true);
-  $('#rmX').onclick=close;$('#rmLead').onclick=close;ov.onclick=function(e){if(e.target===ov)close()};}
+  $('#rmX').onclick=close;$('#rmLead').onclick=close;ov.onclick=function(e){if(e.target===ov)close()};
+  if(!on){if(!cut&&$('#rmNote'))$('#rmNote').style.display='none';return}
+  var k=r.row+'|'+r.at,p=RR[k]||(RR[k]=rrCall('getReply',{subject:r.subject,from:r.from,at:r.at}));
+  p.then(function(d){if(!ov.classList.contains('on')||!$('#rmBody'))return;
+    if(!d||!d.found){$('#rmNote').textContent='Could not find this email in the CRM inbox. Open it in Gmail instead.';delete RR[k];return}
+    var ms=d.messages||[],f=ms[d.focus]||ms[ms.length-1];
+    $('#rmBody').innerHTML=rmBody(f.body)+(f.files&&f.files.length?'<div class="rm-files">Attachments: '+f.files.map(esc).join(', ')+'</div>':'');
+    $('#rmNote').style.display='none';if(d.link)$('#rmGm').href=d.link;
+    var others=ms.map(function(m,i){return {m:m,i:i}}).filter(function(x){return x.i!==d.focus});
+    if(others.length)$('#rmConv').innerHTML='<details class="rm-c"><summary>The whole conversation ('+ms.length+' emails)</summary>'+
+      ms.map(function(m,i){var o=rmWho(m.from);return '<div class="rm-m'+(i===d.focus?' cur':'')+'"><div class="rm-mh"><b>'+esc(o.name)+'</b><small>'+esc(rmDate(m.date))+'</small></div>'+rmBody(m.body)+'</div>'}).join('')+'</details>';
+  }).catch(function(e){delete RR[k];if($('#rmNote'))$('#rmNote').textContent='Could not load the full email: '+(e.message||e)+'. Open it in Gmail instead.'})}
 function notesBadge(){var un=NT.list.filter(function(r){return !r.read}).length,c=$('#bcnt');c.textContent=un;c.style.display=un?'':'none'}
 $('#bell').onclick=function(e){e.stopPropagation();var p=$('#bpanel');p.classList.toggle('on');if(p.classList.contains('on')){drawBell();notesTick()}};
 document.addEventListener('click',function(e){var p=$('#bpanel');if(p&&p.classList.contains('on')&&!e.target.closest('.bellw'))p.classList.remove('on')});

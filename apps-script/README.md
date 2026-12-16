@@ -67,3 +67,14 @@ How it behaves:
 - The clock button at the top lists scheduled, sent, failed and missed offers, with **Change time**, **Send now** and **Cancel**. A lead with a scheduled offer shows it at the top of the lead page.
 - Offers go out up to 5 minutes after their time. If the check runs more than 6 hours late, the offer is held as **Missed** and nothing goes out until you press Send now. A failed send is never retried by itself. Each offer is sent at most once.
 - Nothing is ever sent unless you scheduled it.
+
+# Full reply emails: setup (about 3 minutes, free)
+
+When you click a reply in the bell, the email opens in the middle of the page. The CRM backend only keeps the first ~220 characters of each reply. This small read-only script (`ReplyReader.gs`) reads the whole email and the conversation from the Gmail that sends your offers. It never sends, labels, moves or deletes anything.
+
+1. Sign in to the Google account that sends your offers (the CRM's Gmail). Go to **script.google.com**, click **New project**, delete the sample code and paste in everything from `apps-script/ReplyReader.gs`. Name it `QuickSell Reply Reader` and save.
+2. **Project Settings** (gear) > **Script properties** > **Add script property**: `RR_KEY` = a long random password you make up. This is the Reply Reader key.
+3. **Deploy > New deployment** > type **Web app**, **Execute as: Me**, **Who has access: Anyone** > **Deploy** > **Authorize access** and allow it (it asks to read Gmail). Copy the **Web app URL** (ends in `/exec`).
+4. In the CRM: **Settings > Full reply emails**, paste the link and key, click **Save and test**. It should say **Connected. Reading replies from** your offer Gmail address.
+
+The key is needed for every request, so nobody without it can read your mail.
