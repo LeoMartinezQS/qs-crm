@@ -479,6 +479,11 @@ function top(H, msg) {
     '<span class="hd-tc"><small>Area grade</small><b class="hd-l g' + (G.letter || 'x') + '">' + (G.letter || '-') + '</b></span>';
   box.onclick = function () { var s = document.getElementById('hoodSec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 }
+// SpotCrime map at the house (their site, opened in a new tab; counts stay on police data).
+function spotLink(g) {
+  if (!g || g.lat == null || g.lon == null) return '';
+  return '<a class="btn sm hd-spot" href="https://spotcrime.com/map?lat=' + (+g.lat).toFixed(5) + '&lon=' + (+g.lon).toFixed(5) + '" target="_blank" rel="noopener" title="Opens SpotCrime\'s crime map at this house">SpotCrime map &#8599;</a>';
+}
 function srcLine(t) { return '<div class="hd-src">' + t + '</div>'; }
 function draw(L, H) {
   var el = document.getElementById('hoodSec'); if (!el) return;
@@ -507,7 +512,7 @@ function draw(L, H) {
   } else { shTxt = 'Not reached'; shSub = e(sh.why || 'The police data site did not answer') + '. Press Refresh to try again.'; }
   h += '<div class="hd-cards">' +
     '<div class="hd-card"><small>City population</small><b>' + popTxt + '</b><span>' + popSub + '</span></div>' +
-    '<div class="hd-card"><small>Shootings near the house</small><b class="' + (sh.status === 'ok' ? (sh.count >= 4 ? 'hd-bad' : sh.count ? 'hd-mid' : 'hd-good') : 'hd-na') + '">' + shTxt + '</b><span>' + shSub + '</span></div>' +
+    '<div class="hd-card"><small>Shootings near the house</small><b class="' + (sh.status === 'ok' ? (sh.count >= 4 ? 'hd-bad' : sh.count ? 'hd-mid' : 'hd-good') : 'hd-na') + '">' + shTxt + '</b><span>' + shSub + '</span>' + spotLink(g) + '</div>' +
     '<div class="hd-card"><small>Area grade</small><b class="hd-l g' + (G.letter || 'x') + '">' + (G.letter || 'Not enough data') + '</b><span>' + (G.letter ? G.score + ' of 100, from ' + G.used + ' factors below' : 'Fewer than half the factors had data') + '</span></div>' +
     '</div>';
   if (sh.status === 'ok') h += srcLine('Shootings: ' + e(sh.src.agency) + ' open data (' + e(sh.src.what) + '). Window ' + fmtDate(sh.since) + ' to today; data through ' + (sh.through ? fmtDate(sh.through) : 'unknown') + '. <a href="' + e(sh.src.page) + '" target="_blank">Source</a>');
