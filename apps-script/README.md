@@ -67,3 +67,12 @@ How it behaves:
 - The clock button at the top lists scheduled, sent, failed and missed offers, with **Change time**, **Send now** and **Cancel**. A lead with a scheduled offer shows it at the top of the lead page.
 - Offers go out up to 5 minutes after their time. If the check runs more than 6 hours late, the offer is held as **Missed** and nothing goes out until you press Send now. A failed send is never retried by itself. Each offer is sent at most once.
 - Nothing is ever sent unless you scheduled it.
+
+# Full emails and offer replies (in the CRM backend, no setup)
+
+The CRM backend ("QuickSell Homes CRM" Apps Script, deployed as version 17 on Dec 16, 2026) now does this itself, read only, from the Gmail that sends the offers. The code added to it is kept in `apps-script/CRM-backend-emails.gs` for reference.
+
+- `getEmail(k, q)`: finds one email (an offer you sent or a reply) and returns it in full with the whole conversation. Used by the email popup, the lead's **Emails** list, the **View email** links in the Timeline and the bell's **Sent** tab.
+- `getSentOffers(k)`: the last 50 offers you sent (Offers sheet), for the bell's **Sent** tab.
+- Reply fix: `syncGmail_` now also matches a reply to an offer by the offer's subject, so a reply still reaches the bell when the agent answers from a different address or the offer's Gmail thread id was not saved. The new address is added to the lead's Extra Emails. `sendOffer` now retries the thread id lookup for up to 9 seconds.
+- `catchUpOfferReplies()`: run once from the editor to bring in replies from the last 14 days that were missed. Safe to run again (it skips replies already in the bell).
