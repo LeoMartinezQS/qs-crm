@@ -8,14 +8,11 @@ All sources are free and public. Nothing here costs money.
   - Zillow Research (free public data): ZIP home value index (ZHVI) and rent index (ZORI).
   - Realtor.com Research (free public data): ZIP days on market, price cuts, inventory.
 
-Runs in GitHub Actions (monthly, see .github/workflows/hood-data.yml).
-Set CENSUS_KEY (free key from api.census.gov/data/key_signup.html) as a repo secret
-if the keyless daily limit is ever hit. It is optional.
+Runs in GitHub Actions (monthly, see .github/workflows/hood-data.yml). No keys needed.
 """
 import csv, io, json, os, sys, time, datetime, urllib.request, urllib.error, urllib.parse
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "data", "hood")
-KEY = os.environ.get("CENSUS_KEY", "").strip()
 UA = {"User-Agent": "qs-crm-hood-data/1.0"}
 TODAY = datetime.date.today()
 
@@ -37,16 +34,6 @@ def get(url, tries=4, timeout=180):
             last = e
         time.sleep(3 * (i + 1))
     raise last
-
-
-def census(path, params):
-    p = dict(params)
-    if KEY:
-        p["key"] = KEY
-    url = "https://api.census.gov/data/" + path + "?" + urllib.parse.urlencode(p, safe=":*,")
-    rows = json.loads(get(url))
-    head = rows[0]
-    return [dict(zip(head, r)) for r in rows[1:]]
 
 
 def num(v):
@@ -72,53 +59,80 @@ def write(rel, obj):
         json.dump(obj, f, separators=(",", ":"))
 
 
-# ---------- ACS 5-year: newest year that answers ----------
+# ---------- ACS 5-year from the keyless table-based Summary File ----------
+# api.census.gov now needs a key, so we read the public bulk files instead:
+# https://www2.census.gov/programs-surveys/acs/summary_file/<year>/table-based-SF/data/5YRData/
+SF = "https://www2.census.gov/programs-surveys/acs/summary_file/{y}/table-based-SF/data/5YRData/acsdt5y{y}-{t}.dat"
+TABLES = {  # table: columns we keep
+    "b01003": ["B01003_E001"], "b19013": ["B19013_E001"], "b25077": ["B25077_E001"],
+    "b25064": ["B25064_E001"], "b25002": ["B25002_E001", "B25002_E003"],
+    "b25003": ["B25003_E001", "B25003_E002"], "b17001": ["B17001_E001", "B17001_E002"],
+    "b23025": ["B23025_E003", "B23025_E005"], "b25035": ["B25035_E001"],
+}
+KEEP = ("0100000US", "0400000US", "1400000US", "1600000US")
+
+
 def acs_year():
     for y in range(TODAY.year, TODAY.year - 4, -1):
         try:
-            census(f"{y}/acs/acs5", {"get": "NAME", "for": "us:1"})
+            req = urllib.request.Request(SF.format(y=y, t="b25035"), headers=UA, method="HEAD")
+            urllib.request.urlopen(req, timeout=60)
             return y
         except Exception as e:
-            print("acs", y, "no:", repr(e)[:300], flush=True)
-            continue
-    raise SystemExit("No ACS 5-year year answered")
+            print("acs", y, "no:", repr(e)[:200], flush=True)
+    raise SystemExit("No ACS 5-year summary file found")
 
 
-ACS_VARS = {
-    "pop": "B01003_001E", "inc": "B19013_001E", "val": "B25077_001E", "rent": "B25064_001E",
-    "hu": "B25002_001E", "vac": "B25002_003E", "occ": "B25003_001E", "own": "B25003_002E",
-    "povu": "B17001_001E", "pov": "B17001_002E", "lf": "B23025_003E", "un": "B23025_005E",
-    "yb": "B25035_001E",
-}
+def acs_tables(y):
+    vals = {}
+    for t, cols in TABLES.items():
+        url = SF.format(y=y, t=t)
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=900) as r:
+            lines = io.TextIOWrapper(r, encoding="utf-8", errors="replace")
+            head = next(lines).rstrip("\n").split("|")
+            idx = [head.index(c) for c in cols]
+            n = 0
+            for line in lines:
+                if not line.startswith(KEEP):
+                    continue
+                parts = line.rstrip("\n").split("|")
+                d = vals.setdefault(parts[0], {})
+                for c, i in zip(cols, idx):
+                    d[c] = parts[i]
+                n += 1
+        print("acs table", t, n, "rows", flush=True)
+    return vals
 
 
-def acs_row(r):
-    g = lambda k: r.get(ACS_VARS[k])
+def acs_row(d):
+    g = lambda c: d.get(c)
     return [
-        num(g("pop")), num(g("inc")), num(g("val")), num(g("rent")),
-        pct(g("vac"), g("hu")), pct(g("own"), g("occ")), pct(g("pov"), g("povu")),
-        pct(g("un"), g("lf")), num(g("yb")),
+        num(g("B01003_E001")), num(g("B19013_E001")), num(g("B25077_E001")), num(g("B25064_E001")),
+        pct(g("B25002_E003"), num(g("B25002_E001"))), pct(g("B25003_E002"), num(g("B25003_E001"))),
+        pct(g("B17001_E002"), num(g("B17001_E001"))), pct(g("B23025_E005"), num(g("B23025_E003"))),
+        num(g("B25035_E001")),
     ]
 
 
 def build_acs(year):
-    get_vars = ",".join(ACS_VARS.values())
-    states = {}
-    us = census(f"{year}/acs/acs5", {"get": get_vars, "for": "us:1"})[0]
-    for r in census(f"{year}/acs/acs5", {"get": "NAME," + get_vars, "for": "state:*"}):
-        states[r["state"]] = [r["NAME"]] + acs_row(r)
-    for st in STATES:
-        if st == "72":
-            continue
-        rows = census(f"{year}/acs/acs5", {"get": get_vars, "for": "tract:*", "in": f"state:{st} county:*"})
-        tracts = {r["state"] + r["county"] + r["tract"]: acs_row(r) for r in rows}
-        write(f"tract/{st}.json", tracts)
-        print("tracts", st, len(tracts), flush=True)
-    # place population from ACS (covers census designated places PEP leaves out)
-    places = {}
-    for r in census(f"{year}/acs/acs5", {"get": "NAME,B01003_001E", "for": "place:*", "in": "state:*"}):
-        places[r["state"] + r["place"]] = [r["NAME"], num(r["B01003_001E"])]
-    return acs_row(us), states, places
+    vals = acs_tables(year)
+    us = acs_row(vals.get("0100000US", {}))
+    states, tracts, places = {}, {}, {}
+    for gid, d in vals.items():
+        if gid.startswith("0400000US"):
+            st = gid[9:11]
+            states[st] = [STATES.get(st, st)] + acs_row(d)
+        elif gid.startswith("1400000US"):
+            g = gid[9:]
+            tracts.setdefault(g[:2], {})[g] = acs_row(d)
+        elif gid.startswith("1600000US"):
+            g = gid[9:]
+            places[g] = [None, num(d.get("B01003_E001"))]
+    for st, d in tracts.items():
+        write(f"tract/{st}.json", d)
+    print("tract states", len(tracts), "places", len(places), flush=True)
+    return us, states, places
 
 
 # ---------- PEP: city and county population ----------
@@ -192,7 +206,6 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     meta = {"built": TODAY.isoformat(), "sources": {}}
 
-    y, acs_us, acs_states, acs_places = None, None, None, None
     y = acs_year()
     acs_us, acs_states, acs_places = build_acs(y)
     meta["sources"]["acs"] = {"label": f"Census ACS 5-year {y-4}-{y}", "year": y,
@@ -205,7 +218,7 @@ def main():
 
     by_state = {}
     for gid, (name, pop) in acs_places.items():
-        by_state.setdefault(gid[:2], {})[gid] = [name, pop, None, "acs"]
+        by_state.setdefault(gid[:2], {})[gid] = [name, pop, None, "acs"]  # name comes from the geocoder
     for gid, (name, pop, base) in pep_places.items():
         by_state.setdefault(gid[:2], {})[gid] = [name, pop, base, "pep"]
     for st, d in by_state.items():

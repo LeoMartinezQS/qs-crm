@@ -26,12 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build data files
-        env:
-          CENSUS_KEY: ${{ secrets.CENSUS_KEY }}
-        run: |
-          curl -s -i -m 30 -A "Mozilla/5.0" "https://api.census.gov/data/2024/acs/acs5?get=NAME&for=us:1" | head -c 1200; echo
-          curl -s -I -m 30 "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/cities/totals/sub-est2025.csv" | head -5
-          python tools/hood/build_data.py
+        run: python tools/hood/build_data.py
       - name: Save
         run: |
           git config user.name "hood-data-bot"
