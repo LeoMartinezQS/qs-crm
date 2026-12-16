@@ -12,7 +12,7 @@
 (function (root) {
 'use strict';
 
-var HOOD_VER = 4;              // bump to drop old cached results
+var HOOD_VER = 5;              // bump to drop old cached results
 var RADIUS_MI = 0.5;
 var WINDOW_MONTHS = 12;
 var TTL_MS = 3 * 864e5;        // live results are cached 3 days
@@ -422,12 +422,17 @@ function gather(L) {
       dataFile('county.json').then(function (d) { var c = g.county && d[g.county]; if (c) H.county = { name: c[0], pop: c[1], base: c[2] }; }),
       z3.length === 5 ? dataFile('zip/' + z3.slice(0, 3) + '.json').then(function (d) { H.zip = d[z3] || null; }).catch(function () { H.zip = null; }) : Promise.resolve(),
       shootings(g).then(function (s) { H.shoot = s; }, function (er) { H.shoot = { status: 'error', why: er.message }; }),
-      fbiCrime(g).then(function (s) { H.fbi = s; }, function (er) { H.fbi = { status: 'error', why: er.message }; }),
+      fbiCrime(g).then(function (s) { H.fbi = s; }, function (er) { H.fbi = { status: 'error', why: er.code === 429 || er.code === 403 ? 'FBI free daily limit reached. Add your own free key in Settings' : 'FBI site did not answer (' + er.message + ')' }; }),
       flood(g).then(function (s) { H.flood = s; }, function (er) { H.flood = { status: 'error', why: er.message }; }),
       schools(g).then(function (s) { H.schools = s; }, function (er) { H.schools = { status: 'error', why: er.message }; })
     ];
     return Promise.all(jobs.map(function (p, i) { return p.catch(function (er) { H.errors['file' + i] = er.message; }); }));
-  }).then(function () { H.grade = gradeOf(H); return H; });
+  }).then(function () {
+    H.grade = gradeOf(H);
+    // a source that failed is retried next time the lead opens instead of being kept 3 days
+    H.partial = ['shoot', 'fbi', 'flood', 'schools'].some(function (k) { return H[k] && H[k].status === 'error'; });
+    return H;
+  });
 }
 
 /* ---------- 9. Draw ---------- */
@@ -440,7 +445,7 @@ function mount(L) {
   var k = key(L);
   cacheGet(k, TTL_MS).then(function (H) {
     if (H && H.v === HOOD_VER) return H;
-    return gather(L).then(function (h) { cacheSet(k, h); return h; });
+    return gather(L).then(function (h) { if (!h.partial) cacheSet(k, h); else cacheSet(k + '_p', h); return h; });
   }).then(function (H) { if (CUR.id === id) draw(L, H); })
     .catch(function (er) {
       if (CUR.id !== id) return;
@@ -497,8 +502,11 @@ function draw(L, H) {
   var acs = M.acs ? 'Census ACS ' + (M.acs.year - 4) + '-' + M.acs.year : 'Census ACS';
   var tr = '';
   var fb = H.fbi || {};
+  tr += row('Shootings within 0.5 mi', sh.status === 'ok' ? sh.count + ' in 12 months' : sh.status === 'nodata' ? 'No data' : 'Not reached',
+    sh.status === 'ok' && sh.closest ? 'closest ' + (Math.round(sh.closest.dist * 100) / 100) + ' mi, ' + fmtDate(sh.closest.t) : sh.status === 'nodata' ? 'City publishes no shooting locations' : '', fs.Safety,
+    sh.status === 'ok' ? e(sh.src.agency) + ', data through ' + fmtDate(sh.through) : '');
   tr += row('Violent crime (city police)', fb.status === 'ok' ? n0(fb.rate) + ' per 100k a year' : 'No data',
-    fb.status === 'ok' ? (Math.round(fb.ratio * 10) / 10) + 'x the US (' + n0(fb.us) + ')' : e(fb.why || ''), fs.Safety,
+    fb.status === 'ok' ? (Math.round(fb.ratio * 10) / 10) + 'x the US (' + n0(fb.us) + ')' : e(fb.why || ''), null,
     fb.status === 'ok' ? 'FBI, ' + e(fb.agency) + ', ' + fb.months + ' months ' + fmtMonth(fb.from.split('-').reverse().join('-')) + ' to ' + fmtMonth(fb.to.split('-').reverse().join('-')) : 'FBI Crime Data Explorer');
   if (t) {
     tr += row('Median household income', usd(t[1]), st ? 'State ' + usd(st[2]) : '', fs.Income, acs + ', tract ' + e(g.tract));
