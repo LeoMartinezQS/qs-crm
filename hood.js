@@ -548,8 +548,10 @@ function drawMap(g, sh) {
     var Lf = root.L, box = document.getElementById('hdMap'); if (!Lf || !box) return;
     if (CUR.map) { try { CUR.map.remove(); } catch (x) {} }
     var m = Lf.map(box, { scrollWheelZoom: false, zoomControl: true }); CUR.map = m;
-    Lf.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap' }).addTo(m);
-    Lf.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(m);
+    var tone = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Dark' : 'Light';
+    var esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_' + tone + '_Gray_';
+    Lf.tileLayer(esri + 'Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap' }).addTo(m);
+    Lf.tileLayer(esri + 'Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(m);
     Lf.circle([g.lat, g.lon], { radius: RADIUS_MI * 1609.34, color: '#5B7BD5', weight: 1, fillOpacity: 0.05 }).addTo(m);
     sh.points.forEach(function (p) {
       Lf.circleMarker([p.lat, p.lon], { radius: 5, color: '#C2410C', weight: 1, fillColor: '#FB923C', fillOpacity: 0.85 })
