@@ -1,5 +1,5 @@
 /**
- * Reference copy of the code added to the CRM backend Apps Script ("QuickSell Homes CRM") on Dec 16, 2026 (deployment version 16).
+ * Reference copy of the code added to the CRM backend Apps Script ("QuickSell Homes CRM") on Dec 16, 2026 (deployment versions 16 and 17).
  * The backend itself is not in this repo. Also changed in the backend:
  *  - doPost fns: + getEmail, getSentOffers
  *  - readLead_: each activity also returns `at` (ms)
@@ -27,7 +27,9 @@ function rememberEmail_(sh, r, addr) {
 function mailMsg_(m) {
   var body = String(m.getPlainBody() || '');
   if (body.length > 40000) body = body.slice(0, 40000) + '\n\n[cut: the email is longer than the CRM shows]';
-  return { from: m.getFrom(), to: m.getTo(), cc: m.getCc(), date: m.getDate().getTime(), subject: m.getSubject(), body: body,
+  var mine = String(m.getFrom()).toLowerCase().indexOf(Session.getEffectiveUser().getEmail().toLowerCase()) >= 0, html = mine ? String(m.getBody() || '') : '';
+  if (html.length > 150000) html = '';
+  return { from: m.getFrom(), to: m.getTo(), cc: m.getCc(), date: m.getDate().getTime(), subject: m.getSubject(), body: body, html: html,
            files: m.getAttachments().map(function (a) { return a.getName(); }) };
 }
 /**

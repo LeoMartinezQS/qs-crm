@@ -70,7 +70,7 @@ How it behaves:
 
 # Full emails and offer replies (in the CRM backend, no setup)
 
-The CRM backend ("QuickSell Homes CRM" Apps Script, deployed as version 16 on Dec 16, 2026) now does this itself, read only, from the Gmail that sends the offers. The code added to it is kept in `apps-script/CRM-backend-emails.gs` for reference.
+The CRM backend ("QuickSell Homes CRM" Apps Script, deployed as version 17 on Dec 16, 2026) now does this itself, read only, from the Gmail that sends the offers. The code added to it is kept in `apps-script/CRM-backend-emails.gs` for reference.
 
 - `getEmail(k, q)`: finds one email (an offer you sent or a reply) and returns it in full with the whole conversation. Used by the email popup, the lead's **Emails** list, the **View email** links in the Timeline and the bell's **Sent** tab.
 - `getSentOffers(k)`: the last 50 offers you sent (Offers sheet), for the bell's **Sent** tab.

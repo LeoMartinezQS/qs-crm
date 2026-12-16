@@ -410,7 +410,7 @@ html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,ht
 .eml{display:flex;flex-direction:column;gap:6px}.em-i{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:9px 12px;cursor:pointer;font:inherit}.em-i:hover{border-color:var(--blue)}
 .em-d{flex:none;font-size:11px;font-weight:700;letter-spacing:.02em;padding:3px 8px;border-radius:999px;background:var(--bg);color:var(--muted)}.em-d.in{background:#E7F6EE;color:#1E7B4B}.em-d.out{background:var(--blue-bg,#EEF2FB);color:var(--blue)}
 .em-s{flex:1;min-width:0}.em-s b{display:block;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.em-s small{display:block;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.em-w{flex:none;color:var(--muted);font-size:12px}
-.tl-v{font-size:12.5px;color:var(--blue);white-space:nowrap}.rm-n .spin{display:inline-block;vertical-align:middle;margin:0 6px 0 0}
+.rm-if{width:100%;border:0;border-radius:10px;background:#fff;min-height:160px;display:block}.tl-v{font-size:12.5px;color:var(--blue);white-space:nowrap}.rm-n .spin{display:inline-block;vertical-align:middle;margin:0 6px 0 0}
 </style>
 </head>
 <body>
@@ -1431,6 +1431,9 @@ function rmBody(t){t=String(t||'').replace(/\r/g,'').trim();
   var main=m>0?t.slice(0,m).trim():t,quote=m>0?t.slice(m).trim():'';
   var h=function(x){return esc(x).replace(/\n/g,'<br>')};
   return '<div>'+(main?h(main):'<i>No text in this email.</i>')+'</div>'+(quote?'<details class="rm-q"><summary>Show quoted text</summary><div>'+h(quote)+'</div></details>':'')}
+/* An email you sent, shown as it looked (its own HTML, no scripts, links open in a new tab). */
+function rmFrame(fr,html){fr.srcdoc='<!DOCTYPE html><html><head><base target="_blank"><style>body{margin:0;padding:4px 2px;font:15px/1.55 Arial,sans-serif;color:#1d2433;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style></head><body>'+html+'</body></html>';
+  var fit=function(){try{fr.style.height=(fr.contentDocument.documentElement.scrollHeight+8)+'px'}catch(e){fr.style.height='520px'}};fr.onload=function(){fit();setTimeout(fit,400);setTimeout(fit,1500)}}
 function rmDate(ms){try{return new Date(+ms).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}}
 function showReply(r){showMail({kind:'in',address:r.address,subject:r.subject,who:r.from,when:r.when,preview:r.preview,key:'n'+r.row+'|'+r.at,
   q:{addr:r.from,dir:'in',at:r.at,subject:r.subject,hint:r.address}})}
@@ -1456,7 +1459,8 @@ function showMail(r){var ov=$('#rmail');if(!ov){ov=document.createElement('div')
     if(!d||!d.found){$('#rmNote').textContent='Could not find this email in the CRM inbox. Open it in Gmail instead.';delete RR[k];return}
     var ms=d.messages||[],f=ms[d.focus]||ms[ms.length-1];
     if(f.subject)$('#rmSubj').textContent=f.subject;$('#rmWhen').textContent=rmDate(f.date);
-    $('#rmBody').innerHTML=rmBody(f.body)+(f.files&&f.files.length?'<div class="rm-files">Attachments: '+f.files.map(esc).join(', ')+'</div>':'');
+    $('#rmBody').innerHTML=(f.html?'<iframe class="rm-if" sandbox="allow-same-origin allow-popups" title="Email"></iframe>':rmBody(f.body))+(f.files&&f.files.length?'<div class="rm-files">Attachments: '+f.files.map(esc).join(', ')+'</div>':'');
+    if(f.html)rmFrame($('#rmBody .rm-if'),f.html);
     $('#rmNote').style.display='none';if(d.link)$('#rmGm').href=d.link;
     if(ms.length>1)$('#rmConv').innerHTML='<details class="rm-c"'+(out?' open':'')+'><summary>The whole conversation ('+ms.length+' emails)</summary>'+
       ms.map(function(m,i){var o=rmWho(m.from);return '<div class="rm-m'+(i===d.focus?' cur':'')+'"><div class="rm-mh"><b>'+esc(o.name)+'</b><small>'+esc(rmDate(m.date))+'</small></div>'+rmBody(m.body)+'</div>'}).join('')+'</details>';
