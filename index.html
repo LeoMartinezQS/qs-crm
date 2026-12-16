@@ -392,6 +392,15 @@ html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,ht
 .hd-tc{display:flex;flex-direction:column;align-items:flex-start;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:84px}
 .hd-tc small{font-size:11px;color:var(--muted);white-space:nowrap}.hd-tc b{font-size:16px!important;font-weight:650;line-height:1.3}
 .hd-top:hover .hd-tc{border-color:var(--blue)}
+#rmail{position:fixed;inset:0;z-index:60;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;padding:16px}#rmail.on{display:flex}
+.rm{width:min(640px,100%);max-height:86vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px rgba(16,24,40,.28)}
+.rm-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid var(--line)}.rm-h small{display:block;color:var(--muted);font-size:12px;margin-bottom:3px}.rm-h b{font-size:17px;font-weight:650}
+.rm-x{border:0;background:var(--bg);color:var(--ink);width:34px;height:34px;border-radius:10px;cursor:pointer;font-size:22px;line-height:1;flex:none}.rm-x:hover{background:var(--line)}
+.rm-f{display:flex;align-items:center;gap:10px;padding:14px 20px 4px}.rm-f b{display:block;font-weight:600}.rm-f small{color:var(--muted);font-size:12px}.rm-w{margin-left:auto}
+.rm-av{width:34px;height:34px;border-radius:50%;background:var(--blue-bg,#EEF2FB);color:var(--blue);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.rm-b{padding:12px 20px 8px;font-size:15px;line-height:1.6;white-space:normal;word-wrap:break-word}
+.rm-n{margin:4px 20px 0;padding:8px 10px;border-radius:10px;background:var(--bg);color:var(--muted);font-size:12.5px}
+.rm-a{display:flex;gap:8px;flex-wrap:wrap;padding:14px 20px 18px}
 </style>
 </head>
 <body>
@@ -1392,9 +1401,26 @@ function notesTick(){if(!KEY)return;callQ('getNotes').then(function(rows){NT.lis
 function drawBell(){var p=$('#bpanel'),un=NT.list.filter(function(r){return !r.read}).length;
   p.innerHTML='<div class="bh"><b>Replies</b>'+(un?'<button class="btn sm" id="bAll">Mark all read</button>':'')+(window.Notification&&Notification.permission==='default'?'<button class="btn sm" id="bDesk">Desktop alerts</button>':'')+'</div>'+
    (NT.list.length?NT.list.slice(0,30).map(function(r,i){return '<div class="bi'+(r.read?'':' un')+'" data-i="'+i+'"><div class="bt"><b>'+esc(r.address||'Lead')+'</b><small>'+esc(r.when)+'</small></div><div class="bf">'+esc(String(r.from).replace(/<.*>/,'').trim()||r.from)+': '+esc(r.subject)+'</div><div class="bp">'+esc(r.preview)+'</div></div>'}).join(''):'<div class="bp" style="padding:16px">No replies yet. When an agent answers one of your emails, it shows up here.</div>');
-  $$('.bi',p).forEach(function(el){el.onclick=function(){var r=NT.list[+el.dataset.i];p.classList.remove('on');if(!r.read){r.read=true;callQ('readNotes',[r.row]).catch(function(){});notesBadge()}openLead(r.id)}});
+  $$('.bi',p).forEach(function(el){el.onclick=function(){var r=NT.list[+el.dataset.i];p.classList.remove('on');if(!r.read){r.read=true;callQ('readNotes',[r.row]).catch(function(){});notesBadge()}openLead(r.id);showReply(r)}});
   if($('#bAll'))$('#bAll').onclick=function(e){e.stopPropagation();var rows=NT.list.filter(function(r){return !r.read}).map(function(r){r.read=true;return r.row});callQ('readNotes',rows).catch(function(){});notesBadge();drawBell()};
   if($('#bDesk'))$('#bDesk').onclick=function(e){e.stopPropagation();Notification.requestPermission().then(drawBell)}}
+/* Reply popup: the agent's email in the middle of the page, X shows the lead behind it. */
+function showReply(r){var ov=$('#rmail');if(!ov){ov=document.createElement('div');ov.id='rmail';document.body.appendChild(ov)}
+  var from=String(r.from||''),name=from.replace(/<.*>/,'').trim()||from,addr=(from.match(/<([^>]+)>/)||[])[1]||(/@/.test(from)?from.trim():'');
+  var txt=String(r.preview||'').trim(),cut=txt.length>=200;
+  var gm='https://mail.google.com/mail/u/0/#search/'+encodeURIComponent('subject:"'+String(r.subject||'').replace(/"/g,'')+'"'+(addr?' from:'+addr:''));
+  var re='Re: '+String(r.subject||'').replace(/^re:\s*/i,'');
+  ov.innerHTML='<div class="rm" role="dialog" aria-label="Email reply"><div class="rm-h"><div><small>Reply on '+esc(r.address||'a lead')+'</small><b>'+esc(r.subject||'(no subject)')+'</b></div><button class="rm-x" id="rmX" title="Close and see the lead (Esc)">&times;</button></div>'+
+   '<div class="rm-f"><span class="rm-av">'+esc((name[0]||'?').toUpperCase())+'</span><div><b>'+esc(name)+'</b>'+(addr?'<small>'+esc(addr)+'</small>':'')+'</div><small class="rm-w">'+esc(r.when||'')+'</small></div>'+
+   '<div class="rm-b">'+(txt?esc(txt).replace(/\n/g,'<br>')+(cut?'&hellip;':''):'<i>No text in this reply.</i>')+'</div>'+
+   (cut?'<div class="rm-n">The CRM keeps the start of each reply. Open it in Gmail to read the whole email.</div>':'')+
+   '<div class="rm-a">'+(addr?'<a class="btn sm pri" href="mailto:'+esc(addr)+'?subject='+encodeURIComponent(re)+'" id="rmRe">Reply</a>':'')+
+   '<a class="btn sm" href="'+esc(gm)+'" target="_blank" rel="noopener">Open in Gmail</a><button class="btn sm" id="rmLead">See the lead</button></div></div>';
+  ov.classList.add('on');
+  var close=function(){ov.classList.remove('on');document.removeEventListener('keydown',esc_,true)};
+  var esc_=function(e){if(e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}};
+  document.addEventListener('keydown',esc_,true);
+  $('#rmX').onclick=close;$('#rmLead').onclick=close;ov.onclick=function(e){if(e.target===ov)close()};}
 function notesBadge(){var un=NT.list.filter(function(r){return !r.read}).length,c=$('#bcnt');c.textContent=un;c.style.display=un?'':'none'}
 $('#bell').onclick=function(e){e.stopPropagation();var p=$('#bpanel');p.classList.toggle('on');if(p.classList.contains('on')){drawBell();notesTick()}};
 document.addEventListener('click',function(e){var p=$('#bpanel');if(p&&p.classList.contains('on')&&!e.target.closest('.bellw'))p.classList.remove('on')});
