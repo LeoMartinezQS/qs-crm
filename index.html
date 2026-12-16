@@ -809,7 +809,6 @@ function drawLead(L){
    '<div id="osLead"></div>'+
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
-   '<div class="sec hd" id="hoodSec"></div>'+
    research(L)+
    '<div class="sec" id="pfSec"></div>'+
    '<div class="sec" id="compSec"></div>'+
@@ -838,6 +837,7 @@ function drawLead(L){
     kv('Price change',L['Price Change']?money(L['Price Change']):'None')+kv('First seen',L['First Seen'])+kv('Last seen',L['Last Seen'])+'</div></div>'+
    (L.Description?'<div class="sec"><h4>Listing remarks</h4><div class="desc">'+esc(L.Description)+'</div></div>':'')+
    '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
+   '<div class="sec hd" id="hoodSec"></div>'+
   '</div>';
   d.classList.toggle('full',!!S.fullLead);d.classList.toggle('split',splitOn());$('#dFull').onclick=function(){leadFull(!S.fullLead)};
   $('#dSplit').onclick=function(){leadSplit(!S.split)};railRender();
