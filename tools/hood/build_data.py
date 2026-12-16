@@ -78,7 +78,8 @@ def acs_year():
         try:
             census(f"{y}/acs/acs5", {"get": "NAME", "for": "us:1"})
             return y
-        except Exception:
+        except Exception as e:
+            print("acs", y, "no:", repr(e)[:300], flush=True)
             continue
     raise SystemExit("No ACS 5-year year answered")
 
