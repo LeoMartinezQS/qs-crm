@@ -1,0 +1,39 @@
+name: Neighborhood data (free public sources)
+
+on:
+  schedule:
+    - cron: "17 9 3 * *"   # monthly, the 3rd at 09:17 UTC
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/hood/**"
+      - ".github/workflows/hood-data.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hood-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build data files
+        run: python tools/hood/build_data.py
+      - name: Save
+        run: |
+          git config user.name "hood-data-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/hood
+          git commit -m "Neighborhood data $(date -u +%F)" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break
+            sleep 8
+          done
