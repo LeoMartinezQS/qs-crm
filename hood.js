@@ -441,6 +441,7 @@ function key(L) { return 'hood_' + String(L.Address + '|' + L.ZIP).toLowerCase()
 function mount(L) {
   var el = document.getElementById('hoodSec'); if (!el) return;
   var id = String(L['Lead ID']); CUR.id = id;
+  top(null, 'Checking...');
   el.innerHTML = head(null, true) + '<div class="hd-load"><span class="spin sm"></span> Checking Census, police, FBI, FEMA and school records for this address...</div>';
   var k = key(L);
   cacheGet(k, TTL_MS).then(function (H) {
@@ -449,6 +450,7 @@ function mount(L) {
   }).then(function (H) { if (CUR.id === id) draw(L, H); })
     .catch(function (er) {
       if (CUR.id !== id) return;
+      top(null, 'Not reached');
       el.innerHTML = head(null) + '<div class="hd-err">' + e(er.message || er) + '. <button class="btn sm" id="hdRetry">Try again</button></div>';
       var b = document.getElementById('hdRetry'); if (b) b.onclick = function () { mount(L); };
     });
@@ -459,10 +461,29 @@ function head(G, loading) {
     (G && G.letter ? '<div class="hd-grade g' + G.letter + '" title="Score ' + G.score + ' of 100"><b>' + G.letter + '</b><span>Area grade</span></div>' : '') +
     (loading ? '' : '<button class="btn sm" id="hdRef" title="Pull fresh data now">Refresh</button>') + '</div>';
 }
+// Small summary chips in the lead header (population, shootings, grade).
+function top(H, msg) {
+  var box = document.getElementById('hdTop'); if (!box) return;
+  if (!H) { box.innerHTML = '<span class="hd-tc"><small>Neighborhood</small><b class="hd-na">' + e(msg || '') + '</b></span>'; return; }
+  var pop = H.pop, G = H.grade || {}, sh = H.shoot || {}, popB = '-', popS = 'City population';
+  if (pop && pop.pop) { popB = n0(pop.pop); popS = 'Population, ' + e(pop.name); }
+  else if (H.county && H.county.pop) { popB = n0(H.county.pop); popS = 'Population, ' + e(H.county.name); }
+  var shB, shC = 'hd-na', shT = '';
+  if (sh.status === 'ok') {
+    shB = String(sh.count); shC = sh.count >= 4 ? 'hd-bad' : sh.count ? 'hd-mid' : 'hd-good';
+    shT = sh.closest ? 'Closest ' + (Math.round(sh.closest.dist * 100) / 100) + ' mi, ' + fmtDate(sh.closest.t) : 'None in the last 12 months';
+  } else shB = sh.status === 'nodata' ? 'No data' : 'Not reached';
+  box.innerHTML =
+    '<span class="hd-tc" title="' + popS + '"><small>Population</small><b>' + popB + '</b></span>' +
+    '<span class="hd-tc" title="' + e(shT) + '"><small>Shootings 0.5 mi, 12 mo</small><b class="' + shC + '">' + shB + '</b></span>' +
+    '<span class="hd-tc"><small>Area grade</small><b class="hd-l g' + (G.letter || 'x') + '">' + (G.letter || '-') + '</b></span>';
+  box.onclick = function () { var s = document.getElementById('hoodSec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+}
 function srcLine(t) { return '<div class="hd-src">' + t + '</div>'; }
 function draw(L, H) {
   var el = document.getElementById('hoodSec'); if (!el) return;
   var g = H.geo, M = H.meta || {}, t = H.tract, st = H.stateRow, us = H.us, z = H.zip || {}, G = H.grade || {};
+  top(H);
   var h = head(G);
   if (g.approx) h += '<div class="hd-note">The Census could not match the street address, so this uses the map point from the comps search.</div>';
   // --- three headline cards ---
