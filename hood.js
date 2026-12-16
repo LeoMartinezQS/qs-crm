@@ -503,10 +503,10 @@ function draw(L, H) {
   var tr = '';
   var fb = H.fbi || {};
   tr += row('Shootings within 0.5 mi', sh.status === 'ok' ? sh.count + ' in 12 months' : sh.status === 'nodata' ? 'No data' : 'Not reached',
-    sh.status === 'ok' && sh.closest ? 'closest ' + (Math.round(sh.closest.dist * 100) / 100) + ' mi, ' + fmtDate(sh.closest.t) : sh.status === 'nodata' ? 'City publishes no shooting locations' : '', fs.Safety,
+    sh.status === 'ok' && sh.closest ? 'closest ' + (Math.round(sh.closest.dist * 100) / 100) + ' mi, ' + fmtDate(sh.closest.t) : sh.status === 'nodata' ? 'City publishes no shooting locations' : '', sh.status === 'ok' ? fs.Safety : null,
     sh.status === 'ok' ? e(sh.src.agency) + ', data through ' + fmtDate(sh.through) : '');
   tr += row('Violent crime (city police)', fb.status === 'ok' ? n0(fb.rate) + ' per 100k a year' : 'No data',
-    fb.status === 'ok' ? (Math.round(fb.ratio * 10) / 10) + 'x the US (' + n0(fb.us) + ')' : e(fb.why || ''), null,
+    fb.status === 'ok' ? (Math.round(fb.ratio * 10) / 10) + 'x the US (' + n0(fb.us) + ')' : e(fb.why || ''), sh.status !== 'ok' && fb.status === 'ok' ? fs.Safety : null,
     fb.status === 'ok' ? 'FBI, ' + e(fb.agency) + ', ' + fb.months + ' months ' + fmtMonth(fb.from.split('-').reverse().join('-')) + ' to ' + fmtMonth(fb.to.split('-').reverse().join('-')) : 'FBI Crime Data Explorer');
   if (t) {
     tr += row('Median household income', usd(t[1]), st ? 'State ' + usd(st[2]) : '', fs.Income, acs + ', tract ' + e(g.tract));
