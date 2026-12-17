@@ -182,7 +182,7 @@ tbody tr:hover{background:#F8FAFF}
 .frow .lbl{font-size:12px;font-weight:700;color:var(--muted);margin-right:-4px}
 .filters input.sm{width:92px}.filters input.zip{width:170px}
 .lt{display:inline-block;font-size:11px;font-weight:800;padding:3px 7px;border-radius:6px;letter-spacing:.2px}
-.lt-A{background:#3F5FBF;color:#fff}.lt-B{background:#EEF4FF;color:#3F5FBF}.lt-E{background:#FEF0C7;color:#93370D}.lt-F{background:#ECFDF3;color:#027A48}.lt-W{background:#F4EBFF;color:#6941C6}
+.lt-A{background:#3F5FBF;color:#fff}.lt-B{background:#EEF4FF;color:#3F5FBF}.lt-E{background:#FEF0C7;color:#93370D}.lt-F{background:#ECFDF3;color:#027A48}.lt-W{background:#F4EBFF;color:#6941C6}.lt-R{background:#FEF3F2;color:#B42318}
 .sc{display:inline-block;min-width:34px;text-align:center;padding:3px 7px;border-radius:999px;font-weight:800;font-size:12px}
 .sc-hi{background:#D1FADF;color:#05603A}.sc-md{background:#FEF0C7;color:#93370D}.sc-lo{background:#F2F4F7;color:#667085}
 .strat{font-size:11px;color:var(--muted);margin-left:4px}
@@ -241,7 +241,7 @@ html[data-theme=dark] .st,html[data-theme=dark] .tag.off,html[data-theme=dark] .
 html[data-theme=dark] .sc-hi,html[data-theme=dark] .cchk .y{background:#0E3B26;color:#6CE9A6}
 html[data-theme=dark] .sc-md,html[data-theme=dark] .lt-E{background:#3D2A0A;color:#FEC84B}
 html[data-theme=dark] .cchk .n{background:#3E1715;color:#FDA29B}
-html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}html[data-theme=dark] .lt-W{background:#2C1C5F;color:#D6BBFB}
+html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}html[data-theme=dark] .lt-W{background:#2C1C5F;color:#D6BBFB}html[data-theme=dark] .lt-R{background:#55160C;color:#FDA29B}
 html[data-theme=dark] .shade{background:rgba(0,0,0,.55)}
 html[data-theme=dark] .toast{background:#E8ECF4;color:#101828}
 #mp{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:35;width:min(720px,calc(100% - 20px))}
@@ -310,7 +310,7 @@ tbody tr:hover{background:#F7F9FD}
 .st{font-weight:500;background:#F1F3F6;color:#475066}
 .st-New{background:#EEF1FA;color:#3F5FBF}.st-Contacted{background:#FBF1EA;color:#A2582E}.st-Follow{background:#FBF5E6;color:#946A1C}
 .st-Offer{background:#EAF5EF;color:#2F7A55}.st-Negotiating{background:#EFEFFA;color:#4B4FA6}.st-Under{background:#E2F2E9;color:#256746}.st-Closed{background:#2F8F63;color:#fff}.st-Dead{background:#F8ECEA;color:#9C4636}
-.lt{font-weight:600}.lt-A{background:#3F5FBF}.lt-B{background:#EEF1FA;color:#3F5FBF}.lt-E{background:#FBF3E2;color:#8A5B12}.lt-F{background:#EAF5EF;color:#2F7A55}.lt-W{background:#F2EEFA;color:#6A4FA8}
+.lt{font-weight:600}.lt-A{background:#3F5FBF}.lt-B{background:#EEF1FA;color:#3F5FBF}.lt-E{background:#FBF3E2;color:#8A5B12}.lt-F{background:#EAF5EF;color:#2F7A55}.lt-W{background:#F2EEFA;color:#6A4FA8}.lt-R{background:#FBEDEB;color:#A8342A}
 .sc{font-weight:600}.sc-hi{background:#E4F3EA;color:#2B6F4C}.sc-md{background:#FBF3E2;color:#8A5B12}.sc-lo{background:#F1F3F6;color:#6B7385}
 .tag.new{background:#F9ECE8;color:#B04E37}
 .down{color:#2F8F63}.up{color:#B9503E}.due{color:#B9503E}
@@ -444,7 +444,7 @@ var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
 var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'__score',asc:false},
           f:null, cur:null };
-var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
+var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,rob:false,ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
 /* Property type groups (Leo, Dec 15 2026). Realtor types are grouped; manufactured is also caught from the description. */
 var PT={sfh:'Single family',condo:'Condo',town:'Townhouse',multi:'Multi family (2-4)',apt:'Apartments (5+)',mfg:'Manufactured / mobile',land:'Land / farm',other:'Other'};
 function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Description||'');
@@ -454,7 +454,23 @@ function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Descriptio
 function numv(v){var n=parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n}
 S.f=(function(){try{var x=JSON.parse(localStorage.getItem('qs_filters')||'null');if(x)return Object.assign({},FDEF,x)}catch(e){}return Object.assign({},FDEF)})();
 function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catch(e){}}
-var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut'};
+var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut',R:"Rob's buy box"};
+/* Rob (The Winner Realty) buy box, Leo Dec 17 2026: SFR/duplex, 3+ bd, list <= ~$109K,
+   top cash offer $65,450 (77% of list at $85K and under), focus zips + listed cities, Cleveland focus zips only. */
+var ROB={focus:{'40210':1,'40211':1,'40212':1,'45402':1,'45406':1,'45417':1,'44306':1,'44307':1,'35205':1,'35206':1,'35211':1,'35214':1,'35217':1,'35224':1,'44102':1,'44106':1,'44109':1,'44128':1,'44035':1,'44055':1},
+  cities:{KY:['louisville','lexington'],IN:['indianapolis','fort wayne','south bend','evansville'],OH:['dayton','cincinnati','akron','toledo'],MI:['lansing','grand rapids'],AL:['birmingham','montgomery']},
+  max:109000,top:65450,pct:0.77,fee:10000,
+  bad:/\b(down to the studs|to the studs|full gut|gut(?:ted)?\s+(?:job|rehab)|tear[\s-]?down|teardown|land value|lot value|uninhabitable|condemned|fire damage|foundation (?:issues?|problems?|repairs?|work|damage)|structural (?:issues?|damage|problems?)|flood\s*(?:zone|plain))\b/i};
+function robFocus(l){return !!ROB.focus[String(l.ZIP||'').slice(0,5)]}
+function fitsRob(l){if(l.Tier==='R')return true;
+  var st=String(l.State||'').toUpperCase(),c=String(l.City||'').toLowerCase(),p=numv(l['List Price']),bd=numv(l.Beds),g=ptGroup(l);
+  if(!p||p>ROB.max||bd===null||bd<3||(g!=='sfh'&&g!=='multi'))return false;
+  if((l['Listing Status']||'Active')!=='Active'||isShortSale(l))return false;
+  if(ROB.bad.test(String(l.Description||'')))return false;
+  if(robFocus(l))return true;
+  if(c==='cleveland')return false;
+  return (ROB.cities[st]||[]).indexOf(c)>=0}
+function robOffer(l){var p=numv(l['List Price'])||0,o=Math.min(Math.round(p*ROB.pct),ROB.top);return {offer:o,contract:o-ROB.fee,under:p?Math.round((p-o+ROB.fee)/p*100):0,pct:p?Math.round(o/p*100):0}}
 var RANKS={best:'Best overall',cash:'Cash offer',wholesale:'Wholesale',dscr:'DSCR rental',sub2:'Sub2 / takeover'};
 var RANKCOL={cash:'Cash Score',wholesale:'Wholesale Score',dscr:'DSCR Score',sub2:'Sub2 Score'};
 function priceOff(l){var p=+l['List Price']||0,v=+l['Value Est']||0;return p>0&&v>0&&p<0.4*v}
@@ -544,7 +560,7 @@ function renderDash(el){
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
     return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'" style="font-size:12px;font-weight:600">see all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
-  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+(S.showSS?['A','B','E','F','W']:['A','E','F','W']).map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO, no short sales.</p>'+
+  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+(S.showSS?['A','B','E','F','W','R']:['A','E','F','W','R']).map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO, no short sales.</p>'+
    '<div class="kpis">'+k.map(function(x,i){return '<div class="kpi" data-i="'+i+'"><div class="l">'+x[0]+'</div><div class="v">'+x[1].toLocaleString()+'</div><div class="h">'+x[2]+'</div></div>'}).join('')+'</div>'+
    '<div class="grid2"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return '<div class="b" data-s="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byStatus[s]/maxS*100)+'%"></div></div><div class="n">'+byStatus[s].toLocaleString()+'</div></div>'}).join('')+'</div></div>'+
    '<div class="card"><h3>Top states (active)</h3><div class="bars" id="sts">'+states.map(function(s){return '<div class="b" data-st="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byState[s]/maxT*100)+'%;background:#9AACE0"></div></div><div class="n">'+byState[s]+'</div></div>'}).join('')+'</div></div></div>'+
@@ -592,6 +608,7 @@ function filtered(){
     if(f.priceMax!==''&&p>+f.priceMax)return false;
     if(f.ls&&(l['Listing Status']||'Active')!==f.ls)return false;
     if(f.fsbo&&l.FSBO!=='Yes')return false;
+    if(f.rob&&!fitsRob(l))return false;
     if(f.newOnly&&l['First Seen']!==S.today)return false;
     if(f.minScore!==''&&scoreOf(l)<+f.minScore)return false;
     if(q&&(l.Address+' '+l.City+' '+l.State+' '+l.ZIP+' '+l['Agent Name']+' '+l.County).toLowerCase().indexOf(q)<0)return false;
@@ -634,8 +651,9 @@ function renderLeads(el){
     '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      '<span class="lbl">Rank by</span>'+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+
      '<input class="sm" id="fms" type="number" min="0" max="100" placeholder="Min score" value="'+esc(f.minScore)+'">'+
-     sel('ft','All lead types',S.showSS?['A','B','E','F','W']:['A','E','F','W'],f.tier,TIERS)+
-     '<label class="chk"><input type="checkbox" id="ffs" '+(f.fsbo?'checked':'')+'> FSBO only</label></div>'+
+     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R']:['A','E','F','W','R'],f.tier,TIERS)+
+     '<label class="chk"><input type="checkbox" id="ffs" '+(f.fsbo?'checked':'')+'> FSBO only</label>'+
+     '<label class="chk" title="Rob, The Winner Realty: SFR/duplex, 3+ beds, listed up to $109K, his focus zips and cities (Cleveland: focus zips only). Top offer $65,450 or 77% of list."><input type="checkbox" id="frob" '+(f.rob?'checked':'')+'> Rob\'s buy box ('+S.leads.filter(fitsRob).length.toLocaleString()+')</label></div>'+
     '<div class="frow">'+sel('fl','Active + expired + off market',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
      sel('fst','All states',uniq('State'),f.state)+
      '<input class="zip" id="fz" placeholder="ZIPs: 75201, 752*, 33601-33620" value="'+esc(f.zip)+'">'+
@@ -665,6 +683,7 @@ function renderLeads(el){
   [['fs','status'],['ft','tier'],['fst','state'],['fl','ls']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;apply()}});
   $('#frk').onchange=function(e){S.f.rank=e.target.value;S.sort={k:'__score',asc:false};apply()};
   $('#ffs').onchange=function(e){S.f.fsbo=e.target.checked;apply()};
+  $('#frob').onchange=function(e){S.f.rob=e.target.checked;if(e.target.checked)S.f.ls='Active';apply()};
   $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;apply()};
   $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}apply()};
   $('#fclr').onclick=function(){goLeads({ls:''})};
@@ -818,6 +837,7 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
    '<div id="osLead"></div>'+
    '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
    (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
+   robSec(L)+
    research(L)+
    '<div class="sec" id="pfSec"></div>'+
    '<div class="sec" id="compSec"></div>'+
@@ -1553,6 +1573,10 @@ function applyTheme(t){document.documentElement.setAttribute('data-theme',t);var
 (function(){var t='light';try{t=localStorage.getItem('qs_theme')||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}applyTheme(t);
   document.addEventListener('click',function(e){if(e.target&&e.target.id==='thm')applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark')})})();
 function countySlug(c){return String(c||'').toLowerCase().replace(/['\u2019]/g,'').replace(/\b(county|parish|borough|municipality)\b/g,'').replace(/\./g,'').replace(/^saint\s+/,'st ').trim().replace(/\s+/g,'_')}
+function robSec(L){if(!fitsRob(L))return '';var r=robOffer(L);
+  return '<div class="sec"><h4>Rob\'s buy box (The Winner Realty)</h4><div class="kv">'+
+   kv("Rob's top offer",money(r.offer)+' ('+r.pct+'% of list)')+kv('Contract for a $10K fee',money(r.contract))+kv('Price cut needed',r.under+'% under list')+kv('Focus zip',robFocus(L)?'Yes, first in line':'No')+
+   '</div><div class="city" style="margin-top:8px">Cash, as-is, walkthrough required, must work as a Section 8 rental. Check no flood zone, no full gut, no major foundation work before sending.</div></div>'}
 function research(L){
   var full=L.Address+', '+L.City+', '+L.State+' '+L.ZIP,q=encodeURIComponent(full),cs=countySlug(L.County);
   var rec='https://publicrecords.netronline.com/state/'+encodeURIComponent(L.State)+(cs?'/county/'+encodeURIComponent(cs):'');
