@@ -1379,7 +1379,7 @@ function ofWire(ov){var box=$('.obox',ov),inp=$('#oFileIn');inp.onchange=functio
 function ofPayload(){return (OF.files||[]).filter(function(f){return f.data}).map(function(f){return {name:f.name,type:f.type,data:f.data}})}
 /* Before an offer with files goes out, make sure the backend sends files, so they are never quietly left off. */
 function ofReady(n){if(!n)return Promise.resolve();return callQ('offerFilesOk').catch(function(e){
-  var m=/unknown function|not a function|offerFilesOk/i.test(String(e&&e.message||e))?'Not sent: the CRM backend has not been updated to send files yet. Remove the files to send without them.':'Not sent: '+(e.message||e);toast(m);throw e})}
+  var m=/unknown (function|action)|not a function|offerFilesOk/i.test(String(e&&e.message||e))?'Not sent: the CRM backend has not been updated to send files yet. Remove the files to send without them.':'Not sent: '+(e.message||e);toast(m);throw e})}
 function offerHtml(){if($('#oABs').checked)autoBold($('#oEd'));return '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:21px;color:#0b1220">'+$('#oEd').innerHTML+'</div>'+sigHtml()}
 
 /* ---------- offer schedule send (separate free Apps Script, see apps-script/OfferScheduler.gs) ---------- */
