@@ -1308,7 +1308,7 @@ function offerBody(L){var x=offerParts(L),n=x.parts.length,W=['','one','two','th
   var h='<p>Hi '+esc(firstName(L['Agent Name']))+',</p>'+(n>1?'<p>I\'m giving your seller <b>'+W+' options</b>. They pick, I close.</p>':'<p>Here is my offer on <b>'+esc(L.Address)+'</b>.</p>');
   x.parts.forEach(function(p,i){h+='<p><b>'+(n>1?'OPTION '+(i+1)+': ':'')+p[0]+'</b></p><ul style="margin-top:0">'+p[1]+'</ul>'});
   var sf=OF.opts.sf&&cSF(CK.v).P>CK.v.asking;if(sf)h+='<p>Your seller gets <b>more than they asked for</b> and a monthly check in the mail.</p>';
-  h+='<p>You may counter if you wish.</p>';return {html:h,n:n,first:x.first,sum:x.sum}}
+  h+='<p>You may counter if you wish.</p><p>Thanks,<br>Leo</p>';return {html:h,n:n,first:x.first,sum:x.sum}}
 function offerSubject(L,n){return L.Address+' | '+(n>1?['','','Two','Three','Four'][n]+' Offers':'Offer')}
 function autoBold(root){var keep=/^(B|STRONG)$/;var re=/(\$\d[\d,]*(?:\.\d+)?(?:\s?(?:\/mo|per month|k\b))?|\d+(?:\.\d+)?%(?:\s(?:above|below)\sasking)?|\b\d+\s(?:business\s)?(?:days?|years?|months?)\b|\b(?:all closing costs|as-is|no contingencies|proof of funds|two options|three options|four options)\b)/gi;
   var walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),nodes=[],n;while(n=walk.nextNode()){var p=n.parentNode,inB=false;while(p&&p!==root){if(keep.test(p.nodeName)){inB=true;break}p=p.parentNode}if(!inB&&re.test(n.nodeValue))nodes.push(n);re.lastIndex=0}
