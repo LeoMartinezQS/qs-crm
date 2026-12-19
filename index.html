@@ -77,6 +77,8 @@ table{width:100%;border-collapse:collapse}
 .ofld{display:flex;gap:10px;margin-bottom:8px}.ofld label{flex:1;font-size:12px;font-weight:700;color:var(--muted)}.ofld input{display:block;width:100%;margin-top:3px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;color:var(--ink);background:var(--card)}
 .otb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.otb button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px}.otb button.pri{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:700}
 .oed{border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:240px;font-family:Arial,sans-serif;font-size:14px;line-height:21px;outline:none;background:#fff;color:#0b1220}.oed:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(63,95,191,.12)}.oed p{margin:0 0 10px}.oed ul{margin:0 0 10px;padding-left:22px}
+.ofiles{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:12.5px}.ofiles .fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 10px;background:var(--card);color:var(--ink);max-width:100%}.ofiles .fchip b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.ofiles .fchip small{color:var(--muted)}.ofiles .fchip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}.ofiles .fchip button:hover{color:#B42318}.ofiles .fhint{color:var(--muted)}
+.obox.drop{outline:3px dashed var(--blue);outline-offset:-8px}
 .osig{margin-top:10px;padding:10px 14px;border-radius:10px;background:#fff;opacity:.9}
 .of{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.of .city{flex:1;font-size:12px}.btn.warn{background:#B9503E!important;border-color:#B9503E!important;color:#fff!important}
 .bellw{position:relative}.bcnt{position:absolute;top:-6px;right:-6px;background:#B9503E;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:17px;padding:0 4px}
@@ -1323,7 +1325,9 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
    '<div class="ofld"><label>To<input id="oTo" list="oEm" value="'+esc(to)+'" placeholder="agent@email.com"><datalist id="oEm">'+em.map(function(e){return '<option value="'+esc(e)+'">'}).join('')+'</datalist></label><label>Cc<input id="oCc" placeholder="optional"></label></div>'+
    '<div class="ofld"><label style="flex:1">Subject<input id="oSub"></label></div>'+
    '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">&#8226; List</button><button id="oAB" class="pri">&#9733; Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
-   '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div><div class="osig">'+sigHtml()+'</div></div>'+
+   '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div>'+
+   '<div class="ofiles" id="oFiles"></div><input type="file" id="oFileIn" multiple hidden>'+
+   '<div class="osig">'+sigHtml()+'</div></div>'+
    '<div class="osch" id="oSchBox" style="display:none"></div>'+
    '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn" id="oSch" title="Pick a date and time for this offer to go out">&#128339; Schedule send</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
   ov.classList.add('on');
@@ -1332,15 +1336,50 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
   $('#oRe').onclick=build;
   $$('#ofr [data-cmd]').forEach(function(b){b.onmousedown=function(e){e.preventDefault();document.execCommand(b.dataset.cmd)}});
   $('#oAB').onclick=function(){autoBold($('#oEd'));toast('Key items are bold')};
+  OF.files=[];OF.reading=0;ofDraw();ofWire(ov);
   var close=function(){ov.classList.remove('on');ov.innerHTML=''};$('#oX').onclick=close;$('#oCan').onclick=close;
   var armed=0;$('#oSend').onclick=function(){var b=this,to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the agent email first');$('#oTo').focus();return}
     if(!armed){armed=1;b.textContent='Click again to send';b.classList.add('warn');setTimeout(function(){armed=0;if(b.isConnected){b.textContent='Send offer';b.classList.remove('warn')}},4000);return}
-    var html=offerHtml();
+    if(OF.reading){toast('Still reading the attached files, one moment');return}
+    var html=offerHtml(),files=ofPayload(),o={to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:html,amount:OF.first,summary:OF.sum};
+    if(files.length)o.attachments=files;
     b.disabled=true;b.textContent='Sending...';
-    call('sendOffer',L['Lead ID'],{to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:html,amount:OF.first,summary:OF.sum}).then(function(n){
-      syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);close();drawLead(n);snd('ok');toast('Offer sent to '+to)}).catch(function(){b.disabled=false;b.textContent='Send offer';armed=0})};
+    ofReady(files.length).then(function(){return call('sendOffer',L['Lead ID'],o)}).then(function(n){
+      syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);close();drawLead(n);snd('ok');toast('Offer sent to '+to+(files.length?' with '+files.length+' file'+(files.length>1?'s':''):''))}).catch(function(){b.disabled=false;b.textContent='Send offer';armed=0})};
   $('#oSch').onclick=function(){osPicker(L,{to:$('#oTo').value.trim()})};
   setTimeout(function(){$('#oEd').focus()},50)}
+/* ---------- files attached to an offer (Leo, Dec 19 2026). The CRM backend sends them with the email (apps-script/CRM-backend-attachments.gs). ---------- */
+var OF_MAX_N=10,OF_MAX_B=20*1024*1024,OF_BLOCK=/\.(ade|adp|apk|appx|bat|cab|chm|cmd|com|cpl|dll|dmg|exe|hta|ins|isp|iso|jar|js|jse|lib|lnk|mde|msc|msi|msix|msp|mst|nsh|pif|ps1|scr|sct|shb|sys|vb|vbe|vbs|vxd|wsc|wsf|wsh)$/i;
+function fSize(n){return n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(n<10485760?1:0)+' MB'}
+function ofTotal(){return (OF.files||[]).reduce(function(a,f){return a+f.size},0)}
+function ofDraw(){var el=$('#oFiles');if(!el)return;var fs=OF.files||[];
+  el.innerHTML='<button class="btn sm" id="oAtt" title="Attach files to this offer (or drop them on this window)">&#128206; Attach files</button>'+
+    fs.map(function(f,i){return '<span class="fchip" title="'+esc(f.name)+'"><b>'+esc(f.name)+'</b><small>'+(f.data==null?'reading...':fSize(f.size))+'</small><button data-frm="'+i+'" title="Remove this file">&times;</button></span>'}).join('')+
+    '<span class="fhint">'+(fs.length?fs.length+' file'+(fs.length>1?'s':'')+', '+fSize(ofTotal())+' of 20 MB':'PDF, photos, Word, anything up to 20 MB in all. You can also drop files here.')+'</span>';
+  $('#oAtt').onclick=function(){$('#oFileIn').click()};
+  $$('[data-frm]',el).forEach(function(b){b.onclick=function(){OF.files.splice(+b.dataset.frm,1);ofDraw()}})}
+function ofAdd(list){list=[].slice.call(list||[]);if(!list.length)return;var bad=[];
+  list.forEach(function(f){
+    if(OF.files.length>=OF_MAX_N){bad.push(f.name+' (most is '+OF_MAX_N+' files)');return}
+    if(OF_BLOCK.test(f.name)){bad.push(f.name+' (Gmail blocks program files)');return}
+    if(!f.size){bad.push(f.name+' (empty)');return}
+    if(ofTotal()+f.size>OF_MAX_B){bad.push(f.name+' (over 20 MB in all)');return}
+    if(OF.files.some(function(x){return x.name===f.name&&x.size===f.size})){bad.push(f.name+' (already attached)');return}
+    var it={name:f.name,type:f.type||'application/octet-stream',size:f.size,data:null};OF.files.push(it);
+    OF.reading=(OF.reading||0)+1;
+    var r=new FileReader();r.onload=function(){var u=String(r.result),i=u.indexOf(',');it.data=i>=0?u.slice(i+1):'';OF.reading--;ofDraw()};
+    r.onerror=function(){OF.reading--;var j=OF.files.indexOf(it);if(j>=0)OF.files.splice(j,1);ofDraw();toast('Could not read '+f.name)};r.readAsDataURL(f)});
+  ofDraw();if(bad.length)toast('Not attached: '+bad.join('; '))}
+function ofWire(ov){var box=$('.obox',ov),inp=$('#oFileIn');inp.onchange=function(){ofAdd(inp.files);inp.value=''};
+  var dep=0,has=function(e){return e.dataTransfer&&[].indexOf.call(e.dataTransfer.types||[],'Files')>=0};
+  box.addEventListener('dragenter',function(e){if(!has(e))return;e.preventDefault();dep++;box.classList.add('drop')});
+  box.addEventListener('dragover',function(e){if(has(e))e.preventDefault()});
+  box.addEventListener('dragleave',function(){if(--dep<=0){dep=0;box.classList.remove('drop')}});
+  box.addEventListener('drop',function(e){if(!has(e))return;e.preventDefault();dep=0;box.classList.remove('drop');ofAdd(e.dataTransfer.files)})}
+function ofPayload(){return (OF.files||[]).filter(function(f){return f.data}).map(function(f){return {name:f.name,type:f.type,data:f.data}})}
+/* Before an offer with files goes out, make sure the backend sends files, so they are never quietly left off. */
+function ofReady(n){if(!n)return Promise.resolve();return callQ('offerFilesOk').catch(function(e){
+  var m=/unknown function|not a function|offerFilesOk/i.test(String(e&&e.message||e))?'Not sent: the CRM backend has not been updated to send files yet. Remove the files to send without them.':'Not sent: '+(e.message||e);toast(m);throw e})}
 function offerHtml(){if($('#oABs').checked)autoBold($('#oEd'));return '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:21px;color:#0b1220">'+$('#oEd').innerHTML+'</div>'+sigHtml()}
 
 /* ---------- offer schedule send (separate free Apps Script, see apps-script/OfferScheduler.gs) ---------- */
@@ -1381,8 +1420,12 @@ function osPicker(L){var box=$('#oSchBox');if(box.style.display!=='none'){box.st
   $('#osD').oninput=upd;$('#osT').oninput=upd;setMs(chips[0][1]);
   $('#osGo').onclick=function(){var b=this,ms=getMs(),to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the agent email first');$('#oTo').focus();return}
     if(!ms||ms<Date.now()+60000){toast('Pick a time at least 1 minute from now');return}
+    if(OF.reading){toast('Still reading the attached files, one moment');return}
+    var files=ofPayload(),so={lead_id:String(L['Lead ID']),address:L.Address+', '+L.City+', '+L.State,to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:offerHtml(),amount:OF.first,summary:OF.sum,send_at:ms};
+    if(files.length)so.files=files;
     b.disabled=true;b.textContent='Scheduling...';
-    osCall('scheduleOffer',{lead_id:String(L['Lead ID']),address:L.Address+', '+L.City+', '+L.State,to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:offerHtml(),amount:OF.first,summary:OF.sum,send_at:ms})
+    (files.length?Promise.all([osCall('ping').then(function(p){if(!p||!p.files)throw new Error('the Offer Scheduler has not been updated to hold files yet. Remove the files or use Send offer')}),ofReady(files.length)]):Promise.resolve())
+     .then(function(){return osCall('scheduleOffer',so)})
      .then(function(r){var ov=$('#ofr');ov.classList.remove('on');ov.innerHTML='';snd('ok');toast('Offer scheduled for '+tzFmt(r.send_at,tz));osTick();if(S.cur&&String(S.cur['Lead ID'])===String(L['Lead ID']))osLeadMount(L)})
      .catch(function(e){b.disabled=false;b.textContent='Schedule offer';toast('Not scheduled: '+(e.message||e))})}}
 var OS={list:[]};
@@ -1391,7 +1434,7 @@ function osTzOf(r){var l=(S.leads||[]).filter(function(x){return String(x['Lead 
 function osRow(r){var tz=osTzOf(r),open=r.status==='scheduled'||r.status==='missed'||r.status==='failed';
   return '<div class="osrow"><div class="bt"><b>'+esc(r.address||'Lead')+'</b><span class="ost ost-'+esc(r.status)+'">'+esc(OSL[r.status]||r.status)+'</span></div>'+
    '<div class="city">'+(r.status==='sent'&&r.sent_at?'Sent '+esc(tzFmt(r.sent_at,tz)):esc(tzFmt(r.send_at,tz))+' &middot; '+esc(tzFmt(r.send_at,myTz(),1))+' your time')+'</div>'+
-   '<div class="city">To '+esc(r.to)+(r.cc?', cc '+esc(r.cc):'')+' &middot; '+esc(r.summary||r.subject)+'</div>'+(r.error?'<div class="city" style="color:#B42318">'+esc(r.error)+'</div>':'')+
+   '<div class="city">To '+esc(r.to)+(r.cc?', cc '+esc(r.cc):'')+' &middot; '+esc(r.summary||r.subject)+'</div>'+(r.files&&r.files.length?'<div class="city">&#128206; '+r.files.map(esc).join(', ')+'</div>':'')+(r.error?'<div class="city" style="color:#B42318">'+esc(r.error)+'</div>':'')+
    '<div class="ac"><button class="btn sm" data-osopen="'+esc(r.lead_id)+'">Open lead</button>'+(open?'<button class="btn sm" data-osre="'+esc(r.id)+'">Change time</button><button class="btn sm" data-ossend="'+esc(r.id)+'">Send now</button><button class="btn sm" data-oscan="'+esc(r.id)+'">Cancel</button>':'')+'</div>'+
    '<div class="osre" style="display:none;margin-top:6px"></div></div>'}
 function osWire(root,after){
