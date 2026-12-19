@@ -76,3 +76,13 @@ The CRM backend ("QuickSell Homes CRM" Apps Script, deployed as version 17 on De
 - `getSentOffers(k)`: the last 50 offers you sent (Offers sheet), for the bell's **Sent** tab.
 - Reply fix: `syncGmail_` now also matches a reply to an offer by the offer's subject, so a reply still reaches the bell when the agent answers from a different address or the offer's Gmail thread id was not saved. The new address is added to the lead's Extra Emails. `sendOffer` now retries the thread id lookup for up to 9 seconds.
 - `catchUpOfferReplies()`: run once from the editor to bring in replies from the last 14 days that were missed. Safe to run again (it skips replies already in the bell).
+
+# Files attached to offers (one backend update)
+
+In **Send offer** there is now an **Attach files** button (or drop files on the window). Up to 10 files, 20 MB in all. Program files (.exe, .bat and so on) are refused because Gmail blocks them.
+
+The files go out with the email only after the backends are updated once:
+1. **CRM backend** ("QuickSell Homes CRM" Apps Script): paste `apps-script/CRM-backend-attachments.gs` and make the 3 small edits listed at its top, then deploy a new version (same /exec link).
+2. **Offer Scheduler** (only for Schedule send with files): paste the new `apps-script/OfferScheduler.gs` over the old one and deploy a new version. It keeps the files in a new "Files" tab until the offer goes out.
+
+Until then, an offer with files is not sent: the CRM says the backend has not been updated yet. Offers without files work exactly as before.

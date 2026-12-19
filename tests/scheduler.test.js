@@ -87,4 +87,22 @@ NOW += H + 60000; assert.strictEqual(ctx.processDueOffers().failed, 1);
 var n = crmCalls.length; ctx.processDueOffers(); assert.strictEqual(crmCalls.length, n, 'failed not retried');
 var f4 = call('listOffers', ['L4']).data[0]; assert.strictEqual(f4.status, 'failed'); assert.strictEqual(f4.error, 'Gmail quota');
 crmFail = false; assert.strictEqual(call('sendOfferNow', [s4.id]).data.status, 'sent');
+// attached files: saved in pieces in the Files tab, put back together and sent with the offer
+crmCalls.length = 0;
+var big = Buffer.alloc(100000, 7).toString('base64'), small = Buffer.from('PDF').toString('base64');
+assert.ok(/at most 10/.test(call('scheduleOffer', [Object.assign({}, offer, { lead_id: 'L5', send_at: NOW + H, files: new Array(11).fill({ name: 'a.pdf', type: 'application/pdf', data: small }) })]).error), '11 files refused');
+assert.ok(/broken/.test(call('scheduleOffer', [Object.assign({}, offer, { lead_id: 'L5', send_at: NOW + H, files: [{ name: 'a.pdf', data: 'not base64!' }] })]).error), 'bad data refused');
+var s5 = call('scheduleOffer', [Object.assign({}, offer, { lead_id: 'L5', send_at: NOW + H, files: [{ name: 'Proof of funds.pdf', type: 'application/pdf', data: big }, { name: 'Comps.png', type: 'image/png', data: small }] })]).data;
+assert.deepStrictEqual(s5.files, ['Proof of funds.pdf', 'Comps.png']);
+assert.ok(tabs.Files.d.length > 4, 'big file cut into pieces');
+assert.ok(tabs.Files.d.every(function (r) { return String(r[4] || '').length <= 40000; }), 'no piece over a cell');
+NOW += H + 60000; assert.strictEqual(ctx.processDueOffers().sent, 1);
+var a5 = crmCalls.filter(function (x) { return x.body.fn === 'sendOffer'; })[0].body.args[1].attachments;
+assert.deepStrictEqual(a5, [{ name: 'Proof of funds.pdf', type: 'application/pdf', data: big }, { name: 'Comps.png', type: 'image/png', data: small }], 'files sent whole');
+// files lost from the sheet: not sent without them
+var s6 = call('scheduleOffer', [Object.assign({}, offer, { lead_id: 'L6', send_at: NOW + H, files: [{ name: 'x.pdf', type: 'application/pdf', data: small }] })]).data;
+tabs.Files.d = tabs.Files.d.filter(function (r) { return r[0] !== s6.id; });
+NOW += H + 60000; var n6 = crmCalls.length; assert.strictEqual(ctx.processDueOffers().failed, 1);
+assert.strictEqual(crmCalls.length, n6, 'CRM not called when files are missing');
+assert.ok(call('ping', []).data.files, 'ping says files work');
 console.log('scheduler tests passed');

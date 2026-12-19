@@ -16,8 +16,11 @@
  */
 
 var OFFER_COLS = ['id', 'lead_id', 'address', 'to', 'cc', 'subject', 'send_at', 'send_at_text', 'status',
-  'amount', 'summary', 'html', 'created', 'sent_at', 'error'];
+  'amount', 'summary', 'html', 'created', 'sent_at', 'error', 'files'];
 var LATE_LIMIT_HOURS = 6;
+/* Attached files (Dec 19, 2026): kept in a "Files" tab, cut into pieces because one cell holds at most 50,000 characters. */
+var FILE_COLS = ['offer_id', 'name', 'type', 'part', 'data'];
+var FILE_PART = 40000, FILE_MAX_COUNT = 10, FILE_MAX_BYTES = 20 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ web entry */
 function doPost(e) {
@@ -47,7 +50,51 @@ function book_() {
 function tab_() {
   var ss = book_(), sh = ss.getSheetByName('Scheduled');
   if (!sh) { sh = ss.insertSheet('Scheduled'); sh.appendRow(OFFER_COLS); sh.setFrozenRows(1); }
+  else {   // a sheet made before a column was added: add the missing header so new rows line up
+    var h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    OFFER_COLS.forEach(function (c, i) { if (h[i] !== c && h.indexOf(c) < 0 && !h[i]) sh.getRange(1, i + 1).setValue(c); });
+  }
   return sh;
+}
+function filesTab_() {
+  var ss = book_(), sh = ss.getSheetByName('Files');
+  if (!sh) { sh = ss.insertSheet('Files'); sh.appendRow(FILE_COLS); sh.setFrozenRows(1); }
+  return sh;
+}
+/** Checks the files sent with an offer: [{name, type, data (base64)}]. Returns them cleaned up. */
+function cleanFiles_(files) {
+  files = files || [];
+  if (!Array.isArray(files)) throw new Error('Files look wrong');
+  if (files.length > FILE_MAX_COUNT) throw new Error('Attach at most ' + FILE_MAX_COUNT + ' files');
+  var total = 0;
+  var out = files.map(function (f) {
+    var name = String(f && f.name || '').trim(), data = String(f && f.data || '');
+    if (!name || !data) throw new Error('A file is empty');
+    if (!/^[A-Za-z0-9+\/]+=*$/.test(data)) throw new Error('File ' + name + ' looks broken');
+    total += Math.floor(data.length * 3 / 4);
+    return { name: name, type: String(f.type || 'application/octet-stream'), data: data };
+  });
+  if (total > FILE_MAX_BYTES) throw new Error('Files are too big together (most is 20 MB)');
+  return out;
+}
+function saveFiles_(id, files) {
+  if (!files.length) return;
+  var sh = filesTab_();
+  files.forEach(function (f) {
+    for (var i = 0, p = 0; i < f.data.length || p === 0; i += FILE_PART, p++) sh.appendRow([id, f.name, f.type, p, f.data.slice(i, i + FILE_PART)]);
+  });
+}
+/** The files saved for one scheduled offer, put back together, in the order they were attached. */
+function loadFiles_(id) {
+  var sh = filesTab_(), n = sh.getLastRow() - 1, by = {}, order = [];
+  if (n < 1) return [];
+  sh.getRange(2, 1, n, FILE_COLS.length).getValues().forEach(function (r) {
+    if (String(r[0]) !== String(id)) return;
+    var k = r[1] + '\u0000' + r[2];
+    if (!by[k]) { by[k] = { name: String(r[1]), type: String(r[2]), parts: [] }; order.push(k); }
+    by[k].parts[Number(r[3])] = String(r[4]);
+  });
+  return order.map(function (k) { return { name: by[k].name, type: by[k].type, data: by[k].parts.join('') }; });
 }
 function rows_(sh) {
   var v = sh.getDataRange().getValues(), h = v.shift();
@@ -67,13 +114,14 @@ function now_() { return Date.now(); }
 function public_(r) {
   return { id: String(r.id), lead_id: String(r.lead_id), address: r.address, to: r.to, cc: r.cc, subject: r.subject,
     send_at: Number(r.send_at), status: r.status, amount: r.amount, summary: r.summary,
-    created: Number(r.created) || '', sent_at: Number(r.sent_at) || '', error: r.error };
+    created: Number(r.created) || '', sent_at: Number(r.sent_at) || '', error: r.error,
+    files: String(r.files || '') ? String(r.files).split(' | ') : [] };
 }
 
 /* ------------------------------------------------------------------ API */
 function ping() {
   var p = PropertiesService.getScriptProperties();
-  return { sheet: book_().getUrl(), crm: !!(p.getProperty('CRM_API') && p.getProperty('CRM_KEY')), trigger: hasTrigger_() };
+  return { sheet: book_().getUrl(), crm: !!(p.getProperty('CRM_API') && p.getProperty('CRM_KEY')), trigger: hasTrigger_(), files: true };
 }
 
 /** Called by CRM Settings "Save and test": stores the CRM link + key, checks them, and turns on the 5-minute check. */
@@ -87,7 +135,7 @@ function connect(crmApi, crmKey) {
   return ping();
 }
 
-/** o = {lead_id, address, to, cc, subject, html, amount, summary, send_at (ms since 1970, UTC)} */
+/** o = {lead_id, address, to, cc, subject, html, amount, summary, send_at (ms since 1970, UTC), files: [{name, type, data}] (optional)} */
 function scheduleOffer(o) {
   o = o || {};
   if (!o.lead_id) throw new Error('Lead missing');
@@ -99,6 +147,7 @@ function scheduleOffer(o) {
   if (at > now_() + 60 * 24 * 3600 * 1000) throw new Error('Pick a time within the next 60 days');
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('CRM_API') || !p.getProperty('CRM_KEY')) throw new Error('Offer Scheduler is not connected to the CRM yet (Settings, Save and test)');
+  var files = cleanFiles_(o.files);
   var l = lock_();
   try {
     var sh = tab_(), id = 'S' + now_().toString(36) + Math.floor(Math.random() * 1296).toString(36);
@@ -107,6 +156,8 @@ function scheduleOffer(o) {
     row.cc = String(o.cc || '').trim(); row.subject = String(o.subject).trim(); row.send_at = at;
     row.send_at_text = new Date(at).toISOString(); row.status = 'scheduled'; row.amount = o.amount || '';
     row.summary = String(o.summary || ''); row.html = String(o.html); row.created = now_(); row.sent_at = ''; row.error = '';
+    row.files = files.map(function (f) { return f.name; }).join(' | ');
+    saveFiles_(id, files);
     sh.appendRow(OFFER_COLS.map(function (c) { return row[c]; }));
     ensureTrigger_();
     return public_(row);
@@ -178,7 +229,12 @@ function send_(sh, r) {
   set_(sh, r._row, { status: 'sending', error: '' });
   if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
   try {
-    crmCall_('sendOffer', [r.lead_id, { to: r.to, cc: r.cc, subject: r.subject, html: r.html, amount: r.amount, summary: r.summary }]);
+    var o = { to: r.to, cc: r.cc, subject: r.subject, html: r.html, amount: r.amount, summary: r.summary };
+    if (String(r.files || '')) {
+      o.attachments = loadFiles_(r.id);
+      if (o.attachments.length !== String(r.files).split(' | ').length) throw new Error('Attached files are missing from the Files tab, so nothing was sent');
+    }
+    crmCall_('sendOffer', [r.lead_id, o]);
     r.status = 'sent'; r.sent_at = now_(); r.error = '';
     set_(sh, r._row, { status: 'sent', sent_at: r.sent_at });
   } catch (e) {
@@ -210,4 +266,4 @@ function ensureTrigger_() {
 /** Run once from the editor if you prefer (Run > setup). "Save and test" in the CRM does the same. */
 function setup() { ensureTrigger_(); return ping(); }
 
-if (typeof module !== 'undefined') module.exports = { OFFER_COLS: OFFER_COLS, LATE_LIMIT_HOURS: LATE_LIMIT_HOURS };
+if (typeof module !== 'undefined') module.exports = { OFFER_COLS: OFFER_COLS, LATE_LIMIT_HOURS: LATE_LIMIT_HOURS, FILE_PART: FILE_PART };
