@@ -1284,9 +1284,10 @@ function openWif(){var v=CK.v,base=cCash(v);if(!v.rent||!(v.asking||base.offer))
   calc()}
 
 /* ---------- offer email (your "Two Offers" template) ---------- */
-/* Personal-style signature (Leo, Dec 20 2026): one small logo, real text, no colored badges, so Gmail reads it as a personal email,
-   not a newsletter. The CRM backend builds the logo into the email itself (apps-script/CRM-backend-inline-images.gs). */
-var SIG='<table cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px;line-height:19px;color:#222"><tbody><tr><td valign="middle" style="padding:0 12px 0 0"><img src="https://lh3.googleusercontent.com/d/1eZJSgKa_c1LfrQNVrQwV8Ik0FwHKXDzb" width="44" height="44" alt="QS Capital" style="display:block;width:44px;height:44px;border:0;border-radius:8px"></td><td valign="middle"><b>Leo Martinez</b><br>Co-Partner, QS Capital<br><span style="color:#555">Cash, seller finance or mortgage takeover</span></td></tr><tr><td colspan="2" style="padding:8px 0 0;font-size:11px;line-height:16px;color:#777">QS Capital is currently buying properties only in {{STATES}}.</td></tr></tbody></table>';
+/* Personal-style signature (Leo, Dec 20 2026): text only, no images or colored badges, so Gmail reads it as a personal email,
+   not a newsletter. A spam test scored the logo signature down (HTML_IMAGE_ONLY). If a logo comes back, the CRM backend
+   builds lh3.googleusercontent.com images into the email itself (apps-script/CRM-backend-inline-images.gs). */
+var SIG='<table cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px;line-height:19px;color:#222"><tbody><tr><td valign="middle"><b>Leo Martinez</b><br>Co-Partner, QS Capital<br><span style="color:#555">Cash, seller finance or mortgage takeover</span></td></tr><tr><td style="padding:8px 0 0;font-size:11px;line-height:16px;color:#777">QS Capital is currently buying properties only in {{STATES}}.</td></tr></tbody></table>';
 /* "Where we buy" in the signature disclaimer: editable in Settings (Leo, Dec 16 2026). Saved on this device. */
 var BUY_DEF='Pennsylvania, Texas, Georgia, Michigan';
 function buyStates(){try{return localStorage.getItem('qs_buy_states')||BUY_DEF}catch(e){return BUY_DEF}}
