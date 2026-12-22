@@ -7,7 +7,7 @@ var code = 'var S={meta:{dscrRate:7.78}},localStorage={getItem:function(){return
   cut('var RY={', 'var RANKS=') + cut('var CPMT=', '/* one DSCR') + cut('function dscrRate', 'var DSR=') + cut('var CBAL=', 'function cCashAt');
 var c = {}; vm.createContext(c); vm.runInContext(code, c);
 function near(a, b, t) { assert.ok(Math.abs(a - b) <= (t || 1), a + ' is not close to ' + b); }
-function lead(o) { return Object.assign({ 'Listing Status': 'Active', Tier: 'Y', Type: 'single_family', Beds: 4, SqFt: 2000, 'List Price': 300000, 'Value Est': 310000,
+function lead(o) { return Object.assign({ 'Listing Status': 'Active', Tier: 'E', Type: 'single_family', Beds: 4, SqFt: 2000, 'List Price': 300000, 'Value Est': 310000,
   'Rent Est': 2900, 'Est Loan Balance': 100000, 'Repair Est': 3000, Math: JSON.stringify({ tax_mo: 250, ins_mo: 125, hoa_mo: 0 }) }, o || {}); }
 var v = c.calcDefaults(lead()), r = c.ryModel(v);
 // $300,000 at 75% = $225,000. Payment by the standard formula, worked out here on its own.
@@ -30,6 +30,7 @@ var m = c.ryModel(Object.assign({}, v, { fee: r.maxFee })); assert.ok(m.left >= 
 assert.strictEqual(c.fitsRoyall(lead({ SqFt: 1400 })), 'close');
 assert.strictEqual(c.fitsRoyall(lead({ SqFt: 1400, Beds: 2 })), '');
 assert.strictEqual(c.fitsRoyall(lead({ 'Rent Est': '' })), '');
+assert.strictEqual(c.fitsRoyall(lead({ 'Est Loan Balance': 200000 })), 'close', 'owing over half is one miss, not two');
 assert.strictEqual(c.fitsRoyall(lead({ Type: 'condos' })), '');
 assert.strictEqual(c.fitsRoyall(lead({ 'Listing Status': 'Expired' })), '');
 var u = lead({ 'Est Loan Balance': '' }), uv = c.calcDefaults(u);
@@ -39,7 +40,14 @@ var full = lead(), pit = 2900 / (pi + 375), slim = lead({ DSCR: Math.round(pit *
 delete slim.Math; delete slim['Est Loan Balance']; delete slim['Repair Est'];
 var a = c.ryModel(c.ryVals(full)), z = c.ryModel(c.ryVals(slim));
 near(a.dscr, z.dscr, 0.01); near(a.owe, z.owe); assert.strictEqual(c.fitsRoyall(slim), 'fit');
-assert.strictEqual(c.ryLabel(lead({ 'Est Loan Balance': '' })), 'Fits, mortgage unknown');
+assert.strictEqual(c.ryLabel(lead({ 'Est Loan Balance': '' })), 'Fits on ZIP rent, mortgage unknown');
+assert.strictEqual(c.ryLabel(lead({ Tier: 'Y' })), 'Fits Royall');
 // No tax or insurance on the lead: 2% of value is assumed, so DSCR is not flattered.
 near(c.ryVals(lead({ Math: '{}' })).tax, 310000 * .02 / 12);
+// Leads from the daily scan: the tier decides, and they stay hidden until Royall is ticked, that type is picked, or the lead is worked.
+assert.strictEqual(c.fitsRoyall(lead({ Tier: 'Y', SqFt: 1400 })), 'fit'); assert.strictEqual(c.fitsRoyall(lead({ Tier: 'YC' })), 'close');
+c.S.f = { royall: '', tier: '' };
+assert.ok(c.ryHidden(lead({ Tier: 'Y' })) && c.ryHidden(lead({ Tier: 'YC', Status: 'New' })));
+assert.ok(!c.ryHidden(lead()) && !c.ryHidden(lead({ Tier: 'R' })) && !c.ryHidden(lead({ Tier: 'Y', Status: 'Contacted' })));
+c.S.f.royall = 'fit'; assert.ok(!c.ryHidden(lead({ Tier: 'Y' }))); c.S.f = { royall: '', tier: 'YC' }; assert.ok(!c.ryHidden(lead({ Tier: 'YC' })));
 console.log('Royall buy box: all checks passed');
