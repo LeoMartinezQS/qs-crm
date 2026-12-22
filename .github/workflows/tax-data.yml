@@ -1,0 +1,36 @@
+name: Unpaid tax list (Jefferson County AL)
+
+on:
+  schedule:
+    - cron: "41 9 * * 2"   # weekly, Tuesday 09:41 UTC (the state updates its lists weekly)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tax-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - name: Build the list
+        run: python tools/tax/build_al_jefferson.py
+      - name: Save
+        run: |
+          git config user.name "tax-data-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/tax
+          git commit -m "Unpaid tax list $(date -u +%F)" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break
+            sleep 8
+          done

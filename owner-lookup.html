@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Owner lookup</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#14181f;--muted:#5b6472;--line:#dfe3e8;--pri:#175cd3;--red:#b42318;--redbg:#fee4e2;--amb:#93370d;--ambbg:#fef0c7}
+@media(prefers-color-scheme:dark){:root{--bg:#101317;--card:#191d23;--ink:#eef1f5;--muted:#a3acb9;--line:#2c323b;--pri:#6ea8ff;--red:#ffb4ab;--redbg:#4a1713;--amb:#fcd58a;--ambbg:#40300b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 16px}h1{font-size:26px;margin:0 0 4px}p{margin:0 0 16px}.m{color:var(--muted);font-size:14px}
+form{display:flex;gap:8px;flex-wrap:wrap}label{font-weight:600;display:block;margin-bottom:6px}
+input{flex:1 1 280px;min-width:0;padding:12px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px}
+button{padding:12px 20px;font:inherit;font-weight:600;color:#fff;background:#175cd3;border:0;border-radius:8px;cursor:pointer}button:disabled{opacity:.6}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}.card h2{font-size:20px;margin:0 0 12px;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;margin:0}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.warn{background:var(--ambbg);color:var(--amb);padding:10px 12px;border-radius:8px;margin-top:16px}.bad{background:var(--redbg);color:var(--red);padding:2px 8px;border-radius:6px;font-weight:600}
+a{color:var(--pri)}@media(max-width:480px){dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:10px}button{width:100%}}
+</style></head><body><main>
+<h1>Owner lookup</h1><p class="m">Jefferson County, Alabama (Birmingham, Bessemer and nearby cities)</p>
+<form id="f"><div style="flex:1 1 100%"><label for="q">Property address</label></div>
+<input id="q" placeholder="6716 3rd Ave S, Birmingham 35212" autocomplete="off" required><button id="go">Find owner</button></form>
+<div id="out" aria-live="polite"></div>
+<p class="m" style="margin-top:24px">Owner and mailing address come live from the county's parcel map, which the county rebuilds every night. A very recent sale can take time to show. Confirm the owner on the call.</p>
+</main><script>
+var API='https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer/0/query';
+var ABBR={AVENUE:'AVE',AV:'AVE',STREET:'ST',ROAD:'RD',DRIVE:'DR',LANE:'LN',COURT:'CT',PLACE:'PL',BOULEVARD:'BLVD',CIRCLE:'CIR',TERRACE:'TER',PARKWAY:'PKWY',HIGHWAY:'HWY',NORTH:'N',SOUTH:'S',EAST:'E',WEST:'W'};
+var DIRS=/^(N|S|E|W|NE|NW|SE|SW)$/,KIND=/^(AVE|ST|RD|DR|LN|CT|PL|BLVD|CIR|TER|PKWY|HWY|WAY)$/;
+// Same rules as street_parts / same_street in the listing bot's owners.py
+function parts(s){s=String(s||'').toUpperCase().replace(/\b(UNIT|APT|STE|SUITE|LOT|BLDG)\s*[A-Z0-9-]+|#\s*[A-Z0-9-]+/g,' ').replace(/[.,#]/g,' ');
+  var w=s.split(/\s+/).filter(Boolean).map(function(x){return ABBR[x]||x}),dir=w.filter(function(x){return DIRS.test(x)}).join('');
+  w=w.filter(function(x){return !DIRS.test(x)});if(w.length>2&&/^(SAINT|ST)$/.test(w[1]))w[1]='SAINT';
+  var kind=w.length>2&&KIND.test(w[w.length-1])?w.pop():'';return {num:w[0]||'',name:w.slice(1).join(''),kind:kind,dir:dir}}
+function fits(a,b){return a.num===b.num&&a.name===b.name&&(!a.kind||!b.kind||a.kind===b.kind)&&(!a.dir||!b.dir||a.dir===b.dir)}
+function t(v){return String(v==null?'':v).replace(/\s+/g,' ').trim()}
+function el(tag,txt,cls){var e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function split(q){var zip=(q.match(/\b(\d{5})(?:-\d{4})?\s*$/)||[])[1]||'';
+  var s=q.replace(/\b\d{5}(-\d{4})?\s*$/,'').replace(/[,\s]+(AL|ALABAMA)[,\s]*$/i,'').trim(),c=s.split(',');
+  return {street:c[0].trim(),city:(c[1]||'').trim().toUpperCase(),zip:zip}}
+var tax;function taxList(){return tax||(tax=fetch('data/tax/al-jefferson.json').then(function(r){if(!r.ok)throw 0;return r.json()}).catch(function(){tax=null;return null}))}
+function find(q){var a=split(q),bare=a.street.replace(/\bENSLEY\s*$/i,''),ens=bare!==a.street,p=parts(bare);
+  if(!/^\d+[A-Z]?$/.test(p.num)||!p.name)return Promise.reject(new Error('Type the house number and street, for example 6716 3rd Ave S.'));
+  var u=API+'?'+new URLSearchParams({where:"ADDR_APR LIKE '"+p.num+" %'",outFields:'PID,ADDR_APR,ZIP,Property_City,OWNERNAME,Name2,PROP_MAIL,CITYMAIL,STATE_Mail,ZIP_MAIL',returnGeometry:'false',f:'json'});
+  return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()}).catch(function(){throw new Error('The county site did not answer. Try again in a few minutes.')}).then(function(j){
+    if(j.error)throw new Error('The county site returned an error. Try again in a few minutes.');
+    var seen={},all=(j.features||[]).map(function(f){return f.attributes}).filter(function(x){var y=parts(t(x.ADDR_APR));return fits(p,y)&&!(ens&&y.dir)})
+      .filter(function(x){var k=t(x.PID);return seen[k]?0:(seen[k]=1)});
+    var inArea=all.filter(function(x){return a.zip?String(x.ZIP)===a.zip:a.city?t(x.Property_City).toUpperCase()===a.city:true});
+    return {rows:inArea.length?inArea:all,off:!inArea.length&&all.length>0,cut:!!j.exceededTransferLimit}})}
+function row(dl,k,v){dl.append(el('dt',k));var d=el('dd');if(v instanceof Node)d.append(v);else d.textContent=v||'Not listed';dl.append(d)}
+function card(x,T){var c=el('section',null,'card'),dl=el('dl');c.append(el('h2',t(x.OWNERNAME)||'Owner is blank on the county record'));
+  if(t(x.Name2))row(dl,'Second name',t(x.Name2));
+  row(dl,'Property',[t(x.ADDR_APR),t(x.Property_City),t(x.ZIP)].filter(Boolean).join(', '));
+  var m=t(x.PROP_MAIL);row(dl,'Mailing address',[m,t(x.CITYMAIL),(t(x.STATE_Mail)+' '+t(x.ZIP_MAIL)).trim()].filter(Boolean).join(', '));
+  if(m)row(dl,'Owner\'s mail',fits(parts(m),parts(t(x.ADDR_APR)))?'Goes to the property':'Goes somewhere else, so the owner may not live there');
+  var h=T&&T.parcels[t(x.PID)],s;
+  if(!T)s='Not checked. The state list did not load.';
+  else if(h)s=el('span','Unpaid taxes: on the state list, tax sale year '+h.map(function(y){return y[0]}).join(', '),'bad');
+  else s='Not on the state\'s old unpaid-tax list ('+T.list_date+'). That list stops at '+T.newest_year+', so check recent taxes with the county.';
+  row(dl,'Tax status',s);row(dl,'Parcel number',t(x.PID));c.append(dl);return c}
+document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var o=document.getElementById('out'),b=document.getElementById('go');
+  b.disabled=true;o.replaceChildren(el('p','Looking up the county record...','m'));
+  Promise.all([find(document.getElementById('q').value.trim()),taxList()]).then(function(r){var R=r[0];o.replaceChildren();
+    if(!R.rows.length){o.append(el('div','No home with this address on the county record. Check the spelling, and whether it is St or Ave, N or S.','warn'));return}
+    if(R.off)o.append(el('div','Nothing matched in that ZIP or city. These have the same street address elsewhere in the county.','warn'));
+    else if(R.rows.length>1)o.append(el('div',R.rows.length+' records fit this address. Add N or S, St or Ave, or the ZIP to narrow it down.','warn'));
+    R.rows.slice(0,20).forEach(function(x){o.append(card(x,r[1]))});
+    if(R.cut)o.append(el('p','The county cut this list short, so there may be more matches.','m'))
+  }).catch(function(x){o.replaceChildren(el('div',x.message,'warn'))}).then(function(){b.disabled=false})});
+</script></body></html>
