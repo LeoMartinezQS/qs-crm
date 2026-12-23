@@ -243,11 +243,9 @@ html[data-theme=dark] th{background:#0F1729}
 html[data-theme=dark] td,html[data-theme=dark] .fu-list .row,html[data-theme=dark] .mini .r{border-color:var(--line)}
 html[data-theme=dark] tbody tr:hover,html[data-theme=dark] .fu-list .row:hover,html[data-theme=dark] .btn:hover,html[data-theme=dark] .rs a:hover{background:#18233B}
 html[data-theme=dark] .btn.pri{background:var(--blue);color:#fff}
-html[data-theme=dark] .st,html[data-theme=dark] .tag.off,html[data-theme=dark] .sc-lo{background:#1E293B;color:#CBD5E1}
-html[data-theme=dark] .sc-hi,html[data-theme=dark] .cchk .y{background:#0E3B26;color:#6CE9A6}
-html[data-theme=dark] .sc-md,html[data-theme=dark] .lt-YC,html[data-theme=dark] .lt-E{background:#3D2A0A;color:#FEC84B}
+html[data-theme=dark] .cchk .y{background:#0E3B26;color:#6CE9A6}
 html[data-theme=dark] .cchk .n{background:#3E1715;color:#FDA29B}
-html[data-theme=dark] .lt-B{background:#152447;color:#84ADFF}html[data-theme=dark] .lt-F{background:#0E3B26;color:#6CE9A6}html[data-theme=dark] .lt-W{background:#2C1C5F;color:#D6BBFB}html[data-theme=dark] .lt-R{background:#55160C;color:#FDA29B}html[data-theme=dark] .lt-Y{background:#0F3B34;color:#7FD6C5}html[data-theme=dark] .cchk .q{background:#3D2A0A;color:#FEC84B}
+html[data-theme=dark] .cchk .q{background:#3D2A0A;color:#FEC84B}
 html[data-theme=dark] .shade{background:rgba(0,0,0,.55)}
 html[data-theme=dark] .toast{background:#E8ECF4;color:#101828}
 #mp{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:35;width:min(720px,calc(100% - 20px))}
@@ -451,11 +449,21 @@ th,html[data-theme=dark] th{background:var(--card);border-bottom:1px solid var(-
 td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}td .city{margin-top:2px}.city{font-size:13px}.addr{font-weight:600}td b{font-weight:600}
 tbody tr:hover,html[data-theme=dark] tbody tr:hover{background:var(--soft)}
 th.num,td.num{padding-right:22px}
-.lt,.st,.sc,.tag,html[data-theme=dark] .lt,html[data-theme=dark] .st,html[data-theme=dark] .sc,html[data-theme=dark] .tag{background:none!important;padding:0;border-radius:0;font-size:inherit;font-weight:500;color:var(--ink);min-width:0;letter-spacing:0}
-.st-New{color:var(--muted)}.st-Dead{color:var(--red)}.st-Closed,.st-Under,.st-Offer{color:var(--green)}
-.sc{font-weight:600}.sc-hi,html[data-theme=dark] .sc-hi{color:var(--green)}.sc-md,html[data-theme=dark] .sc-md{color:#8A5F12}.sc-lo,html[data-theme=dark] .sc-lo{color:var(--muted)}html[data-theme=dark] .sc-md{color:#E0B45C}
+/* color tags: only on what you decide by. Lead type, score, a real discount, a worked status, anything due or wrong. */
+:root{--tr:#FBE3DF;--tr-i:#9E2F22;--ta:#FBEBC8;--ta-i:#7A4D08;--tg:#DDF1E5;--tg-i:#1F6644;--tb:#E1E9FB;--tb-i:#2F4FB0;--tp:#ECE4FA;--tp-i:#5C3FA3;--tt:#D8F0EC;--tt-i:#17594F;--tn:#ECEFF3;--tn-i:#4E586B}
+html[data-theme=dark]{--tr:#47211C;--tr-i:#F5A99B;--ta:#42310F;--ta-i:#F0C469;--tg:#173B2A;--tg-i:#84D9AC;--tb:#213461;--tb-i:#A9C0FF;--tp:#35285A;--tp-i:#CDB8FA;--tt:#123C38;--tt-i:#83D9CA;--tn:#2A3343;--tn-i:#B4BDCD}
+main .lt,main .st,main .sc,main .tag,.drawer .lt,.drawer .st,.drawer .tag,.ost,.ost[class]{display:inline-block;background:var(--tn);color:var(--tn-i);padding:2px 8px;border-radius:5px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0;min-width:0;white-space:nowrap}
+main .sc{min-width:38px;text-align:center}
+main .lt-A,main .lt-B,.drawer .lt-A,.drawer .lt-B,main .tag.bad,.ost.ost-failed,.ost.ost-missed{background:var(--tr);color:var(--tr-i)}
+main .lt-E,.drawer .lt-E,main .sc-md,main .st-Follow,.drawer .st-Follow{background:var(--ta);color:var(--ta-i)}
+main .sc-hi,main .tag.good,.drawer .tag.good,main .st-Under,main .st-Closed,.drawer .st-Under,.drawer .st-Closed,.ost.ost-sent{background:var(--tg);color:var(--tg-i)}
+main .lt-R,.drawer .lt-R,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled{background:var(--tb);color:var(--tb-i)}
+main .lt-W,.drawer .lt-W,main .st-Offer,main .st-Negotiating,.drawer .st-Offer,.drawer .st-Negotiating{background:var(--tp);color:var(--tp-i)}
+main .lt-F,.drawer .lt-F{background:var(--tt);color:var(--tt-i)}
+main .st-New,.drawer .st-New{background:none;color:var(--muted);padding:0;font-weight:500}
+main .addr .tag{margin-left:8px}main .city .tag{margin-top:2px}
+.kpi.hot .v{color:var(--tr-i)}.kpi.fresh .v{color:var(--tb-i)}
 html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!important}html[data-theme=dark] .up,html[data-theme=dark] .due,html[data-theme=dark] .r-t{color:var(--red)!important}
-.tag,html[data-theme=dark] .tag{font-size:12.5px;margin-left:8px;color:var(--muted)}.tag.new,html[data-theme=dark] .tag.new{color:var(--blue)}
 /* filters */
 .lhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.lhead h2{margin:0}
 .fbar{display:flex;flex-wrap:wrap;gap:8px}.fbar .q{flex:1 1 260px}.fbar .btn{padding:8px 16px}
@@ -505,7 +513,6 @@ html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!import
 .tl .i{border-left:0;padding:0 0 16px}.tl .i:before{display:none}
 .em-i,html[data-theme=dark] .em-i{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0;background:none}.em-d,.em-d.in,.em-d.out{background:none;padding:0;width:46px;font-size:13px;font-weight:500}
 .bi.un{border-left:0;background:var(--blue-bg)}.rm-q>div{border-left:0;padding-left:0}
-.ost,.ost[class]{border-radius:0;background:none;padding:0;font-size:12.5px}
 .rail .rh{padding:18px 16px 12px;border-color:var(--line)}.rail .rl{padding:0 0 90px}.rail .ri{border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:11px 16px}.rail .ri .m{justify-content:space-between;font-size:13px;color:var(--muted)}.rail .ri .m b{color:var(--ink);font-weight:600}.rail .ri .a{font-weight:600;color:var(--ink)}
 .rail .ri.cur,html[data-theme=dark] .rail .ri.cur{background:var(--blue-bg);box-shadow:none}.rail .ri:hover{background:var(--soft)}
 .fu-list .row,html[data-theme=dark] .fu-list .row{padding:12px 0;border-color:var(--line)}
@@ -740,7 +747,7 @@ function renderDash(el){
   var types=(S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC']),maxY=Math.max.apply(null,types.map(function(t){return tc[t]||0}).concat([1]));
   function bar(attr,label,n,max){return '<div class="b" '+attr+'><div class="lbl">'+esc(label)+'</div><div class="trk"><div class="fill" style="width:'+(n/max*100)+'%"></div></div><div class="n">'+n.toLocaleString()+'</div></div>'}
   el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2>'+
-   '<div class="kpis">'+k.map(function(x,i){return '<button class="kpi" data-i="'+i+'" title="'+esc(x[2])+'"><b class="v">'+x[1].toLocaleString()+'</b><span class="l">'+x[0]+'</span></button>'}).join('')+'</div>'+
+   '<div class="kpis">'+k.map(function(x,i){return '<button class="kpi'+(x[1]&&i===1?' fresh':x[1]&&i===2?' hot':'')+'" data-i="'+i+'" title="'+esc(x[2])+'"><b class="v">'+x[1].toLocaleString()+'</b><span class="l">'+x[0]+'</span></button>'}).join('')+'</div>'+
    '<div class="card"><h3>Best leads you have not contacted yet</h3>'+(hot.length?table(hot,true):'<div class="empty">No untouched leads. Nice work.</div>')+'</div>'+
    '<div class="grid3"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return bar('data-s="'+esc(s)+'"',s,byStatus[s],maxS)}).join('')+'</div></div>'+
    '<div class="card"><h3>Lead types</h3><div class="bars">'+types.map(function(t){return bar('data-tier="'+t+'"',TIERS[t],tc[t]||0,maxY)}).join('')+'</div></div>'+
@@ -809,14 +816,14 @@ function table(rows,compact){
      return '<tr data-id="'+esc(l['Lead ID'])+'">'+
       '<td class="c-prop"><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">New</span>':'')+(ls&&ls!=='Active'?'<span class="tag off">'+esc(ls)+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+'</div></td>'+
       '<td class="c-home">'+home+'<div class="city">'+esc(String(l.Type||'').replace(/_/g,' '))+'</div></td>'+
-      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(priceOff(l)?'<div class="city due" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</div>':'')+'</td>'+
+      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(priceOff(l)?'<div class="city due"><span class="tag bad" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span></div>':'')+'</td>'+
       '<td class="num c-price"><b>'+money(l['List Price'])+'</b>'+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
-      '<td class="num c-val">'+money(l['Value Est'])+(disc!==null?'<div class="city '+(disc>0?'down':'')+'">list '+(disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
+      '<td class="num c-val">'+money(l['Value Est'])+(disc!==null?'<div class="city">'+(disc>=20&&!priceOff(l)?'<span class="tag good" title="List price against the value estimate">'+disc+'% under</span>':disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
       '<td class="num c-days">'+esc(l['Days on Market'])+'</td>'+
       '<td class="num c-score">'+scPill(sc)+(S.f.rank==='best'&&bs?'<div class="city">'+esc(bs)+'</div>':'')+'</td>'+
       '<td class="c-agent">'+esc(l['Agent Name'])+'<div class="city">'+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></td>'+
       '<td class="c-stat"><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span></td>'+
-      '<td class="c-fup '+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td></tr>'}).join('')+'</tbody></table>';
+      '<td class="c-fup">'+(isDue(l)?'<span class="tag bad">'+esc(l['Follow Up']||'Due now')+'</span>':esc(l['Follow Up']))+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function bindRows(el){
   $$('tbody tr',el).forEach(function(tr){tr.onclick=function(){openLead(tr.dataset.id)};var t;tr.onmouseenter=function(){t=setTimeout(function(){prefetch(tr.dataset.id)},120)};tr.onmouseleave=function(){clearTimeout(t)}});
@@ -902,7 +909,7 @@ function renderFU(el){
   var open=S.leads.filter(function(l){return (l['Follow Up']||l.Status==='Follow Up')&&['Closed','Dead'].indexOf(l.Status)<0}).sort(function(a,b){return (a['Follow Up']||'')<(b['Follow Up']||'')?-1:1});
   var wk=new Date(S.today);wk.setDate(wk.getDate()+7);var wks=wk.toISOString().slice(0,10);
   var due=open.filter(isDue),soon=open.filter(function(l){return l['Follow Up']>S.today&&l['Follow Up']<=wks}),later=open.filter(function(l){return l['Follow Up']>wks});
-  function list(a,empty){return a.length?'<div class="fu-list">'+a.map(function(l){return '<div class="row" data-id="'+esc(l['Lead ID'])+'"><div><div class="addr">'+esc(l.Address)+', '+esc(l.City)+' '+esc(l.State)+'</div><div class="city"><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span> &nbsp;'+esc(l['Agent Name'])+' '+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></div><div class="'+(l['Follow Up']<=S.today?'due':'')+'">'+esc(l['Follow Up'])+'</div></div>'}).join('')+'</div>':'<div class="empty">'+empty+'</div>'}
+  function list(a,empty){return a.length?'<div class="fu-list">'+a.map(function(l){return '<div class="row" data-id="'+esc(l['Lead ID'])+'"><div><div class="addr">'+esc(l.Address)+', '+esc(l.City)+' '+esc(l.State)+'</div><div class="city"><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span> &nbsp;'+esc(l['Agent Name'])+' '+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></div><div>'+(isDue(l)?'<span class="tag bad">'+esc(l['Follow Up']||'Due now')+'</span>':esc(l['Follow Up']))+'</div></div>'}).join('')+'</div>':'<div class="empty">'+empty+'</div>'}
   el.innerHTML='<h2>Follow-ups</h2><p class="sub">Anything you mark Follow up shows here. No date means it is due now.</p>'+
    '<div class="grid2"><div class="card"><h3>Due today or overdue ('+due.length+')</h3>'+list(due,'Nothing due. You are all caught up.')+'</div>'+
    '<div class="card"><h3>Next 7 days ('+soon.length+')</h3>'+list(soon,'Nothing scheduled this week.')+'</div></div>'+
@@ -1025,7 +1032,7 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
   '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">Previous</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next</button><button class="btn sm" id="dSplit" title="Show the rest of the leads on the right">'+(S.split?'Hide list':'Show list')+'</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'Exit full page':'Full page')+'</button><button class="btn sm" id="dx" title="Close (Esc)">Close</button></div>'+
    '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?', '+esc(L.County)+' County':'')+'</div>'+
    '<div class="facts"><div>List price <b>'+money(L['List Price'])+'</b></div><div>Days listed <b>'+esc(L['Days on Market'])+'</b></div>'+
-    '<div>Type <b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?', FSBO':'')+'</b></div><div>Listing <b>'+esc(L['Listing Status']||'Active')+'</b></div><div class="hd-top" id="hdTop" title="Open the neighborhood details"></div></div>'+
+    '<div>Type <b>'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' '+ltBadge('F'):'')+'</b></div><div>Listing <b>'+esc(L['Listing Status']||'Active')+'</b></div><div class="hd-top" id="hdTop" title="Open the neighborhood details"></div></div>'+
    '<div class="actions"><button class="btn sm pri" id="sendOffer">Send offer</button>'+
     (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+dispoBar(L)+
     '<button class="btn sm" id="cpy">Copy email text</button>'+(L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
@@ -1461,7 +1468,7 @@ var DISPO=[['na','No answer','Logs the call, follow up tomorrow'],['ct','Talked 
   ['f1','Tomorrow','Follow up tomorrow'],['f3','3 days','Follow up in 3 days'],['f7','1 week','Follow up in 1 week'],['f14','2 weeks','Follow up in 2 weeks'],
   ['of','Offer sent',''],['ng','Negotiating',''],['uc','Under contract',''],['dd','Dead / not interested','']];
 function dispoBar(L){var fu=L['Follow Up']?', follow up '+esc(L['Follow Up']):'';
-  return '<span class="dpw" id="dpw"><button class="btn sm dpbtn" id="dpBtn" title="Log a call or change the status">Status: <b>'+esc(L.Status||'New')+'</b><svg class="car" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg></button>'+
+  return '<span class="dpw" id="dpw"><button class="btn sm dpbtn" id="dpBtn" title="Log a call or change the status">Status: <b class="'+stCls(L.Status||'New')+'">'+esc(L.Status||'New')+'</b><svg class="car" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg></button>'+
    '<div class="dispo"><div class="dt"><b>Disposition</b><span class="city">Now: <span class="'+stCls(L.Status)+'">'+esc(L.Status)+'</span>'+fu+'</span></div>'+
    '<div class="dbtns"><button data-d="na">No answer</button><button data-d="ct">Talked to agent</button><span class="dsep">Follow up:</span><button data-d="f1">Tomorrow</button><button data-d="f3">3 days</button><button data-d="f7">1 week</button><button data-d="f14">2 weeks</button>'+
    '<span class="dsep"></span><button data-d="of">Offer sent</button><button data-d="ng">Negotiating</button><button data-d="uc">Under contract</button><button data-d="dd" class="dead">Dead</button></div>'+
