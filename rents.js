@@ -22,7 +22,8 @@
   function lease(text) {
     var found = [];
     String(text || '').split(/(?:[.!;](?=\s|$)|\n|\*\*)/).forEach(function (s) {
-      if (!NOW.test(s) || !/rent|leas|tenant|occupied/i.test(s) || NOT.test(s)) return;
+      var w = s.replace(/\b(?:your|their|his|her|any|every|an? \w+'s)(?: [\w-]+){0,3} portfolios?\b|\bwould (?:make|love|like|prefer|be (?:a|an|the|happy|perfect|great))\b/ig, ''); /* "would make a great addition to your portfolio" says nothing about the rent */
+      if (!NOW.test(s) || !/rent|leas|tenant|occupied/i.test(s) || NOT.test(w)) return;
       var m; AMT.lastIndex = 0;
       while ((m = AMT.exec(s))) { var v = num(m[1]), t = s.slice(m.index + m[0].length, m.index + m[0].length + 40); if (v < 400 || v > 9000) continue;
         if (/^\s*(?:(?:in|of) )?(?:gross |annual|yearly|a year|per year)/i.test(t)) continue; found.push({ v: v, s: s.trim() }); }
