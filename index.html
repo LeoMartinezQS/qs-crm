@@ -576,8 +576,9 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
 <aside class="drawer" id="drawer"></aside><aside class="rail" id="rail"></aside>
 <div class="toast" id="toast"></div>
 
-<script src="cost-rates.js?v=28"></script>
-<script src="costs.js?v=28"></script>
+<script src="cost-rates.js?v=29"></script>
+<script src="tax-places.js?v=29"></script>
+<script src="costs.js?v=29"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
@@ -1305,7 +1306,7 @@ if(window.COSTS&&COSTS.api)COSTS.api.via=function(url){return callQ('countyGet',
 /* Massachusetts homes are put on the map first, with the address finder the neighborhood box uses */
 if(window.COSTS&&COSTS.api)COSTS.api.geo=function(L){return window.HOOD&&HOOD.geocode?HOOD.geocode(L):Promise.reject(new Error('not loaded'))};
 var CO={L:null,busy:false,failed:false};
-function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;if(CO.tip&&$('#toast').textContent===CO.tip)$('#toast').classList.remove('on');CO.tip='';CO.busy=!!C&&!!C.source(L)&&!C.of(L).looked;accShow();if(!CO.busy)return;
+function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;if(CO.tip&&$('#toast').textContent===CO.tip)$('#toast').classList.remove('on');CO.tip='';CO.busy=!!C&&(!!C.source(L)||C.placed(L))&&!C.of(L).looked;accShow();if(!CO.busy)return;
   C.fetchFor(L).then(function(got){if(got)RYC=new WeakMap();if(!CO.L||String(CO.L['Lead ID'])!==id)return;CO.busy=false;CO.failed=!got&&!C.of(L).looked;if(got)costApply();accShow()})}
 /* New county numbers go into the open calculator without touching anything Leo typed. */
 function costApply(){if(!CK.L||String(CK.L['Lead ID'])!==String(CO.L['Lead ID']))return;var d=calcDefaults(CK.L);['tax','ins','piti'].forEach(function(k){CK.def[k]=d[k];if(k in CK.edited)return;CK.v[k]=d[k];
@@ -1317,7 +1318,7 @@ function accOf(k){var c=CK.L&&costOf(CK.L);if(!c)return null;var t=c.tax,i=c.ins
   if(k==='ins'&&INQ[String(CK.L['Lead ID'])]==='...')return ['...','wt','Asking Steadily','Asking Steadily, a landlord insurer, for an estimate on this home.'];
   if(k==='ins')return ['Estimate','wt','Likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+', no quote yet',money(i.yr)+' a year. Likely range '+money(i.lo)+' to '+money(i.hi)+', to rebuild for about '+money(i.cover)+(i.sqft?'':' (size not listed, 1,400 sqft assumed)')+'. Only a real quote makes it exact. Flood insurance is not in it.'];
   if(CO.busy&&CO.L===CK.L)return ['...','wt','Checking county record','Looking up this home\'s own county record.'];
-  var rec=t.kind==='record',why=rec?'':CO.failed?' The county site did not answer. Reopen this lead to try again.':c.none==='unit'?' Units are not looked up one by one.':c.looked?' No single county record matched this address for certain.':' This county has no free record lookup.';
+  var rec=t.kind==='record',why=rec?'':t.local==='price'?' The rate is the official one for this address.':t.local?' The rate is the official one for this address. The home\'s own county value is not on file, so the value is an estimate.':CO.failed?' The county site did not answer. Reopen this lead to try again.':c.none==='unit'?' Units are not looked up one by one.':c.looked?' No single county record matched this address for certain.':' This county has no free record lookup.';
   return [t.acc,'',rec?(t.src==='Realtor.com property record'?'Accuracy (last tax bill)':'Accuracy (county record)'):'Accuracy (estimate)',money(t.yr)+' a year after you buy: '+t.how+'.'+why+(t.now?' Seller\'s bill now: '+money(Math.round(t.now))+'.':'')+(t.back>0?' Back taxes owed: '+money(Math.round(t.back))+'.':'')+(t.note?' '+t.note:'')+(t.src?' Source: '+t.src+'.':'')]}
 /* ---------- double check: the official record read again, a second test, and the proof ---------- */
 var DC={id:'',busy:false,r:null,flood:null};
@@ -2085,6 +2086,6 @@ function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.
   if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
 if(KEY)boot();else askKey();
 </script>
-<script src="hood.js?v=28"></script>
+<script src="hood.js?v=29"></script>
 </body>
 </html>
