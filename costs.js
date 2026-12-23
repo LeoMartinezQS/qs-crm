@@ -405,7 +405,7 @@
   }
   /* Counties whose bill pages the CRM cannot read, and why. The box then works the bill out and says so: it never sends the person to look it up */
   var ASK = { 'AL|Jefferson': 'Jefferson County blocks automatic reading of its bills', 'AL|Montgomery': 'Montgomery County does not publish its bills', 'OH|Lucas': 'Lucas County gives its bills only to people with an account', 'OH|Summit': 'Akron\'s bills are not in the county\'s open files until January', 'OH|Stark': 'Stark County limits how many bills can be read',
-    'KY|Jefferson': 'Louisville only shows bills that were paid late', 'MI|Ingham': 'Lansing area bills are behind a check that only a person can pass', 'MI|Eaton': 'Eaton County bills are behind a check that only a person can pass', 'GA|Fulton': 'Fulton County does not publish its bills', 'IN|St. Joseph': 'St. Joseph County does not publish unpaid taxes' };
+    'KY|Jefferson': 'Louisville only shows bills that were paid late', 'MI|Ingham': 'The Lansing area bill site does not allow automatic lookups', 'MI|Eaton': 'The Eaton County bill site does not allow automatic lookups', 'GA|Fulton': 'Fulton County does not publish its bills', 'IN|St. Joseph': 'St. Joseph County does not publish unpaid taxes' };
   /* The bill the owner has now, worked out from the county's value and rate. null when the record cannot say */
   function guessBill(L, rec, t) {
     var st = up(L.State), yr = t.yr, own = 'If the owner lives there, their own bill is lower.';
@@ -463,7 +463,7 @@
       if (listed) lateRow(add, listed);
       else if (here || rec && (rec.back != null || rec.sold !== undefined)) backRow(add, rec, ask); else if (ask) backRow(add, {}, ask);
       if (county) add('Tax after you buy', down ? null : true, down ? 'Saved copy' : 'Read just now', rec.src + (rec.id ? ', parcel ' + rec.id : '') + '. ' + money(t.yr) + ' a year after you buy: ' + t.how + '.' + (down ? ' The county site did not answer this time.' : ''), rec.page);
-      else add('Tax after you buy', null, 'Estimate', (down ? 'The county site did not answer. Try again in a few minutes.' : !src ? 'This county has no free record the CRM can read.' : o.none === 'unit' ? 'Units are not looked up one by one.' : rec ? 'The record found does not look like this home, so it is not used.' : 'No single record matched this address for certain.') + ' ' + money(t.yr) + ' a year is worked out from ' + t.how + '.');
+      else add('Tax after you buy', null, 'Estimate', (down ? 'The county site did not answer. Try again in a few minutes.' : listed ? 'The county taxes a new owner on what they paid.' : !src ? 'This county has no free record the CRM can read.' : o.none === 'unit' ? 'Units are not looked up one by one.' : rec ? 'The record found does not look like this home, so it is not used.' : 'No single record matched this address for certain.') + ' ' + money(t.yr) + ' a year is worked out from ' + t.how + '.');
       function test(name, c, text) { oks.push(c.ok); add(name, c.ok, c.ok ? 'Agrees' : c.ok === false ? 'Does not agree' : 'Cannot settle it', text + ' ' + c.text + '.'); }
       if (county && rec.bill > 0) {
         var alt = rec.val > 0 ? tax(L, Object.assign({}, rec, { bill: null, land: null })) : null;
