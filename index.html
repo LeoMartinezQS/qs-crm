@@ -508,7 +508,7 @@ html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!import
 .cchk{gap:6px 20px}.cchk span,html[data-theme=dark] .cchk span{background:none!important;padding:0;font-size:13.5px;font-weight:500}
 .cin label small{font-weight:400;font-size:12.5px}.cfw .acc{border-radius:5px;font-size:12.5px;font-weight:600;padding:3px 7px}.cfw input{padding-right:74px}
 .dck{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin-top:20px;font-size:14px}.dch{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.dch b{font-weight:600;font-size:15px}.dch .btn{margin-left:auto}.dc2{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.dcv{margin:6px 0 0;color:var(--muted);max-width:75ch}
-.dcr{display:grid;grid-template-columns:110px 130px minmax(0,1fr);gap:4px 14px;align-items:start;margin-top:12px}.dcr>span:first-child{font-weight:500}.dcr .tag{justify-self:start}.dck .tag{margin-left:0}.form label,.form input,.form select,.form textarea{min-width:0}.dcr p{margin:0;max-width:75ch;overflow-wrap:anywhere}.dcb{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.eqb{margin:0 0 20px}.eqb .cres{margin-top:14px}.eqb .cres b{font-size:18px}.eqb .cres b small{margin-top:3px}.eqb .dcv{margin-top:14px}.eqp{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:18px}.eqp input{width:130px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card);color:var(--ink);font:inherit}.dcr{display:grid;grid-template-columns:110px 130px minmax(0,1fr);gap:4px 14px;align-items:start;margin-top:12px}.dcr>span:first-child{font-weight:500}.dcr .tag{justify-self:start}.dck .tag{margin-left:0}.form label,.form input,.form select,.form textarea{min-width:0}.dcr p{margin:0;max-width:75ch;overflow-wrap:anywhere}.dcb{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .rs{gap:14px 24px}.rs a,html[data-theme=dark] .rs a{border:0;background:none;padding:0}.rs a:hover{background:none}.rs b{color:var(--blue);font-weight:500;font-size:14px}.rs a:hover b{text-decoration:underline}.rs span{font-size:13px}
 .wif,.cpdeal,.cpflt{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0}
 .cpempty{border:0;padding:0}.cpc,.cprow div{border:0;border-radius:0;padding:0;background:none}.cpc.main{background:none}.cpcards,.cprow{gap:16px 24px}
@@ -580,7 +580,8 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
 
 <script src="cost-rates.js?v=32"></script>
 <script src="tax-places.js?v=32"></script>
-<script src="costs.js?v=32"></script>
+<script src="costs.js?v=33"></script>
+<script src="equity.js?v=33"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
@@ -1374,6 +1375,32 @@ function dcShow(){var el=$('#dck');if(!el)return;if(!dcOn()){el.innerHTML='';ret
    '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+'</div>'+(r.bill?'':'<p class="dcv">The last bill comes with fresh sold comps and takes 1 to 2 minutes.</p>')+'</div>';
   $('#dcX').onclick=function(){DC={id:'',busy:false,r:null,flood:null};dcShow()};
   if($('#dcBill'))$('#dcBill').onclick=function(){if(CP.id!==DC.id)return;if(CP.polling){toast('Already pulling it');return}DC.want=true;compPull();this.disabled=true;this.textContent='Pulling the last bill...'};}
+/* ---------- seller equity (equity.js): the county record is read again, then what they likely owe is worked out ---------- */
+var EQ={id:'',busy:false,rec:null,down:false};
+function eqOn(){return CK.L&&EQ.id===String(CK.L['Lead ID'])}
+function eqTyped(){var e=CK.edited;return e.ryOwe!=null?e.ryOwe:e.bal!=null?e.bal:null}
+function eqRun(){var L=CK.L;if(!L||!window.EQUITY||(EQ.busy&&eqOn()))return;var id=String(L['Lead ID']);EQ={id:id,busy:true,rec:null,down:false};eqShow();
+  COSTS.fresh(L).then(function(x){if(EQ.id!==id)return;EQ.busy=false;EQ.rec=x.rec&&!x.rec.none?x.rec:null;EQ.down=!!x.down;eqShow();var a=$('#anEq');if(a&&eqOn())a.innerHTML=eqKv(L)})}
+function eqSpan(lo,hi,f){return lo===hi?f(lo):f(lo)+' to '+f(hi)}
+function eqShow(){var el=$('#eqk');if(!el)return;if(!eqOn()){el.innerHTML='';return}
+  if(EQ.busy){el.innerHTML='<div class="dck eqb"><span class="spin sm"></span> Reading the county record...</div>';return}
+  var L=CK.L,o=EQUITY.of(L,EQ.rec,eqTyped());if(!o){el.innerHTML='<div class="dck eqb">There is no price or value on this lead to work from.</div>';return}
+  var pct=function(x){return Math.round(x/o.worth*100)+'%'},m=function(x){return x<0?'-'+money(-x):x?money(x):'$0'},yes=o.answer==='yes',no=o.answer==='no',
+   half=o.exact?(yes?'Yes':'No'):(yes?'Likely yes':no?'Likely no':o.odds>.5?'Leaning yes':'Leaning no')+' <small>'+o.sure+'% sure</small>',
+   why=o.exact?'':o.answer==='unknown'?'Not confirmed. ':'';
+  el.innerHTML='<div class="dck eqb"><div class="dch"><b>Seller equity</b><span class="tag '+(o.exact?'good':o.kind==='worked'?'warn':'new')+'">'+({typed:'Payoff given',record:'Loan on record',listing:'From the listing',bank:'Bank owned',worked:'Estimate'})[o.kind]+'</span><button class="btn sm" id="eqX">Close</button></div>'+
+   cres([['Worth now',money(o.worth)],[o.exact?'Owes':'Likely owes',o.blind?'Not known':eqSpan(o.lo,o.hi,m)],["Seller's equity",o.blind?'Not known':eqSpan(o.eqLo,o.eqHi,m)+' <small>'+eqSpan(o.eqLo,o.eqHi,pct)+'</small>'],['Owes half or less?',half,yes?'g-t':no?'r-t':'a-t']])+
+   '<p class="dcv">'+why+'Half is '+money(o.half)+', counted on the '+(o.line<o.worth?'asking price because it is lower than the value':'value')+'. Worth now is '+esc(o.how)+'.'+(o.exact?'':' Free records do not give today\'s loan balance. Only a payoff from the seller or their lender makes it exact.')+(EQ.down?' The county site did not answer this time.':'')+'</p>'+
+   o.facts.map(dcRow).join('')+
+   '<div class="eqp"><label for="eqP">Payoff from the seller or agent ($)</label><input id="eqP" inputmode="numeric" value="'+(eqTyped()!=null?esc(fmtIn('bal',eqTyped())):'')+'"><button class="btn sm" id="eqS">Use it</button></div></div>';
+  $('#eqX').onclick=function(){EQ={id:'',busy:false,rec:null,down:false};eqShow()};
+  $('#eqP').onkeydown=function(e){if(e.key==='Enter')$('#eqS').click()};
+  /* The payoff goes into every calculator tab. An empty box goes back to the estimate. */
+  $('#eqS').onclick=function(){var t=$('#eqP').value.replace(/[$,\s]/g,'');if(t!==''&&!(isFinite(+t)&&+t>=0)){toast('Type the payoff as a number');return}
+    if(t===''){delete CK.edited.bal;delete CK.edited.ryOwe;CK.v.bal=CK.def.bal;CK.v.ryOwe=CK.def.ryOwe}else CK.v.bal=CK.edited.bal=CK.v.ryOwe=CK.edited.ryOwe=+t;
+    try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcRender();var a=$('#anEq');if(a)a.innerHTML=eqKv(L);toast(t===''?'Back to the estimate':'Payoff saved in the calculator')}}
+function eqKv(L){var o=window.EQUITY&&EQUITY.of(L,EQ.id===String(L['Lead ID'])&&EQ.rec||COSTS.recOf(L),CK.L===L&&CK.edited?eqTyped():null);if(!o)return kv('Seller likely owes','')+kv('Seller equity','');
+  var m=function(x){return x<0?'-'+money(-x):x?money(x):'$0'};return kv(o.exact?'Seller owes':'Seller likely owes',o.blind?'Not known':eqSpan(o.lo,o.hi,m))+kv('Seller equity',o.blind?'Not known':eqSpan(o.eqLo,o.eqHi,function(x){return Math.round(x/o.worth*100)+'%'}))}
 /* The comps job brings the last tax bill with it */
 function dcBill(ok,msg){var L=CP.L;if(ok&&L&&window.COSTS)ok=COSTS.putBill(L,((CP.data||{}).subject||{}).taxes);if(ok&&CO.L&&String(CO.L['Lead ID'])===CP.id){costApply();accShow()}
   if(!DC.want||DC.id!==CP.id)return;DC.want=false;if(ok)dcRun();else{dcShow();toast(msg||'No tax bill is on record for this home.',6000)}}
@@ -1382,11 +1409,11 @@ function accShow(){['rent','tax','ins'].forEach(function(k){var b=$('.acc[data-a
   var d=$('#anDscr');if(d&&CO.L)d.innerHTML=dscrKv(CO.L)}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
-  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Reads the last full tax bill, back taxes owed and the tax after you buy, with a source for each, and asks Steadily for an insurance estimate">Double check costs</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
+  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Reads the last full tax bill, back taxes owed and the tax after you buy, with a source for each, and asks Steadily for an insurance estimate">Double check costs</button><button class="btn sm" id="cEq" title="What the seller likely owes, what is left for them, and whether they owe half or less">Seller equity</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="eqk"></div><div id="wif"></div>'+
    '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">best fit</span>':'')+'</button>'}).join('')+'</div>'+
    '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div id="dck"></div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div>'+cChips()+'<div id="cOut"></div>';
   $$('[data-chip]',el).forEach(function(b){b.onclick=function(){var c=CHIPS[+b.dataset.chip];if(c)c()}});
-  $('#cDc').onclick=function(){dcRun(true)};dcShow();
+  $('#cDc').onclick=function(){dcRun(true)};dcShow();$('#cEq').onclick=eqRun;eqShow();
   $('#cWif').onclick=function(){if($('#wif').innerHTML)$('#wif').innerHTML='';else openWif()};
   $$('.ctab',el).forEach(function(b){b.onclick=function(){CK.tab=b.dataset.ct;calcRender()}});
   $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);toast('Calculator reset to the lead data')};
@@ -2089,8 +2116,7 @@ function analysis(L){
     kv('Wholesale MAO',L.MAO?money(L.MAO):'')+
     kv('Bought',L['Last Sold Date']?esc(L['Last Sold Date'])+' for '+money(L['Last Sold Price']):'')+
     kv('Their likely rate',L['Est Rate at Purchase']?L['Est Rate at Purchase']+'%':'')+
-    kv('Est. loan balance',L['Est Loan Balance']?money(L['Est Loan Balance']):'')+
-    kv('Est. equity',L['Est Equity']!==''&&L['Est Equity']!=null?money(L['Est Equity']):'')+
+    '<span id="anEq" style="display:contents">'+eqKv(L)+'</span>'+
     kv('Sub2 cash flow',cf!==''&&cf!=null?(cf<0?'-':'')+money(Math.abs(cf))+'/mo':'')+
    '</div></div>';
 }
