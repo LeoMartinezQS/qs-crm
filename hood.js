@@ -593,7 +593,7 @@ function floodOf(L) {
   var tidy = function (f) { return f && f.status === 'ok' ? { known: true, zone: f.zone || '', sfha: !!f.sfha } : { known: false }; };
   return cacheGet(key(L), TTL_MS).then(function (H) { return H && H.flood ? H : gather(L); }).then(function (H) { return tidy(H.flood); }).catch(function () { return { known: false }; });
 }
-var API = { floodOf: floodOf, mount: mount, refresh: refresh, gather: gather, gradeOf: gradeOf, dealNotes: dealNotes, shootSummarize: shootSummarize, shootSource: shootSource, fbiSummarize: fbiSummarize, pickAgency: pickAgency, miles: miles, letter: letter, SHOOT: SHOOT };
+var API = { geocode: geocode, floodOf: floodOf, mount: mount, refresh: refresh, gather: gather, gradeOf: gradeOf, dealNotes: dealNotes, shootSummarize: shootSummarize, shootSource: shootSource, fbiSummarize: fbiSummarize, pickAgency: pickAgency, miles: miles, letter: letter, SHOOT: SHOOT };
 root.HOOD = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
