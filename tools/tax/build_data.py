@@ -225,8 +225,18 @@ def akron():
     for r in akron_file("SC703_ASMT"):
         if r("CLASS") == "R" and not r("DEACTIVATE"):
             value[key(r("PARCEL"))] += int(float(r("APRLAND") or 0) + float(r("APRBLDG") or 0))
-    # [fees on the coming bill, value now]
-    save_parts("oh77", {"y": year}, {k: [money(round(fees.get(k, 0), 2)), v] for k, v in value.items() if v > 0})
+    # The last time each home changed hands. A price of 0 is a move between names (family, trust, own company).
+    last, paid = {}, {}
+    for r in akron_file("SC706_SALES"):
+        k = key(r("PARCEL"))
+        if k in value and r("SALEDATE"):
+            d = datetime.datetime.strptime(r("SALEDATE").title(), "%d-%b-%Y").date().isoformat()
+            p = int(float(r("PRICE") or 0))
+            last[k] = max(last.get(k, ("", 0)), (d, p))
+            if p >= 1000:
+                paid[k] = max(paid.get(k, ("", 0)), (d, p))
+    # [fees on the coming bill, value now, last transfer, price paid then, the sale before it if that one was for no money, its price]
+    save_parts("oh77", {"y": year}, {k: [money(round(fees.get(k, 0), 2)), v, *last.get(k, ()), *(paid.get(k, ()) if k in last and last[k][1] < 1000 else ())] for k, v in value.items() if v > 0})
 
 
 # ---------------------------------------------------------------- Alabama
