@@ -210,5 +210,15 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   // Elkhart comes from the state's bill file alone
   global.fetch = function (u) { assert.strictEqual(u, 'data/tax/in20/23.json'); return Promise.resolve({ ok: true, json: function () { return Promise.resolve([{ a: '223 W BEARDSLEY', z: '46514', id: '200605132009000012', v: 177400, r: 0.020198, b: [3583.18, 0, 0, 0], y: 2026 }]); } }); };
   a = await C.recheck(lead({ 'Lead ID': 'el1', Address: '223 W Beardsley Ave', City: 'Elkhart', State: 'IN', ZIP: '46514', County: 'Elkhart' })); assert.strictEqual(a.tax.yr, 3583);
-  global.fetch = old; C.api.file = C.api.bill = null; console.log('Bill, fee and back tax checks passed');
+  global.fetch = old; C.api.file = C.api.bill = null; // The price paid sets the tax in KY, GA and CA, and nowhere else
+  var K = lead({ 'Lead ID': 'k1', Address: '3026 Grand Ave', City: 'Louisville', State: 'KY', County: 'Jefferson', 'List Price': 100000 }), k1 = C.of(K).tax, k2 = C.of(K, 70000).tax;
+  assert.strictEqual(k1.yr, 1260); assert.strictEqual(k2.yr, 882); assert.ok(/your price of \$70,000/.test(k2.how)); assert.deepStrictEqual(k2.sale[0], 'resets to your price'); assert.strictEqual(Math.round(70000 * k1.by.per + k1.by.add), k2.yr);
+  var G = lead({ 'Lead ID': 'g1', State: 'GA', County: 'DeKalb', City: 'Stone Mountain', 'List Price': 214900 }), rg = { val: 180000, mills: 43.5, town: 'UNINCORPORATED', src: 'x' };
+  [150000, 214900, 400000].forEach(function (p) { var t = C.tax(G, rg, p); assert.ok(Math.abs(Math.min(p, t.by.cap) * t.by.per + t.by.add - t.yr) < 1, 'the calculator and the tax agree at ' + p); });
+  assert.strictEqual(C.tax(L, { val: 23520, land: 480.5, fees: 0, credit: 0, src: 'x' }, 9000).yr, C.tax(L, { val: 23520, land: 480.5, fees: 0, credit: 0, src: 'x' }).yr, 'a price does not move an Ohio bill');
+  // Reading ahead: active homes one at a time, once
+  var asked = []; C.api.pause = 1; C.api.file = null; rows = []; global.fetch = (function (f) { return function (u) { asked.push(u); return f(u); }; })(global.fetch);
+  var ahead = [1, 2, 3].map(function (i) { return lead({ 'Lead ID': 'ah' + i, Address: i + ' Elm St', City: 'Canton', State: 'OH', County: 'Stark', ZIP: '44702' }); });
+  C.ahead(ahead); await new Promise(function (r) { setTimeout(r, 200); }); assert.strictEqual(asked.length, 3); assert.ok(ahead.every(function (l) { return C.of(l).looked; }));
+  console.log('Bill, fee and back tax checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

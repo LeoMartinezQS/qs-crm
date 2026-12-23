@@ -105,9 +105,6 @@
     { id: 'allen', st: 'IN', county: 'Allen', name: 'Allen County, IN assessor', url: 'https://gis.acimap.us/services/rest/services/PublicSafety/Reference_Parcel_Boundary/MapServer/3', page: 'https://www.acimap.us/',
       addr: 'LocationAddress', out: 'LocationAddress,ZipCode,TaxingUnit,TotalAV,ParcelNumber', zip: 'ZipCode',
       read: function (r) { var d = String(r.TaxingUnit || '').slice(0, 3); return { val: num(r.TotalAV), rate: pick(list(P.allen), d), ref: R.allenRef[d] || [0, 0], id: r.ParcelNumber }; }, more: function (x) { return [inPart('in02', x, function (v, f) { return Object.assign(inBill(v, f.y), v[4] > 0 ? { val: v[4] } : {}); })]; } },
-    /* No open map here, but the state's bill file has the address, the value and the bill of every home */
-    { id: 'elkhart', st: 'IN', county: 'Elkhart', name: 'Indiana tax bill file for Elkhart County, IN', page: GATE, zip: 'z', link: function (a) { return 'data/tax/in20/' + ('0' + a.no).slice(-2) + '.json'; }, text: function (r) { return r.a; },
-      read: function (r) { return Object.assign({ val: r.v, rent: r.r, id: r.id }, inBill(r.b, r.y)); } },
     { id: 'eaton', st: 'MI', county: 'Eaton', name: 'Eaton County, MI equalization', url: 'https://services2.arcgis.com/c9l1e4fKpsCnqD7H/arcgis/rest/services/Parcels_AGO/FeatureServer/0', zipFrom: 'SITEADDRESS',
       where: function (a) { return like('SITEADDRESS', a.no + ' ', a); }, text: function (r) { return String(r.SITEADDRESS || '').split(',')[0]; }, out: 'SITEADDRESS,CNTASSDVAL,CNTTXBLVAL,CVTTXDSCRP,SCHLDSCRP,PARCELID',
       read: function (r) { return { sev: num(r.CNTASSDVAL), taxable: num(r.CNTTXBLVAL), at: { unit: r.CVTTXDSCRP, schools: [r.SCHLDSCRP] }, id: r.PARCELID }; } },
@@ -183,7 +180,11 @@
     { id: 'lakeil', st: 'IL', county: 'Lake', name: 'Lake County, IL assessor', url: 'https://maps.lakecountyil.gov/arcgis/rest/services/GISMapping/WABParcels/MapServer/12', page: 'https://www.lakecountyil.gov/', zip: 'situs_addr_zip_legdat',
       where: function (a) { return "situs_cmptaddr_number_legdat='" + a.no + "' AND " + like('situs_addr_line_1', '', a); }, text: function (r) { return r.situs_addr_line_1; }, out: 'PIN,situs_addr_line_1,situs_addr_zip_legdat,assess_total_taxyr,MUNI_NAME',
       read: function (r) { var av = num(r.assess_total_taxyr); return { av: av, val: av ? av * 3 : null, town: up(r.MUNI_NAME), per: pick(R.lakeil, r.MUNI_NAME), id: r.PIN }; } }
-  ];
+  ].concat([['Elkhart', 20], ['Dearborn', 15], ['Floyd', 22], ['Hamilton', 29], ['Hendricks', 32], ['Johnson', 41], ['Morgan', 55]].map(function (c) {
+    /* No open map here, but the state's bill file has the address, the value and the bill of every home */
+    return { id: c[0].toLowerCase(), st: 'IN', county: c[0], name: 'Indiana tax bill file for ' + c[0] + ' County, IN', page: GATE, zip: 'z', link: function (a) { return 'data/tax/in' + c[1] + '/' + ('0' + a.no).slice(-2) + '.json'; }, text: function (r) { return r.a; },
+      read: function (r) { return Object.assign({ val: r.v, rent: r.r, id: r.id }, inBill(r.b, r.y)); } };
+  }));
   var SALE = 'https://gis.indy.gov/server/rest/services/TaxSaleViewer/TaxSaleParcels_BuildingBlocks/MapServer/0';
   /* Las Vegas area: rate per $100 by tax district. The first digits name the city, a few districts differ */
   function nvRate(d) { d = String(d || ''); return R.nv[d] || R.nv[d.slice(0, 2)] || R.nv[d.slice(0, 1)] || null; }
@@ -299,9 +300,12 @@
   function titled(s) { return String(s || '').toLowerCase().replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); }); }
   function pct(x) { return (Math.round(x * 10000) / 100) + '%'; }
   var OHC = 1 - (R.ohCredit || 0.093); /* the 10% non-business credit covers most, not all, Ohio levies */
-  function tax(L, rec) {
+  /* buy = the price Leo is offering, asking price when he has not set one. It only matters where a sale sets the county's value. `by` lets the calculator
+     work the tax out again for any price without coming back here: (price, up to cap) x per + add */
+  function tax(L, rec, buy) {
     var st = up(L.State), c = county(L), price = num(L['List Price']) || 0, est = num(L['Value Est']) || price, city = String(L.City || '').trim();
-    var at = rec && rec.at; if (rec && rec.none) rec = null; price = price || est;
+    var at = rec && rec.at; if (rec && rec.none) rec = null; price = price || est; buy = +buy > 0 ? +buy : price; var paid = buy === price ? 'price ' : 'your price of ';
+    function by(o, per, cap, add) { o.by = { per: per, cap: cap || 0, add: add || 0 }; return o; }
     var v = rec && rec.val > 0 ? rec.val : rec && rec.sev > 0 ? rec.sev * 2 : null;
     if (v && v < R.partial * Math.min(price, est)) { rec = null; v = null; }
     /* With no county record, the best guess at the county's value is a share of the midpoint of asking price and value estimate */
@@ -344,13 +348,13 @@
       /* Outside the cities a water district often adds a third or more and nothing on hand says which home has one, so the county average stands when it is higher */
       var usualTx = mid * (pick(pick(R.acs, st), c) || 0) * (R.investor[st] || 1) * (R.acsFit[st] || 1);
       if (tr && (tr.city || mid * tr.per / 100 >= usualTx)) { var to = out(mid * tr.per / 100, 'rate', 'likely county value ' + money(mid) + why + (tr.city ? '' : '. Water and fire districts outside the cities often add to it'), tr.city ? tr.sure ? 87 : 75 : 70); to.local = true; return to; } }
-    if (st === 'KY' && price) { var k = pick(R.ky, c); if (k) return out(price * k / 100, 'rate', 'price ' + money(price) + ' x ' + k + ' per $100. The county resets the value to the sale price', 92); }
+    if (st === 'KY' && price) { var k = pick(R.ky, c); if (k) return by(out(buy * k / 100, 'rate', paid + money(buy) + ' x ' + k + ' per $100, the county\'s own rate', 92), k / 100); }
     if (st === 'FL' && price) { var f = pick(R.fl, c); if (f && v) return out(v * f / 1000, 'record', 'county just value ' + money(v) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale', 88); if (f) { return out(price * 0.85 * f / 1000, 'rate', '85% of the price, ' + money(price * 0.85) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale'); } }
-    if (st === 'GA' && v && rec.mills) { var gv = Math.min(v, price); var fl = c === 'DeKalb' ? dekalbFees(rec) : { sum: 0, text: c === 'Fulton' ? '. Trash and other flat fees on the bill are extra' : '' };
-      return out(gv * 0.4 * rec.mills / 1000 + fl.sum, 'record', (gv < v ? 'price ' : 'county value ') + money(gv) + ' x 40% x ' + rec.mills + ' mills' + fl.text + '. Georgia caps next year\'s value at the sale price', 95); }
+    if (st === 'GA' && v && rec.mills) { var gv = Math.min(v, buy); var fl = c === 'DeKalb' ? dekalbFees(rec) : { sum: 0, text: c === 'Fulton' ? '. Trash and other flat fees on the bill are extra' : '' };
+      return by(out(gv * 0.4 * rec.mills / 1000 + fl.sum, 'record', (gv < v ? paid : 'county value ') + money(gv) + ' x 40% x ' + rec.mills + ' mills' + fl.text, 95), 0.4 * rec.mills / 1000, v, fl.sum); }
     var gr = st === 'GA' && price ? gaRate(c, at) : null;
-    if (gr) { var go = out(price * 0.4 * gr.mills / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + gr.mills + ' mills, the 2025 rate for ' + gr.where + '. Georgia caps next year\'s value at the sale price', 88); go.local = 'price'; return go; }
-    if (st === 'GA' && price) { var g = pick(R.ga, c); if (g) return out(price * 0.4 * g / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + g + ' mills. Georgia caps next year\'s value at the sale price'); }
+    if (gr) { var go = by(out(buy * 0.4 * gr.mills / 1000, 'rate', paid + money(buy) + ' x 40% x ' + gr.mills + ' mills, the 2025 rate for ' + gr.where, 88), 0.4 * gr.mills / 1000); go.local = 'price'; return go; }
+    if (st === 'GA' && price) { var g = pick(R.ga, c); if (g) return by(out(buy * 0.4 * g / 1000, 'rate', paid + money(buy) + ' x 40% x ' + g + ' mills'), 0.4 * g / 1000); }
     if (st === 'IL' && v && rec.av && cookRate(rec.code)) { var cr0 = cookRate(rec.code); return out(rec.av * R.cookEq * cr0 / 100, 'record', 'the 2025 assessment of ' + money(rec.av) + ' x ' + R.cookEq + ' (the state multiplier) x ' + cr0 + '%, the full bill without the owner discounts a landlord does not get. A sale does not reset it', 95); }
     if (st === 'MA' && v && rec.per) { var gap = rec.year ? Math.abs(2026 - rec.year) : 2; return out(v * rec.per / 1000, 'record', 'town value ' + money(v) + (rec.year ? ' for ' + rec.year : '') + ' x $' + rec.per + ' per $1,000 in ' + titled(rec.town) + '. Some towns add up to 3% for the community fund. A sale does not reset it', 96 - 4 * Math.min(gap, 4)); }
     if (st === 'MD' && v && rec.per) return out(v * rec.per / 1000, 'record', 'state assessed value ' + money(v) + ' x $' + (rec.per / 10).toFixed(4).replace(/0+$/, '') + ' per $100 (state, county' + (rec.town ? ' and ' + rec.town : '') + '). A rise in value is phased in over 3 years, so the first bills can be lower. Trash and stormwater fees are extra in some counties');
@@ -360,11 +364,26 @@
     if (st === 'PA' && v && c === 'Philadelphia') return out((v - (rec.off || 0)) * R.philly / 100, 'record', who + (rec.off ? ' less a tax break on ' + money(rec.off) + ' of it' : '') + ' x ' + R.philly + '%' + (rec.off ? '. A new-building tax break stays with the home but ends 10 years after it was built' : '. The owner discount comes off after a sale'), rec.off ? 85 : 97);
     if (st === 'DC' && v) { var empty = /^[34]/.test(rec.cls || ''); return out(v * R.dc / 100 + Math.max(0, v - R.dcTop[0]) * R.dcTop[1] / 100, 'record', who + ' x ' + R.dc + '%, the rate once someone lives in it' + (empty ? '. The city taxes it as ' + (rec.cls.charAt(0) === '4' ? 'blighted at 10%' : 'vacant at 5%') + ' right now, and that stays until you show it is lived in or being fixed with a permit' : '. The owner discounts come off after a sale'), empty ? 85 : 97); }
     if (st === 'IL' && c === 'Lake' && v && rec.per) return out(rec.av * rec.per / 100, 'record', 'the 2025 assessment of ' + money(rec.av) + ' x ' + (Math.round(rec.per * 1000) / 1000) + '%, the most common rate in ' + titled(rec.town) + ', without the owner discounts a landlord does not get. A sale does not reset it', 90);
-    if (st === 'CA' && price) { var ca = pick(R.ca, c); if (ca) return out(price * ca / 100, 'rate', 'price ' + money(price) + ' x ' + ca + '%, the county average with voter-approved debt. A sale resets the value to the price. Newer neighborhoods can add a Mello-Roos charge', 87); }
+    if (st === 'CA' && price) { var ca = pick(R.ca, c); if (ca) return by(out(buy * ca / 100, 'rate', paid + money(buy) + ' x ' + ca + '%, the county average with voter-approved debt. Newer neighborhoods can add a Mello-Roos charge', 87), ca / 100); }
     var fit = R.acsFit[st] || 1, inv = R.investor[st] || 1, cc = pick(R.acsCity[st], city), cr = cc || pick(pick(R.acs, st), c);
     if (cr) { eff = cr * inv * fit; return out(mid * eff, 'area', 'the average in ' + (cc ? city : c + ' County') + ' for a rental, ' + pct(eff) + ' of ' + money(mid)); }
     eff = (R.state[st] || 0.012) * fit; return out(mid * eff, 'area', 'the state average for a rental, ' + pct(eff) + ' of ' + money(mid));
   }
+
+  /* What a sale does to the tax, state by state: [a few words for the calculator, the rule in full]. Checked Dec 2026 against
+     KY: jeffersonpva.ky.gov; GA: O.C.G.A. 48-5-2(3); MI: michigan.gov transfer of ownership; FL: s. 193.1554; AL: revenue.alabama.gov, 7% cap (Act 2024-344);
+     OH: lsc.ohio.gov, triennial update; IN: in.gov/dlgf, annual adjustments; CA: Prop 13. Other states only say what their own line above says. */
+  var AFTER = {
+    KY: ['resets to your price', 'The county sets next January\'s value at the price you pay, if it accepts the sale as a fair one on the open market.'],
+    GA: ['your price caps it', 'Next year\'s value cannot be more than the price you pay.'],
+    CA: ['resets to your price', 'A sale resets the value to the price you pay.'],
+    MI: ['resets to the county value', 'The new value is the assessor\'s, not your price.'],
+    FL: ['resets next January', 'The county sets a new market value the next January.'],
+    AL: ['resets to the county value', 'The seller\'s 7% cap and owner discount end, and the county\'s full value counts from the next tax year. The county does not have to use your price.'],
+    OH: ['a sale does not reset it', 'Ohio updates values every 3 years. The county may use a recent sale price then, and can correct a value sooner.'],
+    IN: ['a sale does not reset it', 'Indiana updates values every year from all the sales in the area, not from one sale.']
+  };
+  function sale(L, t) { return AFTER[up(L.State)] || (/A sale does not reset it/.test(t.how) ? ['a sale does not reset it', ''] : /discounts? comes? off after a sale/.test(t.how) ? ['owner discounts end', ''] : ['', '']); }
 
   function nextBill(rec, v, avg, c) {
     if (!avg || !v || !rec.next || !(v > 0)) return {}; var up1 = rec.next / v, move = up1 / (1 + avg / 100), far = move > 1.2 || move < 0.8, t = 'The county\'s new value for this home is ' + money(rec.next) + ', ' + (up1 >= 1 ? 'up ' : 'down ') + Math.round(Math.abs(up1 - 1) * 100) + '% (the county average is about ' + avg + '%). ';
@@ -442,12 +461,18 @@
     else if (sold) add('Back taxes', false, 'Lien sold', 'Nothing is owed to the clerk, but a' + sold.slice(2).replace(' on top of that', ''), CLERK, 'Jefferson County Clerk');
     else add('Back taxes', l.any ? true : null, l.any ? 'None' : 'None found', (l.any ? 'Every late bill the county clerk has had on this home since 2012 is settled.' : 'The county clerk shows no late bill on this home since 2012.') + next, CLERK, 'Jefferson County Clerk');
   }
+  /* Where the county keeps its own value: what the tax would be if it later moved to the price Leo pays */
+  function ifPrice(L, t, rec, buy) {
+    var v = rec && (rec.val > 0 ? rec.val : rec.sev > 0 ? rec.sev * 2 : 0), p = +buy > 0 ? +buy : num(L['List Price']) || 0;
+    if (t.by || !AFTER[up(L.State)] || !(v > 0) || !(p > 0) || Math.abs(p / v - 1) < 0.1) return '';
+    return ' If the county later moves its ' + money(v) + ' value to your ' + money(p) + ', it would be about ' + money(t.yr * p / v) + ' a year.';
+  }
   /* Reads the county record again, right now, and tests the figure a second way. Resolves to { tax, ins, rows, level }.
      level: ok = two checks agree, one = one official source, bad = they disagree, est = no official record. */
-  function recheck(L) {
+  function recheck(L, buy) {
     var src = source(L), k = kid(L), down = false, seat = up(L.State) + '|' + county(L);
     return (src || placed(L) ? lookup(L).then(function (r) { MEM[k] = { t: Date.now(), r: r }; save(); }, function () { down = true; }) : Promise.resolve()).then(function () { return LISTED[seat] ? LISTED[seat](L).catch(function () { return null; }) : null; }).then(function (listed) {
-      var o = of(L), t = o.tax, rec = MEM[k] && MEM[k].r, rows = [], lb = billOf(L), oks = [], bot = {}; if (!rec || rec.none) rec = null; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
+      var o = of(L, buy), t = o.tax, rec = MEM[k] && MEM[k].r, rows = [], lb = billOf(L), oks = [], bot = {}; if (!rec || rec.none) rec = null; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
       var county = t.kind === 'record' && !!rec && t.src === rec.src;
       function add(name, ok, tag, text, url, src) { rows.push({ name: name, ok: ok, tag: tag, text: text, url: url || '', src: src || '' }); }
       /* The three things to know before an offer come first: the last full bill, what is owed, the tax after the sale */
@@ -462,8 +487,8 @@
       }
       if (listed) lateRow(add, listed);
       else if (here || rec && (rec.back != null || rec.sold !== undefined)) backRow(add, rec, ask); else if (ask) backRow(add, {}, ask);
-      if (county) add('Tax after you buy', down ? null : true, down ? 'Saved copy' : 'Read just now', rec.src + (rec.id ? ', parcel ' + rec.id : '') + '. ' + money(t.yr) + ' a year after you buy: ' + t.how + '.' + (down ? ' The county site did not answer this time.' : ''), rec.page);
-      else add('Tax after you buy', null, 'Estimate', (down ? 'The county site did not answer. Try again in a few minutes.' : listed ? 'The county taxes a new owner on what they paid.' : !src ? 'This county has no free record the CRM can read.' : o.none === 'unit' ? 'Units are not looked up one by one.' : rec ? 'The record found does not look like this home, so it is not used.' : 'No single record matched this address for certain.') + ' ' + money(t.yr) + ' a year is worked out from ' + t.how + '.');
+      if (county) add('Tax after you buy', down ? null : true, down ? 'Saved copy' : 'Read just now', rec.src + (rec.id ? ', parcel ' + rec.id : '') + '. ' + money(t.yr) + ' a year after you buy: ' + t.how + '.' + (t.sale[1] ? ' ' + t.sale[1] : '') + ifPrice(L, t, rec, buy) + (down ? ' The county site did not answer this time.' : ''), rec.page);
+      else add('Tax after you buy', null, 'Estimate', (down ? 'The county site did not answer. Try again in a few minutes.' : t.by && !src ? 'The county rate is official.' : !src ? 'This county has no free record the CRM can read.' : o.none === 'unit' ? 'Units are not looked up one by one.' : rec ? 'The record found does not look like this home, so it is not used.' : 'No single record matched this address for certain.') + ' ' + money(t.yr) + ' a year is worked out from ' + t.how + '.' + (t.sale[1] ? ' ' + t.sale[1] : ''));
       function test(name, c, text) { oks.push(c.ok); add(name, c.ok, c.ok ? 'Agrees' : c.ok === false ? 'Does not agree' : 'Cannot settle it', text + ' ' + c.text + '.'); }
       if (county && rec.bill > 0) {
         var alt = rec.val > 0 ? tax(L, Object.assign({}, rec, { bill: null, land: null })) : null;
@@ -514,14 +539,15 @@
   function insFit(L, q) { var sq = num(L.SqFt); if (q.eligible === false) return 'no'; if (!(q.sqft > 0) || q.sqft === 2300 && q.year === 1980 && !(Math.abs(sq - 2300) <= 100)) return 'unknown'; if (!(sq > 300)) return 'nosize'; return Math.abs(q.sqft - sq) / sq <= 0.25 ? 'ok' : 'size'; }
   function insOf(L) { var q = QUOTE[kid(L)]; return q && Date.now() - q.on < 180 * 864e5 ? { q: q, fit: insFit(L, q) } : null; }
   var saveT = null; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { root.localStorage.setItem(KEY, JSON.stringify(MEM)); } catch (e) {} }, 400); }
-  function of(L) {
+  function of(L, buy) {
     var m = MEM[kid(L)], bot = {}; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
-    var t = tax(L, m && m.r), i = ins(L);
+    var t = tax(L, m && m.r, buy), i = ins(L);
     /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
     if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: +bot.tax_acc || 95, how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
     var lb = billOf(L); if (t.kind !== 'record' && lb) { var u = compare(L, t.yr, lb.b, lb.y); if (u.use) t = { yr: lb.b, kind: 'record', acc: u.use, how: 'the tax bill of ' + money(lb.b) + ' on record for ' + lb.y, src: 'Realtor.com property record', page: '', now: null, back: null }; }
     var sq = insOf(L); if (sq && sq.fit === 'ok') { i.yr = sq.q.yr; i.quote = sq.q; }
     if (m && m.bad) t.acc = Math.min(t.acc, 80); /* a double check that did not agree */
+    t.sale = sale(L, t);
     return { tax: t, ins: i, taxMo: Math.round(t.yr / 12), insMo: Math.round(i.yr / 12), looked: !!m, none: m && m.r && m.r.none || '' };
   }
   var RUN = {};
@@ -529,6 +555,22 @@
     var k = kid(L), m = MEM[k]; if (m) return Promise.resolve(false); if (!source(L) && !placed(L)) return Promise.resolve(false); if (RUN[k]) return RUN[k];
     return RUN[k] = lookup(L).then(function (r) { delete RUN[k]; MEM[k] = { t: Date.now(), r: r }; save(); return true; }, function (e) { delete RUN[k]; return false; });
   }
-  root.COSTS = { api: API, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, placed: placed, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  /* Reads the county record of the homes on the market before anyone opens them, one at a time and slowly. A county that fails 3 times in a row is left for the next day. */
+  var AHEAD = 'qs_taxahead';
+  function ahead(list, tell) {
+    var day = new Date().toISOString().slice(0, 10), st = {}, bad = {}, got = 0;
+    try { st = JSON.parse(root.localStorage.getItem(AHEAD) || '{}') || {}; } catch (e) {}
+    if (st.day !== day) st = { day: day, n: 0, at: 0 };
+    if (Date.now() - st.at < 90000) return; /* another tab is on it */
+    var todo = list.filter(function (L) { return !MEM[kid(L)] && (source(L) || placed(L)); });
+    (function next() {
+      var L = todo.shift(); while (L && (MEM[kid(L)] || bad[seat(L)] >= 3)) L = todo.shift();
+      if (!L || st.n >= 1500) { if (got && tell) tell(got); return; }
+      st.n++; st.at = Date.now(); try { root.localStorage.setItem(AHEAD, JSON.stringify(st)); } catch (e) {}
+      fetchFor(L).then(function (ok) { var s = seat(L); if (ok) { bad[s] = 0; got++; if (tell && got % 25 === 0) tell(got); } else bad[s] = (bad[s] || 0) + 1; setTimeout(next, API.pause || 1500); });
+    })();
+  }
+  function seat(L) { return up(L.State) + '|' + county(L); }
+  root.COSTS = { api: API, ahead: ahead, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, placed: placed, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
 })(typeof window !== 'undefined' ? window : globalThis);

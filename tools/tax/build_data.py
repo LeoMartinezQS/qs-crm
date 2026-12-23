@@ -7,8 +7,8 @@ Every source is a file the government itself offers for download, free and witho
   - Alabama: Department of Revenue list of land sold to the state for unpaid taxes (Jefferson and Montgomery).
   - Louisville, KY: County Clerk's legal notice of unpaid tax bills (jeffersoncountyclerk.org), once a year in the summer.
 
-No names are kept: only the parcel number, the bill, the fees on it and what is owed. Elkhart and Louisville also keep the
-street address, because those counties have no open map to look the parcel up on.
+No names are kept: only the parcel number, the bill, the fees on it and what is owed. Louisville and the Indiana counties
+marked "address" also keep the street address, because those places have no open map to look the parcel up on.
 
 Usage: python tools/tax/build_data.py [in] [oh] [al] [ky]   (all when none is named)
 Runs weekly in GitHub Actions (.github/workflows/tax-data.yml). needs pdftotext (poppler-utils) for Alabama and Louisville.
@@ -70,6 +70,7 @@ def save_parts(folder, head, rows):
 GATE = "https://gateway.ifionline.org/public/download.aspx"
 # code: (folder, which parcel number the CRM's county record carries)
 INDIANA = {"82": ("in82", "state"), "49": ("in49", "local"), "02": ("in02", "state"), "20": ("in20", "address"),
+           "15": ("in15", "address"), "22": ("in22", "address"), "29": ("in29", "address"), "32": ("in32", "address"), "41": ("in41", "address"), "55": ("in55", "address"),
            # St. Joseph is a year behind here and its own map has the bill, so only what was owed is kept
            "71": ("in71", "owed")}
 
