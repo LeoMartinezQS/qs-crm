@@ -478,7 +478,7 @@ function top(H, msg) {
     '<span class="hd-tc" title="' + popS + '"><small>Population</small><b>' + popB + '</b></span>' +
     '<span class="hd-tc" title="' + e(shT) + '"><small>Shootings 0.5 mi, 12 mo</small><b class="' + shC + '">' + shB + '</b></span>' +
     '<span class="hd-tc"><small>Area grade</small><b class="hd-l g' + (G.letter || 'x') + '">' + (G.letter || '-') + '</b></span>';
-  box.onclick = function () { var s = document.getElementById('hoodSec'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  box.onclick = function () { goSec('hoodSec'); };
 }
 // SpotCrime map at the house (their site, opened in a new tab; counts stay on police data).
 function spotLink(g) {
