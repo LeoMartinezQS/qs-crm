@@ -181,6 +181,13 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   rows = [{ STNUMBER: '4461', FULL_STNAME: 'N DELAWARE ST', ZIPCODE: '46205', ASSESSORYEAR_TOTALAV: 323000, TAX_DISTRICT_ID: '801', PARCEL_C: '8014934' }]; files['data/tax/in49/34.json'] = { y: 2026, d: { '8014934': [7592.52, 0, 0, 0] } };
   files.sale = [{ TAXYEAR: '2025 PAYABLE 2026', STATUSNAME: 'Sold', STATUSDATE: 1797811200000, DELTAXPEN: 4380, MINIMUMBID: 5898 }]; a = await C.recheck(mi); assert.strictEqual(row(a, 'Back taxes').tag, 'Tax sale'); assert.ok(/7,593 for bills paid in 2026/.test(row(a, 'Last full bill').text));
   files.sale = []; a = await C.recheck(mi); assert.strictEqual(row(a, 'Back taxes').tag, 'Not on the tax sale list');
+  // A lien on the bill is not a yearly fee
+  files['data/tax/in49/34.json'].d['8014934'] = [7592.52, 5364, 0, 2535]; a = await C.recheck(mi); assert.ok(a.tax.yr < 8300 && /5,364 of special charges, left out/.test(a.tax.how)); assert.strictEqual(row(a, 'Compared with the bill').ok, true);
+  // Fort Wayne: the map runs behind, so the value on the bill counts
+  rows = [{ LocationAddress: '739 POPLAR ST', ZipCode: '46802', TaxingUnit: '074 FT WAYNE WAYNE (91-95)', TotalAV: 51700, ParcelNumber: '02-12-11-308-001.000-074' }]; files['data/tax/in02/01.json'] = { y: 2026, d: { '021211308001000074': [1802.52, 0, 0, 935.51, 80100] } };
+  a = await C.recheck(lead({ 'Lead ID': 'al9', Address: '739 Poplar St', City: 'Fort Wayne', State: 'IN', ZIP: '46802', County: 'Allen', 'List Price': 64900 })); assert.strictEqual(a.tax.yr, Math.round(80100 * (.02 + .002663 * .88))); assert.strictEqual(a.level, 'ok');
+  // Lorain: this bill plus earlier years, less what was paid
+  var lo = by('lorain').read({ Appraised_Total_100: 90000, Current_Tax: 1433.86, Prior_Tax: 704.57, Paid: 1412.77, Tax_Year: 2025 }); assert.strictEqual(lo.back, 726); assert.strictEqual(by('lorain').read({ Current_Tax: 50, Prior_Tax: 0, Paid: 60 }).back, 0);
   // Elkhart comes from the state's bill file alone
   global.fetch = function (u) { assert.strictEqual(u, 'data/tax/in20/23.json'); return Promise.resolve({ ok: true, json: function () { return Promise.resolve([{ a: '223 W BEARDSLEY', z: '46514', id: '200605132009000012', v: 177400, r: 0.020198, b: [3583.18, 0, 0, 0], y: 2026 }]); } }); };
   a = await C.recheck(lead({ 'Lead ID': 'el1', Address: '223 W Beardsley Ave', City: 'Elkhart', State: 'IN', ZIP: '46514', County: 'Elkhart' })); assert.strictEqual(a.tax.yr, 3583);

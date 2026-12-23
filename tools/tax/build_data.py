@@ -118,7 +118,8 @@ def indiana():
                     seen[district].append(net / av)
                 homes.append((district, pid, l[264:324].strip(), l[354:359], int(av), row))
             else:
-                rows[pid] = row
+                # Allen County's own map runs behind, so its rows carry the value billed on too
+                rows[pid] = row + [int(av)] if county == "02" else row
         head = {"y": year + 1}
         if kind != "address":
             save_parts(folder, head, rows)
