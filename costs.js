@@ -22,7 +22,7 @@
   var ORD = { FIRST: '1ST', SECOND: '2ND', THIRD: '3RD', FOURTH: '4TH', FIFTH: '5TH', SIXTH: '6TH', SEVENTH: '7TH', EIGHTH: '8TH', NINTH: '9TH', TENTH: '10TH' };
   function parseAddr(s) {
     s = up(s).replace(/\s+(?:APT|UNIT|STE|SUITE|LOT|#)\s*\S+$/, '').replace(/\s*#\s*\S+$/, '');
-    s = s.replace(/^(\d+)\s*(?:&|AND|-)\s*(\d+)\s/, '$1-$2 ').replace(/\b(ST|STREET|AVE|AVENUE|PL|PLACE)\s+ENSLEY$/, '$1');
+    s = s.replace(/\bJUNIOR\b/g, 'JR'); s = s.replace(/^(\d+)\s*(?:&|AND|-)\s*(\d+)\s/, '$1-$2 ').replace(/\b(ST|STREET|AVE|AVENUE|PL|PLACE)\s+ENSLEY$/, '$1');
     var t = s.split(' '), rng = /^(\d+)-(\d+)$/.exec(t[0]), alt = rng ? String(+rng[2]) : null, no = rng ? (t.shift(), rng[1]) : /^\d+$/.test(t[0]) ? t.shift() : null, dir = '', suf = '';
     if (!no) return null;
     no = String(+no);
