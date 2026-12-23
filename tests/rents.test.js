@@ -8,6 +8,7 @@ var mid = ratio[ratio.length >> 1]; assert.ok(mid > .93 && mid < 1.07, 'likely r
 // The lease in the listing
 var v = function (s) { var x = R.lease(s); return x && x.v; };
 assert.strictEqual(v('Great home. Currently rented for $1,250/mo, this clean two-story is easy.'), 1250);
+assert.strictEqual(v('Currently rented for $1,250/mo, this home would make the perfect addition to your portfolio.'), 1250);
 assert.strictEqual(v('Rent is $932.00 per month.'), 932); assert.strictEqual(v('Leased at $980/mo through 12/31/27'), 980);
 ['Previously rented for $1,200 per month.', 'Potential rent of $1,500 a month with a tenant.', 'Tenant occupied. HOA dues are $250 a month.', 'Unit 1 is rented for $900 and unit 2 is leased at $950.', 'The other 3 properties are rented, $3,390/mo in gross rent across the portfolio.',
   'Tenant in place, generating $12,000 a year.', 'Tenant in place, $9,600 annually.', 'Rooms rented at $500 each.', 'Leased solar panels at $450 a month.', 'Rent is $900 a month. Another lease is $1,500 a month.', 'Tenant occupied, estimated rent $1,300.', 'List price $950 lease', '', null].forEach(function (s) { assert.strictEqual(v(s), null, String(s)); });
