@@ -741,7 +741,7 @@ function gone(l){var x=l['Listing Status']||'Active';return x==='Expired'?'the l
 /* The newest email from the agent on a lead, from the same list as the bell. */
 function replyOf(l){var id=String(l['Lead ID']);return NT.list.filter(function(r){return String(r.id)===id}).sort(function(a,b){return b.at-a.at})[0]}
 function bounced(from){return /mailer-daemon|postmaster/i.test(String(from||''))}
-function newReply(l){if(!NT.list.length||['Closed','Dead'].indexOf(l.Status)>=0||l['Follow Up']>S.today)return false;var r=replyOf(l);return !!r&&(bounced(r.from)?!(l['Last Contact']>new Date(+r.at+864e5).toISOString().slice(0,10)):!r.read)}
+function newReply(l){if(!NT.list.length||['Closed','Dead'].indexOf(l.Status)>=0||l['Follow Up']>S.today)return false;var r=replyOf(l);return !!r&&!r.read}
 /* Leads that are waiting on you, most urgent first. Leads only looked at are not counted. */
 function waiting(){
   var by=function(k){return function(a,b){return String(a[k]||'')<String(b[k]||'')?-1:1}};
