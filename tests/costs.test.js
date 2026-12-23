@@ -161,17 +161,17 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   rows = [{ siteaddress: '1210 SUPERIOR AVE', cntassdval: 23520, cvttxcd: 'R72', classcd: 'R', parcelid: 'R72 07711 0103' }];
   files['data/tax/oh57/03.json'] = { y: 2025, d: { R72077110103: [480.5, 22.5, 12, 23520, 62340] } };
   var a = await C.recheck(L); assert.strictEqual(a.tax.yr, 503); assert.ok(/491 for 2025/.test(row(a, 'Last full bill').text)); assert.strictEqual(a.level, 'ok');
-  assert.strictEqual(row(a, 'Back taxes').tag, 'Check by hand', 'a list that did not load never reads as nothing owed'); assert.ok(a.byHand);
+  assert.strictEqual(row(a, 'Back taxes').tag, 'Not confirmed', 'a list that did not load never reads as nothing owed');
   assert.ok(/up 165%/.test(a.note)); assert.strictEqual(a.tax.acc, 85);
   files = Object.assign({}, files); files['data/tax/oh57/back.json'] = { on: '2026-12-22', d: { R72077110103: 812.4 } };
-  a = await C.recheck(L); assert.strictEqual(row(a, 'Back taxes').ok, false); assert.ok(/\$812 is unpaid as of Dec 22, 2026/.test(row(a, 'Back taxes').text)); assert.ok(!a.byHand);
+  a = await C.recheck(L); assert.strictEqual(row(a, 'Back taxes').ok, false); assert.ok(/\$812 is unpaid as of Dec 22, 2026/.test(row(a, 'Back taxes').text));
   C.api.file = function (p) { return files[p] ? Promise.resolve(files[p]) : Promise.resolve({ d: {} }); };
   // One-time charges stay out of the yearly figure and are named
   assert.ok(/special charges/.test(C.tax(L, { val: 23520, land: 480.5, fees: 4000, credit: 0, bill: 4480.5, year: 2025, src: 'x' }).how)); assert.strictEqual(C.tax(L, { val: 23520, land: 480.5, fees: 4000, credit: 0, src: 'x' }).yr, 503);
   // DeKalb: flat fees come from the home's own bill, or the usual amount when the page does not answer; not inside Atlanta or Decatur
   var dk = lead({ 'Lead ID': 'dk1', Address: '5802 Simone Dr', City: 'Stone Mountain', State: 'GA', ZIP: '30087', County: 'DeKalb', 'List Price': 214900 });
   rows = [{ ADDRESS_NUMBER: 5802, FULL_STREET_NAME: 'Simone Drive', ZIP: '30087', TOTAPR1: 253400, CVTTXDSCRP: 'UNINCORPORATED', PARCELID: '18 021 03 041' }];
-  a = await C.recheck(dk); assert.strictEqual(a.tax.yr, 4284); assert.strictEqual(row(a, 'Last full bill').tag, 'Check by hand'); assert.ok(/pin=18%20021%2003%20041/.test(row(a, 'Last full bill').url));
+  a = await C.recheck(dk); assert.strictEqual(a.tax.yr, 4284); assert.ok(/^About \$/.test(row(a, 'Last full bill').tag)); assert.strictEqual(row(a, 'Back taxes').tag, 'Not confirmed');
   C.api.bill = function (c, id) { assert.deepStrictEqual([c, id], ['dekalb', '18 021 03 041']); return Promise.resolve({ year: 2026, bill: 5139.39, due: 0, fees: [['DEKALB SANI', 362.3], ['STREET LIGHT', 54], ['STORM WATER', 132]] }); };
   a = await C.recheck(dk); assert.strictEqual(a.tax.yr, 4338); assert.ok(/5,139 for 2026, with \$548 of flat fees/.test(row(a, 'Last full bill').text)); assert.strictEqual(row(a, 'Back taxes').tag, 'None');
   assert.strictEqual(C.tax(dk, { val: 253400, mills: 43.5, town: 'ATLANTA-ANNEX', src: 'x' }).yr, Math.round(214900 * .4 * .0435));
@@ -192,8 +192,37 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   a = await C.recheck(lead({ 'Lead ID': 'al9', Address: '739 Poplar St', City: 'Fort Wayne', State: 'IN', ZIP: '46802', County: 'Allen', 'List Price': 64900 })); assert.strictEqual(a.tax.yr, Math.round(80100 * (.02 + .002663 * .88))); assert.strictEqual(a.level, 'ok');
   // Lorain: this bill plus earlier years, less what was paid
   var lo = by('lorain').read({ Appraised_Total_100: 90000, Current_Tax: 1433.86, Prior_Tax: 704.57, Paid: 1412.77, Tax_Year: 2025 }); assert.strictEqual(lo.back, 726); assert.strictEqual(by('lorain').read({ Current_Tax: 50, Prior_Tax: 0, Paid: 60 }).back, 0);
+  // Counties that share no bills: the box works it out and never sends the person to look
+  var af = lead({ 'Lead ID': 'mg1', Address: '212 Burgwyn Rd', City: 'Montgomery', State: 'AL', ZIP: '36104', County: 'Montgomery' }), par = { PropertyAddr1: '212 BURGWYN RD', TotalValue: 60000, AssessmentClass: '3   ', ParcelNo: 'x' };
+  rows = [par]; a = await C.recheck(af); assert.strictEqual(row(a, 'Last full bill').tag, 'About $' + Math.round(a.tax.yr / 2)); par.AssessmentClass = '2   '; a = await C.recheck(af); assert.strictEqual(row(a, 'Last full bill').tag, 'About $' + a.tax.yr);
+  C.api.geo = function () { return Promise.resolve({ countyName: 'Ingham County', place: { kind: 'city', basename: 'Lansing' }, cousub: { name: 'Lansing city' }, schools: ['Lansing Public School District'], lat: 42, lon: -84 }); };
+  rows = [{ PROPADDRNU: '2905', PROPSTREET: 'FIELDING DR', PROPCITY: 'LANSING', PROPZIP: '48911', SCHOOLDIST: '33020', HOMESTEAD: 100, MBORSEV: 50000, MBORTAX_0: 40000, PARCELNUM: 'p' }]; a = await C.recheck(lead({ 'Lead ID': 'in9', Address: '2905 Fielding Dr', City: 'Lansing', State: 'MI', ZIP: '48911', County: 'Ingham' }));
+  assert.strictEqual(row(a, 'Last full bill').tag, 'About $' + Math.round(a.tax.yr * .8 - .018 * 1.01 * 40000).toLocaleString()); assert.strictEqual(row(a, 'Back taxes').tag, 'Not confirmed');
+  C.api.geo = C.api.bill = null; files['data/tax/ky/back.json'] = { y: 2025, d: [['1104 BARRET AVE', 3619.24], ['2123 DOROTHY AVE Apt 2', 3346.28]] };
+  var ky = function (id, ad) { return lead({ 'Lead ID': id, Address: ad, City: 'Louisville', State: 'KY', ZIP: '40204', County: 'Jefferson' }); };
+  a = await C.recheck(ky('ky1', '1104 Barret Avenue')); assert.strictEqual(row(a, 'Back taxes').tag, '$3,619 owed'); assert.strictEqual(row(a, 'Last full bill').tag, 'Not confirmed');
+  a = await C.recheck(ky('ky2', '2123 Dorothy Ave')); assert.strictEqual(row(a, 'Back taxes').ok, null, 'a unit is not the house, and not on the list is not proof');
+  // Louisville: the clerk's own search comes first, one address at a time
+  var askd = '', late = []; C.api.bill = function (c, id) { askd = c + ' ' + id; return Promise.resolve({ rows: late }); };
+  late = [['820 S 31ST ST', 2023, 1592.58, 'Delinquent', 'None', 55800], ['820 S 31ST ST', y - 1, 1224.49, 'Delinquent', 'None', 55800], ['820 S 31ST ST', 2014, 0, 'Paid', 'None', 26330], ['1820 S 31ST ST', 2020, 999, 'Delinquent', 'None', 1], ['820 R S 31ST ST', 2020, 999, 'Delinquent', 'None', 1], ['820 S 31ST ST', 2012, 0, 'Sold', 'Assigned', 9]];
+  a = await C.recheck(ky('ky3', '820 S 31st St')); assert.strictEqual(askd, 'louisville 820 S 31ST'); assert.strictEqual(row(a, 'Back taxes').tag, '$2,817 owed'); assert.ok(/for 2023 and .*bought the unpaid 2012 bill/.test(row(a, 'Back taxes').text)); assert.strictEqual(row(a, 'Last full bill').tag, 'About $703');
+  late = late.slice(5); a = await C.recheck(ky('ky4', '820 S 31st St')); assert.strictEqual(row(a, 'Back taxes').tag, 'Lien sold'); assert.ok(/but a private company bought the unpaid 2012 bill and is still owed\. The/.test(row(a, 'Back taxes').text));
+  late = [['2523 SAINT XAVIER ST', 2024, 0, 'Paid', 'None', 0]]; a = await C.recheck(ky('ky5', '2523 St Xavier St')); assert.strictEqual(askd, 'louisville 2523 SAINT XAVIER'); assert.strictEqual(row(a, 'Back taxes').tag, 'None');
+  late = []; a = await C.recheck(ky('ky6', '3026 Grand Ave')); assert.strictEqual(row(a, 'Back taxes').tag, 'None found'); assert.strictEqual(row(a, 'Last full bill').tag, 'Not confirmed');
+  C.api.bill = function () { return Promise.reject(new Error('down')); }; a = await C.recheck(ky('ky7', '1104 Barret Ave')); assert.strictEqual(row(a, 'Back taxes').tag, '$3,619 owed', 'falls back to the printed list'); C.api.bill = null;
+  assert.ok(!/by hand|look up|ask the/i.test(require('fs').readFileSync(require('path').join(__dirname, '../costs.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')), 'no chores');
   // Elkhart comes from the state's bill file alone
   global.fetch = function (u) { assert.strictEqual(u, 'data/tax/in20/23.json'); return Promise.resolve({ ok: true, json: function () { return Promise.resolve([{ a: '223 W BEARDSLEY', z: '46514', id: '200605132009000012', v: 177400, r: 0.020198, b: [3583.18, 0, 0, 0], y: 2026 }]); } }); };
   a = await C.recheck(lead({ 'Lead ID': 'el1', Address: '223 W Beardsley Ave', City: 'Elkhart', State: 'IN', ZIP: '46514', County: 'Elkhart' })); assert.strictEqual(a.tax.yr, 3583);
-  global.fetch = old; C.api.file = C.api.bill = null; console.log('Bill, fee and back tax checks passed');
+  global.fetch = old; C.api.file = C.api.bill = null; // The price paid sets the tax in KY, GA and CA, and nowhere else
+  var K = lead({ 'Lead ID': 'k1', Address: '3026 Grand Ave', City: 'Louisville', State: 'KY', County: 'Jefferson', 'List Price': 100000 }), k1 = C.of(K).tax, k2 = C.of(K, 70000).tax;
+  assert.strictEqual(k1.yr, 1260); assert.strictEqual(k2.yr, 882); assert.ok(/your price of \$70,000/.test(k2.how)); assert.deepStrictEqual(k2.sale[0], 'resets to your price'); assert.strictEqual(Math.round(70000 * k1.by.per + k1.by.add), k2.yr);
+  var G = lead({ 'Lead ID': 'g1', State: 'GA', County: 'DeKalb', City: 'Stone Mountain', 'List Price': 214900 }), rg = { val: 180000, mills: 43.5, town: 'UNINCORPORATED', src: 'x' };
+  [150000, 214900, 400000].forEach(function (p) { var t = C.tax(G, rg, p); assert.ok(Math.abs(Math.min(p, t.by.cap) * t.by.per + t.by.add - t.yr) < 1, 'the calculator and the tax agree at ' + p); });
+  assert.strictEqual(C.tax(L, { val: 23520, land: 480.5, fees: 0, credit: 0, src: 'x' }, 9000).yr, C.tax(L, { val: 23520, land: 480.5, fees: 0, credit: 0, src: 'x' }).yr, 'a price does not move an Ohio bill');
+  // Reading ahead: active homes one at a time, once
+  var asked = []; C.api.pause = 1; C.api.file = null; rows = []; global.fetch = (function (f) { return function (u) { asked.push(u); return f(u); }; })(global.fetch);
+  var ahead = [1, 2, 3].map(function (i) { return lead({ 'Lead ID': 'ah' + i, Address: i + ' Elm St', City: 'Canton', State: 'OH', County: 'Stark', ZIP: '44702' }); });
+  C.ahead(ahead); await new Promise(function (r) { setTimeout(r, 200); }); assert.strictEqual(asked.length, 3); assert.ok(ahead.every(function (l) { return C.of(l).looked; }));
+  console.log('Bill, fee and back tax checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

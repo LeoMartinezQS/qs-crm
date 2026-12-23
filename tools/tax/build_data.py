@@ -5,12 +5,13 @@ Every source is a file the government itself offers for download, free and witho
   - Montgomery County, OH: Treasurer's daily tax roll (go.mcohio.org).
   - Summit County, OH: Fiscal Office data downloads (fiscaloffice.summitoh.net), refreshed every few weeks.
   - Alabama: Department of Revenue list of land sold to the state for unpaid taxes (Jefferson and Montgomery).
+  - Louisville, KY: County Clerk's legal notice of unpaid tax bills (jeffersoncountyclerk.org), once a year in the summer.
 
-No names are kept: only the parcel number, the bill, the fees on it and what is owed. Elkhart also keeps the street
-address, because that county has no open map to look the parcel up on.
+No names are kept: only the parcel number, the bill, the fees on it and what is owed. Louisville and the Indiana counties
+marked "address" also keep the street address, because those places have no open map to look the parcel up on.
 
-Usage: python tools/tax/build_data.py [in] [oh] [al]   (all three when none is named)
-Runs weekly in GitHub Actions (.github/workflows/tax-data.yml). needs pdftotext (poppler-utils) for Alabama.
+Usage: python tools/tax/build_data.py [in] [oh] [al] [ky]   (all when none is named)
+Runs weekly in GitHub Actions (.github/workflows/tax-data.yml). needs pdftotext (poppler-utils) for Alabama and Louisville.
 """
 import collections, csv, datetime, html, http.cookiejar, io, json, os, re, statistics, subprocess, sys, tempfile, urllib.parse, urllib.request, zipfile
 
@@ -68,7 +69,10 @@ def save_parts(folder, head, rows):
 # ---------------------------------------------------------------- Indiana
 GATE = "https://gateway.ifionline.org/public/download.aspx"
 # code: (folder, which parcel number the CRM's county record carries)
-INDIANA = {"82": ("in82", "state"), "49": ("in49", "local"), "02": ("in02", "state"), "20": ("in20", "address")}
+INDIANA = {"82": ("in82", "state"), "49": ("in49", "local"), "02": ("in02", "state"), "20": ("in20", "address"),
+           "15": ("in15", "address"), "22": ("in22", "address"), "29": ("in29", "address"), "32": ("in32", "address"), "41": ("in41", "address"), "55": ("in55", "address"),
+           # St. Joseph is a year behind here and its own map has the bill, so only what was owed is kept
+           "71": ("in71", "owed")}
 
 
 def in_file(county, year):
@@ -121,6 +125,12 @@ def indiana():
                 # Allen County's own map runs behind, so its rows carry the value billed on too
                 rows[pid] = row + [int(av)] if county == "02" else row
         head = {"y": year + 1}
+        if kind == "owed":
+            owed = {k: r[3] for k, r in rows.items() if r[3] > 0}
+            assert len(rows) > 50000, "The St. Joseph file could not be read"
+            save(folder + "/back.json", dict(head, on=str(year + 1), d=owed))
+            print(folder, len(owed), "of", len(rows), "owed")
+            continue
         if kind != "address":
             save_parts(folder, head, rows)
             continue
@@ -255,9 +265,42 @@ def alabama():
     save("al/back.json", {"on": on, "d": out})
 
 
+# ---------------------------------------------------------------- Kentucky
+CLERK = "https://www.jeffersoncountyclerk.org"
+
+
+def louisville():
+    """Unpaid bills the clerk advertises before the yearly sale. A few kinds of bill are held back from it, so a home that is not listed is not proven clear."""
+    local = os.environ.get("KY_LIST")  # a saved copy of the same PDF
+    if local:
+        blob = open(local, "rb").read()
+    else:
+        page = get(CLERK + "/Legal-Records/Jefferson-County-Delinquent-Property-Listing", 60).decode("utf8", "replace")
+        link = re.search(r'href="([^"]*eligible-bills-real-estate[^"]*\.pdf)"', page)
+        assert link, "The Louisville list is not on the clerk's page"
+        blob = get(urllib.parse.urljoin(CLERK, html.unescape(link[1])))
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(blob)
+        f.flush()
+        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, check=True).stdout
+    homes, years = collections.defaultdict(float), collections.Counter()
+    for l in text.splitlines():
+        m = re.match(r"\s*([0-9A-Z]{14})\s+(\d{10,15})\s+(.*?)\s+(20\d\d)\s+\$([\d,]+\.\d\d)\s*$", l)
+        if not m:
+            continue
+        a = re.search(r"\s{2,}(\d+ \S.*)$", m[3])
+        if a:
+            homes[re.sub(r"\s+", " ", a[1])] += float(m[5].replace(",", ""))
+            years[m[4]] += 1
+    print("ky", len(homes), dict(years))
+    assert len(homes) > 1000, "The Louisville list could not be read"
+    # [street address, unpaid]
+    save("ky/back.json", {"y": int(years.most_common(1)[0][0]), "d": [[a, money(v)] for a, v in sorted(homes.items())]})
+
+
 if __name__ == "__main__":
-    want = sys.argv[1:] or ["in", "oh", "al"]
-    jobs = [f for k, f in (("in", indiana), ("oh", dayton), ("oh", akron), ("al", alabama)) if k in want]
+    want = sys.argv[1:] or ["in", "oh", "al", "ky"]
+    jobs = [f for k, f in (("in", indiana), ("oh", dayton), ("oh", akron), ("al", alabama), ("ky", louisville)) if k in want]
     failed = 0
     for job in jobs:
         try:
