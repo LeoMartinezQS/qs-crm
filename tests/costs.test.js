@@ -194,10 +194,18 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   C.api.geo = function () { return Promise.resolve({ countyName: 'Ingham County', place: { kind: 'city', basename: 'Lansing' }, cousub: { name: 'Lansing city' }, schools: ['Lansing Public School District'], lat: 42, lon: -84 }); };
   rows = [{ PROPADDRNU: '2905', PROPSTREET: 'FIELDING DR', PROPCITY: 'LANSING', PROPZIP: '48911', SCHOOLDIST: '33020', HOMESTEAD: 100, MBORSEV: 50000, MBORTAX_0: 40000, PARCELNUM: 'p' }]; a = await C.recheck(lead({ 'Lead ID': 'in9', Address: '2905 Fielding Dr', City: 'Lansing', State: 'MI', ZIP: '48911', County: 'Ingham' }));
   assert.strictEqual(row(a, 'Last full bill').tag, 'About $' + Math.round(a.tax.yr * .8 - .018 * 1.01 * 40000).toLocaleString()); assert.strictEqual(row(a, 'Back taxes').tag, 'Not confirmed');
-  C.api.geo = null; files['data/tax/ky/back.json'] = { y: 2025, d: [['1104 BARRET AVE', 3619.24], ['2123 DOROTHY AVE Apt 2', 3346.28]] };
+  C.api.geo = C.api.bill = null; files['data/tax/ky/back.json'] = { y: 2025, d: [['1104 BARRET AVE', 3619.24], ['2123 DOROTHY AVE Apt 2', 3346.28]] };
   var ky = function (id, ad) { return lead({ 'Lead ID': id, Address: ad, City: 'Louisville', State: 'KY', ZIP: '40204', County: 'Jefferson' }); };
   a = await C.recheck(ky('ky1', '1104 Barret Avenue')); assert.strictEqual(row(a, 'Back taxes').tag, '$3,619 owed'); assert.strictEqual(row(a, 'Last full bill').tag, 'Not confirmed');
   a = await C.recheck(ky('ky2', '2123 Dorothy Ave')); assert.strictEqual(row(a, 'Back taxes').ok, null, 'a unit is not the house, and not on the list is not proof');
+  // Louisville: the clerk's own search comes first, one address at a time
+  var askd = '', late = []; C.api.bill = function (c, id) { askd = c + ' ' + id; return Promise.resolve({ rows: late }); };
+  late = [['820 S 31ST ST', 2023, 1592.58, 'Delinquent', 'None', 55800], ['820 S 31ST ST', y - 1, 1224.49, 'Delinquent', 'None', 55800], ['820 S 31ST ST', 2014, 0, 'Paid', 'None', 26330], ['1820 S 31ST ST', 2020, 999, 'Delinquent', 'None', 1], ['820 R S 31ST ST', 2020, 999, 'Delinquent', 'None', 1], ['820 S 31ST ST', 2012, 0, 'Sold', 'Assigned', 9]];
+  a = await C.recheck(ky('ky3', '820 S 31st St')); assert.strictEqual(askd, 'louisville 820 S 31ST'); assert.strictEqual(row(a, 'Back taxes').tag, '$2,817 owed'); assert.ok(/for 2023 and .*bought the unpaid 2012 bill/.test(row(a, 'Back taxes').text)); assert.strictEqual(row(a, 'Last full bill').tag, 'About $703');
+  late = late.slice(5); a = await C.recheck(ky('ky4', '820 S 31st St')); assert.strictEqual(row(a, 'Back taxes').tag, 'Lien sold'); assert.ok(/but a private company bought the unpaid 2012 bill and is still owed\. The/.test(row(a, 'Back taxes').text));
+  late = [['2523 SAINT XAVIER ST', 2024, 0, 'Paid', 'None', 0]]; a = await C.recheck(ky('ky5', '2523 St Xavier St')); assert.strictEqual(askd, 'louisville 2523 SAINT XAVIER'); assert.strictEqual(row(a, 'Back taxes').tag, 'None');
+  late = []; a = await C.recheck(ky('ky6', '3026 Grand Ave')); assert.strictEqual(row(a, 'Back taxes').tag, 'None found'); assert.strictEqual(row(a, 'Last full bill').tag, 'Not confirmed');
+  C.api.bill = function () { return Promise.reject(new Error('down')); }; a = await C.recheck(ky('ky7', '1104 Barret Ave')); assert.strictEqual(row(a, 'Back taxes').tag, '$3,619 owed', 'falls back to the printed list'); C.api.bill = null;
   assert.ok(!/by hand|look up|ask the/i.test(require('fs').readFileSync(require('path').join(__dirname, '../costs.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')), 'no chores');
   // Elkhart comes from the state's bill file alone
   global.fetch = function (u) { assert.strictEqual(u, 'data/tax/in20/23.json'); return Promise.resolve({ ok: true, json: function () { return Promise.resolve([{ a: '223 W BEARDSLEY', z: '46514', id: '200605132009000012', v: 177400, r: 0.020198, b: [3583.18, 0, 0, 0], y: 2026 }]); } }); };

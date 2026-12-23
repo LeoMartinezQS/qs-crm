@@ -405,7 +405,7 @@
   }
   /* Counties whose bill pages the CRM cannot read, and why. The box then works the bill out and says so: it never sends the person to look it up */
   var ASK = { 'AL|Jefferson': 'Jefferson County blocks automatic reading of its bills', 'AL|Montgomery': 'Montgomery County does not publish its bills', 'OH|Lucas': 'Lucas County gives its bills only to people with an account', 'OH|Summit': 'Akron\'s bills are not in the county\'s open files until January', 'OH|Stark': 'Stark County limits how many bills can be read',
-    'KY|Jefferson': 'Louisville does not let the CRM read its bills', 'MI|Ingham': 'Lansing area bills are behind a check that only a person can pass', 'MI|Eaton': 'Eaton County bills are behind a check that only a person can pass', 'GA|Fulton': 'Fulton County does not publish its bills', 'IN|St. Joseph': 'St. Joseph County does not publish unpaid taxes' };
+    'KY|Jefferson': 'Louisville only shows bills that were paid late', 'MI|Ingham': 'Lansing area bills are behind a check that only a person can pass', 'MI|Eaton': 'Eaton County bills are behind a check that only a person can pass', 'GA|Fulton': 'Fulton County does not publish its bills', 'IN|St. Joseph': 'St. Joseph County does not publish unpaid taxes' };
   /* The bill the owner has now, worked out from the county's value and rate. null when the record cannot say */
   function guessBill(L, rec, t) {
     var st = up(L.State), yr = t.yr, own = 'If the owner lives there, their own bill is lower.';
@@ -417,8 +417,31 @@
     return yr > 0 ? { yr: Math.round(yr), own: own } : null;
   }
   function price0(L) { return +L['List Price'] || Infinity; }
-  /* Louisville has no open map, but the county clerk prints every unpaid bill before the yearly sale */
-  var LISTED = { 'KY|Jefferson': function (L) { var a = parseAddr(L.Address); return !a || /\b(apt|unit|ste|#)\b|#/i.test(L.Address) ? Promise.resolve(null) : file('ky/back').then(function (f) { if (!f.y) { delete FILES['ky/back']; throw new Error('no list'); } return { y: f.y, owed: f.d.filter(function (r) { return !/ (apt|unit|trlr|lot|ste)\b/i.test(r[0]) && sameAddr(a, parseAddr(r[0])); }).reduce(function (s, r) { return s + r[1]; }, 0) }; }); } };
+  /* Louisville has no open map. The county clerk's public search has every tax bill that came to it late since 2012; when it does not answer, the list
+     it prints before the yearly sale of unpaid bills is used, which leaves out much of the West End. Bills not late yet are at the sheriff and in neither. */
+  var CLERK = 'https://cclix.us/public/DTAX/Bills/Search/5757CB5C-F99E-4B82-B827-EE99E72281C5', PRINTED = 'https://www.jeffersoncountyclerk.org/Legal-Records/Jefferson-County-Delinquent-Property-Listing';
+  var UNIT = /\b(apt|unit|trlr|lot|ste)\b|#/i;
+  var LISTED = { 'KY|Jefferson': function (L) {
+    var a = parseAddr(L.Address); if (!a || UNIT.test(L.Address)) return Promise.resolve(null);
+    function mine(ad) { return !UNIT.test(ad) && sameAddr(a, parseAddr(ad)); }
+    var ask = a.no + ' ' + (a.dir ? a.dir + ' ' : '') + a.name.replace(/^ST /, 'SAINT ');
+    return (API.bill ? API.bill('louisville', ask) : Promise.reject(new Error('off'))).then(function (b) {
+      if (!b || !Array.isArray(b.rows)) throw new Error('no answer');
+      var m = b.rows.filter(function (r) { return mine(r[0]); }), late = m.filter(function (r) { return r[2] > 0; }), top = m.reduce(function (t, r) { return r[5] > 0 && (!t || r[1] > t[1]) ? r : t; }, null);
+      function years(l) { return l.map(function (r) { return r[1]; }).sort().filter(function (y, i, all) { return all.indexOf(y) === i; }); }
+      return { any: m.length > 0, owed: late.reduce(function (s, r) { return s + r[2]; }, 0), years: years(late), sold: years(m.filter(function (r) { return /^sold$/i.test(r[3]) && /^assigned$/i.test(r[4]) && !(r[2] > 0); })), val: top ? top[5] : 0, valYear: top ? top[1] : 0 };
+    }).catch(function () {
+      return file('ky/back').then(function (f) { if (!f.y) { delete FILES['ky/back']; throw new Error('no list'); } return { y: f.y, owed: f.d.filter(function (r) { return mine(r[0]); }).reduce(function (s, r) { return s + r[1]; }, 0) }; });
+    });
+  } };
+  function span(y) { return y.length < 3 ? y.join(' and ') : y.length === y[y.length - 1] - y[0] + 1 ? y[0] + ' to ' + y[y.length - 1] : y.slice(0, -1).join(', ') + ' and ' + y[y.length - 1]; }
+  function lateRow(add, l) {
+    if (l.y) return add('Back taxes', l.owed > 0 ? false : null, l.owed > 0 ? money(l.owed) + ' owed' : 'Not on the unpaid list', l.owed > 0 ? 'The county clerk listed ' + money(l.owed) + ' unpaid on this home before the July ' + (l.y + 1) + ' sale of unpaid bills. ' + PAYOFF : 'The county clerk\'s ' + (l.y + 1) + ' list of unpaid bills does not have this home. Bills held back from that sale, and bills due since, would not show.', PRINTED, 'Jefferson County Clerk');
+    var sold = l.sold.length ? ' A private company bought the unpaid ' + span(l.sold) + ' bill' + (l.sold.length > 1 ? 's' : '') + ' and is still owed on top of that. The title company gets that amount.' : '', next = ' The newest bill reaches the clerk only if it is still unpaid in mid April.';
+    if (l.owed > 0) add('Back taxes', false, money(l.owed) + ' owed', money(l.owed) + ' is unpaid at the county clerk today, for ' + span(l.years) + '. Have it paid off at closing.' + sold, CLERK, 'Jefferson County Clerk');
+    else if (sold) add('Back taxes', false, 'Lien sold', 'Nothing is owed to the clerk, but a' + sold.slice(2).replace(' on top of that', ''), CLERK, 'Jefferson County Clerk');
+    else add('Back taxes', l.any ? true : null, l.any ? 'None' : 'None found', (l.any ? 'Every late bill the county clerk has had on this home since 2012 is settled.' : 'The county clerk shows no late bill on this home since 2012.') + next, CLERK, 'Jefferson County Clerk');
+  }
   /* Reads the county record again, right now, and tests the figure a second way. Resolves to { tax, ins, rows, level }.
      level: ok = two checks agree, one = one official source, bad = they disagree, est = no official record. */
   function recheck(L) {
@@ -431,12 +454,13 @@
       var ask = ASK[seat] || '', here = !!rec && (county || rec.bill > 0);
       if (here && rec.bill > 0) add('Last full bill', true, money(rec.bill), money(rec.bill) + (rec.year ? ' for ' + (up(L.State) === 'IN' ? 'bills paid in ' : '') + rec.year : '') + (rec.other >= 1 ? ', with ' + money(rec.other) + (oneTime(rec) ? ' of special charges' : ' of flat fees') + ' in it' : rec.feeList && rec.feeList.length ? ', with ' + money(rec.feeList.reduce(function (s, f) { return s + f[1]; }, 0)) + ' of flat fees in it' : rec.land && rec.fees >= 1 ? ', with ' + money(rec.fees) + ' of flat fees and charges in it' : '') + '. ' + (rec.own || rec.owner || rec.credit > 1 ? 'The seller gets a live-in owner\'s discount that a landlord does not.' : 'This is what the owner pays today.'), rec.billPage || rec.page, rec.billSrc || rec.src);
       else if (ask || rec && rec.page) {
-        var why = (rec && rec.gap ? 'The bill page did not answer this time' : ask || 'This county\'s record does not show the bill') + '.', real = lb || (bot.tax_src === 'bill' && bot.tax_mo > 0 ? { b: bot.tax_mo * 12 } : null), g0 = county ? guessBill(L, rec, t) : null;
+        var why = (rec && rec.gap ? 'The bill page did not answer this time' : ask || 'This county\'s record does not show the bill') + '.', real = lb || (bot.tax_src === 'bill' && bot.tax_mo > 0 ? { b: bot.tax_mo * 12 } : null), g0 = county ? guessBill(L, rec, t) : null, v0 = listed && listed.valYear >= new Date().getFullYear() - 2 && listed.val * t.yr / price0(L);
         if (real) add('Last full bill', true, money(real.b), money(real.b) + (real.y ? ' for ' + real.y : '') + ', from the Realtor.com property record. ' + why);
         else if (g0) add('Last full bill', null, 'About ' + money(g0.yr), 'About ' + money(g0.yr) + ', worked out from the county\'s own value and tax rate. ' + why + (g0.own ? ' ' + g0.own : ''), rec.page, rec.src);
+        else if (v0 > 0) add('Last full bill', null, 'About ' + money(v0), 'About ' + money(v0) + ', worked out from the county\'s ' + listed.valYear + ' value of ' + money(listed.val) + ' and the usual tax rate. ' + why, CLERK, 'Jefferson County Clerk');
         else add('Last full bill', null, 'Not confirmed', why + ' The yearly tax below does not depend on it.');
       }
-      if (listed) add('Back taxes', listed.owed > 0 ? false : null, listed.owed > 0 ? money(listed.owed) + ' owed' : 'Not on the unpaid list', listed.owed > 0 ? 'The county clerk listed ' + money(listed.owed) + ' unpaid on this home before the July ' + (listed.y + 1) + ' sale of unpaid bills. ' + PAYOFF : 'The county clerk\'s ' + (listed.y + 1) + ' list of unpaid bills does not have this home. Bills held back from that sale, and bills due since, would not show.', 'https://www.jeffersoncountyclerk.org/Legal-Records/Jefferson-County-Delinquent-Property-Listing', 'Jefferson County Clerk');
+      if (listed) lateRow(add, listed);
       else if (here || rec && (rec.back != null || rec.sold !== undefined)) backRow(add, rec, ask); else if (ask) backRow(add, {}, ask);
       if (county) add('Tax after you buy', down ? null : true, down ? 'Saved copy' : 'Read just now', rec.src + (rec.id ? ', parcel ' + rec.id : '') + '. ' + money(t.yr) + ' a year after you buy: ' + t.how + '.' + (down ? ' The county site did not answer this time.' : ''), rec.page);
       else add('Tax after you buy', null, 'Estimate', (down ? 'The county site did not answer. Try again in a few minutes.' : !src ? 'This county has no free record the CRM can read.' : o.none === 'unit' ? 'Units are not looked up one by one.' : rec ? 'The record found does not look like this home, so it is not used.' : 'No single record matched this address for certain.') + ' ' + money(t.yr) + ' a year is worked out from ' + t.how + '.');
