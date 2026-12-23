@@ -84,6 +84,27 @@ near(C.tax(lead({ State: 'MD', County: 'Baltimore City', City: 'Baltimore' }), b
 near(C.tax(lead({ State: 'MD', County: 'Wicomico', City: 'Fruitland' }), by('md').read({ NFMTTLVL: 388000, JURSCODE: 'WICO', DESCTOWN: 'WICO Fruitland' })).yr, 3880 * (.7799 + .92 + .112), 1);
 near(C.tax(lead({ State: 'MD', County: "Prince George's", City: 'Bowie' }), by('md').read({ NFMTTLVL: 100000, JURSCODE: 'PRIN', DESCTOWN: null })).yr, 1486, 1);
 
+// Fort Wayne: 2% cap plus the Fort Wayne school levy. A home outside the city pays the plain local rate.
+var alL = lead({ State: 'IN', County: 'Allen', City: 'Fort Wayne', 'List Price': 100000, 'Value Est': 100000 }), alr = function (u) { return by('allen').read({ TaxingUnit: u, TotalAV: 100000, ParcelNumber: 'p' }); };
+near(C.tax(alL, alr('074 FT WAYNE WAYNE (91-95)')).yr, 2000 + 266.3 * .88, 1); near(C.tax(alL, alr('070 FORT WAYNE ADAMS EACS (65)')).yr, 2000, 1); near(C.tax(alL, alr('049 LAKE (18)')).yr, 1752.9 * .88, 1);
+// Michigan by city or township and school district, plus the 1% collection fee. The state's own estimator says 80.8934 for Lansing and 83.0062 for Detroit.
+var mi = function (c, at) { return Math.round(C.tax(lead({ State: 'MI', County: c, City: 'X', 'List Price': 200000, 'Value Est': 200000 }), { sev: 100000, at: at }).yr) / 100; };
+near(mi('Ingham', { city: 'Lansing', unit: 'Lansing city', schools: ['Lansing Public School District'] }), 80.89, .01); near(mi('Wayne', { city: 'Detroit', unit: 'Detroit city', schools: ['Detroit City School District'] }), 83.01, .01);
+near(mi('Ingham', { city: '', unit: 'Delhi charter township', schools: ['Holt Public Schools'] }), 68.5646 * 1.01, .01); near(mi('Ingham', { city: 'Webberville', unit: 'Leroy township', schools: ['Webberville Community Schools'] }), 76.2024 * 1.01, .01);
+near(mi('Eaton', { unit: 'Delta Charter Township', schools: ['Waverly Community Schools'] }), 59.3419 * 1.01, .01); near(mi('Eaton', { unit: 'Village of Bellevue', schools: ['Bellevue Community Schools'] }), 61.4579 * 1.01, .01); near(mi('Eaton', { unit: 'City of Lansing', schools: ['Holt Public Schools'] }), 80.234 * 1.01, .01);
+near(mi('Ingham', { city: '', unit: 'Lansing charter township', schools: ['East Lansing School District'] }), 69.2418 * 1.01, .01);
+near(mi('Macomb', { city: 'St. Clair Shores', unit: 'St. Clair Shores city', schools: ['Lakeview Public Schools (Macomb)'] }), 65.6075 * 1.01, .01); near(mi('Macomb', { city: 'Warren', unit: 'Warren city', schools: ['Warren Woods Public Schools'] }), 71.1489 * 1.01, .01);
+// Texas: county + county-wide districts + city + schools (+ college, water and fire district). Units on the home's own record add up the same way.
+var tx = function (c, rec) { return C.tax(lead({ State: 'TX', County: c, City: 'X', 'List Price': 200000, 'Value Est': 200000 }), rec); }, sa = { none: 'no-source', at: { county: 'Bexar', city: 'San Antonio', unit: '', schools: ['Northside Independent School District'] } };
+assert.strictEqual(tx('Bexar', sa).kind, 'rate'); assert.ok(tx('Bexar', sa).yr > 4200 && tx('Bexar', sa).yr < 5200, tx('Bexar', sa).yr); assert.strictEqual(tx('Bexar', null).kind, 'area');
+var fbx = by('fortbend').read({ TOTALVALUE: 249254, TAXUNITS: 'C09,D01,G01,J07,M27,S07,CAD' }); near(tx('Fort Bend', fbx).yr, 2492.54 * (.570825 + .01 + .412 + .096183 + .127 + .9869), 2); assert.strictEqual(tx('Fort Bend', fbx).acc, 95);
+assert.ok(tx('Fort Bend', by('fortbend').read({ TOTALVALUE: 249254, TAXUNITS: 'C09,D01,G01,M999,S07' })).acc < 90); assert.strictEqual(by('fortbend').read({ TOTALVALUE: 1, TAXUNITS: 'CAD' }).units, null);
+near(tx('Williamson', by('wilco').read({ PRVASSDVAL: 300000, CNTASSDVAL: 0, CVTTXCD: 'CAD,GWI,RFM,CRR,SRR,J01,W09' })).yr, 3000 * (.369447 + .044329 + .372 + .8931 + .1034 + .017), 2);
+var hs = { val: 200000, at: { county: 'Harris', city: '', unit: '', schools: ['Cypress-Fairbanks Independent School District'] }, water: ['HARRIS COUNTY MUD 044'], fire: ['HC ESD 9 (FIRE)'] }, hs0 = Object.assign({}, hs, { water: [], fire: [] }); near(tx('Harris', hs).yr - tx('Harris', hs0).yr, 2000 * (.28 + .0388), 2); assert.ok(tx('Harris', Object.assign({}, hs, { water: ['NOT A KNOWN MUD'] })).acc <= 80);
+// Georgia: the sale price times the rate of the city, or of the county outside the cities.
+var gx = function (c, city) { return C.tax(lead({ State: 'GA', County: c, City: 'X', 'List Price': 200000, 'Value Est': 250000 }), { none: 'no-source', at: { county: c, city: city, unit: '', schools: [] } }); };
+near(gx('Chatham', 'Savannah').yr, 80 * (28.789 + 11.749), 1); near(gx('Chatham', '').yr, 80 * (28.789 + 6.502), 1); near(gx('Muscogee', 'Columbus').yr, 80 * 39.145, 1); assert.ok(gx('Gwinnett', 'Duluth').acc < gx('Gwinnett', '').acc);
+
 // Every figure says how accurate it is: high with a county record, lower without one, never 100 unless Leo typed it.
 [C.tax(ca, { val: 51400, net: 45.132 }), C.tax(ca, null), C.tax(lead({ State: 'TX', County: 'Bexar', City: 'San Antonio' }), null)].forEach(function (x) { assert.ok(x.acc >= 50 && x.acc < 100, 'acc ' + x.acc); });
 assert.ok(C.tax(ca, { val: 51400, net: 45.132 }).acc > C.tax(ca, null).acc); assert.ok(C.ins(lead()).acc >= 50 && C.ins(lead()).acc < 100);
