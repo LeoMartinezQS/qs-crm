@@ -1,0 +1,75 @@
+name: Call recorder
+on:
+  push:
+    paths: ['recorder/**', '.github/workflows/recorder.yml']
+permissions:
+  contents: read
+concurrency:
+  group: recorder-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2 | tar xj
+          pip install -q piper-tts numpy
+          python recorder/Tests/make_test_call.py vits-piper-en_US-libritts_r-medium recorder/Tests/call.txt voices
+      - uses: actions/upload-artifact@v4
+        with: { name: voices, path: voices }
+
+  windows:
+    needs: voices
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/download-artifact@v4
+        with: { name: voices, path: voices }
+      - name: Rules
+        run: dotnet run --project recorder/Tests
+      - name: Build the program
+        run: |
+          dotnet publish recorder/App -c Release -o out/app
+          dotnet publish recorder/FakeCall -c Release -o out/fake
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Select-Object -Last 3
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DApp=$pwd\out\app" /DVersion=1.0.${{ github.run_number }} "/O$pwd\out" recorder\Installer\setup.iss
+          Get-ChildItem out\*.exe
+          Start-Process out\QuickSellCallRecorderSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Get-Item "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: out/*.exe }
+      - uses: actions/cache@v4
+        with: { path: model, key: parakeet-v2-int8 }
+      - name: Pretend sound card
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Real program, pretend Quo calls
+        shell: pwsh
+        run: |
+          $h = "$env:TEMP\qs-recorder-test"; New-Item -ItemType Directory -Force $h | Out-Null
+          if (Test-Path model\silero_vad.onnx) { Copy-Item model "$h\model" -Recurse }
+          dotnet run --project recorder/Tests -- model "$h\model"
+          if (!(Test-Path model)) { Copy-Item "$h\model" model -Recurse }
+          dotnet run --project recorder/Tests -- windows "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe" "$pwd\out\fake\Quo.exe" "$pwd\voices" "$pwd\pictures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: pictures, if-no-files-found: ignore }
+
+  summaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { model: ['qwen3:4b', 'gemma3:4b', 'llama3.2:3b'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: sleep 3; dotnet run --project recorder/Tests -- summary "${{ matrix.model }}"

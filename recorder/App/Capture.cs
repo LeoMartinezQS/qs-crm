@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace QuickSell.Recorder.App;
+
+/// <summary>Records one side to its own file while the call runs, and opens the sound again if it drops.</summary>
+sealed class Side : IDisposable
+{
+    static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+    readonly SideWriter file;
+    readonly Func<Task<WasapiRecorder>> open;
+    readonly long zero;
+    readonly string name;
+    WasapiRecorder? rec;
+    Downsampler down = new();
+    float[] mono = [];
+    volatile float level;
+    long loudAt;
+    volatile bool closing, broken;
+    public bool Broken => broken;
+    public string? Trouble { get; private set; }
+
+    public Side(string path, string name, long zero, Func<Task<WasapiRecorder>> open) { file = new SideWriter(path); (this.name, this.zero, this.open) = (name, zero, open); }
+
+    /// <summary>How loud it is now, 0 to 1, for the bar in the recording window.</summary>
+    public float Level => Stopwatch.GetElapsedTime(Interlocked.Read(ref loudAt)).TotalSeconds > 0.3 ? 0 : level;
+    /// <summary>True when somebody spoke on this side in the last second.</summary>
+    public bool Talking => Stopwatch.GetElapsedTime(Interlocked.Read(ref talkedAt)).TotalSeconds < 1;
+    long talkedAt;
+
+    public async Task Start()
+    {
+        var r = await open();
+        var d = down = new Downsampler();
+        r.DataAvailable += (data, flags, _, qpc) => Take(d, data, flags, qpc);
+        r.RecordingStopped += (_, e) =>
+        {
+            if (closing) return;
+            Trouble = e.Exception?.Message ?? "it stopped by itself";
+            broken = true;
+        };
+        rec = r;
+        broken = false;
+        r.StartRecording();
+    }
+
+    public async Task Restart()
+    {
+        closing = true;
+        try { rec?.Dispose(); } catch (COMException) { }
+        closing = false;
+        await Start();
+        Log.Write($"The sound of {name} is back");
+    }
+
+    void Take(Downsampler d, ReadOnlySpan<byte> data, AudioClientBufferFlags flags, long qpc)
+    {
+        var f = MemoryMarshal.Cast<byte, float>(data);
+        var n = f.Length / 2;
+        if (n == 0) return;
+        if (mono.Length < n) mono = new float[n];
+        var peak = 0f;
+        if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(mono, 0, n);
+        else for (var i = 0; i < n; i++) { mono[i] = (f[2 * i] + f[2 * i + 1]) / 2; peak = Math.Max(peak, Math.Abs(mono[i])); }
+        /* Windows says when the sound was heard (in 100 ns). That keeps both sides in step. */
+        var now = Stopwatch.GetElapsedTime(zero).TotalSeconds;
+        var heard = (qpc - zero * (10_000_000.0 / Stopwatch.Frequency)) / 1e7 + n / 48000.0;
+        file.Write(d.Process(mono.AsSpan(0, n)), Math.Abs(heard - now) < 1 ? heard : now);
+        level = Math.Max(peak, level * 0.7f);
+        var t = Stopwatch.GetTimestamp();
+        Interlocked.Exchange(ref loudAt, t);
+        if (peak > 0.012f) Interlocked.Exchange(ref talkedAt, t);
+    }
+
+    public void PadTo(double seconds) => file.PadTo(seconds);
+
+    public void Dispose()
+    {
+        closing = true;
+        try { rec?.Dispose(); } catch (COMException) { }
+        file.Dispose();
+    }
+
+    public static Task<WasapiRecorder> Mic(string deviceId)
+    {
+        using var all = new MMDeviceEnumerator();
+        MMDevice? d = null;
+        try { if (deviceId != "") d = all.GetDevice(deviceId); } catch (COMException) { }
+        if (d is not { State: DeviceState.Active }) d = all.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
+        return Task.FromResult(new WasapiRecorderBuilder().WithDevice(d).WithSharedMode().WithFormat(Format).WithBufferLength(200).Build());
+    }
+
+    /// <summary>Only the sound of this program and its helpers.</summary>
+    public static Task<WasapiRecorder> App(uint pid) =>
+        new WasapiRecorderBuilder().WithProcessLoopback(pid, ProcessLoopbackMode.IncludeTargetProcessTree).WithFormat(Format).WithBufferLength(200).BuildAsync();
+
+    public static Task<WasapiRecorder> WholePc()
+    {
+        using var all = new MMDeviceEnumerator();
+        return Task.FromResult(new WasapiRecorderBuilder().WithDevice(all.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications)).WithLoopbackCapture().WithFormat(Format).WithBufferLength(200).Build());
+    }
+}
+
+/// <summary>Both sides of one call.</summary>
+sealed class Recording : IDisposable
+{
+    readonly long zero = Stopwatch.GetTimestamp();
+    readonly Side you;
+    Side them;
+    readonly Func<Side> wholePc;
+    string mic;
+    DateTime youRetry, themRetry;
+    public string Id { get; }
+    public bool WholePc { get; private set; }
+    /// <summary>What is wrong, in plain words. Empty when all is well.</summary>
+    public string Warning { get; private set; } = "";
+    public double Seconds => Stopwatch.GetElapsedTime(zero).TotalSeconds;
+    public float YouLevel => you.Level;
+    public float ThemLevel => them.Level;
+    public bool ThemTalking => them.Talking;
+
+    Recording(Store store, string id, uint pid, string deviceId)
+    {
+        Id = id;
+        mic = deviceId;
+        you = new Side(store.You(id), "your microphone", zero, () => Side.Mic(mic));
+        wholePc = () => new Side(store.Them(id), "the other person", zero, Side.WholePc);
+        WholePc = pid == 0;
+        them = WholePc ? wholePc() : new Side(store.Them(id), "the other person", zero, () => Side.App(pid));
+    }
+
+    /// <param name="pid">The calling app. 0 = no app known, so the sound of the whole computer is used.</param>
+    public static async Task<Recording> Start(Store store, string id, uint pid, string deviceId)
+    {
+        var r = new Recording(store, id, pid, deviceId);
+        try { await r.them.Start(); }
+        catch (Exception e) when (!r.WholePc)
+        {
+            Log.Error("The sound of the calling app alone could not be recorded, so everything you hear on this computer is recorded", e);
+            r.them.Dispose();
+            r.them = r.wholePc();
+            r.WholePc = true;
+            try { await r.them.Start(); } catch { r.Dispose(); throw; }
+        }
+        catch { r.Dispose(); throw; }
+        if (r.WholePc) r.Warning = "Everything you hear on this computer is being recorded. Close music and videos.";
+        try { await r.you.Start(); } catch { r.Dispose(); throw; }
+        return r;
+    }
+
+    /// <summary>Called a few times a second. Opens a side again when it dropped or when the app moved to another microphone.</summary>
+    public async Task Look(string? deviceId)
+    {
+        var moved = !string.IsNullOrEmpty(deviceId) && deviceId != mic;
+        if (moved) { mic = deviceId!; youRetry = default; Log.Write("The call moved to another microphone. Following it"); }
+        if ((you.Broken || moved) && DateTime.UtcNow > youRetry) youRetry = await Again(you, "Your microphone stopped. Trying to open it again.");
+        if (them.Broken && DateTime.UtcNow > themRetry) themRetry = await Again(them, "The other person's sound stopped. Trying to open it again.");
+    }
+
+    async Task<DateTime> Again(Side s, string plain)
+    {
+        try { await s.Restart(); Warning = WholePc ? "Everything you hear on this computer is being recorded. Close music and videos." : ""; }
+        catch (Exception e)
+        {
+            if (Warning != plain) Log.Error(plain, e);
+            Warning = plain;
+        }
+        return DateTime.UtcNow.AddSeconds(2);
+    }
+
+    public void Dispose()
+    {
+        var length = Seconds;
+        /* Both files get the same length, even when nobody spoke at the end. */
+        you.PadTo(length);
+        them.PadTo(length);
+        you.Dispose();
+        them.Dispose();
+    }
+}
