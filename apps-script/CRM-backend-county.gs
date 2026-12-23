@@ -11,7 +11,8 @@
  */
 var COUNTY_HOSTS = ['jccgis.jccal.org', 'gis.montgomeryal.gov', 'lcaudgis.co.lucas.oh.us', 'scgisa.starkcountyohio.gov', 'gis.cuyahogacounty.gov',
   'maps.lcauditor.com', 'maps.evansvillegis.com', 'gis.indy.gov', 'gis.southbendin.gov', 'dcgis.dekalbcountyga.gov', 'ca.dep.state.fl.us',
-  'services.arcgis.com', 'services1.arcgis.com', 'services2.arcgis.com', 'mdgeodata.md.gov', 'services3.arcgis.com', 'services8.arcgis.com', 'services9.arcgis.com'];
+  'services.arcgis.com', 'services1.arcgis.com', 'services2.arcgis.com', 'mdgeodata.md.gov', 'services3.arcgis.com', 'services8.arcgis.com', 'services9.arcgis.com',
+  'gis.mcassessor.maricopa.gov', 'maps2.dcgis.dc.gov', 'maps.lakecountyil.gov'];
 
 /** url = a map service query made by costs.js. Returns the matching records: [{attributes: {...}}]. */
 function countyGet(k, url) {

@@ -93,7 +93,8 @@ function geoParse(m) {
     tract: tr ? tr.GEOID : null, tractName: tr ? tr.NAME : '',
     place: inc ? { geoid: inc.GEOID, name: inc.NAME, basename: inc.BASENAME, kind: 'city' } :
            cdp ? { geoid: cdp.GEOID, name: cdp.NAME, basename: cdp.BASENAME, kind: 'cdp' } : null,
-    cousub: cs ? { geoid: cs.GEOID, name: cs.NAME } : null
+    cousub: cs ? { geoid: cs.GEOID, name: cs.NAME } : null,
+    schools: ['Unified School Districts', 'Secondary School Districts', 'Elementary School Districts'].map(function (k) { return (first(k) || {}).NAME; }).filter(Boolean)
   };
 }
 function geocode(L) {
