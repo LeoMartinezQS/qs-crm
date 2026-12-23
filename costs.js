@@ -1,0 +1,170 @@
+/* Taxes and insurance for every lead, worked out for a buyer AFTER the sale (not the seller's bill).
+   Tax:  1) the home's own county record, looked up live (free public map services), times the official rate;
+         2) if the county has no open record, the official local rate times the home's value;
+         3) if there is no local rate on file, the county or state average.
+         A bill typed in by Leo always wins.
+   Insurance is an estimate until there is a real quote. The rates live in cost-rates.js. */
+(function (root) {
+  'use strict';
+  var R = root.COST_RATES || (typeof require === 'function' ? require('./cost-rates.js') : {});
+  function num(x) { if (x === null || x === undefined || x === '') return null; x = +String(x).replace(/[$,]/g, ''); return isFinite(x) ? x : null; }
+  function up(s) { return String(s == null ? '' : s).toUpperCase().replace(/[.,'\u2019]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function title(s) { return String(s || '').toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); }
+  function county(L) { return String(L.County || '').replace(/\s+(county|parish)$/i, '').replace(/^Saint /i, 'St. ').replace(/^St /i, 'St. ').trim(); }
+  var IDX = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function pick(map, key) { if (!map) return null; var ix = IDX && IDX.get(map); if (!ix) { ix = {}; Object.keys(map).forEach(function (x) { ix[up(x)] = map[x]; }); if (IDX) IDX.set(map, ix); } var v = ix[up(key)]; return v === undefined ? null : v; }
+
+  /* ---------- address matching ---------- */
+  var SUF = { STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', BOULEVARD: 'BLVD', BLV: 'BLVD', CIRCLE: 'CIR', TERRACE: 'TER', TERR: 'TER', PARKWAY: 'PKWY', HIGHWAY: 'HWY', TRAIL: 'TRL', TR: 'TRL', WY: 'WAY', PIKE: 'PIKE', SQUARE: 'SQ', COVE: 'CV', LOOP: 'LOOP', ALLEY: 'ALY', RUN: 'RUN', PATH: 'PATH' };
+  var SUFV = {}; Object.keys(SUF).forEach(function (k) { SUFV[SUF[k]] = 1; });
+  var DIR = { NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', N: 'N', S: 'S', E: 'E', W: 'W', NE: 'NE', NW: 'NW', SE: 'SE', SW: 'SW' };
+  var ORD = { FIRST: '1ST', SECOND: '2ND', THIRD: '3RD', FOURTH: '4TH', FIFTH: '5TH', SIXTH: '6TH', SEVENTH: '7TH', EIGHTH: '8TH', NINTH: '9TH', TENTH: '10TH' };
+  function parseAddr(s) {
+    s = up(s).replace(/\s+(?:APT|UNIT|STE|SUITE|LOT|#)\s*\S+$/, '').replace(/\s*#\s*\S+$/, '');
+    s = s.replace(/^(\d+)\s*(?:&|AND|-)\s*(\d+)\s/, '$1-$2 ').replace(/\b(ST|STREET|AVE|AVENUE|PL|PLACE)\s+ENSLEY$/, '$1');
+    var t = s.split(' '), rng = /^(\d+)-(\d+)$/.exec(t[0]), alt = rng ? String(+rng[2]) : null, no = rng ? (t.shift(), rng[1]) : /^\d+$/.test(t[0]) ? t.shift() : null, dir = '', suf = '';
+    if (!no) return null;
+    no = String(+no);
+    if (t.length > 1 && DIR[t[0]] && !(t.length === 2 && (SUF[t[1]] || SUFV[t[1]]))) dir = DIR[t.shift()];
+    if (t.length > 1 && DIR[t[t.length - 1]]) dir = dir || DIR[t.pop()];
+    if (t.length > 1 && (SUF[t[t.length - 1]] || SUFV[t[t.length - 1]])) { suf = t.pop(); suf = SUF[suf] || suf; }
+    t = t.map(function (w) { return ORD[w] || (w === 'SAINT' ? 'ST' : w); });
+    return t.length ? { no: no, alt: alt, dir: dir, name: t.join(' '), suf: suf } : null;
+  }
+  /* "E 177th St" and the county's "E 177 ST" are the same street */
+  function bare(n) { return n.replace(/\b(\d+)(ST|ND|RD|TH)\b/g, '$1').replace(/ /g, ''); }
+  function sameAddr(a, b) {
+    return !!a && !!b && (a.no === b.no || a.no === b.alt || !!a.alt && a.alt === b.alt) && bare(a.name) === bare(b.name) && (!a.dir || !b.dir || a.dir === b.dir) && (!a.suf || !b.suf || a.suf === b.suf);
+  }
+  function exact(a, b) { return a.dir === b.dir && a.suf === b.suf; }
+  var WORD = {}; Object.keys(ORD).forEach(function (k) { WORD[ORD[k]] = k; });
+  /* Asks the county for the first word of the street, both ways it may be spelled (5TH / FIFTH, ST / SAINT) */
+  function like(field, pre, a) {
+    var w = a.name.split(' ')[0].replace(/[^A-Z0-9]/g, ''), o = [w.replace(/^(\d+)(ST|ND|RD|TH)$/, '$1')]; if (WORD[w]) o.push(WORD[w]); if (w === 'ST') o = [a.name.split(' ')[1] || 'ST'];
+    var q = o.map(function (x) { return field + " LIKE '" + pre + '%' + x.replace(/[^A-Z0-9]/g, '') + "%'"; }).join(' OR '); return o.length > 1 ? '(' + q + ')' : q;
+  }
+
+  /* ---------- county records ---------- */
+  var SRC = [
+    { id: 'jeffal', st: 'AL', county: 'Jefferson', name: 'Jefferson County, AL tax assessor', url: 'https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer/0', page: 'https://eringcapture.jccal.org/',
+      addr: 'ADDR_APR', out: 'ADDR_APR,ZIP,PrevParcelTotal,Cls,RecordYear,PARCELID', zip: 'ZIP', read: function (r) { return { val: num(r.PrevParcelTotal), id: r.PARCELID }; } },
+    { id: 'montal', st: 'AL', county: 'Montgomery', name: 'Montgomery County, AL revenue commissioner', url: 'https://gis.montgomeryal.gov/server/rest/services/Parcels/MapServer/0',
+      addr: 'PropertyAddr1', out: 'PropertyAddr1,RecordYear,TotalValue,AssessmentClass,ParcelNo', read: function (r) { return { val: num(r.TotalValue), year: r.RecordYear, id: up(r.ParcelNo) }; } },
+    { id: 'lucas', st: 'OH', county: 'Lucas', name: 'Lucas County, OH auditor', url: 'https://lcaudgis.co.lucas.oh.us/gisaudserver/rest/services/Hosted/Parcel_General_Land_Use_Classification_2025/FeatureServer/0', page: 'https://icare.co.lucas.oh.us/',
+      addr: 'property_address', out: 'property_address,parid', zipIn: true, read: function (r) { return { id: r.parid }; },
+      then: { url: 'https://lcaudgis.co.lucas.oh.us/gisaudserver/rest/services/Hosted/Parcel_Values_view/FeatureServer/3', where: function (x) { return "parid='" + String(x.id).replace(/\D/g, '') + "'"; }, out: 'parid,aprtot,taxyr', read: function (r) { return { val: num(r.aprtot), year: r.taxyr }; } } },
+    { id: 'summit', st: 'OH', county: 'Summit', name: 'Summit County, OH fiscal office', url: 'https://services3.arcgis.com/3Ukh5HzAdI6WZ3KP/arcgis/rest/services/TaxParcels_Viewer/FeatureServer/0', page: 'https://propertyaccess.summitoh.net/',
+      addr: 'SITEADDRESS', out: 'SITEADDRESS,CVTTXCD,CVTTXDSCRP,CNTASSDVAL,PARCELID', read: function (r) { var a = num(r.CNTASSDVAL); return { val: a === null ? null : Math.round(a / 0.35), mills: pick(R.summit, String(+r.CVTTXCD)), id: r.PARCELID }; } },
+    { id: 'stark', st: 'OH', county: 'Stark', name: 'Stark County, OH auditor', url: 'https://scgisa.starkcountyohio.gov/arcgis/rest/services/Auditor/StarkCountyParcels/MapServer/0', page: 'https://realestate.starkcountyohio.gov/',
+      addr: 'SITE_ADDRESS1', out: 'SITE_ADDRESS1,SITE_ADDRESS,TAXYR,EFFECTIVE_TAX_RATE,RESIDENTIAL_DISCOUNT,APPRAISED_TOTAL_VALUE,PIN', zipFrom: 'SITE_ADDRESS', read: function (r) { return { val: num(r.APPRAISED_TOTAL_VALUE), mills: num(r.EFFECTIVE_TAX_RATE), id: r.PIN }; } },
+    { id: 'cuyahoga', st: 'OH', county: 'Cuyahoga', name: 'Cuyahoga County, OH fiscal office', url: 'https://gis.cuyahogacounty.gov/server/rest/services/CCFO/Parcel_Fabric_Taxparcels/FeatureServer/0', page: 'https://myplace.cuyahogacounty.gov/',
+      addr: 'par_addr_all', out: 'par_addr_all,parcel_zip,cur_tax_year,certified_tax_total,gross_certified_total,net_tax_total,effective_rate,homestead_flag,rollback_flag,total_net_delq_balance,parcel_id', zip: 'parcel_zip', first: true,
+      read: function (r) { return { val: num(r.certified_tax_total), bill: num(r.net_tax_total), year: r.cur_tax_year, eff: num(r.effective_rate), back: num(r.total_net_delq_balance), owner: /^(y|1)/i.test(String(r.rollback_flag || r.homestead_flag || '')), id: r.parcel_id }; } },
+    { id: 'lorain', st: 'OH', county: 'Lorain', name: 'Lorain County, OH auditor', url: 'https://maps.lcauditor.com/hosting/rest/services/ParcelFabric/Ownership_Parcels_ISSG/MapServer/1', page: 'https://www.lorainauditor.gov/',
+      addr: 'Location_Address', out: 'Location_Address,Location_City_State_Zip,Tax_Year,Appraised_Total_100,Current_Tax,Parcel_Number', zipFrom: 'Location_City_State_Zip', read: function (r) { return { val: num(r.Appraised_Total_100), bill: num(r.Current_Tax), year: r.Tax_Year, id: r.Parcel_Number }; } },
+    { id: 'hamilton', st: 'OH', county: 'Hamilton', name: 'Hamilton County, OH auditor', url: 'https://services.arcgis.com/JyZag7oO4NteHGiq/arcgis/rest/services/Open_Data_Feature_Collection/FeatureServer/61', page: 'https://wedge.hcauditor.org/',
+      where: function (a) { return "ADDRNO='" + a.no + "' AND " + like('ADDRST', '', a); }, text: function (r) { return [r.ADDRNO, r.ADDRST, r.ADDRSF].join(' '); },
+      out: 'ADDRNO,ADDRST,ADDRSF,MKT_TOTAL_VAL,ANNUAL_TAXES,DELQ_TAXES,RED_25_FLAG,PARCELID', read: function (r) { return { val: num(r.MKT_TOTAL_VAL), bill: num(r.ANNUAL_TAXES), back: num(r.DELQ_TAXES), owner: r.RED_25_FLAG === 'Y', id: r.PARCELID }; } },
+    { id: 'vand', st: 'IN', county: 'Vanderburgh', name: 'Vanderburgh County, IN assessor', url: 'https://maps.evansvillegis.com/arcgis_server/rest/services/PROPERTY/PARCELS/MapServer/0', page: 'https://engage.xsoftinc.com/vanderburgh',
+      addr: 'prop_street', out: 'prop_street,prop_zip,tot_assess,StatePIN,TownshipName', zip: 'prop_zip', read: function (r) { return { val: num(r.tot_assess), rate: pick(R.inDistrict, 'Vanderburgh ' + String(r.StatePIN || '').slice(-3)), id: r.StatePIN }; } },
+    { id: 'marionin', st: 'IN', county: 'Marion', name: 'Marion County, IN assessor', url: 'https://gis.indy.gov/server/rest/services/MapIndy/MapIndyProperty/MapServer/10',
+      where: function (a) { return "STNUMBER='" + a.no + "' AND " + like('FULL_STNAME', '', a); }, text: function (r) { return r.STNUMBER + ' ' + r.FULL_STNAME; },
+      out: 'STNUMBER,FULL_STNAME,ZIPCODE,ASSESSORYEAR_TOTALAV,TAX_DISTRICT_ID,PARCEL_C', zip: 'ZIPCODE', read: function (r) { return { val: num(r.ASSESSORYEAR_TOTALAV), rate: pick(R.inDistrict, 'Marion ' + r.TAX_DISTRICT_ID), id: r.PARCEL_C }; } },
+    { id: 'ingham', st: 'MI', county: 'Ingham', name: 'Ingham County, MI equalization', url: 'https://services3.arcgis.com/ySzhFSJfYeginRjx/arcgis/rest/services/Ingham_County_Parcels_2025_view/FeatureServer/1',
+      where: function (a) { return "PROPADDRNU='" + a.no + "' AND " + like('PROPSTREET', '', a); }, text: function (r) { return [r.PROPADDRNU, r.PROPADDRDI || '', r.PROPSTREET].join(' '); },
+      out: 'PROPADDRNU,PROPADDRDI,PROPSTREET,PROPCITY,PROPZIP,SCHOOLDIST,HOMESTEAD,MBORSEV,MBORTAX_0,PARCELNUM', zip: 'PROPZIP', read: function (r) { return { sev: num(r.MBORSEV), taxable: num(r.MBORTAX_0), school: String(r.SCHOOLDIST || ''), city: up(r.PROPCITY), year: 2025, id: r.PARCELNUM }; } }
+  ];
+  function source(L) { var st = up(L.State), c = up(county(L)); return SRC.filter(function (s) { return s.st === st && (!s.county || up(s.county) === c); })[0] || null; }
+  function getJSON(url, ms) {
+    return new Promise(function (ok, no) { var t = setTimeout(function () { no(new Error('timeout')); }, ms || 15000);
+      fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) { clearTimeout(t); if (j.error) no(new Error(j.error.message || 'refused')); else ok(j.features || []); }, function (e) { clearTimeout(t); no(e); }); });
+  }
+  function qurl(u, where, out) { return u + '/query?f=json&returnGeometry=false&resultRecordCount=60&outFields=' + encodeURIComponent(out) + '&where=' + encodeURIComponent(where); }
+  /* Match on the address only when it is certain. Two different parcels that both fit = no match. */
+  function choose(s, rows, a, L) {
+    var zip = String(L.ZIP || '').slice(0, 5), hit = [];
+    rows.forEach(function (f) { var r = f.attributes || f, t = s.text ? s.text(r) : r[s.addr]; if (s.first || s.zipIn) t = String(t || '').split(',')[0]; var b = parseAddr(t); if (!sameAddr(a, b)) return;
+      var z = s.zip ? r[s.zip] : s.zipFrom ? (String(r[s.zipFrom] || '').match(/\b(\d{5})(?:[- ]\d{4})?\s*$/) || [])[1] : s.zipIn ? (String(r[s.addr]).match(/(\d{5})\s*$/) || [])[1] : null; z = String(z || '').slice(0, 5);
+      if (zip && /^\d{5}$/.test(z) && z !== '00000' && z !== zip) return; hit.push({ x: s.read(r), ex: exact(a, b) }); });
+    var e = hit.filter(function (h) { return h.ex; }); if (e.length) hit = e;
+    hit = hit.map(function (h) { return h.x; }); if (!hit.length) return null;
+    var k = {}; hit.forEach(function (x) { k[x.id || ''] = x; }); return Object.keys(k).length === 1 ? hit[0] : null;
+  }
+  function lookup(L) {
+    var s = source(L), a = parseAddr(L.Address);
+    if (!s) return Promise.resolve({ none: 'no-source' }); if (!a) return Promise.resolve({ none: 'no-match', src: s.name });
+    if (/\b(apt|unit|ste|#)\b|#/i.test(L.Address)) return Promise.resolve({ none: 'unit', src: s.name });
+    function ask(a) { return getJSON(qurl(s.url, s.where ? s.where(a, L) : like(s.addr, a.no + (a.alt ? '%' : ' '), a), s.out), 20000).then(function (rows) { return choose(s, rows, a, L); }); }
+    /* "471-473 Oxford Ave" can sit under either number */
+    return ask(a).then(function (x) { return x || !a.alt ? x : ask(Object.assign({}, a, { no: a.alt, alt: a.no })); }).then(function (x) {
+      if (!x) return { none: 'no-match', src: s.name };
+      if (!s.then) return x; return getJSON(qurl(s.then.url, s.then.where(x), s.then.out)).then(function (r) { if (!r.length) return { none: 'no-match', src: s.name }; return Object.assign(x, s.then.read(r[0].attributes || r[0])); });
+    }).then(function (x) { if (!x.none) { x.src = s.name; x.page = s.page || ''; } return x; });
+  }
+
+  /* ---------- tax after the sale ---------- */
+  function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
+  function pct(x) { return (Math.round(x * 10000) / 100) + '%'; }
+  var OHC = 1 - (R.ohCredit || 0.093); /* the 10% non-business credit covers most, not all, Ohio levies */
+  function tax(L, rec) {
+    var st = up(L.State), c = county(L), price = num(L['List Price']) || 0, est = num(L['Value Est']) || price, city = String(L.City || '').trim();
+    if (rec && rec.none) rec = null; price = price || est;
+    var v = rec && rec.val > 0 ? rec.val : rec && rec.sev > 0 ? rec.sev * 2 : null;
+    if (v && v < R.partial * Math.min(price, est)) { rec = null; v = null; }
+    /* With no county record, the best guess at the county's value is a share of the midpoint of asking price and value estimate */
+    var mid = Math.sqrt(price * est), base = v || mid * (R.share[st] || 1), who = (v ? 'county value ' : 'likely county value ') + money(base), kind = v ? 'record' : 'rate', eff;
+    function out(yr, k, how) { return { yr: Math.round(yr), kind: k, how: how, src: k === 'record' && rec ? rec.src : '', page: rec && rec.page || '', now: rec && rec.bill > 0 ? rec.bill : null, nowYear: rec && rec.year || null, back: rec && rec.back != null ? rec.back : null, note: k === 'record' && st === 'OH' && pick(R.reval, c) ? c + ' County raised home values about ' + pick(R.reval, c) + '% on average for 2026. This is still on the older value, so the bills mailed from January 2027 can be higher.' : '' }; }
+    if (st === 'AL') { var a = pick(R.al, c); if (a) { var m = pick(a.cities, city); if (m === null) m = a.base; return out(base * 0.2 * m / 1000, kind, who + ' x 20% (the investor class) x ' + m + ' mills'); } }
+    if (st === 'OH') {
+      var usual = v && (rec.eff ? rec.eff * 0.35 / 1000 * OHC : pick(R.bill, c));
+      if (v && rec.bill > 0) {
+        if (usual && (rec.bill < usual * v * 0.7 || rec.bill > usual * v * 1.4)) return out(usual * v, 'record', who + ' x the usual ' + pct(usual) + '. The seller\'s own bill of ' + money(rec.bill) + ' is not used because it has a discount or extra charges in it');
+        var lost = rec.owner ? rec.bill * 0.025 : 0; return out(rec.bill + lost, 'record', 'the county bill of ' + money(rec.bill) + (lost ? ' plus the 2.5% owner discount a landlord loses' : '') + '. A sale does not reset it');
+      }
+      if (v && usual) return out(usual * v, 'record', who + ' x the usual ' + pct(usual));
+      var mills = v && rec.mills || pick(pick(R.oh, c), city);
+      if (v && mills) return out(v * 0.35 * mills / 1000 * OHC, 'record', who + ' x 35% x ' + mills.toFixed(1) + ' mills, less the 10% state credit. A sale does not reset it');
+    }
+    if (!v && (eff = pick(R.cty, st + '|' + c))) return out(mid * eff, 'rate', 'what county records show for our other leads in ' + c + ' County, ' + pct(eff) + ' of ' + money(mid) + ' (between asking price and value)');
+    if (st === 'IN') { var r = v && rec.rate || pick(R.inCity, city); if (v || r) { r = r || 2.2; eff = Math.min(0.02, r / 100 * (1 - R.inDeduct)); return out(base * eff, kind, who + ' x ' + pct(eff) + (eff === 0.02 ? ' (the state cap for rentals)' : ' (the local rate after the rental deduction)')); } }
+    if (st === 'MI') { var mm = v ? (rec.city === 'LANSING' && rec.school === '33020' ? R.mi.Lansing : null) : pick(R.mi, city); if (mm) return out(base / 2 * mm / 1000, kind, (v ? 'assessed value ' : 'likely assessed value ') + money(base / 2) + ' x ' + mm + ' mills (the rate for rentals). The tax cap comes off the year after a sale'); }
+    if (st === 'KY' && price) { var k = pick(R.ky, c); if (k) return out(price * k / 100, 'rate', 'price ' + money(price) + ' x ' + k + ' per $100. The county resets the value to the sale price'); }
+    if (st === 'FL' && price) { var f = pick(R.fl, c); if (f) { return out(price * 0.85 * f / 1000, 'rate', '85% of the price, ' + money(price * 0.85) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale'); } }
+    if (st === 'GA' && price) { var g = pick(R.ga, c); if (g) return out(price * 0.4 * g / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + g + ' mills. Georgia caps next year\'s value at the sale price'); }
+    var fit = R.acsFit[st] || 1, inv = R.investor[st] || 1, cc = pick(R.acsCity[st], city), cr = cc || pick(pick(R.acs, st), c);
+    if (cr) { eff = cr * inv * fit; return out(mid * eff, 'area', 'the average in ' + (cc ? city : c + ' County') + ' for a rental, ' + pct(eff) + ' of ' + money(mid)); }
+    eff = (R.state[st] || 0.012) * fit; return out(mid * eff, 'area', 'the state average for a rental, ' + pct(eff) + ' of ' + money(mid));
+  }
+
+  /* ---------- insurance ---------- */
+  /* Two honest anchors: what landlords in the state really pay (Steadily), and a full homeowner policy for this city
+     (NerdWallet) plus 25% for a rental. The middle goes in the math and both ends are shown. Cost does not rise in a
+     straight line with size, so both are scaled with NerdWallet's own price-by-coverage table. */
+  function curve(d) { return 470 + 5.05 * d / 1000; }
+  function ins(L) {
+    var st = up(L.State), sq = num(L.SqFt), known = sq > 300; if (!known) sq = 1400;
+    var cover = Math.max(100000, sq * R.rebuild), I = R.ins, hv = pick(I.city[st], L.City) || I.home[st] || I.homeUS, bc = st === 'FL' && pick(I.city.FL, L.City) ? 500000 : 400000;
+    var hi = hv * curve(cover) / curve(bc) * 1.25, lo = (I.landlord[st] || I.landlordUS) * curve(cover) / curve(I.landlordCover);
+    var a = Math.min(lo, hi), b = Math.max(lo, hi); return { yr: Math.round((a + b) / 2), lo: Math.round(a), hi: Math.round(b), cover: Math.round(cover), sqft: known };
+  }
+
+  /* ---------- cache and what the rest of the CRM asks for ---------- */
+  var MEM = {}, KEY = 'qs_taxrec', TTL = 60 * 864e5;
+  function kid(L) { return String(L['Lead ID'] || (L.Address + '|' + L.ZIP)); }
+  try { var raw = JSON.parse(root.localStorage.getItem(KEY) || '{}'), now = Date.now(); Object.keys(raw).forEach(function (k) { if (now - raw[k].t < TTL) MEM[k] = raw[k]; }); } catch (e) { MEM = {}; }
+  var saveT = null; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { root.localStorage.setItem(KEY, JSON.stringify(MEM)); } catch (e) {} }, 400); }
+  function of(L) {
+    var m = MEM[kid(L)], bot = {}; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
+    var t = tax(L, m && m.r), i = ins(L);
+    /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
+    if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
+    return { tax: t, ins: i, taxMo: Math.round(t.yr / 12), insMo: Math.round(i.yr / 12), looked: !!m, none: m && m.r && m.r.none || '' };
+  }
+  var RUN = {};
+  function fetchFor(L) {
+    var k = kid(L), m = MEM[k]; if (m) return Promise.resolve(false); if (!source(L)) return Promise.resolve(false); if (RUN[k]) return RUN[k];
+    return RUN[k] = lookup(L).then(function (r) { delete RUN[k]; MEM[k] = { t: Date.now(), r: r }; save(); return true; }, function (e) { delete RUN[k]; return false; });
+  }
+  root.COSTS = { of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
+})(typeof window !== 'undefined' ? window : globalThis);
