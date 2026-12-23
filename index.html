@@ -1063,7 +1063,7 @@ function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv
   CK.v=Object.assign({},d,sv);CK.def=d;CK.edited=sv;calcRender()}
 /* ---------- how accurate the taxes and insurance in the calculator are ---------- */
 var CO={L:null,busy:false,failed:false};
-function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;CO.busy=!!C&&!!C.source(L)&&!C.of(L).looked;accShow();if(!CO.busy)return;
+function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;if(CO.tip&&$('#toast').textContent===CO.tip)$('#toast').classList.remove('on');CO.tip='';CO.busy=!!C&&!!C.source(L)&&!C.of(L).looked;accShow();if(!CO.busy)return;
   C.fetchFor(L).then(function(got){if(got)RYC=new WeakMap();if(!CO.L||String(CO.L['Lead ID'])!==id)return;CO.busy=false;CO.failed=!got&&!C.of(L).looked;if(got)costApply();accShow()})}
 /* New county numbers go into the open calculator without touching anything Leo typed. */
 function costApply(){if(!CK.L||String(CK.L['Lead ID'])!==String(CO.L['Lead ID']))return;var d=calcDefaults(CK.L);['tax','ins','piti'].forEach(function(k){CK.def[k]=d[k];if(k in CK.edited)return;CK.v[k]=d[k];
@@ -1092,7 +1092,7 @@ function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
     if(raw===''){if(i.dataset.auto)CK.v[k]=null;else CK.v[k]=CK.def[k];delete CK.edited[k]}else if(isFinite(+raw)){CK.v[k]=+raw;CK.edited[k]=+raw}
     i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut();if(k==='tax'||k==='ins')accShow()};
     i.onblur=function(){if(i.value===''&&!i.dataset.auto)i.value=fmtIn(i.dataset.k,CK.v[i.dataset.k])}});
-  $$('.acc',el).forEach(function(b){b.onclick=function(e){e.preventDefault();toast(b.title,9000)}});
+  $$('.acc',el).forEach(function(b){b.onclick=function(e){e.preventDefault();toast(b.title,9000);CO.tip=b.title}});
   accShow();calcOut()}
 function cInputs(list){return list.map(function(f){var k=f[0],v=CK.v[k],ac=window.COSTS&&(k==='tax'||k==='ins');return '<label>'+f[1]+(f[2]?' ('+f[2]+')':'')+(ac?'<span class="cfw">':'')+'<input data-k="'+k+'"'+(f[3]?' data-auto="1"':'')+' inputmode="decimal" class="'+(k in CK.edited?'ed':'')+'" value="'+(f[3]&&v==null?'':esc(fmtIn(k,v)))+'">'+(ac?'<button type="button" class="acc" data-ac="'+k+'"></button></span><small data-acw="'+k+'"></small>':'')+'</label>'}).join('')}
 function calcBest(){var v=CK.v,o=[['cash',cCash(v)],['sf',cSF(v)],['st',cST(v)],['hy',cHY(v)]].filter(function(x){return x[1].ready}),best=null,bs=-1e9;
