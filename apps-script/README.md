@@ -95,3 +95,13 @@ On a lead, **Text agent** opens a list of templates with the address already fil
 2. **CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-texting.gs`, make the small edits listed at its top, then deploy a new version (same /exec link).
 
 Until then the window says texting is not switched on, and nothing can be sent. Quo charges its own small fee for each text sent this way, from the prepaid credits on the Quo account. Texts with a price in them show a reminder that offers go by email.
+
+# Call recorder (CRM-backend-calls.gs)
+
+Who a Quo call is with (`callNow`) and the short call summaries (`Call Summaries` tab). The steps are at the top of the file. Sound and transcripts never reach Google.
+
+The program itself is in `recorder/`:
+
+- `Core`: start and stop rules, ask-first states, WAV files, echo removal, transcript (sherpa-onnx with Parakeet TDT 0.6B v2), summary (Ollama), and the small web part on 127.0.0.1 that the CRM page reads.
+- `App`: the Windows program (tray icon, recording window, settings).
+- `Tests`, `FakeCall`: `dotnet run --project recorder/Tests` checks the rules. The "Call recorder" workflow also builds the installer and runs the real program on Windows against a pretend Quo and a pretend sound card.
