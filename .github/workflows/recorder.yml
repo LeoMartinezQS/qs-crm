@@ -76,12 +76,22 @@ jobs:
   summaries:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix: { model: ['qwen3:4b', 'qwen3.5:4b', 'gemma4:e4b', 'gemma3:4b'] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - run: curl -fsSL https://ollama.com/install.sh | sh
-      - run: until curl -sf http://127.0.0.1:11434/api/tags; do sleep 1; done; dotnet run --project recorder/Tests -- summary "${{ matrix.model }}"
+      - run: until curl -sf http://127.0.0.1:11434/api/tags; do sleep 1; done; dotnet run --project recorder/Tests -- summary qwen3.5:4b && ollama list
+
+  # The installer is offered for download from the Releases page once everything passed on main.
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, summaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: installer }
+      - env: { GH_TOKEN: '${{ github.token }}', V: 'recorder-1.0.${{ github.run_number }}' }
+        run: gh release create "$V" QuickSellCallRecorderSetup.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "QuickSell Call Recorder 1.0.${{ github.run_number }}" --notes "Windows 10 or 11. Records Quo calls on this computer and sends only the short summary to the CRM."

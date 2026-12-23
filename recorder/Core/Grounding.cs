@@ -139,9 +139,9 @@ public static partial class Grounding
     /// The line that backs up a fact: the one the model named if it fits, else the best match nearby or anywhere.
     /// Null when no line says it.
     /// </summary>
-    public static Line? Source(string fact, List<Line> lines, int named)
+    public static Line? Source(string fact, List<Line> lines, int named, double enough = 0.4, string known = "")
     {
-        var words = Meaning(fact);
+        var words = Meaning(fact).Except(Meaning(known)).ToList();
         if (words.Count == 0) return null;
         double Score(int i)
         {
@@ -160,7 +160,7 @@ public static partial class Grounding
             var s = Score(i) + (i == named ? 0.25 : 0);
             if (s > top) { top = s; best = i; }
         }
-        return best >= 0 && top >= 0.4 ? lines[best] : null;
+        return best >= 0 && top >= enough ? lines[best] : null;
     }
 
     /// <summary>A name counts only if it was said on the call.</summary>

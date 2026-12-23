@@ -32,10 +32,10 @@ public sealed partial class Summarizer(string model, string server = "http://127
         address: the house number and street of the home, if YOU or THEM said it. city: if YOU or THEM said it.
         main: the main point in 9 words or fewer.
         summary: 2 to 3 short, plain sentences about what THEM said: the price, the condition, why they are selling, other offers and if they were refused, timing. Do not describe the call itself.
-        next: what YOU promised to do, or what THEM asked YOU to do, in one short sentence, with the day or month if it was said. For example "Send the contract on Monday." or "Call back in the fall." If nothing was promised or asked, "".
+        next: what YOU promised to do, or what THEM asked YOU to do, in one short sentence, with the day or month if it was said. Use the words from the transcript. If nothing was promised or asked, "".
         label: "hot" if THEM wants to sell soon or asked for an offer, "followup" if there is a reason to call or write again later, otherwise "none".
         facts: up to 6 short facts THEM said that matter for buying the home. line is the number of the transcript line that says it.
-        Copy prices, numbers and dates exactly as they were said.
+        Copy prices, numbers and dates exactly as they were said. Write prices with digits. Keep words like "not", "before", "after" and "at least", because they change the meaning.
         """;
 
     static JsonNode Schema()
@@ -130,6 +130,8 @@ public sealed partial class Summarizer(string model, string server = "http://127
             .Select(f => new Fact { Text = f.Text, T = f.From!.T }).OrderBy(f => f.T).ToList();
         c.Summary = Clean(r.Summary);
         c.Next = Clean(r.Next);
+        /* A next step with words nobody used ("send the contract") was made up. */
+        if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
         var main = Clean(r.Main).TrimEnd('.');
         c.Main = string.Join(" ", main.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(9));
         c.Label = r.Label is "hot" or "followup" ? r.Label : "";

@@ -29,7 +29,7 @@ public sealed class Settings
 
 public static class Config
 {
-    public const string DefaultModel = "qwen3:4b";
+    public const string DefaultModel = "qwen3.5:4b";
     public const string CrmPage = "https://leomartinezqs.github.io/qs-crm/";
     public static readonly string[] Origins = ["https://leomartinezqs.github.io"];
 

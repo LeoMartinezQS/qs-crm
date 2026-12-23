@@ -175,6 +175,9 @@ static class Rules
         T.Eq(c.Main.Split(' ').Length, 9, "main point has at most 9 words");
         c = new CallRecord { Lines = lines }; Summarizer.Apply(c, new Summarizer.Raw { Name = "David", Summary = "David has a new roof. The furnace is broken.", Facts = [new() { Fact = "The furnace is broken. line 4", Line = 4 }, new() { Fact = "David has a broken furnace", Line = 4 }] });
         T.Eq((c.Name, c.Summary, string.Join(",", c.Facts.Select(f => f.Text))), ("", "The furnace is broken.", "The furnace is broken"), "a name nobody said takes its sentence with it");
+        List<Line> promise = [new() { T = 1, Who = "you", Text = "I'll email you a cash offer today." }, new() { T = 5, Who = "them", Text = "Sounds good. I will take it to him tonight." }];
+        c = new CallRecord { Lines = promise, Name = "Pat Example" }; Summarizer.Apply(c, new Summarizer.Raw { Next = "Send the contract to Pat tonight." }); T.Eq(c.Next, "", "a next step nobody talked about is dropped");
+        Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         c = new CallRecord { Lines = lines, Name = "Chris Lead", Address = "1 Test St" }; Summarizer.Apply(c, new Summarizer.Raw { Name = "Pat", Address = "2 Other St" });
         T.Eq((c.Name, c.Address), ("Chris Lead", "1 Test St"), "what the CRM lead says stays");
         var merged = Transcriber.Merge([new Line { T = 4.2, End = 6, Who = "you", Text = "it was replaced in 2021" }, new Line { T = 20, End = 21, Who = "you", Text = "Okay great thanks" }], [new Line { T = 4, End = 6, Who = "them", Text = lines[1].Text }]);

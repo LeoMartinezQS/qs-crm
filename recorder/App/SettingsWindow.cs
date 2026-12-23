@@ -87,7 +87,7 @@ sealed class SettingsWindow : Form
         {
             "ready" => "Summaries are ready.",
             "setup" => engine.SetupText + ".",
-            _ => "Summaries need Ollama, a free program, and one free model of about 2.5 GB. One button installs both.",
+            _ => "Summaries need Ollama, a free program, and one free model of about 3.4 GB. One button installs both.",
         });
         get.Visible = !engine.Pipeline.ModelReady && busy == "";
         setUp.Visible = engine.Summaries is "missing" or "model";
