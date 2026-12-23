@@ -86,3 +86,12 @@ The files go out with the email only after the backends are updated once:
 2. **Offer Scheduler** (only for Schedule send with files): paste the new `apps-script/OfferScheduler.gs` over the old one and deploy a new version. It keeps the files in a new "Files" tab until the offer goes out.
 
 Until then, an offer with files is not sent: the CRM says the backend has not been updated yet. Offers without files work exactly as before.
+
+# Texts to agents through Quo (one backend update)
+
+On a lead, **Text agent** opens a list of templates with the address already filled in. Pick one, change it if you like, press **Send text**. It goes out from your Quo number and is logged on the lead. **Edit templates** in the same window changes the wording for every device.
+
+1. The CRM must be connected to Quo (Settings > Connect Quo). It uses the same key.
+2. **CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-texting.gs`, make the small edits listed at its top, then deploy a new version (same /exec link).
+
+Until then the window says texting is not switched on, and nothing can be sent. Quo charges its own small fee for each text sent this way, from the prepaid credits on the Quo account. Texts with a price in them show a reminder that offers go by email.
