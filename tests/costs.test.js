@@ -226,3 +226,10 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   C.ahead(ahead); await new Promise(function (r) { setTimeout(r, 200); }); assert.strictEqual(asked.length, 3); assert.ok(ahead.every(function (l) { return C.of(l).looked; }));
   console.log('Bill, fee and back tax checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });
+
+/* A tax read by hand at the county names the county, and is never tested against itself as if it were a Realtor.com bill */
+(function () {
+  var C = globalThis.COSTS || require('../costs.js'), L = { 'Lead ID': 'hand1', Address: '317 Kearsarge St', City: 'Pittsburgh', State: 'PA', ZIP: '15211', County: 'Allegheny', 'List Price': 350000, SqFt: 2040, Math: JSON.stringify({ tax_src: 'bill', tax_mo: 379, tax_acc: 85, tax_how: 'tax bill worked out by hand', tax_from: 'Allegheny County record' }) };
+  var t = C.of(L).tax; if (t.src !== 'Allegheny County record' || t.yr !== 4548 || t.acc !== 85) throw new Error('hand-read tax not used');
+  C.recheck(L).then(function (r) { var x = JSON.stringify(r); if (/Realtor\.com|"Agrees"/.test(x) || !/From the county record/.test(x)) throw new Error('hand-read tax shown wrongly: ' + x); console.log('Hand-read tax checks passed'); });
+})();
