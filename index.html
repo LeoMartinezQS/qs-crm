@@ -576,9 +576,9 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
 <aside class="drawer" id="drawer"></aside><aside class="rail" id="rail"></aside>
 <div class="toast" id="toast"></div>
 
-<script src="cost-rates.js?v=29"></script>
-<script src="tax-places.js?v=29"></script>
-<script src="costs.js?v=29"></script>
+<script src="cost-rates.js?v=30"></script>
+<script src="tax-places.js?v=30"></script>
+<script src="costs.js?v=30"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
@@ -1303,6 +1303,7 @@ function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv
   CK.v=Object.assign({},d,sv);CK.def=d;CK.edited=sv;calcRender()}
 /* ---------- how accurate the taxes and insurance in the calculator are ---------- */
 if(window.COSTS&&COSTS.api)COSTS.api.via=function(url){return callQ('countyGet',url)};
+if(window.COSTS&&COSTS.api)COSTS.api.bill=function(c,id){return callQ('taxBill',{county:c,id:id})};
 /* Massachusetts homes are put on the map first, with the address finder the neighborhood box uses */
 if(window.COSTS&&COSTS.api)COSTS.api.geo=function(L){return window.HOOD&&HOOD.geocode?HOOD.geocode(L):Promise.reject(new Error('not loaded'))};
 var CO={L:null,busy:false,failed:false};
@@ -1342,18 +1343,18 @@ function dcInsRow(){var L=CK.L,o=COSTS.insOf(L),n=INQ[String(L['Lead ID'])],row=
     if(o.fit==='ok')return row(true,'Used',m+', for a '+home+' home. It is an estimate from one insurer, not a final quote.');
     return row(null,'Not used',o.fit==='unknown'?'Steadily does not seem to know this home and priced a typical one instead.':o.fit==='nosize'?'It says '+m+' for a '+home+' home. The listing has no size to check that against.':'It says '+m+', but for a '+home+' home. The listing says '+Number(L.SqFt).toLocaleString()+' sqft.')}
   return !n||n==='off'?'':row(null,'No estimate',n==='limit'?'Today\'s limit of 40 homes is reached. Try again tomorrow.':n==='busy'?'Steadily did not answer. Press Double check again in a minute.':'Steadily has no estimate for this address.')}
-function dcRow(x){return '<div class="dcr"><span>'+esc(x.name)+'</span><span class="tag '+(x.ok===true?'good':x.ok===false?'bad':'')+'">'+esc(x.tag)+'</span><p>'+esc(x.text)+(x.url?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener">Open the county site</a>':'')+'</p></div>'}
+function dcRow(x){return '<div class="dcr"><span>'+esc(x.name)+'</span><span class="tag '+(x.ok===true?'good':x.ok===false?'bad':'')+'">'+esc(x.tag)+'</span><p>'+esc(x.text)+(x.url?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.src||'Open the county site')+'</a>':'')+'</p></div>'}
 function dcShow(){var el=$('#dck');if(!el)return;if(!dcOn()){el.innerHTML='';return}
-  if(DC.busy){el.innerHTML='<div class="dck"><span class="spin sm"></span> Reading the county record again and testing the figure...</div>';return}
+  if(DC.busy){el.innerHTML='<div class="dck"><span class="spin sm"></span> Reading the county record, the last bill and back taxes...</div>';return}
   var r=DC.r;if(!r){el.innerHTML='';return}var v=DCV[r.level],i=r.ins,f=DC.flood,typed='tax' in CK.edited;
   el.innerHTML='<div class="dck"><div class="dch"><b>Taxes: '+money(Math.round(r.tax.yr/12))+' a month, '+money(r.tax.yr)+' a year</b><span class="tag '+v[0]+'">'+v[1]+'</span><button class="btn sm" id="dcX">Close</button></div><p class="dcv">'+v[2]+(typed?' The calculator is using the number you typed, not this one.':'')+'</p>'+
    r.rows.map(dcRow).join('')+(r.note?'<p class="dcv">'+esc(r.note)+'</p>':'')+
    '<div class="dch dc2"><b>Insurance: '+(i.quote?money(Math.round(i.yr/12))+' a month, '+money(i.yr)+' a year':'likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+' a month')+'</b><span class="tag warn">Needs a quote</span></div><p class="dcv">No public record holds the price of insurance. Only a quote for this home makes it exact.</p>'+dcInsRow()+
    (f?dcRow({name:'Flood zone',ok:f.sfha?false:f.known?true:null,tag:f.sfha?'High risk':f.known?'Not high risk':'Not reached',text:f.sfha?'FEMA zone '+f.zone+'. A lender will ask for flood insurance on top of the figure above.':f.known?'FEMA does not map this home in a high-risk zone.':'The FEMA map did not answer. See the Neighborhood section.'}):'')+
-   '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+'<button class="btn sm" id="dcCopy">Copy for Claude</button></div><p class="dcv">'+(r.bill?'':'The last bill comes with fresh sold comps and takes 1 to 2 minutes. ')+'Paste the copied message in our chat and Claude checks the treasurer\'s site for this home.</p></div>';
+   '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+(r.byHand?'<button class="btn sm" id="dcCopy">Copy for Claude</button>':'')+'</div>'+(r.bill&&!r.byHand?'':'<p class="dcv">'+(r.bill?'':'The last bill comes with fresh sold comps and takes 1 to 2 minutes. ')+(r.byHand?'For what the CRM cannot read here, open the link, or paste the copied message in our chat and Claude checks it.':'')+'</p>')+'</div>';
   $('#dcX').onclick=function(){DC={id:'',busy:false,r:null,flood:null};dcShow()};
   if($('#dcBill'))$('#dcBill').onclick=function(){if(CP.id!==DC.id)return;if(CP.polling){toast('Already pulling it');return}DC.want=true;compPull();this.disabled=true;this.textContent='Pulling the last bill...'};
-  $('#dcCopy').onclick=function(){var L=CK.L;navigator.clipboard.writeText('Double check the property taxes and insurance on '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+(L.County?' ('+L.County+' County)':'')+'. List price '+money(L['List Price'])+'. The CRM says '+money(r.tax.yr)+' a year in taxes after I buy ('+v[1].toLowerCase()+') and '+(i.quote?money(i.yr)+' a year (Steadily estimate)':money(i.lo)+' to '+money(i.hi)+' a year')+' for insurance. Check the county assessor and treasurer sites: last full bill, back taxes owed, and the tax after a sale to a landlord. Show the source for each.').then(function(){toast('Copied. Paste it in our chat with Claude.')},function(){toast('Could not copy. Allow clipboard access and try again.')})}}
+  if($('#dcCopy'))$('#dcCopy').onclick=function(){var L=CK.L;navigator.clipboard.writeText('Double check the property taxes and insurance on '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+(L.County?' ('+L.County+' County)':'')+'. List price '+money(L['List Price'])+'. The CRM says '+money(r.tax.yr)+' a year in taxes after I buy ('+v[1].toLowerCase()+') and '+(i.quote?money(i.yr)+' a year (Steadily estimate)':money(i.lo)+' to '+money(i.hi)+' a year')+' for insurance. Check the county assessor and treasurer sites: last full bill, back taxes owed, and the tax after a sale to a landlord. Show the source for each.').then(function(){toast('Copied. Paste it in our chat with Claude.')},function(){toast('Could not copy. Allow clipboard access and try again.')})}}
 /* The comps job brings the last tax bill with it */
 function dcBill(ok,msg){var L=CP.L;if(ok&&L&&window.COSTS)ok=COSTS.putBill(L,((CP.data||{}).subject||{}).taxes);if(ok&&CO.L&&String(CO.L['Lead ID'])===CP.id){costApply();accShow()}
   if(!DC.want||DC.id!==CP.id)return;DC.want=false;if(ok)dcRun();else{dcShow();toast(msg||'No tax bill is on record for this home.',6000)}}
@@ -1362,7 +1363,7 @@ function accShow(){['tax','ins'].forEach(function(k){var b=$('.acc[data-ac="'+k+
   var d=$('#anDscr');if(d&&CO.L)d.innerHTML=dscrKv(CO.L)}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
-  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Read the official tax record again, test it a second way and ask Steadily for an insurance estimate">Double check costs</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
+  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Reads the last full tax bill, back taxes owed and the tax after you buy, with a source for each, and asks Steadily for an insurance estimate">Double check costs</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
    '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">best fit</span>':'')+'</button>'}).join('')+'</div>'+
    '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div id="dck"></div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div>'+cChips()+'<div id="cOut"></div>';
   $$('[data-chip]',el).forEach(function(b){b.onclick=function(){var c=CHIPS[+b.dataset.chip];if(c)c()}});
@@ -2086,6 +2087,6 @@ function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.
   if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
 if(KEY)boot();else askKey();
 </script>
-<script src="hood.js?v=29"></script>
+<script src="hood.js?v=30"></script>
 </body>
 </html>

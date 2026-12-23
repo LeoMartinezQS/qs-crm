@@ -62,7 +62,7 @@ var b = C.of(lead({ 'Lead ID': 'b', State: 'PA', County: 'Allegheny', City: 'Pit
 assert.strictEqual(b.taxMo, 200); assert.strictEqual(b.tax.kind, 'record');
 // New places: Wisconsin's state roll, DeKalb County GA (next year's value is capped at the price), Florida just value, South Bend's 2% cap.
 near(C.tax(lead({ State: 'WI', County: 'Winnebago', City: 'Oshkosh' }), { val: 141803, bill: 2445.07 }).yr, 2445, 1);
-near(C.tax(lead({ State: 'GA', County: 'DeKalb', City: 'Decatur', 'List Price': 174900 }), { val: 272300, mills: 44.09 }).yr, 174900 * .4 * .04409, 1);
+near(C.tax(lead({ State: 'GA', County: 'DeKalb', City: 'Decatur', 'List Price': 174900 }), { val: 272300, mills: 44.09 }).yr, 174900 * .4 * .04409 + 494, 1);
 near(C.tax(lead({ State: 'FL', County: 'Citrus', City: 'Hernando' }), { val: 97775 }).yr, 97775 * .0155066, 1);
 near(C.tax(lead({ State: 'IN', County: 'St. Joseph', City: 'South Bend' }), { val: 84100, rate: 4.9445, ref: [.346, .346] }).yr, 84100 * (.02 + .00346 * .88), 1);
 var W = C.SRC.filter(function (x) { return x.id === 'wi'; })[0].read; assert.strictEqual(W({ GRSPRPTA: 2515.35, NETPRPTA: 2445.07 }).bill, 2445.07); near(W({ GRSPRPTA: 4515.4, NETPRPTA: 3922.81 }).bill, 4445.4, .01);
@@ -129,7 +129,7 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
 (async function () {
   feed([cr]); var a = await C.recheck(ch); assert.strictEqual(a.level, 'ok'); assert.ok(a.rows.some(function (x) { return x.name === 'Back taxes' && x.ok; }));
   feed([Object.assign({}, cr, { net_tax_total: 240 })]); a = await C.recheck(ch); assert.strictEqual(a.level, 'bad', 'an odd bill is never called confirmed'); assert.ok(C.of(ch).tax.acc <= 80);
-  feed([cr]); await C.recheck(ch); feed(null); a = await C.recheck(ch); assert.ok(a.down); assert.strictEqual(a.rows[0].tag, 'Saved copy');
+  feed([cr]); await C.recheck(ch); feed(null); a = await C.recheck(ch); assert.ok(a.down); assert.ok(a.rows.some(function (x) { return x.name === 'Tax after you buy' && x.tag === 'Saved copy'; }));
   feed([]); a = await C.recheck(lead({ 'Lead ID': 'nm' })); assert.strictEqual(a.level, 'est');
   a = await C.recheck(ky); assert.strictEqual(a.level, 'est');
   console.log('Taxes and insurance: all checks passed');
@@ -145,4 +145,51 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   C.api.via = function () { return Promise.reject(new Error('Unknown action')); };
   await assert.rejects(C.lookup(L)); await assert.rejects(C.lookup(Object.assign({}, L, { County: 'Summit' })), /down/);
   C.api.via = null; global.fetch = old; console.log('county fallback checks passed');
+})().catch(function (e) { console.error(e); process.exit(1); });
+// Tax files (tools/tax/build_data.py), the DeKalb bill page and the three rows Leo asked for: last full bill, back taxes, tax after the sale.
+(async function () {
+  await new Promise(function (r) { setTimeout(r, 900); });
+  var old = global.fetch, rows = [], files = {}, row = function (a, n) { return a.rows.filter(function (x) { return x.name === n; })[0]; };
+  global.fetch = function (u) { return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ features: (/TaxSaleParcels/.test(u) ? files.sale || [] : rows).map(function (a) { return { attributes: a }; }) }); } }); };
+  C.api.file = function (p) { return files[p] ? Promise.resolve(files[p]) : /back\.json$/.test(p) ? Promise.reject(new Error('HTTP 404')) : Promise.resolve({ d: {} }); };
+  // Dayton: the bill without the live-in owner's credit, its fees, the new value, and what is owed
+  var L = lead({ 'Lead ID': 'dy1', Address: '1210 Superior Ave', City: 'Dayton', State: 'OH', ZIP: '45402', County: 'Montgomery', 'List Price': 30000 });
+  rows = [{ siteaddress: '1210 SUPERIOR AVE', cntassdval: 23520, cvttxcd: 'R72', classcd: 'R', parcelid: 'R72 07711 0103' }];
+  files['data/tax/oh57/03.json'] = { y: 2025, d: { R72077110103: [480.5, 22.5, 12, 23520, 62340] } };
+  var a = await C.recheck(L); assert.strictEqual(a.tax.yr, 503); assert.ok(/491 for 2025/.test(row(a, 'Last full bill').text)); assert.strictEqual(a.level, 'ok');
+  assert.strictEqual(row(a, 'Back taxes').tag, 'Check by hand', 'a list that did not load never reads as nothing owed'); assert.ok(a.byHand);
+  assert.ok(/up 165%/.test(a.note)); assert.strictEqual(a.tax.acc, 85);
+  files = Object.assign({}, files); files['data/tax/oh57/back.json'] = { on: '2026-12-22', d: { R72077110103: 812.4 } };
+  a = await C.recheck(L); assert.strictEqual(row(a, 'Back taxes').ok, false); assert.ok(/\$812 is unpaid as of Dec 22, 2026/.test(row(a, 'Back taxes').text)); assert.ok(!a.byHand);
+  C.api.file = function (p) { return files[p] ? Promise.resolve(files[p]) : Promise.resolve({ d: {} }); };
+  // One-time charges stay out of the yearly figure and are named
+  assert.ok(/special charges/.test(C.tax(L, { val: 23520, land: 480.5, fees: 4000, credit: 0, bill: 4480.5, year: 2025, src: 'x' }).how)); assert.strictEqual(C.tax(L, { val: 23520, land: 480.5, fees: 4000, credit: 0, src: 'x' }).yr, 503);
+  // DeKalb: flat fees come from the home's own bill, or the usual amount when the page does not answer; not inside Atlanta or Decatur
+  var dk = lead({ 'Lead ID': 'dk1', Address: '5802 Simone Dr', City: 'Stone Mountain', State: 'GA', ZIP: '30087', County: 'DeKalb', 'List Price': 214900 });
+  rows = [{ ADDRESS_NUMBER: 5802, FULL_STREET_NAME: 'Simone Drive', ZIP: '30087', TOTAPR1: 253400, CVTTXDSCRP: 'UNINCORPORATED', PARCELID: '18 021 03 041' }];
+  a = await C.recheck(dk); assert.strictEqual(a.tax.yr, 4284); assert.strictEqual(row(a, 'Last full bill').tag, 'Check by hand'); assert.ok(/pin=18%20021%2003%20041/.test(row(a, 'Last full bill').url));
+  C.api.bill = function (c, id) { assert.deepStrictEqual([c, id], ['dekalb', '18 021 03 041']); return Promise.resolve({ year: 2026, bill: 5139.39, due: 0, fees: [['DEKALB SANI', 362.3], ['STREET LIGHT', 54], ['STORM WATER', 132]] }); };
+  a = await C.recheck(dk); assert.strictEqual(a.tax.yr, 4338); assert.ok(/5,139 for 2026, with \$548 of flat fees/.test(row(a, 'Last full bill').text)); assert.strictEqual(row(a, 'Back taxes').tag, 'None');
+  assert.strictEqual(C.tax(dk, { val: 253400, mills: 43.5, town: 'ATLANTA-ANNEX', src: 'x' }).yr, Math.round(214900 * .4 * .0435));
+  // Alabama: only homes sold to the state are on the list
+  var al = lead({ 'Lead ID': 'al1', Address: '7233 Naples Ave', City: 'Birmingham', State: 'AL', ZIP: '35206', County: 'Jefferson' });
+  rows = [{ ADDR_APR: '7233 NAPLES AVE', ZIP: 35206, PrevParcelTotal: 60000, PARCELID: '2300143018004000' }]; files['data/tax/al/back.json'] = { on: '2026-12-18', d: { '2300143018004000': [2000, 125.53] } };
+  a = await C.recheck(al); assert.strictEqual(row(a, 'Back taxes').tag, 'Sold to the state');
+  files['data/tax/al/back.json'].d = {}; a = await C.recheck(al); assert.strictEqual(row(a, 'Back taxes').ok, null, 'not on the list is not proof that nothing is owed');
+  // Indianapolis: the bill from the state, the tax sale list from the county
+  var mi = lead({ 'Lead ID': 'in1', Address: '4461 N Delaware St', City: 'Indianapolis', State: 'IN', ZIP: '46205', County: 'Marion', 'List Price': 300000 });
+  rows = [{ STNUMBER: '4461', FULL_STNAME: 'N DELAWARE ST', ZIPCODE: '46205', ASSESSORYEAR_TOTALAV: 323000, TAX_DISTRICT_ID: '801', PARCEL_C: '8014934' }]; files['data/tax/in49/34.json'] = { y: 2026, d: { '8014934': [7592.52, 0, 0, 0] } };
+  files.sale = [{ TAXYEAR: '2025 PAYABLE 2026', STATUSNAME: 'Sold', STATUSDATE: 1797811200000, DELTAXPEN: 4380, MINIMUMBID: 5898 }]; a = await C.recheck(mi); assert.strictEqual(row(a, 'Back taxes').tag, 'Tax sale'); assert.ok(/7,593 for bills paid in 2026/.test(row(a, 'Last full bill').text));
+  files.sale = []; a = await C.recheck(mi); assert.strictEqual(row(a, 'Back taxes').tag, 'Not on the tax sale list');
+  // A lien on the bill is not a yearly fee
+  files['data/tax/in49/34.json'].d['8014934'] = [7592.52, 5364, 0, 2535]; a = await C.recheck(mi); assert.ok(a.tax.yr < 8300 && /5,364 of special charges, left out/.test(a.tax.how)); assert.strictEqual(row(a, 'Compared with the bill').ok, true);
+  // Fort Wayne: the map runs behind, so the value on the bill counts
+  rows = [{ LocationAddress: '739 POPLAR ST', ZipCode: '46802', TaxingUnit: '074 FT WAYNE WAYNE (91-95)', TotalAV: 51700, ParcelNumber: '02-12-11-308-001.000-074' }]; files['data/tax/in02/01.json'] = { y: 2026, d: { '021211308001000074': [1802.52, 0, 0, 935.51, 80100] } };
+  a = await C.recheck(lead({ 'Lead ID': 'al9', Address: '739 Poplar St', City: 'Fort Wayne', State: 'IN', ZIP: '46802', County: 'Allen', 'List Price': 64900 })); assert.strictEqual(a.tax.yr, Math.round(80100 * (.02 + .002663 * .88))); assert.strictEqual(a.level, 'ok');
+  // Lorain: this bill plus earlier years, less what was paid
+  var lo = by('lorain').read({ Appraised_Total_100: 90000, Current_Tax: 1433.86, Prior_Tax: 704.57, Paid: 1412.77, Tax_Year: 2025 }); assert.strictEqual(lo.back, 726); assert.strictEqual(by('lorain').read({ Current_Tax: 50, Prior_Tax: 0, Paid: 60 }).back, 0);
+  // Elkhart comes from the state's bill file alone
+  global.fetch = function (u) { assert.strictEqual(u, 'data/tax/in20/23.json'); return Promise.resolve({ ok: true, json: function () { return Promise.resolve([{ a: '223 W BEARDSLEY', z: '46514', id: '200605132009000012', v: 177400, r: 0.020198, b: [3583.18, 0, 0, 0], y: 2026 }]); } }); };
+  a = await C.recheck(lead({ 'Lead ID': 'el1', Address: '223 W Beardsley Ave', City: 'Elkhart', State: 'IN', ZIP: '46514', County: 'Elkhart' })); assert.strictEqual(a.tax.yr, 3583);
+  global.fetch = old; C.api.file = C.api.bill = null; console.log('Bill, fee and back tax checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

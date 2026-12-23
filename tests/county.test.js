@@ -13,4 +13,11 @@ body = { error: { message: 'no' } }; assert.throws(function () { go('https://gis
 // Every county the page looks up is on the backend's list.
 var hosts = fs.readFileSync(path.join(__dirname, '../costs.js'), 'utf8').match(/url: 'https:\/\/[^/']+\/[^']*rest\/services/g).map(function (u) { return u.split('/')[2]; });
 hosts.forEach(function (h) { assert.ok(box.COUNTY_HOSTS.indexOf(h) >= 0, h); }); assert.ok(hosts.length > 10);
+// The DeKalb bill page: newest bill, everything unpaid, the flat fees
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/CRM-backend-tax-bill.gs'), 'utf8'), box);
+var td = function (l) { return '<tr>' + l.map(function (c) { return "<td class='DataletData' nowrap>" + c + '</td>'; }).join('') + '</tr>'; }, seen = [];
+box.UrlFetchApp.fetch = function (u) { seen.push(u); return { getResponseCode: function () { return 200; }, getContentText: function () { return /pdet_parent/.test(u) ? td(['SANI', 'SAC', 'DEKALB SANI', '', '$362.30', '$0', '$0']) + td(['SANI', 'PEN', 'DEKALB SANI', '', '$9.06', '$0', '$0']) + td(['FIRE', 'TAX', 'FIRE', '0.0026', '$266.28', '$0', '$0']) : td(['Year', 'Cycle', 'Billed', 'Paid', 'Due']) + td(['2026', 'County', '5,139.39', '-1,000.00', '4,139.39']) + td(['2025', 'County', '4,907.30', '-4,900.00', '7.30']) + td(['Total:', '', '10,046.69', '', '4,146.69']); } }; };
+same(box.taxBill('good', { county: 'dekalb', id: '18 021 03 041' }), { year: 2026, bill: 5139.39, due: 4146.69, fees: [['DEKALB SANI', 362.3]] });
+assert.ok(seen.every(function (u) { return u.indexOf('https://publicaccess.dekalbtaxga.gov/datalets/datalet.aspx?') === 0; })); assert.ok(/taxyr=2026/.test(seen[1])); box.taxBill('good', { county: 'dekalb', id: '18 021 03 041' }); assert.strictEqual(seen.length, 2, 'kept');
+assert.throws(function () { box.taxBill('bad', {}); }, /Access denied/); [{ county: 'dekalb', id: '18 021 03 041&x=1' }, { county: 'constructor', id: '1' }, null].forEach(function (q) { assert.throws(function () { box.taxBill('good', q); }, /Not a parcel/); });
 console.log('county reader tests passed');

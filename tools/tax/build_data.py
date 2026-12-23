@@ -1,0 +1,268 @@
+"""Build the tax bill and back tax files the CRM's "Double check costs" button reads (data/tax/...).
+
+Every source is a file the government itself offers for download, free and without a sign-in:
+  - Indiana: Tax Bill files, Department of Local Government Finance (gateway.ifionline.org), once a year in the spring.
+  - Montgomery County, OH: Treasurer's daily tax roll (go.mcohio.org).
+  - Summit County, OH: Fiscal Office data downloads (fiscaloffice.summitoh.net), refreshed every few weeks.
+  - Alabama: Department of Revenue list of land sold to the state for unpaid taxes (Jefferson and Montgomery).
+
+No names are kept: only the parcel number, the bill, the fees on it and what is owed. Elkhart also keeps the street
+address, because that county has no open map to look the parcel up on.
+
+Usage: python tools/tax/build_data.py [in] [oh] [al]   (all three when none is named)
+Runs weekly in GitHub Actions (.github/workflows/tax-data.yml). needs pdftotext (poppler-utils) for Alabama.
+"""
+import collections, csv, datetime, html, http.cookiejar, io, json, os, re, statistics, subprocess, sys, tempfile, urllib.parse, urllib.request, zipfile
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "tax")
+UA = [("User-Agent", "qs-crm-tax-data/1.0")]
+csv.field_size_limit(10 ** 7)
+
+
+def opener():
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    op.addheaders = UA
+    return op
+
+
+def get(url, timeout=300):
+    return opener().open(url, timeout=timeout).read()
+
+
+def lines(blob, ext):
+    """The one text file inside a zip, line by line."""
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    name = next(n for n in z.namelist() if n.lower().endswith(ext))
+    return io.TextIOWrapper(z.open(name), encoding="latin1", newline="")
+
+
+def key(pid):
+    return re.sub(r"[^A-Z0-9]", "", str(pid).upper())
+
+
+def part(k):
+    """Which small file a parcel is in. Same rule as partOf() in costs.js."""
+    return k[-8:-6] if len(k) == 18 else k[-2:]
+
+
+def money(x):
+    return int(x) if x == int(x) else round(x, 2)
+
+
+def save(path, data):
+    path = os.path.join(OUT, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, separators=(",", ":"), sort_keys=True)
+
+
+def save_parts(folder, head, rows):
+    parts = collections.defaultdict(dict)
+    for k, v in rows.items():
+        parts[part(k)][k] = v
+    for p, d in parts.items():
+        save("%s/%s.json" % (folder, p), dict(head, d=d))
+    print(folder, len(rows), "homes in", len(parts), "files")
+
+
+# ---------------------------------------------------------------- Indiana
+GATE = "https://gateway.ifionline.org/public/download.aspx"
+# code: (folder, which parcel number the CRM's county record carries)
+INDIANA = {"82": ("in82", "state"), "49": ("in49", "local"), "02": ("in02", "state"), "20": ("in20", "address")}
+
+
+def in_file(county, year):
+    """The county's file for bills assessed in `year` and paid the year after, or None when it is not out yet."""
+    op = opener()
+    page = op.open(GATE, timeout=60).read().decode("utf8", "replace")
+    form = {html.unescape(m[1]): html.unescape(m[2]) for m in re.finditer(r'<input type="hidden" name="([^"]+)"[^>]*?value="([^"]*)"', page)}
+    q = "ctl00$ContentPlaceHolder1$"
+    form.update({q + "DropDownList1": "3", q + "DropDownList2": str(year), q + "DropDownList3": county, q + "button2": "Download"})
+    blob = op.open(GATE, urllib.parse.urlencode(form).encode(), timeout=600).read()
+    return blob if blob[:2] == b"PK" else None
+
+
+def digits(s, dec=0):
+    s = s.strip()
+    return int(s) / 10 ** dec if s.isdigit() else 0.0
+
+
+def indiana():
+    this = datetime.date.today().year
+    for county, (folder, kind) in INDIANA.items():
+        for year in (this - 1, this - 2):
+            blob = in_file(county, year)
+            if blob:
+                break
+        else:
+            print(folder, "no file")
+            continue
+        rows, homes, seen = {}, [], collections.defaultdict(list)
+        for l in lines(blob, ".txt"):
+            l = l.rstrip("\r\n")
+            if len(l) < 779 or l.startswith("TAXDATA") or l[50] == "P":
+                continue
+            # value under the 1% cap (a live-in owner) and under the 2% cap (homes someone rents out)
+            own = digits(l[484:496]) + digits(l[496:508])
+            rent = digits(l[508:520]) + digits(l[520:532])
+            av, net, other = digits(l[664:676]), digits(l[736:750], 2), digits(l[750:764], 2)
+            if own + rent <= 0 or av <= 0:
+                continue
+            back = digits(l[406:420], 2) + digits(l[420:434], 2)
+            # [bill without other charges, other charges, 1 = has the live-in owner's discount, owed from earlier years when billed]
+            row = [money(net), money(other), 1 if own else 0, money(back)]
+            pid = key(l[25:50] if kind == "local" else l[0:25])
+            if kind == "address":
+                district = l[364:367]
+                if not own and av >= 30000 and abs(rent - av) < 1:
+                    seen[district].append(net / av)
+                homes.append((district, pid, l[264:324].strip(), l[354:359], int(av), row))
+            else:
+                # Allen County's own map runs behind, so its rows carry the value billed on too
+                rows[pid] = row + [int(av)] if county == "02" else row
+        head = {"y": year + 1}
+        if kind != "address":
+            save_parts(folder, head, rows)
+            continue
+        # What a rental pays in each tax district, as a share of value (the 2% cap plus the voters' school levy)
+        rate = {d: round(statistics.median(v), 6) for d, v in seen.items() if len(v) >= 8}
+        parts = collections.defaultdict(list)
+        for d, pid, addr, zc, av, row in homes:
+            m = re.match(r"(\d+)\s", addr)
+            if m and d in rate:
+                parts[m[1].zfill(2)[-2:]].append({"a": addr, "z": zc, "id": pid, "v": av, "r": rate[d], "b": row, "y": year + 1})
+        for p, v in parts.items():
+            save("%s/%s.json" % (folder, p), v)
+        print(folder, sum(map(len, parts.values())), "homes in", len(parts), "files")
+
+
+# ---------------------------------------------------------------- Ohio
+DAYTON = "https://go.mcohio.org/applications/treasurer/search/"
+
+
+def roll(name):
+    r = csv.reader(lines(get(DAYTON + "data/Taxroll/" + name), ".csv"))
+    ix = {c.strip(): i for i, c in enumerate(next(r))}
+    for a in r:
+        if len(a) >= len(ix):
+            yield lambda c, a=a: a[ix[c]].strip()
+
+
+def dayton():
+    page = get(DAYTON + "fdpopup.cfm?dtype=TR").decode("latin1")
+    names = sorted(set(re.findall(r"TAXROLL_\d{8}\.zip", page)))
+    newest = names[-1]
+    owe, value = {}, {}
+    for r in roll(newest):
+        k, d = key(r("PARCELID")), float(r("NETDELQ") or 0)
+        if r("CLS") == "R":
+            value[k] = int(float(r("ASMTTOTAL") or 0))
+        if d >= 1:
+            owe[k] = money(d)
+    on = "%s-%s-%s" % (newest[8:12], newest[12:14], newest[14:16])
+    save("oh57/back.json", {"on": on, "d": owe})
+    print("oh57 back", len(owe))
+    # The bills are loaded each January and cleared from the roll late in the year, so they come from the first file of March
+    year = int(newest[8:12])
+    spring = [n for n in names if n[8:12] == str(year) and n[12:14] == "03"] or [n for n in names if n[8:14] == "%d03" % (year - 1)]
+    if not spring:
+        return
+    rows = {}
+    for r in roll(spring[0]):
+        if r("CLS") != "R":
+            continue
+        f = lambda c: float(r(c) or 0)
+        # charges after the state's reductions and the 10% credit every home gets; the live-in owner's credits are left out
+        bill = f("HLF1ADJ") + f("HLF2ADJ") + f("HLF1RLBK") + f("HLF2RLBK")
+        if bill <= 0:
+            continue
+        credit = -(f("HLF1HMRB") + f("HLF2HMRB") + f("HLF1HMSD") + f("HLF2HMSD"))
+        k = key(r("PARCELID"))
+        # [a landlord's bill, fees on it, what the live-in owner's credits took off, value it was billed on, value now]
+        rows[k] = [money(round(bill, 2)), money(round(f("HLF1SPASMTS") + f("HLF2SPASMTS"), 2)), money(round(credit, 2)), int(f("ASMTTOTAL")), value.get(k, 0)]
+    save_parts("oh57", {"y": int(spring[0][8:12]) - 1}, rows)
+
+
+AKRON = "https://fiscaloffice.summitoh.net/sites/default/files/assets/forms/"
+
+
+def akron_file(stem):
+    page = get("https://fiscaloffice.summitoh.net/data-downloads").decode("utf8", "replace")
+    m = re.search(r"assets/forms/(%s_\d+\.zip)" % stem, page)
+    r = csv.reader(lines(get(AKRON + m[1]), ".csv"))
+    ix = {c.strip(): i for i, c in enumerate(next(r))}
+    for a in r:
+        if len(a) >= len(ix) - 1:
+            yield lambda c, a=a: a[ix[c]].strip()
+
+
+def akron():
+    owe, on = {}, ""
+    for r in akron_file("SC717_CHARGE"):
+        on, d = r("TAPE CREATE DATE"), float(r("NETDELQ") or 0)
+        if d >= 1:
+            owe[key(r("PARCEL"))] = money(d)
+    on = datetime.datetime.strptime(on.title(), "%d-%b-%Y").date().isoformat()
+    save("oh77/back.json", {"on": on, "d": owe})
+    print("oh77 back", len(owe))
+    fees, year = collections.defaultdict(float), 0
+    charges = [(key(r("PARCEL")), int(r("TAXYR") or 0), sum(float(r(c) or 0) for c in ("1STHLFEE", "2NDHLFEE", "FEE1", "FEE2"))) for r in akron_file("SC714_SASMT") if not r("DEACTIVATE")]
+    year = max(y for _, y, v in charges if v)
+    for k, y, v in charges:
+        if y == year:
+            fees[k] += v
+    value = collections.defaultdict(int)
+    for r in akron_file("SC703_ASMT"):
+        if r("CLASS") == "R" and not r("DEACTIVATE"):
+            value[key(r("PARCEL"))] += int(float(r("APRLAND") or 0) + float(r("APRBLDG") or 0))
+    # [fees on the coming bill, value now]
+    save_parts("oh77", {"y": year}, {k: [money(round(fees.get(k, 0), 2)), v] for k, v in value.items() if v > 0})
+
+
+# ---------------------------------------------------------------- Alabama
+def alabama():
+    out, on = {}, ""
+    for code in ("01", "03"):
+        blob = b""
+        for ext in ("PDF", "pdf"):
+            try:
+                blob = get("https://www.revenue.alabama.gov/wp-content/uploads/property-tax-transcripts/WWW_TRANS_%s.%s" % (code, ext))
+                break
+            except urllib.error.HTTPError:
+                pass
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "a.pdf")
+            open(p, "wb").write(blob)
+            text = subprocess.run(["pdftotext", "-layout", p, "-"], check=True, capture_output=True).stdout.decode("utf8", "replace")
+        m = re.search(r"DATE :\s+(\d\d)/(\d\d)/(\d{4})", text)
+        on, cur, n = "%s-%s-%s" % (m[3], m[1], m[2]), None, 0
+        for l in text.split("\n"):
+            m = re.match(r"^\S.*?\s%s\s+(\d\d)\s+\d{8}\s+\d\s+\S+\s+%s(\d{16})\d{4}\b" % (code, code), l)
+            if m:
+                y = int(m[1])
+                cur = out.setdefault(m[2], [0, 0])
+                cur[0] = max(cur[0], y + (1900 if y > 60 else 2000))
+                n += 1
+                wait = True
+                continue
+            m = re.match(r"^\s+([\d,.]+)(\s|$)", l)
+            if m and cur and wait:
+                cur[1] = money(round(cur[1] + float(m[1].replace(",", "")), 2))
+                wait = False
+        print("al", code, n)
+        assert n > 50, "The Alabama list could not be read"
+    # parcel: [year of the last tax sale to the state, amount bid at the sales]
+    save("al/back.json", {"on": on, "d": out})
+
+
+if __name__ == "__main__":
+    want = sys.argv[1:] or ["in", "oh", "al"]
+    jobs = [f for k, f in (("in", indiana), ("oh", dayton), ("oh", akron), ("al", alabama)) if k in want]
+    failed = 0
+    for job in jobs:
+        try:
+            job()
+        except Exception as e:  # one county being down must not hold back the others
+            failed += 1
+            print(job.__name__, "failed:", repr(e))
+    sys.exit(1 if failed == len(jobs) else 0)
