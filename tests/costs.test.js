@@ -66,6 +66,11 @@ assert.strictEqual(cmp(lead({ State: 'MI' }), 1000, 1000, y).ok, null, 'a sale r
 var pa = lead({ 'Lead ID': 'pa', State: 'PA', County: 'Allegheny', City: 'Pittsburgh' }), est = C.of(pa).tax; assert.notStrictEqual(est.kind, 'record');
 assert.ok(C.putBill(pa, [{ year: y - 1, tax: 10 }, { year: y, tax: Math.round(est.yr * 1.3) }])); assert.strictEqual(C.of(pa).tax.yr, Math.round(est.yr * 1.3)); assert.strictEqual(C.of(pa).tax.acc, 93);
 var ky = lead({ 'Lead ID': 'ky', State: 'KY', County: 'Jefferson', City: 'Louisville' }), k0 = C.of(ky).tax.yr; C.putBill(ky, [{ year: y, tax: 300 }]); assert.strictEqual(C.of(ky).tax.yr, k0); assert.ok(!C.putBill(ky, []));
+// Steadily's estimate is used only when it priced this home, and never for one it will not insure.
+var si = lead({ 'Lead ID': 'si' }), q = { yr: 1500, sqft: 1250, year: 1920, eligible: true, on: Date.now() }, ins0 = C.of(si).ins.yr;
+[[{ sqft: 1900 }, 'size'], [{ sqft: 2300, year: 1980 }, 'unknown'], [{ eligible: false }, 'no'], [{ sqft: null }, 'unknown']].forEach(function (x) { C.putIns(si, Object.assign({}, q, x[0])); assert.strictEqual(C.insOf(si).fit, x[1]); assert.strictEqual(C.of(si).ins.yr, ins0); });
+assert.ok(C.putIns(si, q)); assert.strictEqual(C.of(si).ins.yr, 1500); assert.strictEqual(C.of(si).insMo, 125); assert.ok(!C.putIns(si, { none: 'busy' }));
+C.putIns(si, Object.assign({}, q, { on: Date.now() - 200 * 864e5 })); assert.strictEqual(C.insOf(si), null, 'too old');
 var feed = function (rows) { global.fetch = rows ? function () { return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ features: rows.map(function (a) { return { attributes: a }; }) }); } }); } : function () { return Promise.reject(new Error('down')); }; };
 var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', County: 'Cuyahoga', ZIP: '44128' }), cr = { par_addr_all: '4134 E 142 ST', parcel_zip: '44128', certified_tax_total: 50000, net_tax_total: 1170, effective_rate: 72.138, total_net_delq_balance: 0, parcel_id: '1' };
 (async function () {

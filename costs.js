@@ -226,6 +226,13 @@
   function putBill(L, list) { var b = (list || []).filter(function (x) { return x && x.year > 0 && x.tax > 0; }).sort(function (x, y) { return y.year - x.year; })[0]; if (!b) return false;
     BILL[kid(L)] = { t: Date.now(), y: +b.year, b: +b.tax }; try { root.localStorage.setItem(BKEY, JSON.stringify(BILL)); } catch (e) {} return true; }
   function billOf(L) { var b = BILL[kid(L)]; return b && Date.now() - b.t < 180 * 864e5 ? b : null; }
+  /* Steadily's own estimate for the home, asked once by "Double check costs" (backend insEstimate) */
+  var QUOTE = {}, QKEY = 'qs_insest'; try { QUOTE = JSON.parse(root.localStorage.getItem(QKEY) || '{}') || {}; } catch (e) { QUOTE = {}; }
+  function putIns(L, q) { if (!q || !(q.yr > 0)) return false; QUOTE[kid(L)] = q; try { root.localStorage.setItem(QKEY, JSON.stringify(QUOTE)); } catch (e) {} return true; }
+  /* Steadily prices any address, also one it does not know, by filling in a typical home (2,300 sqft, built 1980).
+     So its figure is used only when it priced a home of the size on the listing. */
+  function insFit(L, q) { var sq = num(L.SqFt); if (q.eligible === false) return 'no'; if (!(q.sqft > 0) || q.sqft === 2300 && q.year === 1980 && !(Math.abs(sq - 2300) <= 100)) return 'unknown'; if (!(sq > 300)) return 'nosize'; return Math.abs(q.sqft - sq) / sq <= 0.25 ? 'ok' : 'size'; }
+  function insOf(L) { var q = QUOTE[kid(L)]; return q && Date.now() - q.on < 180 * 864e5 ? { q: q, fit: insFit(L, q) } : null; }
   var saveT = null; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { root.localStorage.setItem(KEY, JSON.stringify(MEM)); } catch (e) {} }, 400); }
   function of(L) {
     var m = MEM[kid(L)], bot = {}; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
@@ -233,6 +240,7 @@
     /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
     if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: +bot.tax_acc || 95, how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
     var lb = billOf(L); if (t.kind !== 'record' && lb) { var u = compare(L, t.yr, lb.b, lb.y); if (u.use) t = { yr: lb.b, kind: 'record', acc: u.use, how: 'the tax bill of ' + money(lb.b) + ' on record for ' + lb.y, src: 'Realtor.com property record', page: '', now: null, back: null }; }
+    var sq = insOf(L); if (sq && sq.fit === 'ok') { i.yr = sq.q.yr; i.quote = sq.q; }
     if (m && m.bad) t.acc = Math.min(t.acc, 80); /* a double check that did not agree */
     return { tax: t, ins: i, taxMo: Math.round(t.yr / 12), insMo: Math.round(i.yr / 12), looked: !!m, none: m && m.r && m.r.none || '' };
   }
@@ -241,6 +249,6 @@
     var k = kid(L), m = MEM[k]; if (m) return Promise.resolve(false); if (!source(L)) return Promise.resolve(false); if (RUN[k]) return RUN[k];
     return RUN[k] = lookup(L).then(function (r) { delete RUN[k]; MEM[k] = { t: Date.now(), r: r }; save(); return true; }, function (e) { delete RUN[k]; return false; });
   }
-  root.COSTS = { recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  root.COSTS = { recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
 })(typeof window !== 'undefined' ? window : globalThis);
