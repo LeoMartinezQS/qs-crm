@@ -7,7 +7,7 @@
 <title>QuickSell Homes CRM</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%233F5FBF'/%3E%3Cpath d='M10.5 18 20 10.2 29.5 18V29.5h-19Z' fill='none' stroke='%23fff' stroke-width='3.2'/%3E%3Cpath d='M24.6 24.6 32 32' stroke='%239CC0FF' stroke-width='3.2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
 <style>
 :root{
   --blue:#3F5FBF;--blue-d:#0B2559;--blue-l:#9CC0FF;--blue-bg:#EEF4FF;
@@ -418,12 +418,123 @@ html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,ht
 .em-s{flex:1;min-width:0}.em-s b{display:block;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.em-s small{display:block;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.em-w{flex:none;color:var(--muted);font-size:12px}
 .rm-if{width:100%;border:0;border-radius:10px;background:#fff;min-height:160px;display:block}.tl-v{font-size:12.5px;color:var(--blue);white-space:nowrap}.rm-n .spin{display:inline-block;vertical-align:middle;margin:0 6px 0 0}
 </style>
+<style>
+/* ===== Clean layout (Leo, Dec 23 2026) =====
+   His "20 signs of AI slop" list is the rule book: no boxes around everything, no pills, no dots between words,
+   no small caps labels, no icons or arrows on buttons, no colored side borders, no glows, no fades.
+   Lines and space separate things. Color means something: blue = you can act, green / amber / red = a judgment. */
+:root{--bg:#fff;--soft:#F5F6F8;--line:#E3E6EC;--r:8px;--ink:#1B2230;--muted:#5F687A}
+html[data-theme=dark]{--green:#6CC79A;--red:#E58A78;--bg:#121722;--card:#121722;--soft:#1B2230;--line:#2A3343}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:0;background:var(--bg)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.top,html[data-theme=dark] .top{background:var(--card);backdrop-filter:none}
+.top .in{padding:0 28px;height:58px}.brand svg{width:28px;height:28px}.brand{font-size:16px}
+.tabs{gap:22px;margin-left:24px;align-self:stretch}.tab,.tab:hover,.tab.on{background:none;border-radius:0;padding:0;border-bottom:2px solid transparent;border-top:2px solid transparent}.tab.on{color:var(--ink);border-bottom-color:var(--blue)}
+.thm{border:0;background:none;display:inline-grid;place-items:center}.thm:hover{background:var(--soft)}
+.thm svg,#mp svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.btn,html[data-theme=dark] .btn{border-radius:var(--r);box-shadow:none;background:var(--card)}.btn:hover{background:var(--soft)}
+.btn.pri,html[data-theme=dark] .btn.pri{background:#3F5FBF;border-color:#3F5FBF;color:#fff}
+h2{font-size:22px}
+/* sections instead of cards */
+.card,.sec,html[data-theme=dark] .card,html[data-theme=dark] .sec{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0}
+.card{margin-top:36px}.card h3{font-size:15px;margin-bottom:12px}
+.grid2{gap:0 48px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 48px}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 44px;margin:18px 0 0}
+.kpi,html[data-theme=dark] .kpi{border:0;background:none;box-shadow:none;padding:0;text-align:left;color:var(--ink);display:flex;align-items:baseline;gap:8px;border-radius:4px}.kpi:hover{box-shadow:none}.kpi:hover .l{color:var(--blue);text-decoration:underline}
+.kpi .v{font-size:22px;margin:0}.kpi .l{font-size:14px}
+.bars .b{grid-template-columns:minmax(96px,150px) 1fr 48px}.bars .lbl{font-weight:500}.bars .n{font-weight:600}.bars .trk,.sbars .trk{height:6px}
+.mini h4{display:flex;justify-content:space-between}.mini h4 a{font-weight:500;font-size:13px}.minis{gap:32px}
+.note{color:var(--muted);font-size:13px;max-width:80ch}
+/* table */
+.tblwrap,html[data-theme=dark] .tblwrap{border:0;border-radius:0;box-shadow:none;background:none}
+th,html[data-theme=dark] th{background:var(--card);border-bottom:1px solid var(--line);color:var(--muted);font-weight:500;font-size:13px;padding:10px 14px 10px 0}
+td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}td .city{margin-top:2px}.city{font-size:13px}.addr{font-weight:600}td b{font-weight:600}
+tbody tr:hover,html[data-theme=dark] tbody tr:hover{background:var(--soft)}
+th.num,td.num{padding-right:22px}
+.lt,.st,.sc,.tag,html[data-theme=dark] .lt,html[data-theme=dark] .st,html[data-theme=dark] .sc,html[data-theme=dark] .tag{background:none!important;padding:0;border-radius:0;font-size:inherit;font-weight:500;color:var(--ink);min-width:0;letter-spacing:0}
+.st-New{color:var(--muted)}.st-Dead{color:var(--red)}.st-Closed,.st-Under,.st-Offer{color:var(--green)}
+.sc{font-weight:600}.sc-hi,html[data-theme=dark] .sc-hi{color:var(--green)}.sc-md,html[data-theme=dark] .sc-md{color:#8A5F12}.sc-lo,html[data-theme=dark] .sc-lo{color:var(--muted)}html[data-theme=dark] .sc-md{color:#E0B45C}
+html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!important}html[data-theme=dark] .up,html[data-theme=dark] .due,html[data-theme=dark] .r-t{color:var(--red)!important}
+.tag,html[data-theme=dark] .tag{font-size:12.5px;margin-left:8px;color:var(--muted)}.tag.new,html[data-theme=dark] .tag.new{color:var(--blue)}
+/* filters */
+.lhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.lhead h2{margin:0}
+.fbar{display:flex;flex-wrap:wrap;gap:8px}.fbar .q{flex:1 1 260px}.fbar .btn{padding:8px 16px}
+.fbar input,.fbar select,.fpanel input:not([type=checkbox]),.fpanel select,.rank select{border:1px solid var(--line);border-radius:var(--r);padding:8px 11px;background:var(--card);color:var(--ink);min-width:0;height:40px}
+.fbar input:focus,.fbar select:focus,.fpanel input:focus,.fpanel select:focus,.rank select:focus{outline:2px solid var(--blue);outline-offset:-1px;border-color:transparent}
+.rng{display:flex}.rng input{width:108px}.rng input:first-child{border-radius:var(--r) 0 0 var(--r)}.rng input+input{border-radius:0 var(--r) var(--r) 0;margin-left:-1px}
+.fbar2{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-top:12px}.rank{margin-left:auto;color:var(--muted);font-size:14px}.rank select{height:34px;padding:4px 8px;margin-left:6px;border:0;font-weight:600}
+.chk{color:var(--ink);font-weight:500;font-size:14px;cursor:pointer;gap:8px}.chk input{width:16px;height:16px;margin:0;accent-color:#3F5FBF;flex:none}
+.fon{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 8px}.fon:empty{margin:0 0 10px}
+.fon button{border:0;background:none;padding:2px 0;color:var(--ink);cursor:pointer;font-size:14px}.fon button span{color:var(--muted);margin-left:6px;font-size:16px}.fon button:hover,.fon button:hover span{color:var(--red)}.fon .all{color:var(--blue)}
+.fpanel{position:fixed;top:0;right:0;bottom:0;width:min(380px,100%);background:var(--card);border-left:1px solid var(--line);z-index:36;display:none;flex-direction:column}.fpanel.on{display:flex}
+.fp-h,.fp-e{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid var(--line)}.fp-h b{font-size:16px;font-weight:600}.fp-e{border:0;border-top:1px solid var(--line)}.fp-e .pri{flex:1;justify-content:center}
+.fp-b{flex:1;overflow-y:auto;padding:4px 22px 24px}.fp-b h3{font-size:14.5px;font-weight:600;margin:22px 0 10px}.fp-b>.chk{margin-top:12px}
+.fp-types{display:grid;gap:9px;margin-bottom:14px}.fp-types i{font-style:normal;color:var(--muted);margin-left:auto}
+.fp-f{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}.fp-f>div{display:flex;gap:6px;width:176px;flex:none}.fp-f input{width:100%;flex:1}
+.fp-w{display:grid;gap:5px;margin-top:10px}.fp-w input,.fp-w select{width:100%}
+/* lead page */
+.drawer{box-shadow:none;border-left:1px solid var(--line);transition:none}.rail{transition:none}.drawer:not(.on){visibility:hidden}
+.drawer,.rail,html[data-theme=dark] .drawer,html[data-theme=dark] .rail{background:var(--card)}
+.drawer:not(.full):not(.split){width:min(860px,100%)}
+.dh{padding:14px 28px 0}.dnav{justify-content:flex-start;margin-bottom:14px}.dnav #dSplit{margin-left:auto}.dnav #navPos{font-weight:500;font-size:13px}
+.dh .t{font-size:24px}.dh .m{font-size:14px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:12px}.facts div,html[data-theme=dark] .facts div{background:none;padding:0;font-size:14px;color:var(--muted)}.facts b{display:inline;font-size:14px;font-weight:600;margin:0 0 0 3px}
+.hd-top{gap:6px 26px;flex-wrap:wrap}.hd-tc{display:inline;border:0;padding:0;min-width:0;background:none}.hd-tc small{font-size:14px;white-space:normal}.hd-tc b,.hd-tc b.hd-na{font-size:14px!important;font-weight:600;margin-left:6px}
+.dpbtn .car{width:9px;height:6px;fill:none;stroke:currentColor;stroke-width:1.6;margin-left:3px}
+.dispo{right:auto;left:0}
+.jump{display:flex;gap:22px;overflow-x:auto;margin-top:16px}.jump button{border:0;background:none;padding:0 0 10px;color:var(--muted);cursor:pointer;white-space:nowrap;font-weight:500;border-bottom:2px solid transparent}.jump button:hover{color:var(--ink)}.jump button.on{color:var(--ink);border-bottom-color:var(--blue)}
+.db{padding:4px 28px 90px}
+.sec{padding:26px 0 28px;border-top:1px solid var(--line)!important}.db>.sec:first-of-type,.db>#osLead:empty+.sec{border-top:0!important;padding-top:20px}
+.sec h4{font-size:16px;margin-bottom:14px}
+.reason{margin:0 0 16px;max-width:75ch}.why,html[data-theme=dark] .why{background:none;padding:0;color:var(--ink);font-weight:400}.why.warn{color:#8A5F12}html[data-theme=dark] .why.warn{color:#E0B45C}
+.kv{gap:14px 24px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.kv div,html[data-theme=dark] .kv div{background:none;padding:0;font-size:13px}.kv b{font-size:15px}
+.remarks{margin-top:18px}.remarks summary{cursor:pointer;color:var(--blue);font-weight:500}.desc,html[data-theme=dark] .desc{background:none;padding:8px 0 0;font-size:14px;max-width:75ch}
+.cin{gap:16px 14px}.cin label,.cres small{text-transform:none;letter-spacing:0;font-size:13px;font-weight:500}.csub{font-size:14px;color:var(--ink);margin:22px 0 10px}
+.cin input,.form input,.form select,.form textarea{border-radius:var(--r)}
+.ctabs,.cptabs{gap:20px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:nowrap;overflow-x:auto}.ctab,.ctab.on,html[data-theme=dark] .ctab{border:0;background:none;border-radius:0;padding:0 0 9px;font-size:14px;white-space:nowrap;color:var(--muted);border-bottom:2px solid transparent}.ctab.on,html[data-theme=dark] .ctab.on{color:var(--ink);border-bottom-color:var(--blue)}
+.ctab .bf{background:none;color:var(--green);padding:0;font-size:13px;font-weight:500;margin-left:6px}
+.cchip button,.dbtns button,html[data-theme=dark] .cchip button{border-radius:6px;padding:4px 10px;font-size:13px}.cchip button.on,html[data-theme=dark] .cchip button.on{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);font-weight:600}.cchip>span{font-size:13px;min-width:120px}
+.cres{gap:16px 24px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin-top:22px}.cres div,html[data-theme=dark] .cres div{background:none;text-align:left;padding:0;border-radius:0}.cres b{font-size:22px}
+.cchk{gap:6px 20px}.cchk span,html[data-theme=dark] .cchk span{background:none!important;padding:0;font-size:13.5px;font-weight:500}
+.cin label small{font-weight:400;font-size:12.5px}.cfw .acc{border-radius:5px;font-size:12.5px;font-weight:600;padding:3px 7px}.cfw input{padding-right:74px}
+.rs{gap:14px 24px}.rs a,html[data-theme=dark] .rs a{border:0;background:none;padding:0}.rs a:hover{background:none}.rs b{color:var(--blue);font-weight:500;font-size:14px}.rs a:hover b{text-decoration:underline}.rs span{font-size:13px}
+.wif,.cpdeal,.cpflt{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0}
+.cpempty{border:0;padding:0}.cpc,.cprow div{border:0;border-radius:0;padding:0;background:none}.cpc.main{background:none}.cpcards,.cprow{gap:16px 24px}
+.cpbox,.cpsec{border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0}.cptbl,.hd-tw{border:0;border-radius:0}.tg,html[data-theme=dark] .tg{background:none;padding:0;font-size:12.5px;font-weight:500;margin:0 8px 0 0}
+.hd-card,.hd-notes li,.hd-sch>div,html[data-theme=dark] .hd-card,html[data-theme=dark] .hd-notes li,html[data-theme=dark] .hd-sch>div{background:none;padding:0;border-radius:0}.hd-cards,.hd-sch{gap:18px 28px}.hd-card b{font-size:24px}.hd-notes{gap:8px;padding-left:18px;list-style:disc}.hd-notes li{display:list-item}.hd-grade{border-radius:6px}.hd-grade b{border-radius:5px}
+.tl .i{border-left:0;padding:0 0 16px}.tl .i:before{display:none}
+.em-i,html[data-theme=dark] .em-i{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0;background:none}.em-d,.em-d.in,.em-d.out{background:none;padding:0;width:46px;font-size:13px;font-weight:500}
+.bi.un{border-left:0;background:var(--blue-bg)}.rm-q>div{border-left:0;padding-left:0}
+.ost,.ost[class]{border-radius:0;background:none;padding:0;font-size:12.5px}
+.rail .rh{padding:18px 16px 12px;border-color:var(--line)}.rail .rl{padding:0 0 90px}.rail .ri{border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:11px 16px}.rail .ri .m{justify-content:space-between;font-size:13px;color:var(--muted)}.rail .ri .m b{color:var(--ink);font-weight:600}.rail .ri .a{font-weight:600;color:var(--ink)}
+.rail .ri.cur,html[data-theme=dark] .rail .ri.cur{background:var(--blue-bg);box-shadow:none}.rail .ri:hover{background:var(--soft)}
+.fu-list .row,html[data-theme=dark] .fu-list .row{padding:12px 0;border-color:var(--line)}
+/* a hidden message is fully gone, however long its text is */
+.toast{border-radius:var(--r);transition:none;visibility:hidden;max-width:min(620px,calc(100% - 32px))}.toast.on{visibility:visible}
+.shade{transition:none}
+/* music: two small buttons in the corner until it is opened */
+#mp{left:3px;bottom:12px;transform:none;width:auto}
+#mp:not(.open) .mp-bar{flex-direction:column;border-radius:var(--r);padding:4px;gap:4px;box-shadow:none}#mp:not(.open) #mpPrev,#mp:not(.open) #mpNext,#mp:not(.open) .mp-now,#mp:not(.open) #mpVol,#mp:not(.open) #mpSnd{display:none}
+.mp-bar button,.mp-bar .mp-big{width:32px;height:32px;border-radius:6px;background:none;color:var(--ink);display:grid;place-items:center}.mp-bar button:hover{background:var(--soft)}.mp-bar #mpSnd{width:auto;padding:0 8px;font-size:13px}
+#mp.open{width:min(560px,calc(100% - 20px));z-index:40}#mp.open .mp-bar{border-radius:var(--r);box-shadow:none}.mp-lib{border-radius:var(--r);box-shadow:none}
+.obox,.rm,.bpanel,.dispo{border-radius:10px}
+@media(max-width:1099px){.c-agent,.c-fup,#dSplit{display:none}.dnav #dFull{margin-left:auto}}
+@media(max-width:900px){.grid3{grid-template-columns:1fr}.top .in{height:auto;padding:10px 16px 0}.tabs{gap:20px;height:38px;margin:0}main{padding:20px 16px 90px}.kpis{gap:10px 26px}.minis{gap:24px}}
+@media(max-width:700px){
+  .fbar{display:grid;grid-template-columns:1fr 1fr}.fbar .q,.fbar .rng,.fbar #fmore{grid-column:1/-1}.fbar .rng input{width:50%}.fbar #fmore{justify-content:center}.rank{margin-left:0}
+  thead{display:none}tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;padding:13px 0;border-bottom:1px solid var(--line)}
+  td,td.num{border:0;padding:0;white-space:normal}.c-val,.c-days,.c-agent,.c-stat,.c-fup,.c-home .city,.c-type .city:not(.due){display:none}.c-prop{grid-area:1/1}.c-price{grid-area:1/2}.c-home{grid-area:2/1;font-size:13px;color:var(--muted)}.c-type{grid-area:3/1;font-size:13px}.c-score{grid-area:2/2;text-align:right}.c-score .city{display:inline;margin-left:6px}
+  .card{margin-top:28px}.minis{grid-template-columns:1fr}
+  .top .in{gap:6px}.top .brand{font-size:15px;gap:7px}.dnav #dFull{display:none}.dnav #dx{margin-left:auto}#mp{left:auto;right:10px}#mp:not(.open) .mp-bar{flex-direction:row}
+  .dh{padding:10px 16px 0}.db{padding:0 16px 90px}.dh .t{font-size:20px}.kv{grid-template-columns:1fr 1fr}.actions .btn{flex:0 1 auto}.cpempty{flex-direction:column;align-items:flex-start}
+}
+</style>
 </head>
 <body>
 <header class="top"><div class="in">
   <div class="brand">
     <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#3F5FBF"/><path d="M10.5 18 20 10.2 29.5 18V29.5h-19Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="miter"/><path d="M24.6 24.6 32 32" stroke="#9CC0FF" stroke-width="3.2" stroke-linecap="square"/></svg>
-    <span>QuickSell<span> Homes</span></span><em class="pill-crm" style="font-style:normal">CRM</em>
+    <span>QuickSell<span> Homes</span></span>
   </div>
   <nav class="tabs">
     <button class="tab on" data-v="dash">Dashboard</button>
@@ -433,10 +544,10 @@ html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,ht
   </nav>
   <div class="spacer"></div>
   <div class="sync" id="syncInfo"></div>
-  <span class="bellw"><button class="thm" id="bell" title="Replies and sent offers">&#128276;<span class="bcnt" id="bcnt" style="display:none"></span></button><div class="bpanel" id="bpanel"></div></span>
-  <span class="bellw"><button class="thm" id="osBtn" title="Scheduled offers">&#128339;<span class="bcnt" id="osCnt" style="display:none;background:#3F5FBF"></span></button><div class="bpanel" id="osPanel"></div></span>
-  <button class="thm" id="thm" title="Switch dark / light">&#9790;</button>
-  <button class="btn sm" id="syncBtn" title="Pull today's list from the bot now">&#8635; Sync</button>
+  <span class="bellw"><button class="thm" id="bell" title="Replies and sent offers" aria-label="Replies and sent offers"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></svg><span class="bcnt" id="bcnt" style="display:none"></span></button><div class="bpanel" id="bpanel"></div></span>
+  <span class="bellw"><button class="thm" id="osBtn" title="Scheduled offers" aria-label="Scheduled offers"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span class="bcnt" id="osCnt" style="display:none;background:#3F5FBF"></span></button><div class="bpanel" id="osPanel"></div></span>
+  <button class="thm" id="thm" title="Switch dark / light" aria-label="Switch dark / light"></button>
+  <button class="btn sm" id="syncBtn" title="Pull today's list from the bot now">Sync</button>
 </div></header>
 
 <main id="app"><div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div></main>
@@ -623,13 +734,16 @@ function renderDash(el){
   var tc={};(S.allLeads||S.leads).forEach(function(l){tc[l.Tier]=(tc[l.Tier]||0)+1});
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
-    return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'" style="font-size:12px;font-weight:600">see all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
-  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2><p class="sub">'+(S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC']).map(function(t){return '<a href="#" data-tier="'+t+'">'+(tc[t]||0).toLocaleString()+' '+TIERS[t].toLowerCase()+'</a>'}).join(' &middot; ')+'. Owner or agent listed, no bank owned, no REO, no short sales.</p>'+
-   '<div class="kpis">'+k.map(function(x,i){return '<div class="kpi" data-i="'+i+'"><div class="l">'+x[0]+'</div><div class="v">'+x[1].toLocaleString()+'</div><div class="h">'+x[2]+'</div></div>'}).join('')+'</div>'+
-   '<div class="grid2"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return '<div class="b" data-s="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byStatus[s]/maxS*100)+'%"></div></div><div class="n">'+byStatus[s].toLocaleString()+'</div></div>'}).join('')+'</div></div>'+
-   '<div class="card"><h3>Top states (active)</h3><div class="bars" id="sts">'+states.map(function(s){return '<div class="b" data-st="'+esc(s)+'"><div class="lbl">'+esc(s)+'</div><div class="trk"><div class="fill" style="width:'+(byState[s]/maxT*100)+'%;background:#9AACE0"></div></div><div class="n">'+byState[s]+'</div></div>'}).join('')+'</div></div></div>'+
-   '<div class="card" style="margin-top:16px"><h3>Best deals by strategy (open leads, active or expired)</h3><div class="minis">'+minis+'</div><p class="note">Scores are 0 to 100 estimates to rank leads, built from Realtor.com value estimates, Zillow ZIP rents and Freddie Mac rates. Open a lead to see the math.</p></div>'+
-   '<div class="card" style="margin-top:16px"><h3>Hot list: highest scoring leads not contacted yet</h3>'+(hot.length?table(hot,true):'<div class="empty">No untouched leads. Nice work.</div>')+'</div>';
+    return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'">See all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
+  var types=(S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC']),maxY=Math.max.apply(null,types.map(function(t){return tc[t]||0}).concat([1]));
+  function bar(attr,label,n,max){return '<div class="b" '+attr+'><div class="lbl">'+esc(label)+'</div><div class="trk"><div class="fill" style="width:'+(n/max*100)+'%"></div></div><div class="n">'+n.toLocaleString()+'</div></div>'}
+  el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2>'+
+   '<div class="kpis">'+k.map(function(x,i){return '<button class="kpi" data-i="'+i+'" title="'+esc(x[2])+'"><b class="v">'+x[1].toLocaleString()+'</b><span class="l">'+x[0]+'</span></button>'}).join('')+'</div>'+
+   '<div class="card"><h3>Best leads you have not contacted yet</h3>'+(hot.length?table(hot,true):'<div class="empty">No untouched leads. Nice work.</div>')+'</div>'+
+   '<div class="grid3"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return bar('data-s="'+esc(s)+'"',s,byStatus[s],maxS)}).join('')+'</div></div>'+
+   '<div class="card"><h3>Lead types</h3><div class="bars">'+types.map(function(t){return bar('data-tier="'+t+'"',TIERS[t],tc[t]||0,maxY)}).join('')+'</div></div>'+
+   '<div class="card"><h3>Top states, active listings</h3><div class="bars" id="sts">'+states.map(function(s){return bar('data-st="'+esc(s)+'"',s,byState[s],maxT)}).join('')+'</div></div></div>'+
+   '<div class="card"><h3>Best deals by strategy</h3><div class="minis">'+minis+'</div><p class="note">Scores are 0 to 100 estimates to rank open leads, built from Realtor.com value estimates, Zillow ZIP rents and Freddie Mac rates. Open a lead to see the math.</p></div>';
   $$('.kpi',el).forEach(function(c){c.onclick=k[c.dataset.i][3]});
   $$('#pipe .b',el).forEach(function(b){b.onclick=function(){goLeads({status:b.dataset.s,ls:''})}});
   $$('#sts .b',el).forEach(function(b){b.onclick=function(){goLeads({state:b.dataset.st})}});
@@ -641,7 +755,7 @@ function renderDash(el){
 function goLeads(f){S.f=Object.assign({},FDEF);for(var k in f)if(k in FDEF)S.f[k]=f[k];if(f.rank)S.sort={k:'__score',asc:false};saveF();S.page=0;applyLeads();show('leads')}
 
 /* ---------- leads table ---------- */
-var COLS=[['Tier','Type'],['Status','Status'],['Address','Property'],['List Price','Price'],['Value Est','Value est.'],['Days on Market','DOM'],['__score','Score'],['Agent Name','Agent'],['Follow Up','Follow up']];
+var COLS=[['Address','Property','prop'],['Beds','Home','home'],['Tier','Lead type','type'],['List Price','Price','price'],['Value Est','Value estimate','val'],['Days on Market','Days listed','days'],['__score','Score','score'],['Agent Name','Agent','agent'],['Status','Status','stat'],['Follow Up','Follow up','fup']];
 function filtered(){
   applyLeads();var f=S.f,q=f.q.toLowerCase();
   var r=S.leads.filter(function(l){
@@ -685,81 +799,95 @@ function filtered(){
 }
 function table(rows,compact){
   var NUMC=['List Price','Value Est','Days on Market','__score'];
-  return '<table><thead><tr>'+COLS.map(function(c){var s=S.sort.k===c[0];var lab=c[0]==='__score'?(S.f.rank==='best'?'Best score':RANKS[S.f.rank].split(' ')[0]+' score'):c[1];return '<th data-k="'+c[0]+'" class="'+(s?'s'+(S.sort.asc?' asc':''):'')+(NUMC.indexOf(c[0])>=0?' num':'')+'">'+lab+'</th>'}).join('')+'</tr></thead><tbody>'+
+  return '<table><thead><tr>'+COLS.map(function(c){var s=S.sort.k===c[0];var lab=c[0]==='__score'?(S.f.rank==='best'?'Best score':RANKS[S.f.rank].split(' ')[0]+' score'):c[1];return '<th data-k="'+c[0]+'" class="'+(s?'s'+(S.sort.asc?' asc':''):'')+(NUMC.indexOf(c[0])>=0?' num':'')+' c-'+c[2]+'">'+lab+'</th>'}).join('')+'</tr></thead><tbody>'+
    rows.map(function(l){
      var pc=l['Price Change'],sc=scoreOf(l),bs=l['Best Strategy'];
      var disc=(l['Value Est']&&l['List Price'])?Math.round((1-l['List Price']/l['Value Est'])*100):null;
+     var ls=l['Listing Status'],home=[l.Beds?l.Beds+' bd':'',l.Beds?(l.Baths||'-')+' ba':'',l.SqFt?Number(l.SqFt).toLocaleString()+' sqft':''].filter(Boolean).join(', ');
      return '<tr data-id="'+esc(l['Lead ID'])+'">'+
-      '<td>'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?' <span class="lt '+(fitsRoyall(l)==='fit'?'lt-Y':'lt-E')+'">'+esc(ryLabel(l))+'</span>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+(priceOff(l)?' <span class="lt lt-E" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span>':'')+'</td>'+
-      '<td><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span></td>'+
-      '<td><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">NEW</span>':'')+(l['Listing Status']&&l['Listing Status']!=='Active'?'<span class="tag off">'+esc(String(l['Listing Status']).toUpperCase())+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+(l.Beds?' &middot; '+l.Beds+' bd / '+(l.Baths||'-')+' ba':'')+(l.SqFt?' &middot; '+Number(l.SqFt).toLocaleString()+' sqft':'')+(l.Type?' &middot; '+esc(String(l.Type).replace(/_/g,' ')):'')+'</div></td>'+
-      '<td class="num">'+money(l['List Price'])+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
-      '<td class="num">'+money(l['Value Est'])+(disc!==null?'<div class="city '+(disc>0?'down':'')+'">list '+(disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
-      '<td class="num"><b>'+esc(l['Days on Market'])+'</b></td>'+
-      '<td class="num">'+scPill(sc)+(S.f.rank==='best'&&bs?'<div class="strat">'+esc(bs)+'</div>':'')+'</td>'+
-      '<td>'+esc(l['Agent Name'])+'<div class="city">'+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></td>'+
-      '<td class="'+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td></tr>'}).join('')+'</tbody></table>';
+      '<td class="c-prop"><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">New</span>':'')+(ls&&ls!=='Active'?'<span class="tag off">'+esc(ls)+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+'</div></td>'+
+      '<td class="c-home">'+home+'<div class="city">'+esc(String(l.Type||'').replace(/_/g,' '))+'</div></td>'+
+      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(priceOff(l)?'<div class="city due" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</div>':'')+'</td>'+
+      '<td class="num c-price"><b>'+money(l['List Price'])+'</b>'+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
+      '<td class="num c-val">'+money(l['Value Est'])+(disc!==null?'<div class="city '+(disc>0?'down':'')+'">list '+(disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
+      '<td class="num c-days">'+esc(l['Days on Market'])+'</td>'+
+      '<td class="num c-score">'+scPill(sc)+(S.f.rank==='best'&&bs?'<div class="city">'+esc(bs)+'</div>':'')+'</td>'+
+      '<td class="c-agent">'+esc(l['Agent Name'])+'<div class="city">'+esc(String(l['Agent Phone']||'').split(',')[0])+'</div></td>'+
+      '<td class="c-stat"><span class="'+stCls(l.Status)+'">'+esc(l.Status)+'</span></td>'+
+      '<td class="c-fup '+(isDue(l)?'due':'')+'">'+esc(l['Follow Up'])+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function bindRows(el){
   $$('tbody tr',el).forEach(function(tr){tr.onclick=function(){openLead(tr.dataset.id)};var t;tr.onmouseenter=function(){t=setTimeout(function(){prefetch(tr.dataset.id)},120)};tr.onmouseleave=function(){clearTimeout(t)}});
   $$('th',el).forEach(function(th){th.onclick=function(){var k=th.dataset.k;S.sort={k:k,asc:S.sort.k===k?!S.sort.asc:false};render()}});
 }
+/* What is switched on right now, in words. Each one can be taken off by itself. */
+function activeFilters(f){var o=[],m=function(x){return '$'+(+x).toLocaleString()};
+  function one(txt,keys){o.push([txt,keys])}
+  function range(name,a,b,fmt){fmt=fmt||String;if(f[a]===''&&f[b]==='')return;one(name+' '+(f[a]!==''&&f[b]!==''?fmt(f[a])+' to '+fmt(f[b]):f[a]!==''?fmt(f[a])+' or more':'up to '+fmt(f[b])),[a,b])}
+  if(f.q)one('Search: '+f.q,['q']);if(f.state)one(f.state,['state']);if(f.tier)one(TIERS[f.tier],['tier']);
+  if(f.ls&&f.ls!=='Active')one(f.ls==='Off Market'?'Went off market':f.ls,['ls']);range('Price','priceMin','priceMax',m);
+  if(f.rob)one("Rob's buy box",['rob']);if(f.royall)one("Royall's buy box"+(f.royall==='all'?', plus close':''),['royall']);if(f.newOnly)one('New today',['newOnly']);
+  (f.ptypes||[]).forEach(function(k){o.push([PT[k]||k,['ptypes'],k])});if(f.ptype)one(String(f.ptype).replace(/_/g,' '),['ptype']);
+  if(f.bedsMin!=='')one(f.bedsMin+'+ beds',['bedsMin']);if(f.bathsMin!=='')one(f.bathsMin+'+ baths',['bathsMin']);range('Sq ft','sqftMin','sqftMax',function(x){return (+x).toLocaleString()});range('Built','yearMin','yearMax');if(f.noHoa)one('No HOA',['noHoa']);
+  if(f.zip)one('ZIP '+f.zip,['zip']);range('Days listed','domMin','domMax');if(f.cutOnly)one('Price cut',['cutOnly']);if(f.cutMin!=='')one('Cut of '+m(f.cutMin)+' or more',['cutMin']);
+  if(f.maxDisc!=='')one('MAO within '+f.maxDisc+'% of list',['maxDisc']);if(f.minScore!=='')one('Score '+f.minScore+' or more',['minScore']);if(f.kw)one('Words: '+f.kw,['kw']);if(f.fsbo)one('FSBO',['fsbo']);if(f.status)one('Status: '+f.status,['status']);
+  return o}
+var F_BAR=['q','state','tier','ls','priceMin','priceMax','rob','royall','newOnly'];
 function renderLeads(el){
   var uniq=function(k){return Object.keys(S.leads.reduce(function(a,l){if(l[k])a[l[k]]=1;return a},{})).sort()};
-  var f=S.f;var rows=filtered();var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;
-  var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);
+  var f=S.f,rows=filtered(),cnt=function(fn){return S.leads.filter(fn).length.toLocaleString()};
   var ptCount={};S.leads.forEach(function(l){var g=ptGroup(l);ptCount[g]=(ptCount[g]||0)+1});
-  var nMore=['bedsMin','bathsMin','sqftMin','sqftMax','yearMin','yearMax','cutMin','maxDisc','kw'].filter(function(k){return f[k]!==''}).length+((f.ptypes||[]).length?1:0)+(f.cutOnly?1:0)+(f.noHoa?1:0);
-  if(S.moreF==null)S.moreF=nMore>0;
-  el.innerHTML='<h2>Leads</h2><p class="sub">'+rows.length.toLocaleString()+' matching &middot; ranked by <b>'+esc(RANKS[f.rank])+'</b> &middot; click a row to work the lead</p>'+
-   '<div class="filters'+(S.moreF?' open':'')+'">'+
-    '<div class="frow"><input class="q" id="fq" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
-     '<span class="lbl">Rank by</span>'+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+
-     '<input class="sm" id="fms" type="number" min="0" max="100" placeholder="Min score" value="'+esc(f.minScore)+'">'+
-     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC'],f.tier,TIERS)+
-     '<label class="chk"><input type="checkbox" id="ffs" '+(f.fsbo?'checked':'')+'> FSBO only</label>'+
-     '<label class="chk" title="Rob, The Winner Realty: SFR/duplex, 3+ beds, listed up to $109K, his focus zips and cities (Cleveland: focus zips only). Top offer $65,450 or 77% of list."><input type="checkbox" id="frob" '+(f.rob?'checked':'')+'> Rob\'s buy box ('+S.leads.filter(fitsRob).length.toLocaleString()+')</label>'+
-     '<label class="chk" title="Royall Estates (Morby / Stack method): houses and small multifamily, 3+ beds, over 1,500 sqft, $200K and up, seller owes half or less, DSCR above 1.1 on long-term rent."><input type="checkbox" id="fry" '+(f.royall?'checked':'')+'> Royall\'s buy box ('+S.leads.filter(function(l){return fitsRoyall(l)==='fit'}).length.toLocaleString()+' fit)</label>'+
-     (f.royall?'<label class="chk" title="Also show homes that miss exactly one rule"><input type="checkbox" id="fryc" '+(f.royall==='all'?'checked':'')+'> + close, one miss ('+S.leads.filter(function(l){return fitsRoyall(l)==='close'}).length.toLocaleString()+')</label>':'')+'</div>'+
-    '<div class="frow">'+sel('fl','Active + expired + off market',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
+  function inp(id,key,ph,type){return '<input id="'+id+'" data-f="'+key+'"'+(type==='text'?'':' type="number" min="0" inputmode="numeric"')+' placeholder="'+ph+'" value="'+esc(f[key])+'">'}
+  function chk(id,on,label,tip){return '<label class="chk"'+(tip?' title="'+esc(tip)+'"':'')+'><input type="checkbox" id="'+id+'" '+(on?'checked':'')+'> '+label+'</label>'}
+  function pair(label,a,b){return '<div class="fp-f"><span>'+label+'</span><div>'+a+(b||'')+'</div></div>'}
+  el.innerHTML='<div class="lhead"><h2><span id="fcount"></span></h2><button class="btn sm" id="fcsv">Export CSV</button></div>'+
+   '<div class="fbar"><input class="q" id="fq" data-f="q" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      sel('fst','All states',uniq('State'),f.state)+
-     '<input class="zip" id="fz" placeholder="ZIPs: 75201, 752*, 33601-33620" value="'+esc(f.zip)+'">'+
-     '<span class="lbl">Days on market</span><input class="sm" id="fd1" type="number" min="0" placeholder="Min" value="'+esc(f.domMin)+'"><input class="sm" id="fd2" type="number" min="0" placeholder="Max" value="'+esc(f.domMax)+'">'+
-     '<span class="lbl">Price</span><input class="sm" id="fp1" type="number" min="0" placeholder="Min $" value="'+esc(f.priceMin)+'"><input class="sm" id="fp2" type="number" min="0" placeholder="Max $" value="'+esc(f.priceMax)+'"></div>'+
-    '<div class="frow more"><span class="lbl">Property type</span>'+Object.keys(PT).map(function(k){return '<label class="chk"><input type="checkbox" class="fptc" value="'+k+'" '+((f.ptypes||[]).indexOf(k)>=0?'checked':'')+'> '+esc(PT[k])+' ('+(ptCount[k]||0).toLocaleString()+')</label>'}).join('')+'</div>'+
-    '<div class="frow more"><span class="lbl">Beds</span><input class="sm" id="fbd" type="number" min="0" placeholder="Min" value="'+esc(f.bedsMin)+'">'+
-     '<span class="lbl">Baths</span><input class="sm" id="fba" type="number" min="0" step="0.5" placeholder="Min" value="'+esc(f.bathsMin)+'">'+
-     '<span class="lbl">Sq ft</span><input class="sm" id="fsq1" type="number" min="0" placeholder="Min" value="'+esc(f.sqftMin)+'"><input class="sm" id="fsq2" type="number" min="0" placeholder="Max" value="'+esc(f.sqftMax)+'">'+
-     '<span class="lbl">Year built</span><input class="sm" id="fy1" type="number" min="1800" placeholder="From" value="'+esc(f.yearMin)+'"><input class="sm" id="fy2" type="number" min="1800" placeholder="To" value="'+esc(f.yearMax)+'"></div>'+
-    '<div class="frow more"><label class="chk"><input type="checkbox" id="fcut" '+(f.cutOnly?'checked':'')+'> Price cut only</label>'+
-     '<input class="sm" id="fcm" type="number" min="0" placeholder="Min cut $" value="'+esc(f.cutMin)+'">'+
-     '<span class="lbl" title="MAO = 70% of value minus repairs minus your $10K fee. 15 means the MAO is no more than 15% under the list price.">MAO within % of list</span><input class="sm" id="fmd" type="number" placeholder="e.g. 15" value="'+esc(f.maxDisc)+'">'+
-     '<label class="chk"><input type="checkbox" id="fnh" '+(f.noHoa?'checked':'')+'> No HOA</label>'+
-     '<input class="q" id="fkw" style="max-width:320px" placeholder="Words in listing: as-is, cash only, vacant" value="'+esc(f.kw)+'"></div>'+
-    '<div class="frow">'+sel('fs','All CRM statuses',S.statuses,f.status)+
-     '<label class="chk"><input type="checkbox" id="fn" '+(f.newOnly?'checked':'')+'> New today</label>'+
-     '<label class="chk" title="Short sales are no longer pulled. Tick to see old ones still in the Sheet."><input type="checkbox" id="fss" '+(S.showSS?'checked':'')+'> Show old short sales</label>'+
-     '<button class="btn sm fmore" id="fmore">'+(S.moreF?'Fewer filters':'More filters')+(nMore?' ('+nMore+' on)':'')+'</button><button class="btn sm" id="fclr">Clear filters</button><button class="btn sm" id="fcsv">Export CSV</button></div></div>'+
-   '<div class="tblwrap">'+(slice.length?table(slice):'<div class="empty">No leads match these filters.</div>')+'</div>'+
-   '<div class="pager"><span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span></div>';
-  function apply(){saveF();S.page=0;applyLeads();renderLeads(el)}
-  function deb(id,key){var t;$('#'+id).oninput=function(e){clearTimeout(t);t=setTimeout(function(){S.f[key]=e.target.value.trim();apply();var q=$('#'+id);q.focus();try{q.setSelectionRange(q.value.length,q.value.length)}catch(x){}},400)}}
-  deb('fq','q');deb('fz','zip');deb('fd1','domMin');deb('fd2','domMax');deb('fp1','priceMin');deb('fp2','priceMax');deb('fms','minScore');deb('fbd','bedsMin');deb('fba','bathsMin');deb('fsq1','sqftMin');deb('fsq2','sqftMax');deb('fy1','yearMin');deb('fy2','yearMax');deb('fcm','cutMin');deb('fmd','maxDisc');deb('fkw','kw');
-  el.querySelectorAll('.fptc').forEach(function(c){c.onchange=function(){S.f.ptypes=[].slice.call(el.querySelectorAll('.fptc')).filter(function(x){return x.checked}).map(function(x){return x.value});S.f.ptype='';apply()}});
-  $('#fcut').onchange=function(e){S.f.cutOnly=e.target.checked;apply()};$('#fnh').onchange=function(e){S.f.noHoa=e.target.checked;apply()};
+     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC'],f.tier,TIERS)+
+     sel('fl','Any listing status',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
+     '<span class="rng">'+inp('fp1','priceMin','Min price')+inp('fp2','priceMax','Max price')+'</span>'+
+     '<button class="btn" id="fmore" aria-expanded="false" aria-controls="fpanel"></button></div>'+
+   '<div class="fbar2">'+
+     chk('frob',f.rob,"Rob's buy box ("+cnt(fitsRob)+')',"Rob, The Winner Realty: SFR/duplex, 3+ beds, listed up to $109K, his focus zips and cities (Cleveland: focus zips only). Top offer $65,450 or 77% of list.")+
+     chk('fry',f.royall,"Royall's buy box ("+cnt(function(l){return fitsRoyall(l)==='fit'})+' fit)',"Royall Estates (Morby / Stack method): houses and small multifamily, 3+ beds, over 1,500 sqft, $200K and up, seller owes half or less, DSCR above 1.1 on long-term rent.")+
+     '<span id="fryw">'+chk('fryc',f.royall==='all','Include close, one miss ('+cnt(function(l){return fitsRoyall(l)==='close'})+')','Also show homes that miss exactly one rule')+'</span>'+
+     chk('fn',f.newOnly,'New today')+
+     '<label class="rank">Rank by '+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+'</label></div>'+
+   '<div class="fon" id="fon"></div>'+
+   '<div class="tblwrap" id="ftab"></div><div class="pager" id="fpage"></div>'+
+   '<aside class="fpanel" id="fpanel" aria-label="More filters"><div class="fp-h"><b>More filters</b><button class="btn sm" id="fpx">Close</button></div><div class="fp-b">'+
+     '<h3>Home</h3><div class="fp-types">'+Object.keys(PT).filter(function(k){return ptCount[k]||(f.ptypes||[]).indexOf(k)>=0}).map(function(k){return '<label class="chk"><input type="checkbox" class="fptc" value="'+k+'" '+((f.ptypes||[]).indexOf(k)>=0?'checked':'')+'> '+esc(PT[k])+' <i>'+(ptCount[k]||0).toLocaleString()+'</i></label>'}).join('')+'</div>'+
+     pair('Beds, at least',inp('fbd','bedsMin','Any'))+pair('Baths, at least',inp('fba','bathsMin','Any'))+pair('Square feet',inp('fsq1','sqftMin','Min'),inp('fsq2','sqftMax','Max'))+pair('Year built',inp('fy1','yearMin','From'),inp('fy2','yearMax','To'))+chk('fnh',f.noHoa,'No HOA')+
+     '<h3>Deal</h3>'+pair('Days listed',inp('fd1','domMin','Min'),inp('fd2','domMax','Max'))+pair('Price cut, at least',inp('fcm','cutMin','Any $'))+
+     '<div class="fp-f" title="MAO = 70% of value minus repairs minus your $10K fee. 15 means the MAO is no more than 15% under the list price."><span>MAO within % of list</span><div>'+inp('fmd','maxDisc','e.g. 15')+'</div></div>'+pair('Score, at least',inp('fms','minScore','0 to 100'))+chk('fcut',f.cutOnly,'Any price cut')+chk('ffs',f.fsbo,'FSBO only')+
+     '<h3>Search</h3><label class="fp-w">ZIP codes'+inp('fz','zip','75201, 752*, 33601-33620','text')+'</label><label class="fp-w">Words in the listing'+inp('fkw','kw','as-is, cash only, vacant','text')+'</label><label class="fp-w">Your status'+sel('fs','Any status',S.statuses,f.status)+'</label>'+
+     chk('fss',S.showSS,'Show old short sales','Short sales are no longer pulled. Tick to see old ones still in the Sheet.')+
+   '</div><div class="fp-e"><button class="btn" id="fclr">Clear all</button><button class="btn pri" id="fpok"></button></div></aside>';
+  /* Only the results are redrawn while filtering, so the boxes keep their focus and the panel its place. */
+  function draw(){rows=filtered();f=S.f;var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;var on=activeFilters(f),n=rows.length.toLocaleString();
+    var more=on.filter(function(x){return F_BAR.indexOf(x[1][0])<0}).length;
+    $('#fcount').textContent=n+(rows.length===1?' lead':' leads');$('#fmore').textContent=more?'More filters ('+more+')':'More filters';$('#fpok').textContent='Show '+n+(rows.length===1?' lead':' leads');$('#fryw').style.display=f.royall?'':'none';
+    $('#fon').innerHTML=on.length?on.map(function(x,i){return '<button data-x="'+i+'" title="Remove this filter">'+esc(x[0])+'<span aria-hidden="true">&times;</span></button>'}).join('')+'<button class="all" data-x="all">Clear all</button>':'';
+    $$('[data-x]',$('#fon')).forEach(function(b){b.onclick=function(){if(b.dataset.x==='all'){clearAll();return}var x=on[+b.dataset.x];if(x[2])S.f.ptypes=S.f.ptypes.filter(function(k){return k!==x[2]});else x[1].forEach(function(k){S.f[k]=FDEF[k]});if(x[1][0]==='ls')S.f.ls='Active';saveF();S.page=0;renderLeads(el)}});
+    var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);$('#ftab').innerHTML=slice.length?table(slice):'<div class="empty">No leads match these filters.'+(on.length?' Take one off above, or clear them all.':'')+'</div>';
+    $('#fpage').innerHTML=pages>1?'<span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span>':'';
+    if(pages>1){$('#pp').onclick=function(){S.page--;draw();scrollTo(0,0)};$('#pn').onclick=function(){S.page++;draw();scrollTo(0,0)}}
+    bindRows(el)}
+  function apply(){saveF();S.page=0;draw()}
+  function clearAll(){goLeads({ls:''})}
+  function panel(open){S.moreF=open;$('#fpanel').classList.toggle('on',open);$('#fmore').setAttribute('aria-expanded',open)}
+  $$('input[data-f]',el).forEach(function(i){var t;i.oninput=function(){clearTimeout(t);t=setTimeout(function(){S.f[i.dataset.f]=i.value.trim();if(i.isConnected)apply()},300)}});
+  $$('.fptc',el).forEach(function(c){c.onchange=function(){S.f.ptypes=$$('.fptc',el).filter(function(x){return x.checked}).map(function(x){return x.value});S.f.ptype='';apply()}});
+  [['fcut','cutOnly'],['fnh','noHoa'],['ffs','fsbo'],['fn','newOnly']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.checked;apply()}});
   [['fs','status'],['ft','tier'],['fst','state'],['fl','ls']].forEach(function(p){$('#'+p[0]).onchange=function(e){S.f[p[1]]=e.target.value;apply()}});
   $('#frk').onchange=function(e){S.f.rank=e.target.value;S.sort={k:'__score',asc:false};apply()};
-  $('#ffs').onchange=function(e){S.f.fsbo=e.target.checked;apply()};
-  $('#frob').onchange=function(e){S.f.rob=e.target.checked;if(e.target.checked)S.f.ls='Active';apply()};
-  $('#fry').onchange=function(e){S.f.royall=e.target.checked?'fit':'';if(e.target.checked)S.f.ls='Active';apply()};
-  if($('#fryc'))$('#fryc').onchange=function(e){S.f.royall=e.target.checked?'all':'fit';apply()};
-  $('#fn').onchange=function(e){S.f.newOnly=e.target.checked;apply()};
-  $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}apply()};
-  $('#fclr').onclick=function(){goLeads({ls:''})};
-  $('#fmore').onclick=function(){S.moreF=!S.moreF;renderLeads(el)};
+  $('#frob').onchange=function(e){S.f.rob=e.target.checked;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
+  $('#fry').onchange=function(e){S.f.royall=e.target.checked?'fit':'';$('#fryc').checked=false;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
+  $('#fryc').onchange=function(e){S.f.royall=e.target.checked?'all':'fit';apply()};
+  $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}saveF();S.page=0;renderLeads(el)};
+  $('#fclr').onclick=clearAll;$('#fmore').onclick=function(){panel(!S.moreF)};$('#fpx').onclick=$('#fpok').onclick=function(){panel(false)};
   $('#fcsv').onclick=function(){exportCsv(rows)};
-  $('#pp').onclick=function(){S.page--;renderLeads(el);scrollTo(0,0)};$('#pn').onclick=function(){S.page++;renderLeads(el);scrollTo(0,0)};
-  bindRows(el);
+  if(S.moreF)panel(true);draw();
 }
 function sel(id,all,opts,val,labels){return '<select id="'+id+'">'+(all===null?'':'<option value="">'+all+'</option>')+opts.map(function(o){return '<option value="'+esc(o)+'" '+(o===val?'selected':'')+'>'+esc(labels&&labels[o]||o)+'</option>'}).join('')+'</select>'}
 function exportCsv(rows){
@@ -866,7 +994,7 @@ document.addEventListener('keydown',function(e){var ae=document.activeElement||{
   if(e.key==='ArrowRight')navLead(1);else if(e.key==='ArrowLeft')navLead(-1);else if(e.key==='Escape')closeLead()});
 (function(){var x0=null;document.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('#drawer'))x0=e.touches[0].clientX},{passive:true});
   document.addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>80)navLead(dx<0?1:-1)},{passive:true})})();
-function leadFull(on){S.fullLead=!!on;try{localStorage.setItem('qs_full',on?'1':'')}catch(e){}var d=$('#drawer');d.classList.toggle('full',S.fullLead);var b=$('#dFull');if(b)b.innerHTML=S.fullLead?'&#10530; Exit full page':'&#10530; Full page';if(CP.data)compRender()}
+function leadFull(on){S.fullLead=!!on;try{localStorage.setItem('qs_full',on?'1':'')}catch(e){}var d=$('#drawer');d.classList.toggle('full',S.fullLead);var b=$('#dFull');if(b)b.innerHTML=S.fullLead?'Exit full page':'Full page';if(CP.data)compRender()}
 try{S.fullLead=localStorage.getItem('qs_full')==='1'}catch(e){}
 function closeLead(){$('#shade').classList.remove('on');$('#drawer').classList.remove('on');$('#rail').classList.remove('on');S.cur=null}
 try{S.split=localStorage.getItem('qs_split')!=='0'}catch(e){S.split=true}
@@ -877,8 +1005,8 @@ function railRender(){var r=$('#rail');if(!splitOn()||!$('#drawer').classList.co
   var cur=S.cur?String(S.cur['Lead ID']):'';var key=S.nav.join(',');
   if(r._key!==key){r._key=key;var by={};S.allLeads.forEach(function(l){by[String(l['Lead ID'])]=l});
     var ids=S.nav;var i0=Math.max(0,ids.indexOf(cur)-1500);ids=ids.slice(i0,i0+3000);
-    r.innerHTML='<div class="rh"><b>'+S.nav.length.toLocaleString()+' leads in this list</b><div class="city">Move with <span class="kb">&uarr;</span><span class="kb">&darr;</span> or <span class="kb">J</span><span class="kb">K</span> &middot; <span class="kb">Esc</span> closes</div></div><div class="rl">'+
-      ids.map(function(id){var l=by[id]||{};var dom=l['Days on Market'];return '<div class="ri" data-rid="'+esc(id)+'"><div class="a">'+esc(l.Address||('Lead '+id))+'</div><div class="m">'+ltBadge(l.Tier)+'<span>'+esc((l.City||'')+(l.State?', '+l.State:''))+'</span><span><b>'+money(l['List Price'])+'</b></span>'+(dom!==''&&dom!=null?'<span>'+esc(dom)+'d</span>':'')+'</div></div>'}).join('')+'</div>';
+    r.innerHTML='<div class="rh"><b>'+S.nav.length.toLocaleString()+' leads in this list</b><div class="city">Up and down keys move, Esc closes</div></div><div class="rl">'+
+      ids.map(function(id){var l=by[id]||{};var dom=l['Days on Market'];return '<div class="ri" data-rid="'+esc(id)+'"><div class="a">'+esc(l.Address||('Lead '+id))+'</div><div class="m"><span>'+esc((l.City||'')+(l.State?', '+l.State:''))+(dom!==''&&dom!=null?', '+esc(dom)+' days':'')+'</span><b>'+money(l['List Price'])+'</b></div></div>'}).join('')+'</div>';
     r.querySelector('.rl').onclick=function(e){var it=e.target.closest('[data-rid]');if(it){snd('tap');openLead(it.dataset.rid,true)}}}
   r.classList.add('on');var old=r.querySelector('.ri.cur');if(old)old.classList.remove('cur');
   var it=r.querySelector('[data-rid="'+(window.CSS&&CSS.escape?CSS.escape(cur):cur)+'"]');if(it){it.classList.add('cur');var rl=r.querySelector('.rl'),t=it.offsetTop-rl.clientHeight/2+it.offsetHeight/2;rl.scrollTo({top:Math.max(0,t),behavior:'smooth'})}}
@@ -892,28 +1020,28 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
     (offer?'We would like to submit an offer of '+money(offer)+'. ':'We would like to make a cash offer. ')+'Would your seller be open to reviewing it? Happy to send proof of funds.\n\nBest regards,\nLeo Martinez\nCo-Partner, QS Capital';
   var sms='Hi '+firstName(L['Agent Name'])+', this is Leo with QS Capital. Is '+L.Address+' still available? We are cash buyers and can close fast, as-is. Open to an offer?';
   d.innerHTML=
-  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">&#8249; Prev</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next &#8250;</button><button class="btn sm" id="dSplit" title="Show the rest of the leads on the right">'+(S.split?'Hide lead list':'Show lead list')+'</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'&#10530; Exit full page':'&#10530; Full page')+'</button><button class="x" id="dx">&times;</button></div>'+
-   '<div class="dtop"><div><div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?' &middot; '+esc(L.County)+' County':'')+'</div></div><div class="hd-top" id="hdTop" title="Open the neighborhood details"></div></div>'+
-   '<div class="facts"><div>List price<b>'+money(L['List Price'])+'</b></div><div>Days on market<b>'+esc(L['Days on Market'])+'</b></div>'+
-    '<div>Lead type<b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' + FSBO':'')+'</b></div><div>Listing<b>'+esc(L['Listing Status']||'Active')+'</b></div></div>'+
-   '<div class="actions">'+
-    (L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
-    (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+
-    '<button class="btn sm pri" id="sendOffer">&#9993; Send offer</button>'+
-    '<button class="btn sm" id="cpy">Copy email text</button>'+dispoBar(L)+
-   '</div></div>'+
+  '<div class="dh"><div class="dnav"><button class="btn sm" id="navPrev" title="Previous lead (left arrow)">Previous</button><span id="navPos">'+(S.nav.length>1?(S.nav.indexOf(String(L['Lead ID']))+1)+' of '+S.nav.length.toLocaleString():'')+'</span><button class="btn sm" id="navNext" title="Next lead (right arrow)">Next</button><button class="btn sm" id="dSplit" title="Show the rest of the leads on the right">'+(S.split?'Hide list':'Show list')+'</button><button class="btn sm" id="dFull" title="Open this lead as a full page">'+(S.fullLead?'Exit full page':'Full page')+'</button><button class="btn sm" id="dx" title="Close (Esc)">Close</button></div>'+
+   '<div class="t">'+esc(L.Address)+'</div><div class="m">'+esc(L.City)+', '+esc(L.State)+' '+esc(L.ZIP)+(L.County?', '+esc(L.County)+' County':'')+'</div>'+
+   '<div class="facts"><div>List price <b>'+money(L['List Price'])+'</b></div><div>Days listed <b>'+esc(L['Days on Market'])+'</b></div>'+
+    '<div>Type <b>'+esc(TIERS[L.Tier]||L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?', FSBO':'')+'</b></div><div>Listing <b>'+esc(L['Listing Status']||'Active')+'</b></div><div class="hd-top" id="hdTop" title="Open the neighborhood details"></div></div>'+
+   '<div class="actions"><button class="btn sm pri" id="sendOffer">Send offer</button>'+
+    (ph?'<a class="btn sm" href="tel:'+ph+'" data-log="Call">Call agent</a><a class="btn sm" href="sms:'+ph+'?&body='+encodeURIComponent(sms)+'" data-log="Text">Text agent</a>':'')+dispoBar(L)+
+    '<button class="btn sm" id="cpy">Copy email text</button>'+(L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
+   '</div><nav class="jump" id="jump" aria-label="Sections">'+[['propSec','Property'],['calcSec','Calculator'],['compSec','Comps'],['pfSec','Owner'],['dealSec','Deal and notes'],['conSec','Contacts'],['tlSec','Timeline'],['hoodSec','Neighborhood']].map(function(x){return '<button data-j="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</nav></div>'+
   '<div class="db">'+
    '<div id="osLead"></div>'+
-   '<div class="sec" style="padding:12px 14px"><div class="why">'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' <span class="lt lt-F">FSBO</span>':'')+' &nbsp;'+esc(L.Reason)+'</div></div>'+
-   (priceOff(L)?'<div class="sec"><div class="why" style="background:#FEF0C7;color:#93370D"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
+   (priceOff(L)?'<div class="sec"><div class="why warn"><b>Check the price.</b> The list price is under 40% of the value estimate. This is often an auction opening bid, a partial interest or a typo, so scores here are halved in rankings. Confirm the real price with the agent.</div></div>':'')+
+   '<div class="sec" id="propSec"><h4>Property</h4>'+(L.Reason?'<p class="reason">'+esc(L.Reason)+'</p>':'')+'<div class="kv">'+
+    kv('Beds',L.Beds)+kv('Baths',L.Baths)+kv('Sq ft',L.SqFt?Number(L.SqFt).toLocaleString():'')+kv('Year built',L['Year Built'])+kv('Type',String(L.Type||'').replace(/_/g,' '))+kv('Listed',L['List Date'])+
+    kv('Price change',L['Price Change']?money(L['Price Change']):'None')+kv('First seen',L['First Seen'])+kv('Last seen',L['Last Seen'])+'</div>'+(L.Description?'<details class="remarks"'+(String(L.Description).length<600?' open':'')+'><summary>Listing remarks</summary><div class="desc">'+esc(L.Description)+'</div></details>':'')+'</div>'+
    robSec(L)+
    rySec(L)+
+   '<div class="sec" id="calcSec"></div>'+
+   '<div class="sec" id="compSec"></div>'+
+   analysis(L)+
    research(L)+
    '<div class="sec" id="pfSec"></div>'+
-   '<div class="sec" id="compSec"></div>'+
-   '<div class="sec" id="calcSec"></div>'+
-   analysis(L)+
-   '<div class="sec"><h4>Deal</h4><div class="form">'+
+   '<div class="sec" id="dealSec"><h4>Status and follow up</h4><div class="form">'+
     '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
     '<label>Priority<select id="ePrio">'+['','Hot','Warm','Cold'].map(function(s){return '<option '+(s===L.Priority?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
     '<label>Follow up<input type="date" id="eFU" value="'+esc(L['Follow Up'])+'"></label>'+
@@ -925,22 +1053,20 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
     '<label>Next follow up<input type="date" id="aFU"></label>'+
     '<label class="full">What happened<textarea id="aTxt" rows="3" placeholder="Spoke with agent, seller is 3 months behind, auction Jan 15. Open to offers around..."></textarea></label>'+
     '<div class="full"><button class="btn" id="aAdd">Add to timeline</button></div></div></div>'+
-   '<div class="sec"><h4>Contacts'+(L['Contact Edited']==='Yes'?' <span class="city" style="text-transform:none">edited by you</span>':'')+'</h4><div class="form">'+
+   '<div class="sec" id="conSec"><h4>Contacts'+(L['Contact Edited']==='Yes'?' <span class="city" style="text-transform:none">edited by you</span>':'')+'</h4><div class="form">'+
     '<label>Agent name<input id="cName" value="'+esc(L['Agent Name'])+'"></label><label>Agent phone<input id="cPhone" value="'+esc(L['Agent Phone'])+'"></label>'+
     '<label>Agent email<input id="cEmail" value="'+esc(L['Agent Email'])+'"></label><label>Extra phones (comma separated)<input id="cXP" placeholder="Seller, second agent..." value="'+esc(L['Extra Phones'])+'"></label>'+
     '<label class="full">Extra emails (comma separated)<input id="cXE" placeholder="seller@..., assistant@..." value="'+esc(L['Extra Emails'])+'"></label>'+
     '<div class="full"><button class="btn pri" id="cSave">Save contacts</button> <span class="city">Calls, texts and emails with any of these are logged here automatically.</span></div></div>'+
     '<div class="kv" style="margin-top:12px">'+kv('Office',L.Office)+kv('Broker',L.Broker)+kv('Last contact',L['Last Contact'])+'</div></div>'+
-   '<div class="sec"><h4>Property</h4><div class="kv">'+
-    kv('Beds',L.Beds)+kv('Baths',L.Baths)+kv('Sq ft',L.SqFt?Number(L.SqFt).toLocaleString():'')+kv('Year built',L['Year Built'])+kv('Type',String(L.Type||'').replace(/_/g,' '))+kv('Listed',L['List Date'])+
-    kv('Price change',L['Price Change']?money(L['Price Change']):'None')+kv('First seen',L['First Seen'])+kv('Last seen',L['Last Seen'])+'</div></div>'+
-   (L.Description?'<div class="sec"><h4>Listing remarks</h4><div class="desc">'+esc(L.Description)+'</div></div>':'')+
    (EM.length?'<div class="sec"><h4>Emails <small class="city">'+EM.length+'</small></h4><div class="eml">'+EM.map(function(e,k){return '<button class="em-i" data-em="'+k+'"><span class="em-d '+e.dir+'">'+(e.offer?'Offer':e.dir==='out'?'Sent':'Reply')+'</span><span class="em-s"><b>'+esc((e.dir==='out'?'To ':'From ')+e.addr)+'</b><small>'+esc(e.subject)+'</small></span><small class="em-w">'+esc(e.a.when)+'</small></button>'}).join('')+'</div></div>':'')+
-   '<div class="sec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a,i){return '<div class="i"><div class="w">'+esc(a.when)+' &middot; <b>'+esc(a.type)+'</b> &middot; '+esc(a.by)+'</div><div class="d">'+esc(a.details)+(emAt[i]!==undefined?' <a href="#" class="tl-v" data-em="'+emAt[i]+'">View email</a>':'')+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
+   '<div class="sec" id="tlSec"><h4>Timeline</h4><div class="tl">'+(L.activity.length?L.activity.map(function(a,i){return '<div class="i"><div class="w">'+esc(a.when)+', <b>'+esc(a.type)+'</b>, '+esc(a.by)+'</div><div class="d">'+esc(a.details)+(emAt[i]!==undefined?' <a href="#" class="tl-v" data-em="'+emAt[i]+'">View email</a>':'')+'</div></div>'}).join(''):'<div class="city">No activity yet.</div>')+'</div></div>'+
    '<div class="sec hd" id="hoodSec"></div>'+
   '</div>';
   d.classList.toggle('full',!!S.fullLead);d.classList.toggle('split',splitOn());$('#dFull').onclick=function(){leadFull(!S.fullLead)};
   $('#dSplit').onclick=function(){leadSplit(!S.split)};railRender();
+  var db=$('.db',d),js=$$('#jump button');js.forEach(function(b){b.onclick=function(){var t=$('#'+b.dataset.j);if(t)db.scrollTo({top:t.offsetTop-db.offsetTop-6,behavior:'smooth'})}});
+  var mark=function(){var end=db.scrollTop+db.clientHeight>=db.scrollHeight-4,cur=js[0];js.forEach(function(b){var t=$('#'+b.dataset.j);if(t&&(end||t.offsetTop-db.offsetTop<=db.scrollTop+90))cur=b});js.forEach(function(b){b.classList.toggle('on',b===cur)})};db.onscroll=mark;mark();
   $('#dx').onclick=closeLead;var ni=S.nav.indexOf(String(L['Lead ID']));$('#navPrev').disabled=ni<=0;$('#navNext').disabled=ni<0||ni>=S.nav.length-1;
   $('#navPrev').onclick=function(){navLead(-1)};$('#navNext').onclick=function(){navLead(1)};
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
@@ -991,7 +1117,7 @@ function pfDraw(L,r){var el=$('#pfSec');if(!el)return;var o=r.owner||{},id=Strin
    (ph.length?ph.map(function(p){var c=p.checks||{},n=String(p.number);
      return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><a href="tel:+1'+esc(n)+'"><b>'+pfFmt(n)+'</b></a> '+pfBadge(p.grade)+'</span><span class="city">'+esc(p.person||'')+(p.age?', age '+esc(p.age):'')+'</span></div>'+
       '<div style="margin-top:4px;font-size:12px">'+chk(c.name,'Owner name')+chk(c.address,'Address tie')+(c.cbc_tps?chk(true,'On CBC + TPS'):chk(c.two_sources,(c.sources||0)+' site'+(c.sources===1?'':'s')))+chk(c.mobile,'Mobile ('+(c.mobile_checked_by||'')+')')+chk(c.recent,'Seen '+(c.last_seen_year||'?'))+(c.reverse?chk(true,'Reverse match'):'')+'</div>'+
-      '<div class="city" style="font-size:12px;margin-top:2px">'+esc([String(p.line_type||'').replace('fixed_line','landline').replace('_',' '),p.carrier,p.sources].filter(Boolean).join(' · '))+' · Do Not Call: <b style="color:'+(/ON Do Not/.test(p.dnc)?'var(--red)':'inherit')+'">'+esc(p.dnc||'not checked')+'</b>'+(p.verdict?' · Your verdict: <b>'+esc(p.verdict)+'</b>':'')+'</div>'+
+      '<div class="city" style="font-size:12px;margin-top:2px">'+esc([String(p.line_type||'').replace('fixed_line','landline').replace('_',' '),p.carrier,p.sources].filter(Boolean).join(', '))+'. Do Not Call: <b style="color:'+(/ON Do Not/.test(p.dnc)?'var(--red)':'inherit')+'">'+esc(p.dnc||'not checked')+'</b>'+(p.verdict?'. Your verdict: <b>'+esc(p.verdict)+'</b>':'')+'</div>'+
       '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-pfv="owner" data-n="'+n+'">Owner confirmed</button><button class="btn sm" data-pfv="wrong" data-n="'+n+'">Wrong person</button><button class="btn sm" data-pfv="disconnected" data-n="'+n+'">Disconnected</button>'+(p.verdict?'<button class="btn sm" data-pfv="" data-n="'+n+'">Clear verdict</button>':'')+'<button class="btn sm" data-pfadd="'+n+'">Add to lead phones</button><button class="btn sm" data-pfdel="'+n+'" title="Remove this number">&times;</button></div></div>'}).join(''):'<div class="city" style="margin-top:6px">No numbers saved yet. Open CyberBackgroundCheck or TruePeopleSearch above, open the owner\'s own page, and press <b>Save to lead</b> on the QuickSell panel.</div>')+
    '<div class="city" style="margin-top:8px;font-size:12px">Only <b>Confirmed</b> is 100%. Before the first call, check Do Not Call. Nothing is ever texted or called automatically.</div>';
   var redo=function(p){p.then(function(x){pfDraw(L,x)}).catch(function(e){toast('Error: '+(e.message||e))})};
@@ -1071,17 +1197,17 @@ function costApply(){if(!CK.L||String(CK.L['Lead ID'])!==String(CO.L['Lead ID'])
 /* [percent, color, words under the box, full explanation] for the tax or insurance box */
 function accOf(k){var c=CK.L&&costOf(CK.L);if(!c)return null;var t=c.tax,i=c.ins;
   if(k in CK.edited)return [100,'ok','Your number','You typed this in. Clear the box to go back to the CRM\'s figure of '+money(Math.round((k==='tax'?t.yr:i.yr)/12))+' a month.'];
-  if(k==='ins')return [i.acc,'','Accuracy (estimate, no quote yet)',money(i.yr)+' a year. Likely range '+money(i.lo)+' to '+money(i.hi)+', to rebuild for about '+money(i.cover)+(i.sqft?'':' (size not listed, 1,400 sqft assumed)')+'. Only a real quote makes it exact. Flood insurance is not in it.'];
+  if(k==='ins')return ['Estimate','wt','Likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+', no quote yet',money(i.yr)+' a year. Likely range '+money(i.lo)+' to '+money(i.hi)+', to rebuild for about '+money(i.cover)+(i.sqft?'':' (size not listed, 1,400 sqft assumed)')+'. Only a real quote makes it exact. Flood insurance is not in it.'];
   if(CO.busy&&CO.L===CK.L)return ['...','wt','Checking county record','Looking up this home\'s own county record.'];
   var rec=t.kind==='record',why=rec?'':CO.failed?' The county site did not answer. Reopen this lead to try again.':c.none==='unit'?' Units are not looked up one by one.':c.looked?' No single county record matched this address for certain.':' This county has no free record lookup.';
-  return [t.acc,'',rec?'Accuracy (county record)':'Accuracy (estimate)',money(t.yr)+' a year after you buy: '+t.how+'.'+why+(t.now?' Seller\'s bill now: '+money(Math.round(t.now))+'.':'')+(t.back>0?' Back taxes owed: '+money(Math.round(t.back))+'.':'')+(t.note?' '+t.note:'')+(t.src?' Source: '+t.src+'.':'')]}
+  return [t.acc,'',rec?(t.src==='Realtor.com property record'?'Accuracy (last tax bill)':'Accuracy (county record)'):'Accuracy (estimate)',money(t.yr)+' a year after you buy: '+t.how+'.'+why+(t.now?' Seller\'s bill now: '+money(Math.round(t.now))+'.':'')+(t.back>0?' Back taxes owed: '+money(Math.round(t.back))+'.':'')+(t.note?' '+t.note:'')+(t.src?' Source: '+t.src+'.':'')]}
 function accTone(a){return a[1]||(a[0]>=95?'ok':a[0]>=85?'md':'es')}
 function accShow(){['tax','ins'].forEach(function(k){var b=$('.acc[data-ac="'+k+'"]'),w=$('[data-acw="'+k+'"]'),a=b&&accOf(k);if(!a)return;b.className='acc '+accTone(a);b.textContent=a[0]+(a[0]>=0?'%':'');b.title=a[3];b.setAttribute('aria-label',(a[0]>=0?a[0]+'% accurate. ':'')+a[3]);w.textContent=a[2]});
   var d=$('#anDscr');if(d&&CO.L)d.innerHTML=dscrKv(CO.L)}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
-  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cWif">&#127898; What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
-   '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">BEST</span>':'')+'</button>'}).join('')+'</div>'+
+  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
+   '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">best fit</span>':'')+'</button>'}).join('')+'</div>'+
    '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div>'+cChips()+'<div id="cOut"></div>';
   $$('[data-chip]',el).forEach(function(b){b.onclick=function(){var c=CHIPS[+b.dataset.chip];if(c)c()}});
   $('#cWif').onclick=function(){if($('#wif').innerHTML)$('#wif').innerHTML='';else openWif()};
@@ -1139,7 +1265,7 @@ function calcOut(){var v=CK.v,o=$('#cOut');if(!o)return;var h='';
      '<div class="ccols"><div>'+crow('ARV',cm(v.arv))+crow('x '+v.fRule+'%',cm(v.arv*r.rule))+crow('Repairs','-'+cm(v.repairs))+crow('Assignment fee','-'+cm(v.fee))+crow('Closing ('+v.fClose+'%)','-'+cm(r.auto*r.cp/100))+crow('Max offer',cm(r.auto),1)+'</div>'+
      '<div>'+crow('Your offer',cm(r.offer))+crow('Buyer pays (offer + fee)',cm(r.toBuyer))+crow('Closing',cm(r.cc))+crow('Repairs',cm(v.repairs))+crow('All-in',cm(r.allIn),1)+'</div></div>'}
   o.innerHTML=h;var th=$('#toHy');if(th)th.onclick=function(e){e.preventDefault();CK.tab='hy';calcRender()};
-  var best=calcBest();$$('.ctab').forEach(function(b){var has=b.querySelector('.bf');if((b.dataset.ct===best)!==!!has){b.innerHTML=CTABS.filter(function(t){return t[0]===b.dataset.ct})[0][1]+(b.dataset.ct===best?'<span class="bf">BEST</span>':'')}})}
+  var best=calcBest();$$('.ctab').forEach(function(b){var has=b.querySelector('.bf');if((b.dataset.ct===best)!==!!has){b.innerHTML=CTABS.filter(function(t){return t[0]===b.dataset.ct})[0][1]+(b.dataset.ct===best?'<span class="bf">best fit</span>':'')}})}
 /* ---------- sounds + music player + Quo call pause ---------- */
 var SND={on:true,ctx:null};try{SND.on=localStorage.getItem('qs_snd')!=='0'}catch(e){}
 function snd(kind){if(!SND.on)return;try{var c=SND.ctx||(SND.ctx=new (window.AudioContext||window.webkitAudioContext)());var t=c.currentTime;
@@ -1189,7 +1315,7 @@ function compMount(L){var id=String(L['Lead ID']);if(CP.id!==id){cpCloseFull();C
   el.innerHTML='<h4>Sold comps</h4><div class="city">Checking for saved comps...</div>';
   callQ('getComps',id).then(function(d){if(CP.id!==id)return;if(d&&d.status==='ready'){compSet(d)}else compEmpty()}).catch(function(){compEmpty()})}
 function compEmpty(msg){var el=$('#compSec');if(!el)return;
-  el.innerHTML='<h4>Sold comps</h4><div class="cpempty"><div><b>Pull recorded sales near this property</b><span>Sold homes from MLS and public records within 3 miles over 24 months, with a map, ARV, your wholesale numbers, a repair estimate from the listing photos, and how likely it is to sell. Takes about 1 to 2 minutes.</span></div><button class="btn pri" id="cpPull">&#128269; Pull sold comps</button></div>'+(msg?'<div class="cperr">'+msg+'</div>':'');
+  el.innerHTML='<h4>Sold comps</h4><div class="cpempty"><div><b>Pull recorded sales near this property</b><span>Sold homes from MLS and public records within 3 miles over 24 months, with a map, ARV, your wholesale numbers, a repair estimate from the listing photos, and how likely it is to sell. Takes about 1 to 2 minutes.</span></div><button class="btn pri" id="cpPull">Pull sold comps</button></div>'+(msg?'<div class="cperr">'+msg+'</div>':'');
   $('#cpPull').onclick=compPull}
 function compPull(){var id=CP.id,el=cpEl();if(CP.polling)return;var t0=Date.now();
   var bar=function(txt){var b=$('#cpStat');el=cpEl()||el;if(!b){var d=document.createElement('div');d.id='cpStat';d.className='cpstat';el.insertBefore(d,el.children[1]||null);b=d}b.innerHTML='<span class="spin sm"></span>'+txt+' <span class="city">'+Math.round((Date.now()-t0)/1000)+'s</span>'};
@@ -1229,12 +1355,12 @@ function compRender(){var el=cpEl(),d=CP.data;if(!el||!d)return;var s=d.subject|
   var nopt=function(lo,hi,st){var o=[['','Any']];for(var x=lo;x<=hi;x+=st)o.push([x,x]);return o};
   var inR=d.comps.filter(function(c){return c.dist==null||c.dist<=a.f.dist+1e-9||usedSet[c.address+'|'+c.sold]}),others=inR.filter(function(c){return !usedSet[c.address+'|'+c.sold]}),shown=(a.used||[]).concat(CP.all?others:others.slice(0,Math.max(0,60-(a.used||[]).length))).sort(function(x,y){return (x.dist||0)-(y.dist||0)});
   var B={};
-  B.head='<div class="cphd"><div><h4>Sold comps</h4><span class="city">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months &middot; pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span></div><div class="cphb">'+'<button class="btn sm" id="cpPull">&#8635; Refresh</button></div></div>';
+  B.head='<div class="cphd"><div><h4>Sold comps</h4><span class="city">'+d.comps.length+' recorded sales within '+d.radius_mi+' mi, '+Math.round(d.past_days/30)+' months, pulled '+esc(String(d.generated_at||'').slice(0,10))+'</span></div><div class="cphb">'+'<button class="btn sm" id="cpPull">Refresh</button></div></div>';
   B.notes=(d.errors&&d.errors.length?'<div class="cperr">'+d.errors.map(esc).join('<br>')+'</div>':'')+(d.price_note?'<div class="cpnote">'+esc(d.price_note)+'</div>':'')+(a.wid&&a.wid.length?'<div class="cpnote">Fewer than 3 comps matched your filters, so the search widened to <b>'+esc(a.f.dist+' mi / '+a.f.months+' months')+'</b>. Turn off "Auto-widen" to keep your exact filters.</div>':'');
   B.cards='<div class="cpcards">'+
-    '<div class="cpc main"><small>ARV &middot; after repairs</small><b>'+cm(a.arv)+'</b><span>'+(a.n?cm(a.low)+' to '+cm(a.high):'Not enough comps')+'</span></div>'+
+    '<div class="cpc main"><small>ARV after repairs</small><b>'+cm(a.arv)+'</b><span>'+(a.n?cm(a.low)+' to '+cm(a.high):'Not enough comps')+'</span></div>'+
     '<div class="cpc"><small>As-is value</small><b>'+cm(a.asis)+'</b><span>median of the comps used</span></div>'+
-    '<div class="cpc"><small>Comps used</small><b>'+(a.n||0)+'</b><span>'+(a.nRen||0)+' renovated &middot; $'+(a.ppsf?a.ppsf.toFixed(0):'-')+'/sqft</span></div>'+
+    '<div class="cpc"><small>Comps used</small><b>'+(a.n||0)+'</b><span>'+(a.nRen||0)+' renovated, $'+(a.ppsf?a.ppsf.toFixed(0):'-')+'/sqft</span></div>'+
     '<div class="cpc"><small>Confidence</small><b class="'+(a.conf==='High'?'g-t':a.conf==='Medium'?'a-t':'r-t')+'">'+(a.conf||'-')+'</b><span>'+(a.n?'median '+a.md.toFixed(2)+' mi, '+a.mm.toFixed(1)+' mo ago':'')+'</span></div>'+
     '<div class="cpc"><small>Market (1 mi, 6 mo)</small><b>'+mk.per.toFixed(1)+'/mo</b><span>'+(mk.dom!=null?'median '+mk.dom+' days on market':mk.n+' sales')+'</span></div>'+
    '</div>';
@@ -1264,7 +1390,7 @@ function compRender(){var el=cpEl(),d=CP.data;if(!el||!d)return;var s=d.subject|
     '<button class="btn sm pri" id="cpUse">Use this ARV and repairs in the calculator</button>'+
    '</div>';
   B.rep='<div class="cpbox"><div class="cph">Repair estimate <span>'+esc(repSrc)+'</span></div>'+
-     (ai?'<div class="cpbig">'+cm(ai.repair_low)+' to '+cm(ai.repair_high)+'</div><div class="city">'+esc(ai.rehab_level||'')+' rehab &middot; condition '+esc(ai.condition_score||'')+'/5 '+esc(ai.condition||'')+'</div>':'<div class="cpbig">'+cm(rr.repair_low)+' to '+cm(rr.repair_high)+'</div><div class="city">'+esc(rr.rehab_level||'')+' rehab</div>')+
+     (ai?'<div class="cpbig">'+cm(ai.repair_low)+' to '+cm(ai.repair_high)+'</div><div class="city">'+esc(ai.rehab_level||'')+' rehab, condition '+esc(ai.condition_score||'')+'/5 '+esc(ai.condition||'')+'</div>':'<div class="cpbig">'+cm(rr.repair_low)+' to '+cm(rr.repair_high)+'</div><div class="city">'+esc(rr.rehab_level||'')+' rehab</div>')+
      '<table class="cprep"><tbody>'+((ai&&ai.repairs)||rr.repairs||[]).map(function(x){return '<tr><td><b>'+esc(x.item)+'</b><span>'+esc(x.why||'')+'</span></td><td>'+cm(x.low)+' - '+cm(x.high)+'</td></tr>'}).join('')+'</tbody></table>'+
      (ai&&ai.photo_findings&&ai.photo_findings.length?'<div class="cpsub">Seen in the photos</div><ul>'+ai.photo_findings.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
      (s.photos&&s.photos.length?'<div class="cpph">'+s.photos.slice(0,8).map(function(u){return '<a target="_blank" href="'+esc(u)+'"><img loading="lazy" src="'+esc(u)+'"></a>'}).join('')+'</div>':'')+
@@ -1273,7 +1399,7 @@ function compRender(){var el=cpEl(),d=CP.data;if(!el||!d)return;var s=d.subject|
      ((ai&&ai.buyer_reasons&&ai.buyer_reasons.length)?'<ul>'+ai.buyer_reasons.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<ul>'+cpReasons(a,asking,buyer,rep,flipProfit,mk).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>')+
      (ai&&ai.buyer_types?'<div class="city">Best fit: '+ai.buyer_types.map(esc).join(', ')+'</div>':'')+
      '<div class="cph" style="margin-top:14px">How likely it is to sell</div>'+
-     '<div class="cplk"><b class="'+(lk.label==='High'?'g-t':lk.label==='Medium'?'a-t':'r-t')+'">'+lk.label+(lk.pct!=null?' &middot; '+lk.pct+'%':'')+'</b><span>from the numbers</span>'+(ai&&ai.sell_likelihood?'<b class="'+(ai.sell_likelihood==='High'?'g-t':ai.sell_likelihood==='Medium'?'a-t':'r-t')+'">'+esc(ai.sell_likelihood)+(ai.sell_likelihood_pct!=null?' &middot; '+esc(ai.sell_likelihood_pct)+'%':'')+'</b><span>AI read</span>':'')+'</div>'+
+     '<div class="cplk"><b class="'+(lk.label==='High'?'g-t':lk.label==='Medium'?'a-t':'r-t')+'">'+lk.label+(lk.pct!=null?', '+lk.pct+'%':'')+'</b><span>from the numbers</span>'+(ai&&ai.sell_likelihood?'<b class="'+(ai.sell_likelihood==='High'?'g-t':ai.sell_likelihood==='Medium'?'a-t':'r-t')+'">'+esc(ai.sell_likelihood)+(ai.sell_likelihood_pct!=null?', '+esc(ai.sell_likelihood_pct)+'%':'')+'</b><span>AI read</span>':'')+'</div>'+
      '<ul>'+lk.why.concat((ai&&ai.sell_reasons)||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>'+
      (ai&&ai.risks&&ai.risks.length?'<div class="cpsub">Risks</div><ul>'+ai.risks.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
     '</div>';
@@ -1332,10 +1458,10 @@ function addDays(n){var d=new Date(S.today+'T12:00:00');d.setDate(d.getDate()+n)
 var DISPO=[['na','No answer','Logs the call, follow up tomorrow'],['ct','Talked to agent','Status: Contacted Agent'],
   ['f1','Tomorrow','Follow up tomorrow'],['f3','3 days','Follow up in 3 days'],['f7','1 week','Follow up in 1 week'],['f14','2 weeks','Follow up in 2 weeks'],
   ['of','Offer sent',''],['ng','Negotiating',''],['uc','Under contract',''],['dd','Dead / not interested','']];
-function dispoBar(L){var fu=L['Follow Up']?' &middot; follow up '+esc(L['Follow Up']):'';
-  return '<span class="dpw" id="dpw"><button class="btn sm dpbtn" id="dpBtn" title="Log a call or change the status">Status: <b>'+esc(L.Status||'New')+'</b><span class="car">&#9660;</span></button>'+
+function dispoBar(L){var fu=L['Follow Up']?', follow up '+esc(L['Follow Up']):'';
+  return '<span class="dpw" id="dpw"><button class="btn sm dpbtn" id="dpBtn" title="Log a call or change the status">Status: <b>'+esc(L.Status||'New')+'</b><svg class="car" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg></button>'+
    '<div class="dispo"><div class="dt"><b>Disposition</b><span class="city">Now: <span class="'+stCls(L.Status)+'">'+esc(L.Status)+'</span>'+fu+'</span></div>'+
-   '<div class="dbtns"><button data-d="na">&#128222; No answer</button><button data-d="ct">&#9989; Talked to agent</button><span class="dsep">Follow up:</span><button data-d="f1">Tomorrow</button><button data-d="f3">3 days</button><button data-d="f7">1 week</button><button data-d="f14">2 weeks</button>'+
+   '<div class="dbtns"><button data-d="na">No answer</button><button data-d="ct">Talked to agent</button><span class="dsep">Follow up:</span><button data-d="f1">Tomorrow</button><button data-d="f3">3 days</button><button data-d="f7">1 week</button><button data-d="f14">2 weeks</button>'+
    '<span class="dsep"></span><button data-d="of">Offer sent</button><button data-d="ng">Negotiating</button><button data-d="uc">Under contract</button><button data-d="dd" class="dead">Dead</button></div>'+
    '<input id="dNote" placeholder="Quick note (optional), saved with the button you click"></div></span>'}
 document.addEventListener('click',function(e){var w=$('#dpw');if(w&&w.classList.contains('on')&&!w.contains(e.target))w.classList.remove('on')});
@@ -1431,16 +1557,16 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
   var cv=cSF(CK.v||{}),okST=CK.v&&cST(CK.v).ready,okHY=CK.v&&cHY(CK.v).ready;
   ov.innerHTML='<div class="obox"><div class="oh"><b>Send offer</b><span class="city">'+esc(L.Address)+', '+esc(L.City)+'</span><button class="btn sm" id="oX">Close</button></div>'+
    '<div class="ob"><div class="oopt"><span>Include:</span>'+[['cash','Cash'],['sf','Seller finance'],['st','Takeover'],['hy','Hybrid']].map(function(o){return '<label class="chk"><input type="checkbox" data-o="'+o[0]+'" '+(OF.opts[o[0]]?'checked':'')+'> '+o[1]+'</label>'}).join('')+
-   '<button class="btn sm" id="oRe" title="Rebuild the email from the calculator numbers">&#8635; Refresh numbers</button></div>'+
+   '<button class="btn sm" id="oRe" title="Rebuild the email from the calculator numbers">Refresh numbers</button></div>'+
    ((!okST&&!okHY)?'<div class="ohint">Takeover and hybrid need the loan balance and seller payment in the calculator.</div>':'')+
    '<div class="ofld"><label>To<input id="oTo" list="oEm" value="'+esc(to)+'" placeholder="agent@email.com"><datalist id="oEm">'+em.map(function(e){return '<option value="'+esc(e)+'">'}).join('')+'</datalist></label><label>Cc<input id="oCc" placeholder="optional"></label></div>'+
    '<div class="ofld"><label style="flex:1">Subject<input id="oSub"></label></div>'+
-   '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">&#8226; List</button><button id="oAB" class="pri">&#9733; Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
+   '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">List</button><button id="oAB" class="pri">Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
    '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div>'+
    '<div class="ofiles" id="oFiles"></div><input type="file" id="oFileIn" multiple hidden>'+
    '<div class="osig">'+sigHtml()+'</div></div>'+
    '<div class="osch" id="oSchBox" style="display:none"></div>'+
-   '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn" id="oSch" title="Pick a date and time for this offer to go out">&#128339; Schedule send</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
+   '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn" id="oSch" title="Pick a date and time for this offer to go out">Schedule send</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
   ov.classList.add('on');
   var build=function(){var b=offerBody(L);$('#oEd').innerHTML=b.html;$('#oSub').value=offerSubject(L,b.n);OF.first=b.first;OF.sum=b.sum;$('#oSum').textContent=b.sum||'Turn on at least one option'};build();
   $$('#ofr [data-o]').forEach(function(c){c.onchange=function(){OF.opts[c.dataset.o]=c.checked?1:0;build()}});
@@ -1464,7 +1590,7 @@ var OF_MAX_N=10,OF_MAX_B=20*1024*1024,OF_BLOCK=/\.(ade|adp|apk|appx|bat|cab|chm|
 function fSize(n){return n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(n<10485760?1:0)+' MB'}
 function ofTotal(){return (OF.files||[]).reduce(function(a,f){return a+f.size},0)}
 function ofDraw(){var el=$('#oFiles');if(!el)return;var fs=OF.files||[];
-  el.innerHTML='<button class="btn sm" id="oAtt" title="Attach files to this offer (or drop them on this window)">&#128206; Attach files</button>'+
+  el.innerHTML='<button class="btn sm" id="oAtt" title="Attach files to this offer (or drop them on this window)">Attach files</button>'+
     fs.map(function(f,i){return '<span class="fchip" title="'+esc(f.name)+'"><b>'+esc(f.name)+'</b><small>'+(f.data==null?'reading...':fSize(f.size))+'</small><button data-frm="'+i+'" title="Remove this file">&times;</button></span>'}).join('')+
     '<span class="fhint">'+(fs.length?fs.length+' file'+(fs.length>1?'s':'')+', '+fSize(ofTotal())+' of 20 MB':'PDF, photos, Word, anything up to 20 MB in all. You can also drop files here.')+'</span>';
   $('#oAtt').onclick=function(){$('#oFileIn').click()};
@@ -1544,8 +1670,8 @@ var OSL={scheduled:'Scheduled',sending:'Sending',sent:'Sent',failed:'Failed',can
 function osTzOf(r){var l=(S.leads||[]).filter(function(x){return String(x['Lead ID'])===String(r.lead_id)})[0];return stateTz(l?l.State:String(r.address||'').split(',').pop())}
 function osRow(r){var tz=osTzOf(r),open=r.status==='scheduled'||r.status==='missed'||r.status==='failed';
   return '<div class="osrow"><div class="bt"><b>'+esc(r.address||'Lead')+'</b><span class="ost ost-'+esc(r.status)+'">'+esc(OSL[r.status]||r.status)+'</span></div>'+
-   '<div class="city">'+(r.status==='sent'&&r.sent_at?'Sent '+esc(tzFmt(r.sent_at,tz)):esc(tzFmt(r.send_at,tz))+' &middot; '+esc(tzFmt(r.send_at,myTz(),1))+' your time')+'</div>'+
-   '<div class="city">To '+esc(r.to)+(r.cc?', cc '+esc(r.cc):'')+' &middot; '+esc(r.summary||r.subject)+'</div>'+(r.files&&r.files.length?'<div class="city">&#128206; '+r.files.map(esc).join(', ')+'</div>':'')+(r.error?'<div class="city" style="color:#B42318">'+esc(r.error)+'</div>':'')+
+   '<div class="city">'+(r.status==='sent'&&r.sent_at?'Sent '+esc(tzFmt(r.sent_at,tz)):esc(tzFmt(r.send_at,tz))+', '+esc(tzFmt(r.send_at,myTz(),1))+' your time')+'</div>'+
+   '<div class="city">To '+esc(r.to)+(r.cc?', cc '+esc(r.cc):'')+', '+esc(r.summary||r.subject)+'</div>'+(r.files&&r.files.length?'<div class="city">'+r.files.map(esc).join(', ')+'</div>':'')+(r.error?'<div class="city" style="color:#B42318">'+esc(r.error)+'</div>':'')+
    '<div class="ac"><button class="btn sm" data-osopen="'+esc(r.lead_id)+'">Open lead</button>'+(open?'<button class="btn sm" data-osre="'+esc(r.id)+'">Change time</button><button class="btn sm" data-ossend="'+esc(r.id)+'">Send now</button><button class="btn sm" data-oscan="'+esc(r.id)+'">Cancel</button>':'')+'</div>'+
    '<div class="osre" style="display:none;margin-top:6px"></div></div>'}
 function osWire(root,after){
@@ -1585,7 +1711,7 @@ function notesTick(){if(!KEY)return;callQ('getNotes').then(function(rows){NT.lis
   NT.seen=Math.max(NT.seen||0,newest);if($('#bpanel').classList.contains('on'))drawBell()}).catch(function(){})}
 function drawBell(){var p=$('#bpanel'),un=NT.list.filter(function(r){return !r.read}).length,sent=NT.tab==='s';
   p.innerHTML='<div class="bh"><span class="btabs"><button class="btab'+(sent?'':' on')+'" id="bTabR">Replies'+(un?' ('+un+')':'')+'</button><button class="btab'+(sent?' on':'')+'" id="bTabS">Sent</button></span><b></b>'+(!sent&&un?'<button class="btn sm" id="bAll">Mark all read</button>':'')+(!sent&&window.Notification&&Notification.permission==='default'?'<button class="btn sm" id="bDesk">Desktop alerts</button>':'')+'</div>'+
-   (sent?(NT.sent?(NT.sent.length?NT.sent.slice(0,30).map(function(r,i){var a=leadAddr(r.id)||String(r.subject).split('|')[0].trim();return '<div class="bi" data-s="'+i+'"><div class="bt"><b>'+esc(a||'Lead')+'</b><small>'+esc(r.when)+'</small></div><div class="bf">To '+esc(r.to)+(r.amount?' &middot; '+money(r.amount):'')+'</div><div class="bp">'+esc(r.subject)+'</div></div>'}).join(''):'<div class="bp" style="padding:16px">No offers sent yet.</div>'):'<div class="bp" style="padding:16px"><span class="spin sm"></span> Loading your sent offers...</div>')
+   (sent?(NT.sent?(NT.sent.length?NT.sent.slice(0,30).map(function(r,i){var a=leadAddr(r.id)||String(r.subject).split('|')[0].trim();return '<div class="bi" data-s="'+i+'"><div class="bt"><b>'+esc(a||'Lead')+'</b><small>'+esc(r.when)+'</small></div><div class="bf">To '+esc(r.to)+(r.amount?', '+money(r.amount):'')+'</div><div class="bp">'+esc(r.subject)+'</div></div>'}).join(''):'<div class="bp" style="padding:16px">No offers sent yet.</div>'):'<div class="bp" style="padding:16px"><span class="spin sm"></span> Loading your sent offers...</div>')
    :(NT.list.length?NT.list.slice(0,30).map(function(r,i){return '<div class="bi'+(r.read?'':' un')+'" data-i="'+i+'"><div class="bt"><b>'+esc(r.address||'Lead')+'</b><small>'+esc(r.when)+'</small></div><div class="bf">'+esc(String(r.from).replace(/<.*>/,'').trim()||r.from)+': '+esc(r.subject)+'</div><div class="bp">'+esc(r.preview)+'</div></div>'}).join(''):'<div class="bp" style="padding:16px">No replies yet. When an agent answers one of your emails, it shows up here.</div>'));
   $('#bTabR').onclick=function(e){e.stopPropagation();NT.tab='r';drawBell()};
   $('#bTabS').onclick=function(e){e.stopPropagation();NT.tab='s';drawBell();callQ('getSentOffers').then(function(r){NT.sent=r||[];if(NT.tab==='s'&&p.classList.contains('on'))drawBell()}).catch(function(){NT.sent=NT.sent||[];drawBell()})};
@@ -1617,7 +1743,7 @@ function showMail(r){var ov=$('#rmail');if(!ov){ov=document.createElement('div')
   var re='Re: '+String(r.subject||'').replace(/^re:\s*/i,'');
   var txt=String(r.preview||'').trim();
   ov.innerHTML='<div class="rm" role="dialog" aria-label="Email"><div class="rm-h"><div><small>'+(out?'Email you sent on ':'Reply on ')+esc(r.address||'a lead')+'</small><b id="rmSubj">'+esc(r.subject||'Email')+'</b></div><button class="rm-x" id="rmX" title="Close and see the lead (Esc)">&times;</button></div>'+
-   '<div class="rm-f"><span class="rm-av'+(out?' me':'')+'">'+(out?'&#10148;':esc((name[0]||'?').toUpperCase()))+'</span><div><b>'+(out?'You to '+esc(name):esc(name))+'</b>'+(addr&&!out?'<small>'+esc(addr)+'</small>':'')+'</div><small class="rm-w" id="rmWhen">'+esc(r.when||'')+'</small></div>'+
+   '<div class="rm-f"><span class="rm-av'+(out?' me':'')+'">'+(out?'You':esc((name[0]||'?').toUpperCase()))+'</span><div><b>'+(out?'You to '+esc(name):esc(name))+'</b>'+(addr&&!out?'<small>'+esc(addr)+'</small>':'')+'</div><small class="rm-w" id="rmWhen">'+esc(r.when||'')+'</small></div>'+
    '<div class="rm-b" id="rmBody">'+(txt?esc(txt).replace(/\n/g,'<br>')+'&hellip;':'')+'</div>'+
    '<div class="rm-n" id="rmNote"><span class="spin sm"></span> Loading the full email...</div>'+
    '<div id="rmConv"></div>'+
@@ -1682,7 +1808,7 @@ function ytParse(u){u=String(u||'').trim();var l=u.match(/[?&]list=([\w-]+)/),v=
   if(l&&!v)return {type:'ytlist',id:l[1],title:'YouTube playlist'};if(v)return {type:'yt',id:v[1],title:'YouTube video'};if(/^[\w-]{11}$/.test(u))return {type:'yt',id:u,title:'YouTube video'};if(/^PL[\w-]+$/.test(u))return {type:'ytlist',id:u,title:'YouTube playlist'};return null}
 function mpUI(){var b=document.getElementById('mp');if(b)return b;b=document.createElement('div');b.id='mp';
   b.innerHTML='<div class="mp-bar"><button id="mpPrev" title="Previous">&#9198;</button><button id="mpPlay" class="mp-big" title="Play / pause">&#9654;</button><button id="mpNext" title="Next">&#9197;</button>'+
-   '<div class="mp-now"><b id="mpTitle">Music</b><small id="mpSub">Click play to start</small></div><input id="mpVol" type="range" min="0" max="100"><button id="mpLib" title="Playlist">&#9776;</button><button id="mpSnd" title="Click sounds"></button></div>'+
+   '<div class="mp-now"><b id="mpTitle">Music</b><small id="mpSub">Click play to start</small></div><input id="mpVol" type="range" min="0" max="100"><button id="mpLib" title="Music" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></button><button id="mpSnd" title="Click sounds"></button></div>'+
    '<div class="mp-lib" id="mpPanel"><div class="mp-vid"><div id="mpYT"></div></div><div class="mp-add"><input id="mpUrl" placeholder="Paste a YouTube song or playlist link"><button class="btn sm pri" id="mpAdd">Add</button>'+
    '<button class="btn sm" id="mpUp">Upload songs</button><input id="mpFile" type="file" accept="audio/*" multiple hidden></div>'+
    '<div class="mp-add"><input id="mpQ" placeholder="Search YouTube for a song or artist"><button class="btn sm" id="mpSearch">Search on YouTube</button><button class="btn sm" id="mpLana">+ Lana Del Rey</button></div>'+
@@ -1691,14 +1817,14 @@ function mpUI(){var b=document.getElementById('mp');if(b)return b;b=document.cre
   $('#mpVol').value=MP.vol;$('#mpVol').oninput=function(){MP.vol=+this.value;MP.audio.volume=MP.vol/100;if(MP.ytReady)MP.yt.setVolume(MP.vol);mpSave()};
   $('#mpPlay').onclick=function(){MP.byCall=false;MP.playing?mpPause():mpPlay()};$('#mpNext').onclick=function(){mpStep(1)};$('#mpPrev').onclick=function(){mpStep(-1)};
   $('#mpLib').onclick=function(){b.classList.toggle('open')};
-  var sb=$('#mpSnd');var sl=function(){sb.innerHTML=SND.on?'&#128276;':'&#128277;';sb.title=SND.on?'Click sounds on':'Click sounds off'};sl();sb.onclick=function(){SND.on=!SND.on;try{localStorage.setItem('qs_snd',SND.on?'1':'0')}catch(e){}sl();snd('tap')};
+  var sb=$('#mpSnd');var sl=function(){sb.textContent=SND.on?'Sounds on':'Sounds off';sb.title=SND.on?'Click sounds on':'Click sounds off'};sl();sb.onclick=function(){SND.on=!SND.on;try{localStorage.setItem('qs_snd',SND.on?'1':'0')}catch(e){}sl();snd('tap')};
   $('#mpAdd').onclick=function(){var it=ytParse($('#mpUrl').value);if(!it){toast('Paste a YouTube video or playlist link');return}MP.list.push(it);$('#mpUrl').value='';mpSave();mpList();toast('Added to your playlist')};
   $('#mpSearch').onclick=function(){var q=$('#mpQ').value.trim();if(!q)return;window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(q),'_blank');toast('Copy the link of the song you like, then paste it above')};
   $('#mpLana').onclick=function(){MP.list.push(Object.assign({},LANA));mpSave();mpList()};
   $('#mpUp').onclick=function(){$('#mpFile').click()};
   $('#mpFile').onchange=function(){var fs=[].slice.call(this.files);Promise.all(fs.map(function(f){var k='f'+Date.now()+Math.random().toString(36).slice(2,7);return idbPut(k,f).then(function(){MP.list.push({type:'file',id:k,title:f.name.replace(/\.[^.]+$/,'')})})})).then(function(){mpSave();mpList();toast(fs.length+' song'+(fs.length>1?'s':'')+' added')}).catch(function(){toast('Could not save that file')})};
   MP.audio.onended=function(){mpStep(1)};mpList();mpLoadYT();return b}
-function mpList(){var el=$('#mpList');if(!el)return;el.innerHTML=MP.list.map(function(it,i){return '<div class="mp-row'+(i===MP.i?' on':'')+'"><span data-play="'+i+'">'+(it.type==='file'?'&#127925; ':it.type==='ytlist'?'&#9776; ':'&#9654; ')+esc(it.title)+'</span><button data-del="'+i+'" title="Remove">&times;</button></div>'}).join('')||'<div class="city">Your playlist is empty.</div>';
+function mpList(){var el=$('#mpList');if(!el)return;el.innerHTML=MP.list.map(function(it,i){return '<div class="mp-row'+(i===MP.i?' on':'')+'"><span data-play="'+i+'">'+esc(it.title)+'</span><button data-del="'+i+'" title="Remove">&times;</button></div>'}).join('')||'<div class="city">Your playlist is empty.</div>';
   $$('[data-play]',el).forEach(function(s){s.onclick=function(){MP.i=+s.dataset.play;mpSave();mpPlay(true)}});
   $$('[data-del]',el).forEach(function(d){d.onclick=function(){var i=+d.dataset.del,it=MP.list[i];if(it.type==='file')idbDel(it.id);MP.list.splice(i,1);if(MP.i>=MP.list.length)MP.i=0;mpSave();mpList()}})}
 function mpLoadYT(){if(window.YT&&YT.Player){mkYT();return}window.onYouTubeIframeAPIReady=mkYT;var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
@@ -1723,7 +1849,7 @@ function callTick(){if(!KEY||(!MP.playing&&!MP.byCall))return;
 setInterval(callTick,4000);
 setTimeout(mpUI,1500);
 /* theme */
-function applyTheme(t){document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('thm');if(b)b.innerHTML=t==='dark'?'&#9728;':'&#9790;';try{localStorage.setItem('qs_theme',t)}catch(e){}}
+function applyTheme(t){document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('thm');if(b)b.innerHTML='<svg viewBox="0 0 24 24">'+(t==='dark'?'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>':'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>')+'</svg>';try{localStorage.setItem('qs_theme',t)}catch(e){}}
 (function(){var t='light';try{t=localStorage.getItem('qs_theme')||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}applyTheme(t);
   document.addEventListener('click',function(e){if(e.target&&e.target.id==='thm')applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark')})})();
 function countySlug(c){return String(c||'').toLowerCase().replace(/['\u2019]/g,'').replace(/\b(county|parish|borough|municipality)\b/g,'').replace(/\./g,'').replace(/^saint\s+/,'st ').trim().replace(/\s+/g,'_')}
@@ -1732,7 +1858,7 @@ function robSec(L){if(!fitsRob(L))return '';var r=robOffer(L);
    kv("Rob's top offer",money(r.offer)+' ('+r.pct+'% of list)')+kv('Contract for a $10K fee',money(r.contract))+kv('Price cut needed',r.under+'% under list')+kv('Focus zip',robFocus(L)?'Yes, first in line':'No')+
    '</div><div class="city" style="margin-top:8px">Cash, as-is, walkthrough required, must work as a Section 8 rental. Check no flood zone, no full gut, no major foundation work before sending.</div></div>'}
 function rySec(L){var f=fitsRoyall(L);if(!f)return '';var v=ryVals(L),r=ryModel(v),ch=ryChecks(L,v,r);
-  return '<div class="sec"><h4>Royall\'s buy box '+'('+(f==='fit'?esc(ryLabel(L)).toLowerCase().replace('zip','ZIP').replace(' royall',''):'close, one miss')+')'+(ryPref(L)?' &middot; preferred city':'')+'</h4><div class="kv">'+
+  return '<div class="sec"><h4>Royall\'s buy box '+'('+(f==='fit'?esc(ryLabel(L)).toLowerCase().replace('zip','ZIP').replace(' royall',''):'close, one miss')+')'+(ryPref(L)?', preferred city':'')+'</h4><div class="kv">'+
    kv('DSCR at asking',r.dscr.toFixed(2))+kv('Prices that work',r.works?money(r.lo)+' to '+money(r.hi):'None at these terms')+kv('Seller carries',money(r.carry))+kv('Biggest fee that fits',money(r.maxFee))+'</div>'+cchk(ch)+
    '<div class="city" style="margin-top:8px">At asking price with the default terms. What the seller owes is an estimate until they show a payoff letter.</div><div style="margin-top:8px"><button class="btn sm pri" id="ryOpen">Open the Royall calculator</button></div></div>'}
 function research(L){
@@ -1754,7 +1880,7 @@ function analysis(L){
     return '<div class="b"><span>'+x[0]+'</span><div class="trk"><div class="fill" style="width:'+v+'%;background:'+(v>=70?'#2F8F63':v>=45?'#B9852A':'#98A2B3')+'"></div></div><span>'+v+'</span></div>'}).join('');
   var disc=(L['Value Est']&&L['List Price'])?Math.round((1-L['List Price']/L['Value Est'])*100):null;
   var cf=L['Sub2 Cashflow'];
-  return '<div class="sec"><h4>Deal analysis'+(L['Best Strategy']?' &middot; best fit: '+esc(L['Best Strategy']):'')+'</h4><div class="sbars">'+bars+'</div>'+
+  return '<div class="sec"><h4>Deal analysis'+(L['Best Strategy']?', best fit: '+esc(L['Best Strategy']):'')+'</h4><div class="sbars">'+bars+'</div>'+
    '<div class="kv" style="margin-top:12px">'+
     kv('Value estimate',money(L['Value Est'])+(L['Value Low']?' ('+money(L['Value Low'])+' to '+money(L['Value High'])+')':''))+
     kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
@@ -1778,7 +1904,7 @@ $$('.tab').forEach(function(t){t.onclick=function(){show(t.dataset.v)}});
 $('#shade').onclick=closeLead;
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLead()});
 $('#syncBtn').onclick=function(){var b=this;b.disabled=true;b.textContent='Syncing...';
-  call('syncNow').then(function(r){toast(r);return load()}).finally(function(){b.disabled=false;b.innerHTML='&#8635; Sync'})};
+  call('syncNow').then(function(r){toast(r);return load()}).finally(function(){b.disabled=false;b.textContent='Sync'})};
 function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.length&&n<2)boot(n+1)},60000);load().then(function(){done=true},function(e){done=true;if(/Access denied/.test(String(e&&e.message)))return;if(n<2){setTimeout(function(){boot(n+1)},2000);return}
   if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
 if(KEY)boot();else askKey();
