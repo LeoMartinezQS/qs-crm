@@ -4,7 +4,7 @@ var html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
 function cut(from, to) { var a = html.indexOf(from), b = html.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return html.slice(a, b); }
 var code = 'var window={};var S={meta:{dscrRate:7.78}},localStorage={getItem:function(){return null},setItem:function(){}};function priceOff(l){return false}\n' +
   cut('function isFresh', '/* ---------- ') + cut('function ptGroup', 'S.f=(function') + cut('function isShortSale', 'try{S.showSS') +
-  cut('var RY={', 'var RANKS=') + cut('var CPMT=', '/* one DSCR') + cut('function dscrRate', 'var DSR=') + cut('var CBAL=', 'function cCashAt');
+  cut('var RY={', 'var RANKS=') + cut('var CPMT=', '/* one DSCR') + cut('function dscrRate', 'var DSR=') + cut('function rentOf', 'function rentNow') + cut('var CBAL=', 'function cCashAt');
 var c = {}; vm.createContext(c); vm.runInContext(code, c);
 function near(a, b, t) { assert.ok(Math.abs(a - b) <= (t || 1), a + ' is not close to ' + b); }
 function lead(o) { return Object.assign({ 'Listing Status': 'Active', Tier: 'E', Type: 'single_family', Beds: 4, SqFt: 2000, 'List Price': 300000, 'Value Est': 310000,
