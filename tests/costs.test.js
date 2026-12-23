@@ -54,8 +54,12 @@ assert.strictEqual(C.tax(lead(), { val: 700, mills: 62 }).kind, 'rate'); assert.
 // Every state gives a sane number, also with blanks.
 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ').forEach(function (st) {
   [lead({ State: st, County: '', City: '' }), lead({ State: st, County: 'Nowhere', City: 'X', SqFt: '', 'Value Est': '' })].forEach(function (L) { var o = C.of(L);
-    assert.ok(o.tax.yr >= 150 && o.tax.yr <= 4500, st + ' tax ' + o.tax.yr); assert.ok(o.ins.yr >= 500 && o.ins.yr <= 6000 && o.ins.lo <= o.ins.yr && o.ins.yr <= o.ins.hi, st + ' ins ' + o.ins.yr); }); });
+    assert.ok(o.tax.yr >= 150 && o.tax.yr <= 4500, st + ' tax ' + o.tax.yr); assert.ok(o.ins.yr >= 840 && o.ins.lo >= 840 && o.ins.yr <= 6000 && o.ins.lo <= o.ins.yr && o.ins.yr <= o.ins.hi, st + ' ins ' + o.ins.yr); }); });
 assert.ok(C.ins(lead({ SqFt: 2400 })).yr > C.ins(lead({ SqFt: 1200 })).yr, 'a bigger home costs more to insure');
+// Leo's minimum: never under $70 a month, in the figure or its range. Higher figures are left alone, also Steadily's.
+var tiny = C.of(lead({ 'Lead ID': 'tiny', State: 'HI', County: 'Honolulu', City: 'Honolulu', SqFt: 500 })); assert.strictEqual(tiny.insMo, 70); assert.strictEqual(tiny.ins.yr, 840); assert.ok(tiny.ins.min && tiny.ins.lo === 840 && tiny.ins.hi >= 840);
+var usual = C.ins(lead()); assert.ok(!usual.min && usual.yr > 840 && usual.lo >= 840);
+[[600, 840, true], [1500, 1500, false]].forEach(function (x) { var L = lead({ 'Lead ID': 'q' + x[0] }); C.putIns(L, { yr: x[0], sqft: 1200, year: 1950, eligible: true, on: Date.now() }); var i = C.of(L).ins; assert.strictEqual(i.quote.yr, x[0]); assert.strictEqual(i.yr, x[1]); assert.strictEqual(i.min, x[2]); });
 
 // The daily scan's real tax bill is used where the county has no open record.
 var b = C.of(lead({ 'Lead ID': 'b', State: 'PA', County: 'Allegheny', City: 'Pittsburgh', Math: JSON.stringify({ tax_src: 'bill', tax_mo: 200, tax_how: 'tax bill on record, 2025' }) }));

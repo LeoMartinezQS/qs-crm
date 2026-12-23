@@ -398,13 +398,14 @@
   /* ---------- insurance ---------- */
   /* Two honest anchors: what landlords in the state really pay (Steadily), and a full homeowner policy for this city
      (NerdWallet) plus 25% for a rental. The middle goes in the math and both ends are shown. Cost does not rise in a
-     straight line with size, so both are scaled with NerdWallet's own price-by-coverage table. */
+     straight line with size, so both are scaled with NerdWallet's own price-by-coverage table.
+     Leo's rule (Dec 23 2026): no house is insured for under $70 a month, so nothing here goes below R.ins.min a year. */
   function curve(d) { return 470 + 5.05 * d / 1000; }
   function ins(L) {
     var st = up(L.State), sq = num(L.SqFt), known = sq > 300; if (!known) sq = 1400;
     var cover = Math.max(100000, sq * R.rebuild), I = R.ins, hv = pick(I.city[st], L.City) || I.home[st] || I.homeUS, bc = st === 'FL' && pick(I.city.FL, L.City) ? 500000 : 400000;
     var hi = hv * curve(cover) / curve(bc) * 1.25, lo = (I.landlord[st] || I.landlordUS) * curve(cover) / curve(I.landlordCover);
-    var a = Math.min(lo, hi), b = Math.max(lo, hi); return { yr: Math.round((a + b) / 2), acc: Math.max(50, Math.round(100 - (b - a) / (a + b) * 100)), lo: Math.round(a), hi: Math.round(b), cover: Math.round(cover), sqft: known };
+    var a = Math.min(lo, hi), b = Math.max(lo, hi); var m = I.min || 0, y = Math.round((a + b) / 2); return { yr: Math.max(m, y), min: y < m, acc: Math.max(50, Math.round(100 - (b - a) / (a + b) * 100)), lo: Math.max(m, Math.round(a)), hi: Math.max(m, Math.round(b)), cover: Math.round(cover), sqft: known };
   }
 
   /* ---------- double check ---------- */
@@ -545,7 +546,7 @@
     /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
     if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: +bot.tax_acc || 95, how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
     var lb = billOf(L); if (t.kind !== 'record' && lb) { var u = compare(L, t.yr, lb.b, lb.y); if (u.use) t = { yr: lb.b, kind: 'record', acc: u.use, how: 'the tax bill of ' + money(lb.b) + ' on record for ' + lb.y, src: 'Realtor.com property record', page: '', now: null, back: null }; }
-    var sq = insOf(L); if (sq && sq.fit === 'ok') { i.yr = sq.q.yr; i.quote = sq.q; }
+    var sq = insOf(L); if (sq && sq.fit === 'ok') { i.yr = Math.max(R.ins.min || 0, sq.q.yr); i.min = i.yr > sq.q.yr; i.quote = sq.q; }
     if (m && m.bad) t.acc = Math.min(t.acc, 80); /* a double check that did not agree */
     t.sale = sale(L, t);
     return { tax: t, ins: i, taxMo: Math.round(t.yr / 12), insMo: Math.round(i.yr / 12), looked: !!m, none: m && m.r && m.r.none || '' };
