@@ -10,10 +10,8 @@
     { name: 'Condition, not pre-approved yet', text: "I noticed it's been on the market for {days} days. Is there anything unexpected that's been keeping buyers away? Any major repairs or anything I should be aware of?",
       under60: 'Is there anything unexpected I should know about before I walk the property?' },
     { name: 'Mortgage', text: 'Before I send my offer, is there a mortgage or any liens on it? About how much is left?' },
-    { name: 'Set up a call', text: 'I want to go over the terms before I send my offer. Are you able to talk today or tomorrow?' },
-    { name: 'Best email', text: "I would like to submit an offer. What's your email? Also, does the seller have a preferred title company or closing date?" },
-    { name: 'Offer sent', text: 'I sent my offer for {address} to your email. Let me know what the seller says.' },
-    { name: 'No reply', text: 'Checking back on {address}. Is it still available?' }
+    { name: 'Best email', text: 'What is the best email to send an offer to?' },
+    { name: 'Offer sent', text: 'I sent my offer for {address}. Let me know what the seller says.' }
   ];
   /* Days listed was right on the day the listing was last seen, so the days since then are added. */
   function days(L, today) {
