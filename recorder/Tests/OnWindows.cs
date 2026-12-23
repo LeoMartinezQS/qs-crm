@@ -90,7 +90,7 @@ static class OnWindows
                 T.Is(t.Contains("furnace") && t.Contains("2021") && t.Contains("January"), "their words are on their side");
                 T.Is(!t.Contains("roof?") && !t.Contains("Sample"), "your words are not on their side");
                 T.Is(y.Contains("roof") && y.Contains("offer"), "your words are on your side");
-                T.Is(!y.Contains("furnace") && !y.Contains("2021"), "their echo is gone from your side");
+                T.Is(!y.Contains("furnace") && !y.Contains("2021") && !y.Contains("replaced") && !y.Contains("said no"), "their echo is gone from your side");
                 T.Eq(c["address"]!.ToString(), "123 Sample Ave", "the lead from the CRM is on it");
                 var a = await http!.GetAsync($"calls/{id}/audio");
                 T.Is(a.IsSuccessStatusCode && a.Content.Headers.ContentLength > length * 60000, "the recording plays");

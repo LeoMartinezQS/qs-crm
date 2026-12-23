@@ -88,9 +88,13 @@ public sealed partial class Transcriber : IDisposable
         var mine = you.Where(y =>
         {
             var words = Words(y.Text);
-            if (words.Count < 3) return true;
-            var near = them.Where(t => t.T < y.End + 0.5 && t.End > y.T - 1.0).SelectMany(t => Words(t.Text)).ToHashSet();
-            return words.Count(near.Contains) < 0.8 * words.Count;
+            if (words.Count < 2) return true;
+            var at = them.Where(t => t.T < y.End + 0.5 && t.End > y.T - 1.0).ToList();
+            var near = at.SelectMany(t => Words(t.Text)).ToHashSet();
+            /* "2021" on one side and "two thousand twenty one" on the other are the same words. */
+            var numbers = Grounding.Numbers(string.Join(" . ", at.Select(t => t.Text)));
+            var same = words.Count(w => near.Contains(w) || Grounding.IsNumber(w) && numbers.Count > 0 && Grounding.Said(y.Text, numbers));
+            return same < (words.Count < 4 ? 1 : 0.65) * words.Count;
         });
         return mine.Concat(them).OrderBy(l => l.T).ThenBy(l => l.Who == "you" ? 0 : 1).ToList();
     }

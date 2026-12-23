@@ -146,7 +146,12 @@ sealed class Engine : Api.IHost, IDisposable
             x.Leads = session.Leads;
             /* The address box decides. Text that is not one of the leads stays as typed. */
             var lead = session.Leads.FirstOrDefault(l => l.Full == address) ?? (address == "" && session.Leads.Count == 1 ? session.Leads[0] : null);
-            if (lead != null) (x.LeadId, x.Address, x.City, x.State, x.Name) = (lead.Id, lead.Address, lead.City, lead.State, lead.Name);
+            if (lead != null) 
+            {
+                (x.LeadId, x.Address, x.City, x.State, x.Name) = (lead.Id, lead.Address, lead.City, lead.State, lead.Name);
+                /* The number on a lead is the listing agent's. */
+                if (lead.Name != "") x.Who = "agent";
+            }
             else x.Address = address;
             x.Status = "transcript";
         })!;

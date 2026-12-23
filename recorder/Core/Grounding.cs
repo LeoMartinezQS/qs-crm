@@ -102,6 +102,8 @@ public static partial class Grounding
         }
     }
 
+    public static bool IsNumber(string word) => char.IsAsciiDigit(word[0]) || Array.IndexOf(Ones, word) >= 0 || Array.IndexOf(Tens, word) >= 1 || word is "hundred" or "thousand" or "million" or "dollars";
+
     /// <summary>True when every number in this text was said. A bare "one" or "a" is not treated as a number.</summary>
     public static bool Said(string text, HashSet<double> said)
     {
@@ -118,8 +120,8 @@ public static partial class Grounding
     }
 
     /// <summary>Drops the sentences with a number nobody said.</summary>
-    public static string Keep(string text, HashSet<double> said) =>
-        string.Join(" ", SentenceEnd().Split(text.Trim()).Where(s => s != "" && Said(s, said)));
+    public static string Keep(string text, HashSet<double> said, string? wrongName = null) =>
+        string.Join(" ", SentenceEnd().Split(text.Trim()).Where(s => s != "" && Said(s, said) && (wrongName == null || !s.Contains(wrongName, StringComparison.OrdinalIgnoreCase))));
 
     static readonly HashSet<string> Small = new("the a an is are was were be been it its this that of to in on at for and or but with by from as he she they you i we his her their has have had do does did not no yes will would can could about there so if than then when out up".Split(' '));
 

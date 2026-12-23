@@ -103,7 +103,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         }
         try
         {
-            var raw = await s.Ask(c.Lines, stop);
+            var raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
             store.Update(id, x =>
             {
                 if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Edited = false; }

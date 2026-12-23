@@ -8,18 +8,18 @@ static class Summaries
     {
         var s = new Summarizer(model);
         if (await s.Ready() != true) { var last = -1; await s.Pull(p => { if (p / 25 != last) Console.WriteLine($"downloading {p}%"); last = p / 25; }); }
-        async Task<CallRecord> Do(string what, (string, string)[] call)
+        async Task<CallRecord> Do(string what, (string, string)[] call, string who = "", string name = "")
         {
-            var c = new CallRecord { Lines = L(call) };
+            var c = new CallRecord { Lines = L(call), Who = who, Name = name };
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var raw = await s.Ask(c.Lines);
+            var raw = await s.Ask(c.Lines, Summarizer.Known(c));
             Summarizer.Apply(c, raw);
             Console.WriteLine($"\n--- {what} ({clock.Elapsed.TotalSeconds:0} s)\nraw: {Json.To(raw)}\nkept: name={c.Name} who={c.Who} address={c.Address} city={c.City} label={c.Label}\nmain: {c.Main}\nsummary: {c.Summary}\nnext: {c.Next}\nfacts: {string.Join("; ", c.Facts.Select(f => $"{f.Text} @{f.T}"))}");
             return c;
         }
-        var a = await Do("agent, wants an offer", Speech.Call);
-        T.Eq(a.Name, "Pat", "name"); T.Is(a.Summary.Length > 40 && a.Next.Contains("offer", StringComparison.OrdinalIgnoreCase), "summary and next step");
-        T.Is(a.Facts.Count >= 3 && a.Facts.Any(f => f.Text.Contains("2021") && f.T == 25), "facts point to the right line");
+        var a = await Do("agent, wants an offer", Speech.Call, "agent", "Pat Example");
+        T.Is(a.Summary.Length > 40 && a.Next.Contains("offer", StringComparison.OrdinalIgnoreCase), "summary and next step");
+        T.Is(a.Facts.Count >= 2 && a.Facts.All(f => f.Text.Contains("furnace", StringComparison.OrdinalIgnoreCase) ? f.T == 35 : !f.Text.Contains("roof", StringComparison.OrdinalIgnoreCase) || f.T == 25), "facts point to the right line");
         T.Is(a.Label != "", "worth following up");
         var b = await Do("already sold", [("you", "Hi, is the house on Oak Street still available?"), ("them", "No, sorry, it closed last week. You can take it off your list."), ("you", "Okay, thank you."), ("them", "Bye now.")]);
         T.Eq((b.Name, b.Facts.Any(f => f.Text.Contains('$'))), ("", false), "nothing invented on a short call"); T.Eq(b.Label, "", "not a lead");

@@ -57,6 +57,18 @@ jobs:
           dotnet run --project recorder/Tests -- model "$h\model"
           if (!(Test-Path model)) { Copy-Item "$h\model" model -Recurse }
           dotnet run --project recorder/Tests -- windows "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe" "$pwd\out\fake\Quo.exe" "$pwd\voices" "$pwd\pictures"
+      - name: Pictures as text
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem pictures\*.png | ForEach-Object {
+            $i = [System.Drawing.Image]::FromFile($_.FullName); $w = [Math]::Min(560, $i.Width); $h = [Math]::Min(480, $i.Height)
+            $c = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($c)
+            $g.DrawImage($i, (New-Object System.Drawing.Rectangle 0, 0, $w, $h), ($i.Width - $w), ($i.Height - $h), $w, $h, [System.Drawing.GraphicsUnit]::Pixel)
+            $m = New-Object System.IO.MemoryStream; $c.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
+            "PIC $($_.BaseName) $([Convert]::ToBase64String($m.ToArray()))"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: pictures, if-no-files-found: ignore }
@@ -66,7 +78,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { model: ['qwen3:4b', 'gemma3:4b', 'llama3.2:3b'] }
+      matrix: { model: ['qwen3:4b', 'qwen3.5:4b', 'gemma4:e4b', 'gemma3:4b'] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

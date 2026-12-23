@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace QuickSell.Recorder;
 
 /// <summary>Writes the short summary with Ollama on this computer. Everything it returns is checked against the transcript.</summary>
-public sealed class Summarizer(string model, string server = "http://127.0.0.1:11434")
+public sealed partial class Summarizer(string model, string server = "http://127.0.0.1:11434")
 {
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
 
@@ -59,6 +59,13 @@ public sealed class Summarizer(string model, string server = "http://127.0.0.1:1
         };
     }
 
+    /* Some models write "line 4" behind the fact as well. */
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s*[\(\[]?line \d+[\)\]]?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex LineNumber();
+
+    /// <summary>What to tell the model about the other person before it reads.</summary>
+    public static string Known(CallRecord c) => c.Who == "" && c.Name == "" ? "" : $"THEM is {(c.Name == "" ? "" : c.Name + (c.Who == "" ? "" : ", "))}{c.Who switch { "agent" => "the listing agent. The owner is somebody else", "seller" => "the owner of the home", _ => "" }}.";
+
     public static string Script(List<Line> lines) =>
         string.Join("\n", lines.Select((l, i) => $"{i + 1}. {(l.Who == "you" ? "YOU" : "THEM")}: {l.Text}"));
 
@@ -89,9 +96,10 @@ public sealed class Summarizer(string model, string server = "http://127.0.0.1:1
         }
     }
 
-    public async Task<Raw> Ask(List<Line> lines, CancellationToken stop = default)
+    /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
+    public async Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default)
     {
-        var script = Script(lines);
+        var script = (known == "" ? "" : known + "\n\n") + Script(lines);
         /* About 4 letters a token, plus room for the rules and the answer. */
         var ctx = Math.Clamp((script.Length / 3 + 2500) / 2048 * 2048 + 2048, 4096, 32768);
         var body = new
@@ -112,9 +120,12 @@ public sealed class Summarizer(string model, string server = "http://127.0.0.1:1
     {
         var all = string.Join("\n", c.Lines.Select(l => l.Text));
         var said = Grounding.Numbers(string.Join(" . ", c.Lines.Select(l => l.Text)));
-        string Clean(string? s) => Grounding.Keep((s ?? "").Replace('\u2014', ',').Replace('\u2013', '-'), said);
+        /* A name nobody said takes its sentence with it. */
+        var wrong = string.IsNullOrWhiteSpace(r.Name) || Grounding.NameSaid(r.Name, all) || c.Name.Contains(r.Name.Trim(), StringComparison.OrdinalIgnoreCase) ? null : r.Name.Trim();
+        string Clean(string? s) => Grounding.Keep((s ?? "").Replace('\u2014', ',').Replace('\u2013', '-'), said, wrong);
         c.Facts = (r.Facts ?? new()).Where(f => !string.IsNullOrWhiteSpace(f?.Fact))
-            .Select(f => (Text: f.Fact.Trim().TrimEnd('.'), From: Grounding.Source(f.Fact, c.Lines, f.Line - 1)))
+            .Select(f => (Text: LineNumber().Replace(f.Fact.Trim(), "").TrimEnd('.', ' '), f.Line))
+            .Select(f => (f.Text, From: wrong != null && f.Text.Contains(wrong) ? null : Grounding.Source(f.Text, c.Lines, f.Line - 1)))
             .Where(f => f.From != null).DistinctBy(f => f.Text.ToLowerInvariant()).Take(6)
             .Select(f => new Fact { Text = f.Text, T = f.From!.T }).OrderBy(f => f.T).ToList();
         c.Summary = Clean(r.Summary);

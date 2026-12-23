@@ -173,9 +173,12 @@ static class Rules
         Summarizer.Apply(c, new Summarizer.Raw { Name = "Pat", Role = "agent", Address = "55 Nowhere St", Main = "Roof is new but the furnace is broken and more words", Summary = "The roof is from 2021. They want $70,000.", Label = "none", Next = "Call back in 3 days.", Facts = [new() { Fact = "Roof replaced in 2021.", Line = 2 }, new() { Fact = "Asking $70,000", Line = 2 }] });
         T.Eq((c.Name, c.Address, c.Summary, c.Next, c.Label, c.Facts.Count), ("Pat", "", "The roof is from 2021.", "", "", 1), "the summary keeps only what was said");
         T.Eq(c.Main.Split(' ').Length, 9, "main point has at most 9 words");
+        c = new CallRecord { Lines = lines }; Summarizer.Apply(c, new Summarizer.Raw { Name = "David", Summary = "David has a new roof. The furnace is broken.", Facts = [new() { Fact = "The furnace is broken. line 4", Line = 4 }, new() { Fact = "David has a broken furnace", Line = 4 }] });
+        T.Eq((c.Name, c.Summary, string.Join(",", c.Facts.Select(f => f.Text))), ("", "The furnace is broken.", "The furnace is broken"), "a name nobody said takes its sentence with it");
         c = new CallRecord { Lines = lines, Name = "Chris Lead", Address = "1 Test St" }; Summarizer.Apply(c, new Summarizer.Raw { Name = "Pat", Address = "2 Other St" });
         T.Eq((c.Name, c.Address), ("Chris Lead", "1 Test St"), "what the CRM lead says stays");
         var merged = Transcriber.Merge([new Line { T = 4.2, End = 6, Who = "you", Text = "it was replaced in 2021" }, new Line { T = 20, End = 21, Who = "you", Text = "Okay great thanks" }], [new Line { T = 4, End = 6, Who = "them", Text = lines[1].Text }]);
+        T.Eq(Transcriber.Merge([new Line { T = 4.2, End = 6, Who = "you", Text = "The roof was replaced in two thousand twenty one, so it is good" }, new Line { T = 4.5, End = 6, Who = "you", Text = "Okay, and who did the roof?" }], [new Line { T = 4, End = 6, Who = "them", Text = "The roof was replaced in 2021, so it is good." }]).Count, 2, "also when a number is written another way, but a real question stays");
         T.Eq(string.Join("|", merged.Select(l => l.Who)), "them|you", "speaker sound on your side is not written twice");
     }
 
