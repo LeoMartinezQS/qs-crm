@@ -555,7 +555,7 @@
     var m = MEM[kid(L)], bot = {}; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
     var t = tax(L, m && m.r, buy), i = ins(L);
     /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
-    if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: +bot.tax_acc || 95, how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
+    if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: +bot.tax_acc || 95, how: bot.tax_how || 'tax bill on record', src: bot.tax_from || 'Realtor.com property record', page: '', now: null, back: null };
     var lb = billOf(L); if (t.kind !== 'record' && lb) { var u = compare(L, t.yr, lb.b, lb.y); if (u.use) t = { yr: lb.b, kind: 'record', acc: u.use, how: 'the tax bill of ' + money(lb.b) + ' on record for ' + lb.y, src: 'Realtor.com property record', page: '', now: null, back: null }; }
     var sq = insOf(L); if (sq && sq.fit === 'ok') { i.yr = Math.max(R.ins.min || 0, sq.q.yr); i.min = i.yr > sq.q.yr; i.quote = sq.q; }
     if (m && m.bad) t.acc = Math.min(t.acc, 80); /* a double check that did not agree */
