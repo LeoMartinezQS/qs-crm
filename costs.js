@@ -140,7 +140,7 @@
     if (st === 'OH') {
       var usual = v && (rec.eff ? rec.eff * 0.35 / 1000 * OHC : pick(R.bill, c));
       if (v && rec.bill > 0) {
-        if (usual && (rec.bill < usual * v * 0.7 || rec.bill > usual * v * 1.4)) return out(usual * v, 'record', who + ' x the usual ' + pct(usual) + '. The seller\'s own bill of ' + money(rec.bill) + ' is not used because it has a discount or extra charges in it', 97);
+        if (usual && (rec.bill < usual * v * 0.7 || rec.bill > usual * v * 1.4)) return out(usual * v, 'record', who + ' x the usual ' + pct(usual) + '. The seller\'s own bill of ' + money(rec.bill) + ' is not used because it has a discount or extra charges in it', 80);
         var lost = rec.owner ? rec.bill * 0.025 : 0; return out(rec.bill + lost, 'record', 'the county bill of ' + money(rec.bill) + (lost ? ' plus the 2.5% owner discount a landlord loses' : '') + '. A sale does not reset it', 99);
       }
       if (v && usual) return out(usual * v, 'record', who + ' x the usual ' + pct(usual), 97);
@@ -177,16 +177,63 @@
     var a = Math.min(lo, hi), b = Math.max(lo, hi); return { yr: Math.round((a + b) / 2), acc: Math.max(50, Math.round(100 - (b - a) / (a + b) * 100)), lo: Math.round(a), hi: Math.round(b), cover: Math.round(cover), sqft: known };
   }
 
+  /* ---------- double check ---------- */
+  /* Places that set a new value when a home sells, and places that give a live-in owner a big discount:
+     there the seller's bill is not what a landlord will pay. Same rules as tax_bills.py in the daily scan. */
+  var RESET = 'CA FL GA KY MI SC'.split(' '), HOME = 'AL AR DC HI ID IL IN LA MS MN NM NY OK TX UT WV'.split(' ');
+  /* Sets a bill against our yearly figure. ok: true = agrees, false = does not, null = cannot settle it. use = accuracy when the bill can stand in for an estimate. */
+  function compare(L, yr, bill, year) {
+    var st = up(L.State), off = Math.abs(bill - yr) / yr, gap = Math.round(off * 100) + '% apart', age = Math.max(0, new Date().getFullYear() - 1 - (year || 0)), home = HOME.indexOf(st) >= 0;
+    if (year && age > 3) return { ok: null, text: 'It is from ' + year + ', too old to settle it' };
+    if (RESET.indexOf(st) >= 0) return { ok: null, text: 'This is the seller\'s bill. A sale resets the tax here, so it cannot confirm yours' };
+    var use = bill < yr * 0.25 || bill > yr * 4 || home && bill < yr * 0.8 ? 0 : (home ? 88 : 93) - 3 * age;
+    if (off <= 0.15) return { ok: true, use: use, text: gap === '0% apart' ? 'The same' : gap };
+    if (st === 'AL' && Math.abs(bill * 2 - yr) / yr <= 0.25) return { ok: true, use: 0, text: 'It is about half, which is what a live-in owner pays in Alabama. A landlord pays double, so it fits' };
+    if (home && bill < yr) return { ok: null, use: use, text: 'It is lower, most likely because a live-in owner gets a discount you will not get' };
+    return { ok: false, use: use, text: gap };
+  }
+  /* Reads the county record again, right now, and tests the figure a second way. Resolves to { tax, ins, rows, level }.
+     level: ok = two checks agree, one = one official source, bad = they disagree, est = no official record. */
+  function recheck(L) {
+    var src = source(L), k = kid(L), down = false;
+    return (src ? lookup(L).then(function (r) { MEM[k] = { t: Date.now(), r: r }; save(); }, function () { down = true; }) : Promise.resolve()).then(function () {
+      var o = of(L), t = o.tax, rec = MEM[k] && MEM[k].r, rows = [], lb = billOf(L), oks = [], bot = {}; if (!rec || rec.none) rec = null; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
+      var county = t.kind === 'record' && !!rec && t.src === rec.src;
+      function add(name, ok, tag, text, url) { rows.push({ name: name, ok: ok, tag: tag, text: text, url: url || '' }); }
+      if (county) add('County record', down ? null : true, down ? 'Saved copy' : 'Read just now', rec.src + (rec.id ? ', parcel ' + rec.id : '') + '. ' + money(t.yr) + ' a year after you buy: ' + t.how + '.' + (down ? ' The county site did not answer this time.' : ''), rec.page);
+      else add('County record', null, 'Not found', down ? 'The county site did not answer. Try again in a few minutes.' : !src ? 'This county has no free record the CRM can read.' : o.none === 'unit' ? 'Units are not looked up one by one.' : rec ? 'The record found does not look like this home, so it is not used.' : 'No single record matched this address for certain.');
+      function test(name, c, text) { oks.push(c.ok); add(name, c.ok, c.ok ? 'Agrees' : c.ok === false ? 'Does not agree' : 'Cannot settle it', text + ' ' + c.text + '.'); }
+      if (county && rec.bill > 0) {
+        if (Math.abs(rec.bill - t.yr) / t.yr <= 0.03) { var alt = rec.val > 0 ? tax(L, Object.assign({}, rec, { bill: null })) : null; if (alt && alt.kind === 'record') { var g = Math.abs(alt.yr - t.yr) / t.yr; test('Second way', { ok: g <= 0.15 ? true : rec.eff || g > 0.4 ? false : null, text: Math.round(g * 100) + '% apart' + (g > 0.15 && !rec.eff && g <= 0.4 ? ', which the average rate cannot settle because rates differ by city and school district' : '') }, 'The county value times the ' + (rec.eff ? 'local' : 'county average') + ' tax rate gives ' + money(alt.yr) + '.'); } }
+        else test('County bill', compare(L, t.yr, rec.bill, +rec.year || 0), 'The last bill at the county is ' + money(rec.bill) + '.');
+      }
+      var b = lb || (bot.tax_src === 'bill' && bot.tax_mo > 0 ? { b: bot.tax_mo * 12, y: +(String(bot.tax_how || '').match(/\b(20\d\d)\b/) || [])[1] || 0 } : null);
+      if (b) { var from = 'The last bill on the Realtor.com property record is ' + money(b.b) + (b.y ? ' for ' + b.y : '') + '.'; if (t.src === 'Realtor.com property record') add('Last tax bill', null, 'Used', from + ' It is the figure in the calculator.'); else test('Last tax bill', compare(L, t.yr, b.b, b.y), from); }
+      if (county) { var a = tax(L, null), x = t.yr / a.yr; add('Area check', x >= 0.4 && x <= 2.5 ? true : null, x >= 0.4 && x <= 2.5 ? 'In line' : 'Unusual', 'A typical rental here at this price pays about ' + money(a.yr) + '.' + (x >= 0.4 && x <= 2.5 ? '' : ' This home is far from that, so look at the county page before you offer.')); }
+      if (t.back > 0) add('Back taxes', false, 'Owed', 'The county shows ' + money(t.back) + ' unpaid.', t.page); else if (t.back === 0) add('Back taxes', true, 'None', 'The county shows nothing unpaid.', t.page);
+      var level = oks.indexOf(false) >= 0 ? 'bad' : county && oks.indexOf(true) >= 0 ? 'ok' : county ? 'one' : t.kind === 'record' ? 'bill' : 'est';
+      if (MEM[k]) { if (level === 'bad') { MEM[k].bad = 1; t.acc = Math.min(t.acc, 80); } else if (!down) delete MEM[k].bad; save(); }
+      return { tax: t, ins: o.ins, rows: rows, level: level, bill: !!b, note: t.note, down: down };
+    });
+  }
+
   /* ---------- cache and what the rest of the CRM asks for ---------- */
   var MEM = {}, KEY = 'qs_taxrec', TTL = 60 * 864e5;
   function kid(L) { return String(L['Lead ID'] || (L.Address + '|' + L.ZIP)); }
   try { var raw = JSON.parse(root.localStorage.getItem(KEY) || '{}'), now = Date.now(); Object.keys(raw).forEach(function (k) { if (now - raw[k].t < TTL) MEM[k] = raw[k]; }); } catch (e) { MEM = {}; }
+  /* Last bills from the property record, pulled with the sold comps: {id: {t: when, y: tax year, b: bill}} */
+  var BILL = {}, BKEY = 'qs_taxbill'; try { BILL = JSON.parse(root.localStorage.getItem(BKEY) || '{}') || {}; } catch (e) { BILL = {}; }
+  function putBill(L, list) { var b = (list || []).filter(function (x) { return x && x.year > 0 && x.tax > 0; }).sort(function (x, y) { return y.year - x.year; })[0]; if (!b) return false;
+    BILL[kid(L)] = { t: Date.now(), y: +b.year, b: +b.tax }; try { root.localStorage.setItem(BKEY, JSON.stringify(BILL)); } catch (e) {} return true; }
+  function billOf(L) { var b = BILL[kid(L)]; return b && Date.now() - b.t < 180 * 864e5 ? b : null; }
   var saveT = null; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { root.localStorage.setItem(KEY, JSON.stringify(MEM)); } catch (e) {} }, 400); }
   function of(L) {
     var m = MEM[kid(L)], bot = {}; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
     var t = tax(L, m && m.r), i = ins(L);
     /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
     if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: +bot.tax_acc || 95, how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
+    var lb = billOf(L); if (t.kind !== 'record' && lb) { var u = compare(L, t.yr, lb.b, lb.y); if (u.use) t = { yr: lb.b, kind: 'record', acc: u.use, how: 'the tax bill of ' + money(lb.b) + ' on record for ' + lb.y, src: 'Realtor.com property record', page: '', now: null, back: null }; }
+    if (m && m.bad) t.acc = Math.min(t.acc, 80); /* a double check that did not agree */
     return { tax: t, ins: i, taxMo: Math.round(t.yr / 12), insMo: Math.round(i.yr / 12), looked: !!m, none: m && m.r && m.r.none || '' };
   }
   var RUN = {};
@@ -194,6 +241,6 @@
     var k = kid(L), m = MEM[k]; if (m) return Promise.resolve(false); if (!source(L)) return Promise.resolve(false); if (RUN[k]) return RUN[k];
     return RUN[k] = lookup(L).then(function (r) { delete RUN[k]; MEM[k] = { t: Date.now(), r: r }; save(); return true; }, function (e) { delete RUN[k]; return false; });
   }
-  root.COSTS = { of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  root.COSTS = { recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
 })(typeof window !== 'undefined' ? window : globalThis);

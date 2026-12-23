@@ -56,4 +56,23 @@ var W = C.SRC.filter(function (x) { return x.id === 'wi'; })[0].read; assert.str
 // Every figure says how accurate it is: high with a county record, lower without one, never 100 unless Leo typed it.
 [C.tax(ca, { val: 51400, net: 45.132 }), C.tax(ca, null), C.tax(lead({ State: 'TX', County: 'Bexar', City: 'San Antonio' }), null)].forEach(function (x) { assert.ok(x.acc >= 50 && x.acc < 100, 'acc ' + x.acc); });
 assert.ok(C.tax(ca, { val: 51400, net: 45.132 }).acc > C.tax(ca, null).acc); assert.ok(C.ins(lead()).acc >= 50 && C.ins(lead()).acc < 100);
-console.log('Taxes and insurance: all checks passed');
+
+// Double check: a bill confirms, contradicts or cannot settle the figure, by state rule.
+var cmp = C.compare, y = new Date().getFullYear() - 1;
+assert.strictEqual(cmp(lead(), 1000, 1050, y).ok, true); assert.strictEqual(cmp(lead(), 1000, 1500, y).ok, false); assert.strictEqual(cmp(lead(), 1000, 1050, y - 6).ok, null);
+assert.strictEqual(cmp(lead({ State: 'AL' }), 1000, 460, y).ok, true, 'an Alabama owner pays half'); assert.strictEqual(cmp(lead({ State: 'IN' }), 1000, 460, y).ok, null);
+assert.strictEqual(cmp(lead({ State: 'MI' }), 1000, 1000, y).ok, null, 'a sale resets it'); assert.ok(!cmp(lead({ State: 'MI' }), 1000, 1000, y).use);
+// A pulled bill replaces an estimate only where it holds after a sale.
+var pa = lead({ 'Lead ID': 'pa', State: 'PA', County: 'Allegheny', City: 'Pittsburgh' }), est = C.of(pa).tax; assert.notStrictEqual(est.kind, 'record');
+assert.ok(C.putBill(pa, [{ year: y - 1, tax: 10 }, { year: y, tax: Math.round(est.yr * 1.3) }])); assert.strictEqual(C.of(pa).tax.yr, Math.round(est.yr * 1.3)); assert.strictEqual(C.of(pa).tax.acc, 93);
+var ky = lead({ 'Lead ID': 'ky', State: 'KY', County: 'Jefferson', City: 'Louisville' }), k0 = C.of(ky).tax.yr; C.putBill(ky, [{ year: y, tax: 300 }]); assert.strictEqual(C.of(ky).tax.yr, k0); assert.ok(!C.putBill(ky, []));
+var feed = function (rows) { global.fetch = rows ? function () { return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ features: rows.map(function (a) { return { attributes: a }; }) }); } }); } : function () { return Promise.reject(new Error('down')); }; };
+var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', County: 'Cuyahoga', ZIP: '44128' }), cr = { par_addr_all: '4134 E 142 ST', parcel_zip: '44128', certified_tax_total: 50000, net_tax_total: 1170, effective_rate: 72.138, total_net_delq_balance: 0, parcel_id: '1' };
+(async function () {
+  feed([cr]); var a = await C.recheck(ch); assert.strictEqual(a.level, 'ok'); assert.ok(a.rows.some(function (x) { return x.name === 'Back taxes' && x.ok; }));
+  feed([Object.assign({}, cr, { net_tax_total: 240 })]); a = await C.recheck(ch); assert.strictEqual(a.level, 'bad', 'an odd bill is never called confirmed'); assert.ok(C.of(ch).tax.acc <= 80);
+  feed([cr]); await C.recheck(ch); feed(null); a = await C.recheck(ch); assert.ok(a.down); assert.strictEqual(a.rows[0].tag, 'Saved copy');
+  feed([]); a = await C.recheck(lead({ 'Lead ID': 'nm' })); assert.strictEqual(a.level, 'est');
+  a = await C.recheck(ky); assert.strictEqual(a.level, 'est');
+  console.log('Taxes and insurance: all checks passed');
+})().catch(function (e) { console.error(e); process.exit(1); });

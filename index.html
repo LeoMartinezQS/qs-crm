@@ -461,6 +461,7 @@ main .lt-R,.drawer .lt-R,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,mai
 main .lt-W,.drawer .lt-W,main .st-Offer,main .st-Negotiating,.drawer .st-Offer,.drawer .st-Negotiating{background:var(--tp);color:var(--tp-i)}
 main .lt-F,.drawer .lt-F{background:var(--tt);color:var(--tt-i)}
 main .st-New,.drawer .st-New{background:none;color:var(--muted);padding:0;font-weight:500}
+.drawer .tag.bad{background:var(--tr);color:var(--tr-i)}.drawer .tag.warn{background:var(--ta);color:var(--ta-i)}
 main .addr .tag{margin-left:8px}main .city .tag{margin-top:2px}
 .kpi.hot .v{color:var(--tr-i)}.kpi.fresh .v{color:var(--tb-i)}
 html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!important}html[data-theme=dark] .up,html[data-theme=dark] .due,html[data-theme=dark] .r-t{color:var(--red)!important}
@@ -505,6 +506,8 @@ html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!import
 .cres{gap:16px 24px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin-top:22px}.cres div,html[data-theme=dark] .cres div{background:none;text-align:left;padding:0;border-radius:0}.cres b{font-size:22px}
 .cchk{gap:6px 20px}.cchk span,html[data-theme=dark] .cchk span{background:none!important;padding:0;font-size:13.5px;font-weight:500}
 .cin label small{font-weight:400;font-size:12.5px}.cfw .acc{border-radius:5px;font-size:12.5px;font-weight:600;padding:3px 7px}.cfw input{padding-right:74px}
+.dck{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin-top:20px;font-size:14px}.dch{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.dch b{font-weight:600;font-size:15px}.dch .btn{margin-left:auto}.dc2{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.dcv{margin:6px 0 0;color:var(--muted);max-width:75ch}
+.dcr{display:grid;grid-template-columns:110px 130px minmax(0,1fr);gap:4px 14px;align-items:start;margin-top:12px}.dcr>span:first-child{font-weight:500}.dcr .tag{justify-self:start}.dck .tag{margin-left:0}.form label,.form input,.form select,.form textarea{min-width:0}.dcr p{margin:0;max-width:75ch;overflow-wrap:anywhere}.dcb{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .rs{gap:14px 24px}.rs a,html[data-theme=dark] .rs a{border:0;background:none;padding:0}.rs a:hover{background:none}.rs b{color:var(--blue);font-weight:500;font-size:14px}.rs a:hover b{text-decoration:underline}.rs span{font-size:13px}
 .wif,.cpdeal,.cpflt{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0}
 .cpempty{border:0;padding:0}.cpc,.cprow div{border:0;border-radius:0;padding:0;background:none}.cpc.main{background:none}.cpcards,.cprow{gap:16px 24px}
@@ -533,7 +536,7 @@ html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!import
   .fbar{display:grid;grid-template-columns:1fr 1fr}.fbar .q,.fbar .rng,.fbar #fmore{grid-column:1/-1}.fbar .rng input{width:50%}.fbar #fmore{justify-content:center}.rank{margin-left:0}
   thead{display:none}tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;padding:13px 0;border-bottom:1px solid var(--line)}
   td,td.num{border:0;padding:0;white-space:normal}.c-val,.c-days,.c-agent,.c-stat,.c-fup,.c-home .city,.c-type .city:not(.due){display:none}.c-prop{grid-area:1/1}.c-price{grid-area:1/2}.c-home{grid-area:2/1;font-size:13px;color:var(--muted)}.c-type{grid-area:3/1;font-size:13px}.c-score{grid-area:2/2;text-align:right}.c-score .city{display:inline;margin-left:6px}
-  .card{margin-top:28px}.minis{grid-template-columns:1fr}
+  .card{margin-top:28px}.minis{grid-template-columns:1fr}.dcr{grid-template-columns:auto 1fr}.dcr p{grid-column:1/-1}#calcSec h4,#calcSec h4>span{flex-wrap:wrap}
   .top .in{gap:6px}.top .brand{font-size:15px;gap:7px}.dnav #dFull{display:none}.dnav #dx{margin-left:auto}#mp{left:auto;right:10px}#mp:not(.open) .mp-bar{flex-direction:row}
   .dh{padding:10px 16px 0}.db{padding:0 16px 90px}.dh .t{font-size:20px}.kv{grid-template-columns:1fr 1fr}.actions .btn{flex:0 1 auto}.cpempty{flex-direction:column;align-items:flex-start}
 }
@@ -1210,15 +1213,39 @@ function accOf(k){var c=CK.L&&costOf(CK.L);if(!c)return null;var t=c.tax,i=c.ins
   if(CO.busy&&CO.L===CK.L)return ['...','wt','Checking county record','Looking up this home\'s own county record.'];
   var rec=t.kind==='record',why=rec?'':CO.failed?' The county site did not answer. Reopen this lead to try again.':c.none==='unit'?' Units are not looked up one by one.':c.looked?' No single county record matched this address for certain.':' This county has no free record lookup.';
   return [t.acc,'',rec?(t.src==='Realtor.com property record'?'Accuracy (last tax bill)':'Accuracy (county record)'):'Accuracy (estimate)',money(t.yr)+' a year after you buy: '+t.how+'.'+why+(t.now?' Seller\'s bill now: '+money(Math.round(t.now))+'.':'')+(t.back>0?' Back taxes owed: '+money(Math.round(t.back))+'.':'')+(t.note?' '+t.note:'')+(t.src?' Source: '+t.src+'.':'')]}
+/* ---------- double check: the official record read again, a second test, and the proof ---------- */
+var DC={id:'',busy:false,r:null,flood:null};
+var DCV={ok:['good','Two checks agree','Two separate checks land on the same tax.'],one:['new','One official source','The county record backs this up. Nothing else has confirmed it yet.'],bad:['bad','Check before you offer','The checks do not agree. Confirm the tax with the county first.'],bill:['new','Last bill only','This is the last bill on record. There is no county record here to test it against.'],est:['warn','Estimate only','There is no official figure for this home yet.']};
+function dcOn(){return CK.L&&DC.id===String(CK.L['Lead ID'])}
+function dcRun(scroll){var L=CK.L,C=window.COSTS;if(!L||!C||(DC.busy&&dcOn()))return;var id=String(L['Lead ID']);DC={id:id,busy:true,r:null,flood:null};dcShow();
+  if(CP.id===id&&CP.data)C.putBill(L,(CP.data.subject||{}).taxes);
+  C.recheck(L).then(function(r){if(DC.id!==id)return;DC.busy=false;DC.r=r;RYC=new WeakMap();if(dcOn()&&CO.L){CO.busy=false;CO.failed=false;costApply();accShow()}dcShow();if(scroll&&dcOn()&&$('.dck'))$('.dck').scrollIntoView({behavior:'smooth',block:'nearest'});
+    if(window.HOOD&&HOOD.floodOf)HOOD.floodOf(L).then(function(f){if(DC.id===id){DC.flood=f;dcShow()}})},function(){if(DC.id!==id)return;DC.busy=false;dcShow();toast('The check did not finish. Try again.')})}
+function dcRow(x){return '<div class="dcr"><span>'+esc(x.name)+'</span><span class="tag '+(x.ok===true?'good':x.ok===false?'bad':'')+'">'+esc(x.tag)+'</span><p>'+esc(x.text)+(x.url?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener">Open the county site</a>':'')+'</p></div>'}
+function dcShow(){var el=$('#dck');if(!el)return;if(!dcOn()){el.innerHTML='';return}
+  if(DC.busy){el.innerHTML='<div class="dck"><span class="spin sm"></span> Reading the county record again and testing the figure...</div>';return}
+  var r=DC.r;if(!r){el.innerHTML='';return}var v=DCV[r.level],i=r.ins,f=DC.flood,typed='tax' in CK.edited;
+  el.innerHTML='<div class="dck"><div class="dch"><b>Taxes: '+money(Math.round(r.tax.yr/12))+' a month, '+money(r.tax.yr)+' a year</b><span class="tag '+v[0]+'">'+v[1]+'</span><button class="btn sm" id="dcX">Close</button></div><p class="dcv">'+v[2]+(typed?' The calculator is using the number you typed, not this one.':'')+'</p>'+
+   r.rows.map(dcRow).join('')+(r.note?'<p class="dcv">'+esc(r.note)+'</p>':'')+
+   '<div class="dch dc2"><b>Insurance: likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+' a month</b><span class="tag warn">Needs a quote</span></div><p class="dcv">No public record holds the price of insurance. Only a quote for this home makes it exact.</p>'+
+   (f?dcRow({name:'Flood zone',ok:f.sfha?false:f.known?true:null,tag:f.sfha?'High risk':f.known?'Not high risk':'Not reached',text:f.sfha?'FEMA zone '+f.zone+'. A lender will ask for flood insurance on top of the range above.':f.known?'FEMA does not map this home in a high-risk zone.':'The FEMA map did not answer. See the Neighborhood section.'}):'')+
+   '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+'<button class="btn sm" id="dcCopy">Copy for Claude</button></div><p class="dcv">'+(r.bill?'':'The last bill comes with fresh sold comps and takes 1 to 2 minutes. ')+'Paste the copied message in our chat and Claude checks the treasurer\'s site for this home.</p></div>';
+  $('#dcX').onclick=function(){DC={id:'',busy:false,r:null,flood:null};dcShow()};
+  if($('#dcBill'))$('#dcBill').onclick=function(){if(CP.id!==DC.id)return;if(CP.polling){toast('Already pulling it');return}DC.want=true;compPull();this.disabled=true;this.textContent='Pulling the last bill...'};
+  $('#dcCopy').onclick=function(){var L=CK.L;navigator.clipboard.writeText('Double check the property taxes and insurance on '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+(L.County?' ('+L.County+' County)':'')+'. List price '+money(L['List Price'])+'. The CRM says '+money(r.tax.yr)+' a year in taxes after I buy ('+v[1].toLowerCase()+') and '+money(i.lo)+' to '+money(i.hi)+' a year for insurance. Check the county assessor and treasurer sites: last full bill, back taxes owed, and the tax after a sale to a landlord. Show the source for each.').then(function(){toast('Copied. Paste it in our chat with Claude.')},function(){toast('Could not copy. Allow clipboard access and try again.')})}}
+/* The comps job brings the last tax bill with it */
+function dcBill(ok,msg){var L=CP.L;if(ok&&L&&window.COSTS)ok=COSTS.putBill(L,((CP.data||{}).subject||{}).taxes);if(ok&&CO.L&&String(CO.L['Lead ID'])===CP.id){costApply();accShow()}
+  if(!DC.want||DC.id!==CP.id)return;DC.want=false;if(ok)dcRun();else{dcShow();toast(msg||'No tax bill is on record for this home.',6000)}}
 function accTone(a){return a[1]||(a[0]>=95?'ok':a[0]>=85?'md':'es')}
 function accShow(){['tax','ins'].forEach(function(k){var b=$('.acc[data-ac="'+k+'"]'),w=$('[data-acw="'+k+'"]'),a=b&&accOf(k);if(!a)return;b.className='acc '+accTone(a);b.textContent=a[0]+(a[0]>=0?'%':'');b.title=a[3];b.setAttribute('aria-label',(a[0]>=0?a[0]+'% accurate. ':'')+a[3]);w.textContent=a[2]});
   var d=$('#anDscr');if(d&&CO.L)d.innerHTML=dscrKv(CO.L)}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
-  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
+  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Read the official tax record again and test the figure a second way">Double check taxes</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
    '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">best fit</span>':'')+'</button>'}).join('')+'</div>'+
-   '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div>'+cChips()+'<div id="cOut"></div>';
+   '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div id="dck"></div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div>'+cChips()+'<div id="cOut"></div>';
   $$('[data-chip]',el).forEach(function(b){b.onclick=function(){var c=CHIPS[+b.dataset.chip];if(c)c()}});
+  $('#cDc').onclick=function(){dcRun(true)};dcShow();
   $('#cWif').onclick=function(){if($('#wif').innerHTML)$('#wif').innerHTML='';else openWif()};
   $$('.ctab',el).forEach(function(b){b.onclick=function(){CK.tab=b.dataset.ct;calcRender()}});
   $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);toast('Calculator reset to the lead data')};
@@ -1335,11 +1362,11 @@ function compPull(){var id=CP.id,el=cpEl();if(CP.polling)return;var t0=Date.now(
       if(n%2)return;callQ('getComps',id,req).then(function(d){if(CP.id!==id)return;
         if(d.status==='ready'){clearInterval(CP.polling);CP.polling=null;compSet(d);snd('ok');toast('Comps ready: '+d.comps.length+' recorded sales')}
         else if(d.status==='failed'||n>75){clearInterval(CP.polling);CP.polling=null;var m='The comps job '+(d.status==='failed'?'failed':'took too long')+'. '+(d.run&&d.run.url?'<a target="_blank" href="'+esc(d.run.url)+'">See what happened</a>. ':'')+'Try again in a minute.';
-          if(CP.data)toast('Comps job failed');else compEmpty(m);var b=$('#cpStat');if(b)b.remove()}}).catch(function(){})},4000)
-  }).catch(function(e){var b=$('#cpStat');if(b)b.remove();if(!CP.data)compEmpty(esc(e.message||e))})}
+          if(CP.data)toast('Comps job failed');else compEmpty(m);var b=$('#cpStat');if(b)b.remove();dcBill(false,'The last bill could not be pulled. The GitHub job did not finish.')}}).catch(function(){})},4000)
+  }).catch(function(e){var b=$('#cpStat');if(b)b.remove();if(!CP.data)compEmpty(esc(e.message||e));dcBill(false,'The last bill could not be pulled: '+(e.message||e))})}
 function compSet(d){CP.data=d;var sv=cpLoad(),s=d.subject||{};CP.def=cpDefaults(s);CP.f=Object.assign({},CP.def,sv.f||{});CP.off=sv.off||{};
   var ai=d.ai||null,rr=d.repairs_rules||{};CP.aiRep=ai&&ai.repair_high?Math.round((ai.repair_low+ai.repair_high)/2/500)*500:rr.repair_high?Math.round((rr.repair_low+rr.repair_high)/2/500)*500:0;
-  CP.pct=sv.pct||70;CP.fee=sv.fee!=null?sv.fee:10000;CP.rep=sv.rep!=null?sv.rep:CP.aiRep;compRender()}
+  CP.pct=sv.pct||70;CP.fee=sv.fee!=null?sv.fee:10000;CP.rep=sv.rep!=null?sv.rep:CP.aiRep;compRender();dcBill(true)}
 function cpLinks(c){var full=c.address+', '+c.city+', '+c.state+' '+c.zip,q=encodeURIComponent(full);
   return '<a target="_blank" rel="noopener" href="'+esc(c.url||'https://www.realtor.com/realestateandhomes-search/'+c.zip)+'" title="Realtor.com sold record">Realtor</a>'+
    '<a target="_blank" rel="noopener" href="https://www.zillow.com/homes/'+encodeURIComponent(full.replace(/,/g,''))+'_rb/" title="Zillow">Zillow</a>'+
