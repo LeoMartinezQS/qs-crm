@@ -132,7 +132,9 @@ public sealed partial class Summarizer(string model, string server = "http://127
         c.Next = Clean(r.Next);
         /* A next step with words nobody used ("send the contract") was made up. */
         if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
-        var main = Clean(r.Main).TrimEnd('.');
+        /* "Seller wants $125k; no work needed" keeps only the part somebody said. */
+        var main = string.Join("; ", Clean(r.Main).Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(m => Grounding.Denied(m, c.Lines))).TrimEnd('.');
+        if (main == "" && c.Facts.Count > 0) main = c.Facts[0].Text;
         c.Main = string.Join(" ", main.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(9));
         c.Label = r.Label is "hot" or "followup" ? r.Label : "";
         if (c.Name == "" && Grounding.NameSaid(r.Name ?? "", all)) c.Name = r.Name!.Trim();

@@ -5,7 +5,7 @@ sealed class CallWindow : Form
 {
     readonly Engine engine;
     readonly int w;
-    readonly TableLayoutPanel body = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, BackColor = Color.White };
+    readonly TableLayoutPanel body = new() { ColumnCount = 1, BackColor = Color.White };
     readonly Label title, line, warning, time = Look.Words("0:00", 200, font: Look.Big);
     readonly TableLayoutPanel levels = new() { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 0, 0, 10) };
     readonly LevelBar you = new(), them = new();
@@ -29,8 +29,6 @@ sealed class CallWindow : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         title = Look.Words("", w, font: Look.Bold);
         line = Look.Words("\"" + Consent.Line + "\"", w, Look.Soft);
         warning = Look.Words("", w, Color.FromArgb(0xA1, 0x2A, 0x1A));
@@ -39,7 +37,7 @@ sealed class CallWindow : Form
         yes = Look.Button("They said yes", engine.Agreed, true);
         no = Look.Button("Don't record", engine.Refuse);
         open = Look.Button("Open in CRM", () => { hideAt = DateTime.MinValue; openCrm(); });
-        stop.Dock = open.Dock = DockStyle.Fill;
+        stop.Anchor = open.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         stop.Margin = open.Margin = Padding.Empty;
         address.Width = w;
         foreach (var (name, bar) in new[] { ("You", you), ("Agent", them) })
@@ -51,6 +49,7 @@ sealed class CallWindow : Form
             levels.Controls.Add(bar);
         }
         ask.Controls.AddRange(yes, no);
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, w));
         body.Padding = new Padding(LogicalToDeviceUnits(14));
         body.Controls.AddRange(title, time, levels, line, address, told, warning, ask, stop, open);
         Controls.Add(body);
@@ -100,7 +99,7 @@ sealed class CallWindow : Form
             address.Items.AddRange(v.Leads.Select(l => (object)l.Full).ToArray());
             filling = false;
         }
-        if (!address.Focused && address.Text != v.Address) { filling = true; address.Text = v.Address; filling = false; }
+        if (!address.Focused && address.Text != v.Address) { filling = true; address.Text = v.Address; address.SelectionLength = 0; filling = false; }
         if (!Visible) Show();
         Place();
     }
@@ -122,6 +121,8 @@ sealed class CallWindow : Form
 
     void Place()
     {
+        var size = body.GetPreferredSize(Size.Empty);
+        if (ClientSize != size) { ClientSize = size; body.Size = size; }
         var a = Screen.PrimaryScreen!.WorkingArea;
         var gap = LogicalToDeviceUnits(12);
         var p = new Point(a.Right - Width - gap, a.Bottom - Height - gap);

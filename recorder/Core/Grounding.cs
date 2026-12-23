@@ -163,6 +163,15 @@ public static partial class Grounding
         return best >= 0 && top >= enough ? lines[best] : null;
     }
 
+    static bool No(string s) => Regex.IsMatch(s, @"\b(no|not|never|none|without)\b|n't\b", RegexOptions.IgnoreCase);
+
+    /// <summary>False when a text says "no" or "not" about something and nobody did.</summary>
+    public static bool Denied(string text, List<Line> lines) => !No(text) || lines.Where((l, i) =>
+    {
+        var words = Meaning(l.Text).Concat(i > 0 ? Meaning(lines[i - 1].Text) : []).ToList();
+        return No(l.Text) && Meaning(text).Any(w => words.Any(x => Alike(x, w)));
+    }).Any();
+
     /// <summary>A name counts only if it was said on the call.</summary>
     public static bool NameSaid(string name, string transcript)
     {
