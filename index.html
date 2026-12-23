@@ -1791,6 +1791,7 @@ function ryPart(o){var li=function(a,b){return '<li><b>'+a+'</b>'+(b||'')+'</li>
    (o.early?'':li('At the end of '+t+':',' I pay the last '+cm(o.bal)+' in one payment.'));
   var total=o.early||rate>0?'':'<p>'+'Altogether'+(o.owe>0?', with the mortgage payoff,':'')+' that comes to '+cm(o.P)+', the full purchase price.</p>';
   var know='<li>I buy with a new first mortgage of about '+cm(o.loan)+' from a lender. The '+cm(o.carry)+' your seller finances is a second loan on the property, behind that first one.</li>'+
+   (o.loan+o.carry>o.P?'<li>Together the two loans come to about '+cm(o.loan+o.carry)+', which is more than the purchase price.'+(o.loan-o.owe-o.cash-o.r.close>0?' What\'s left after '+(o.owe>0?'the mortgage payoff, ':'')+'your seller\'s cash and the closing costs goes to the buyer.':'')+'</li>':'')+
    '<li>The lender will be told about the seller\'s loan and has to agree to it before we close.</li>'+
    (o.owe>0?'<li>The mortgage payoff is an estimate. If the lender\'s payoff letter shows a different number, the amount your seller finances changes by the difference.</li>':
     '<li>These numbers assume there is no mortgage on the property. If there is one, it is paid off at closing and the amount your seller finances goes down by the same amount.</li>')+

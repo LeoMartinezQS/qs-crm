@@ -22,6 +22,9 @@ assert.strictEqual(o.cash + o.paid + o.bal, 349900, 'what the seller gets adds u
   'adds up to $93,240', 'new first mortgage of about $262,400', 'second loan on the property, behind that first one', 'has to agree to it before we close', 'assume there is no mortgage', 'QS Capital, or a partner company'].forEach(function (s) { assert.ok(b.text.indexOf(s) >= 0, s + '\n' + b.text); });
 assert.ok(!/royall|stack|morby|approved|\u2014|undefined/i.test(b.text) && !/NaN/.test(b.text), 'the method is not named and no approval is claimed');
 assert.strictEqual(b.first, 349900); assert.strictEqual(b.n, 1); assert.strictEqual(b.sum, 'Royall (stack) $349,900');
+assert.ok(b.text.indexOf("Together the two loans come to about $542,300, which is more than the purchase price. What's left after your seller's cash and the closing costs goes to the buyer.") >= 0, b.text);
+// Loans under the price: the line is left out. A mortgage payoff is named when there is one.
+assert.ok(!/Together the two loans/.test(mail(lead(), { ryOwe: 174000, ryCash: 30 }).text)); assert.ok(/left after the mortgage payoff, your seller's cash/.test(mail(lead(), { ryOwe: 100000 }).text));
 // A mortgage is paid off at closing and comes out of what the seller finances.
 b = mail(lead(), { ryOwe: 100000 }); o = c.ryOffer(c.CK.v);
 assert.strictEqual(o.owe + o.cash + o.paid + o.bal, 349900); assert.ok(/Current Mortgage: paid off at closing \(about \$100,000\)/.test(b.text)); assert.ok(!/assume there is no mortgage/.test(b.text));
