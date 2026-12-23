@@ -576,9 +576,9 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
 <aside class="drawer" id="drawer"></aside><aside class="rail" id="rail"></aside>
 <div class="toast" id="toast"></div>
 
-<script src="cost-rates.js?v=30"></script>
-<script src="tax-places.js?v=30"></script>
-<script src="costs.js?v=30"></script>
+<script src="cost-rates.js?v=31"></script>
+<script src="tax-places.js?v=31"></script>
+<script src="costs.js?v=31"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
@@ -1351,10 +1351,9 @@ function dcShow(){var el=$('#dck');if(!el)return;if(!dcOn()){el.innerHTML='';ret
    r.rows.map(dcRow).join('')+(r.note?'<p class="dcv">'+esc(r.note)+'</p>':'')+
    '<div class="dch dc2"><b>Insurance: '+(i.quote?money(Math.round(i.yr/12))+' a month, '+money(i.yr)+' a year':'likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+' a month')+'</b><span class="tag warn">Needs a quote</span></div><p class="dcv">No public record holds the price of insurance. Only a quote for this home makes it exact.</p>'+dcInsRow()+
    (f?dcRow({name:'Flood zone',ok:f.sfha?false:f.known?true:null,tag:f.sfha?'High risk':f.known?'Not high risk':'Not reached',text:f.sfha?'FEMA zone '+f.zone+'. A lender will ask for flood insurance on top of the figure above.':f.known?'FEMA does not map this home in a high-risk zone.':'The FEMA map did not answer. See the Neighborhood section.'}):'')+
-   '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+(r.byHand?'<button class="btn sm" id="dcCopy">Copy for Claude</button>':'')+'</div>'+(r.bill&&!r.byHand?'':'<p class="dcv">'+(r.bill?'':'The last bill comes with fresh sold comps and takes 1 to 2 minutes. ')+(r.byHand?'For what the CRM cannot read here, open the link, or paste the copied message in our chat and Claude checks it.':'')+'</p>')+'</div>';
+   '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+'</div>'+(r.bill?'':'<p class="dcv">The last bill comes with fresh sold comps and takes 1 to 2 minutes.</p>')+'</div>';
   $('#dcX').onclick=function(){DC={id:'',busy:false,r:null,flood:null};dcShow()};
-  if($('#dcBill'))$('#dcBill').onclick=function(){if(CP.id!==DC.id)return;if(CP.polling){toast('Already pulling it');return}DC.want=true;compPull();this.disabled=true;this.textContent='Pulling the last bill...'};
-  if($('#dcCopy'))$('#dcCopy').onclick=function(){var L=CK.L;navigator.clipboard.writeText('Double check the property taxes and insurance on '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+(L.County?' ('+L.County+' County)':'')+'. List price '+money(L['List Price'])+'. The CRM says '+money(r.tax.yr)+' a year in taxes after I buy ('+v[1].toLowerCase()+') and '+(i.quote?money(i.yr)+' a year (Steadily estimate)':money(i.lo)+' to '+money(i.hi)+' a year')+' for insurance. Check the county assessor and treasurer sites: last full bill, back taxes owed, and the tax after a sale to a landlord. Show the source for each.').then(function(){toast('Copied. Paste it in our chat with Claude.')},function(){toast('Could not copy. Allow clipboard access and try again.')})}}
+  if($('#dcBill'))$('#dcBill').onclick=function(){if(CP.id!==DC.id)return;if(CP.polling){toast('Already pulling it');return}DC.want=true;compPull();this.disabled=true;this.textContent='Pulling the last bill...'};}
 /* The comps job brings the last tax bill with it */
 function dcBill(ok,msg){var L=CP.L;if(ok&&L&&window.COSTS)ok=COSTS.putBill(L,((CP.data||{}).subject||{}).taxes);if(ok&&CO.L&&String(CO.L['Lead ID'])===CP.id){costApply();accShow()}
   if(!DC.want||DC.id!==CP.id)return;DC.want=false;if(ok)dcRun();else{dcShow();toast(msg||'No tax bill is on record for this home.',6000)}}
@@ -2087,6 +2086,6 @@ function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.
   if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
 if(KEY)boot();else askKey();
 </script>
-<script src="hood.js?v=30"></script>
+<script src="hood.js?v=31"></script>
 </body>
 </html>
