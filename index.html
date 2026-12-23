@@ -1203,6 +1203,7 @@ function cKey(){return 'qs_calc_'+CK.id}
 function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv={};try{sv=JSON.parse(localStorage.getItem(cKey())||'{}')}catch(e){}delete sv.cRate;
   CK.v=Object.assign({},d,sv);CK.def=d;CK.edited=sv;calcRender()}
 /* ---------- how accurate the taxes and insurance in the calculator are ---------- */
+if(window.COSTS&&COSTS.api)COSTS.api.via=function(url){return callQ('countyGet',url)};
 var CO={L:null,busy:false,failed:false};
 function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;if(CO.tip&&$('#toast').textContent===CO.tip)$('#toast').classList.remove('on');CO.tip='';CO.busy=!!C&&!!C.source(L)&&!C.of(L).looked;accShow();if(!CO.busy)return;
   C.fetchFor(L).then(function(got){if(got)RYC=new WeakMap();if(!CO.L||String(CO.L['Lead ID'])!==id)return;CO.busy=false;CO.failed=!got&&!C.of(L).looked;if(got)costApply();accShow()})}

@@ -95,9 +95,25 @@
       then: { url: 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0', where: function (x) { return "PARCELNO='" + String(x.id).replace(/'/g, "''") + "'"; }, out: 'PARCELNO,JV,ASMNT_YR', read: function (r) { return { val: num(r.JV), year: r.ASMNT_YR }; } } }
   ];
   function source(L) { var st = up(L.State), c = up(county(L)); return SRC.filter(function (s) { return s.st === st && (!s.county || up(s.county) === c); })[0] || null; }
-  function getJSON(url, ms) {
-    return new Promise(function (ok, no) { var t = setTimeout(function () { no(new Error('timeout')); }, ms || 15000);
+  /* Some county servers do not answer from abroad. When the county fails, or has not answered after a few seconds, the CRM backend
+     asks it instead (COSTS.api.via, set by the page). A county that needed that once goes straight to the backend from then on. */
+  var FAR = {}, API = {};
+  function direct(url, ms) {
+    return new Promise(function (ok, no) { var t = setTimeout(function () { no(new Error('timeout')); }, ms);
       fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) { clearTimeout(t); if (j.error) no(new Error(j.error.message || 'refused')); else ok(j.features || []); }, function (e) { clearTimeout(t); no(e); }); });
+  }
+  function getJSON(url, ms) {
+    ms = ms || 15000; if (!API.via) return direct(url, ms);
+    var host = url.split('/')[2];
+    return new Promise(function (ok, no) {
+      var done = false, left = 2, asked = false, err = null, t = null;
+      function win(rows) { if (!done) { done = true; clearTimeout(t); ok(rows); } }
+      function lose(e) { err = err || e; if (!--left && !done) { done = true; no(err); } }
+      function ask() { if (asked || done) return; asked = true; clearTimeout(t); API.via(url).then(function (rows) { if (!Array.isArray(rows)) throw new Error('no answer'); if (!done) FAR[host] = 1; win(rows); }).catch(lose); }
+      if (FAR[host]) { left = 1; ask(); return; }
+      t = setTimeout(ask, ms > 30000 ? 15000 : 5000);
+      direct(url, ms).then(win, function (e) { lose(e); ask(); });
+    });
   }
   function qurl(u, where, out) { return u + '/query?f=json&returnGeometry=false&resultRecordCount=60&outFields=' + encodeURIComponent(out) + '&where=' + encodeURIComponent(where); }
   /* Match on the address only when it is certain. Two different parcels that both fit = no match. */
@@ -249,6 +265,6 @@
     var k = kid(L), m = MEM[k]; if (m) return Promise.resolve(false); if (!source(L)) return Promise.resolve(false); if (RUN[k]) return RUN[k];
     return RUN[k] = lookup(L).then(function (r) { delete RUN[k]; MEM[k] = { t: Date.now(), r: r }; save(); return true; }, function (e) { delete RUN[k]; return false; });
   }
-  root.COSTS = { recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  root.COSTS = { api: API, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
 })(typeof window !== 'undefined' ? window : globalThis);

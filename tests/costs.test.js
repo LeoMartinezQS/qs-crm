@@ -81,3 +81,15 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   a = await C.recheck(ky); assert.strictEqual(a.level, 'est');
   console.log('Taxes and insurance: all checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });
+// When the county does not answer, the CRM backend is asked instead, and from then on asked first.
+(async function () {
+  await new Promise(function (r) { setTimeout(r, 300); });
+  var L = lead({ 'Lead ID': 'via', Address: '4097 E 150th St', City: 'Cleveland', State: 'OH', ZIP: '44128', County: 'Cuyahoga' }), direct = 0, via = [], old = global.fetch;
+  global.fetch = function () { direct++; return Promise.reject(new Error('down')); };
+  C.api.via = function (u) { via.push(u); return Promise.resolve([]); };
+  assert.strictEqual((await C.lookup(L)).none, 'no-match'); assert.strictEqual(direct, 1); assert.strictEqual(via.length, 1); assert.ok(/^https:\/\/gis\.cuyahogacounty\.gov\/.*\/query\?f=json&/.test(via[0]));
+  await C.lookup(L); assert.strictEqual(direct, 1, 'straight to the backend'); assert.strictEqual(via.length, 2);
+  C.api.via = function () { return Promise.reject(new Error('Unknown action')); };
+  await assert.rejects(C.lookup(L)); await assert.rejects(C.lookup(Object.assign({}, L, { County: 'Summit' })), /down/);
+  C.api.via = null; global.fetch = old; console.log('county fallback checks passed');
+})().catch(function (e) { console.error(e); process.exit(1); });
