@@ -1,0 +1,49 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace QuickSell.Recorder;
+
+/// <summary>Talks to the CRM's own Google Apps Script. Only the short summary is ever sent, never sound or a transcript.</summary>
+public sealed class Crm(Func<(string Api, string Key)> link)
+{
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    public bool Linked => link() is { Api: not "", Key: not "" };
+
+    public static bool GoodApi(string api) =>
+        Uri.TryCreate(api, UriKind.Absolute, out var u) && u is { Scheme: "https", Host: "script.google.com" } && u.AbsolutePath.StartsWith("/macros/s/") && u.AbsolutePath.EndsWith("/exec");
+
+    async Task<JsonNode?> Call(string fn, params object?[] args)
+    {
+        var (api, key) = link();
+        if (api == "" || key == "") throw new InvalidOperationException("The CRM is not connected yet");
+        using var res = await Http.PostAsync(api, new StringContent(JsonSerializer.Serialize(new { k = key, fn, args }, Json.Options), Encoding.UTF8, "text/plain"));
+        res.EnsureSuccessStatusCode();
+        var j = JsonNode.Parse(await res.Content.ReadAsStringAsync());
+        if (j?["ok"]?.GetValue<bool>() != true) throw new InvalidOperationException("The CRM said: " + (j?["error"]?.ToString() ?? "no answer"));
+        return j["data"];
+    }
+
+    /// <summary>The Quo call that is going on now, or the last one.</summary>
+    public async Task<CrmCall?> Now() => Read(await Call("callNow"));
+
+    public static CrmCall? Read(JsonNode? d)
+    {
+        if (d?["id"]?.ToString() is not { Length: > 0 } id) return null;
+        var state = d["state"]?.ToString();
+        return new CrmCall(id, state == "live", state == "ended", DateTimeOffset.FromUnixTimeMilliseconds((long)(double)d["at"]!),
+            d["phone"]?.ToString() ?? "", d["leads"]?.Deserialize<List<Lead>>(Json.Options) ?? new());
+    }
+
+    /// <summary>Puts the summary in the CRM, waiting for approval. Sending it again updates it and never makes a second one.</summary>
+    public async Task<string> Save(CallRecord c)
+    {
+        var d = await Call("saveCallSummary", new
+        {
+            id = c.Id, at = c.StartedAt.ToUnixTimeMilliseconds(), seconds = Math.Round(c.Seconds), phone = c.Phone, leadId = c.LeadId,
+            address = string.Join(", ", new[] { c.Address, c.City, c.State }.Where(x => x != "")), name = c.Name, who = c.Who, consent = c.Consent,
+            main = c.Main, summary = c.Summary, next = c.Next, label = c.Label, facts = c.Facts.Select(f => f.Text).ToArray(),
+        });
+        return d?["status"]?.ToString() ?? "waiting";
+    }
+}

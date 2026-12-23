@@ -1,0 +1,57 @@
+namespace QuickSell.Recorder;
+
+/// <summary>
+/// States where everyone on the call has to agree, or where the law is not clear enough to skip asking.
+/// Source: Justia 50-state survey, read Dec 23, 2026. Not legal advice.
+/// </summary>
+public static class Consent
+{
+    public const string Line = "I record my calls for my notes, is that okay?";
+
+    static readonly Dictionary<string, (string Name, string Areas)> AskFirst = new()
+    {
+        ["CA"] = ("California", "209 213 279 310 323 341 350 369 408 415 424 442 510 530 559 562 619 626 628 650 657 661 669 707 714 738 747 760 805 818 820 831 837 840 858 909 916 925 949 951"),
+        ["FL"] = ("Florida", "239 305 321 324 352 386 407 448 561 645 656 689 727 728 754 772 786 813 850 863 904 941 954"),
+        ["IL"] = ("Illinois", "217 224 309 312 331 447 464 618 630 708 730 773 779 815 847 861 872"),
+        ["MD"] = ("Maryland", "227 240 301 410 443 667"),
+        ["MA"] = ("Massachusetts", "339 351 413 508 617 774 781 857 978"),
+        ["NH"] = ("New Hampshire", "603"),
+        ["PA"] = ("Pennsylvania", "215 223 267 272 412 445 484 570 582 610 717 724 814 835 878"),
+        ["WA"] = ("Washington", "206 253 360 425 509 564"),
+        ["CT"] = ("Connecticut", "203 475 860 959"),
+        ["DE"] = ("Delaware", "302"),
+        ["MI"] = ("Michigan", "231 248 269 313 517 586 616 679 734 810 906 947 989"),
+        ["MT"] = ("Montana", "406"),
+        ["NV"] = ("Nevada", "702 725 775"),
+        ["OR"] = ("Oregon", "458 503 541 971"),
+    };
+
+    static readonly Dictionary<string, string> ByArea =
+        AskFirst.SelectMany(s => s.Value.Areas.Split(' ').Select(a => (a, s.Key))).ToDictionary(x => x.a, x => x.Key);
+
+    public static string Digits(string? phone)
+    {
+        var d = new string((phone ?? "").Where(char.IsAsciiDigit).ToArray());
+        return d.Length > 10 ? d[^10..] : d;
+    }
+
+    /// <summary>
+    /// Null = the recording may start by itself. Otherwise the reason to ask first, in plain words.
+    /// Not knowing who is on the phone also means asking first.
+    /// </summary>
+    public static string? Why(IEnumerable<string> states, string? phone)
+    {
+        var known = states.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim().ToUpperInvariant()).ToList();
+        foreach (var s in known) if (AskFirst.TryGetValue(s, out var x)) return x.Name + " needs a yes first.";
+        var d = Digits(phone);
+        if (d.Length == 10 && ByArea.TryGetValue(d[..3], out var st)) return $"This is a {AskFirst[st].Name} number. Ask first.";
+        if (known.Count == 0 && d.Length < 10) return "The number is not known yet. Ask first.";
+        return null;
+    }
+
+    public static string Pretty(string? phone)
+    {
+        var d = Digits(phone);
+        return d.Length == 10 ? $"({d[..3]}) {d[3..6]}-{d[6..]}" : phone ?? "";
+    }
+}
