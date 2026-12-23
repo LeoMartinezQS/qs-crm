@@ -34,6 +34,20 @@ var odd = C.tax(cu, { val: 50000, bill: 240, eff: 72.138, back: 900 }); near(odd
 
 assert.ok(/2027/.test(C.tax(lead(), { val: 60000, mills: 68.88 }).note)); assert.ok(!C.tax(cu, { val: 50000, bill: 1170 }).note);
 
+// Phoenix area: real 2026 rental bills, to the dollar.
+var az = function (town, sub, schools, lpv) { return C.tax(lead({ State: 'AZ', County: 'Maricopa', City: 'Phoenix', 'List Price': 250000, 'Value Est': 250000 }), { val: 250000, lpv: lpv, town: town, sub: sub, schools: schools }); };
+near(az('GLENDALE', 'INDEPENDENCE HEIGHTS', ['Glendale Union High School District', 'Glendale Elementary District'], 110627).yr, 1489.56, 1);
+near(az('TEMPE', '', ['Tempe Union High School District', 'Tempe School District'], 143613).yr, 1735.80, 1); near(az('PHOENIX', '', ['Phoenix Union High School District', 'Roosevelt Elementary District'], 208097).yr, 3071.02, 1);
+near(az('PHOENIX', '', ['Deer Valley Unified District'], 82565).yr, 828.10, 1); near(az('PEORIA', '', ['Peoria Unified School District'], 44445).yr, 389, 1); near(az('AVONDALE', '', ['Tolleson Union High School District', 'Littleton Elementary District'], 236224).yr, 3074.82, 1);
+near(az('NO CITY/TOWN', '', ['School District Not Defined'], 62968).yr, 537.94, 2); assert.ok(az('BUCKEYE', 'TARTESSO UNIT 2A', ['Saddle Mountain Unified School District'], 153295).yr > 1737); assert.notStrictEqual(az('PHOENIX', '', [], 100000).kind, 'record', 'no school district, no record');
+// DC: the city's own 2026 bills for homes with no discount. An empty home is priced at the normal rate, with a warning.
+var dc = lead({ State: 'DC', County: 'District of Columbia', City: 'Washington', 'List Price': 215000, 'Value Est': 215000 }); near(C.tax(dc, { val: 262280, cls: '1B' }).yr, 2229.38, 1); near(C.tax(dc, { val: 451810, cls: '1B' }).yr, 3840.38, 1); assert.ok(/vacant at 5%/.test(C.tax(dc, { val: 401520, cls: '3' }).how));
+// Philadelphia, Las Vegas, Lake County IL, California.
+near(C.tax(lead({ State: 'PA', County: 'Philadelphia', City: 'Philadelphia' }), { val: 166300, off: 0 }).yr, 166300 * .013998, 1); var nv = lead({ State: 'NV', County: 'Clark', City: 'Las Vegas', 'List Price': 300000, 'Value Est': 300000 });
+near(C.tax(nv, { val: 300000, av: 105000, per: 3.2782, built: 2023 }).yr, 3442, 1); assert.ok(C.tax(nv, { val: 300000, av: 105000, per: 3.2782, built: 1990 }).acc < 80);
+var pick1 = function (id) { return C.SRC.filter(function (x) { return x.id === id; })[0]; }; assert.strictEqual(pick1('clark').read({ TAXDIST: '208', LYIMPVAL: 1 }).per, 3.2732); assert.strictEqual(pick1('clark').read({ TAXDIST: '254', LYIMPVAL: 1 }).per, 3.3544); assert.strictEqual(pick1('clark').read({ TAXDIST: '052', LYIMPVAL: 1 }).per, 2.6097);
+near(C.tax(lead({ State: 'IL', County: 'Lake', City: 'Waukegan' }), { val: 308745, av: 102915, per: 8.208841, town: 'WAUKEGAN' }).yr, 8448, 1); near(C.tax(lead({ State: 'CA', County: 'Sacramento', City: 'Sacramento', 'List Price': 400000, 'Value Est': 400000 }), null).yr, 4620, 1);
+
 // A side lot or split parcel is not the home, and no record is never called a record.
 assert.strictEqual(C.tax(lead(), { val: 700, mills: 62 }).kind, 'rate'); assert.notStrictEqual(C.tax(lead(), null).kind, 'record'); assert.notStrictEqual(C.tax(lead(), { none: 'no-match' }).kind, 'record');
 
