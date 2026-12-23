@@ -543,7 +543,7 @@ html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!import
 .steps svg{display:none;width:12px;height:12px;fill:none;stroke:var(--green);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.steps .done svg{display:block}
 .nxt{display:flex;align-items:center;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;margin-top:16px;padding:12px 14px;background:var(--soft);border-radius:var(--r)}.nxt p{margin:0;flex:1 1 260px;font-size:14.5px}.nxt p b{font-weight:600;margin-right:8px;color:var(--blue)}.nxt>div{display:flex;gap:8px;flex-wrap:wrap}
 .stp[hidden]{display:none}.onp{display:flex;flex-wrap:wrap;gap:4px 18px;padding-top:16px}.onp button{border:0;background:none;padding:2px 0;color:var(--blue);cursor:pointer;font-size:13.5px}.onp button:hover{text-decoration:underline}
-.stp>.onp+.sec,.stp>#osLead:empty+.sec{border-top:0!important;padding-top:16px}
+.stp>.onp+.sec,.stp>#callSec[hidden]+.sec,.stp>#osLead:empty+.sec{border-top:0!important;padding-top:16px}
 .dnav #dx{margin-right:8px}.dnav #navPos{min-width:0}.tab,.sync,.brand{white-space:nowrap}body:has(.drawer.on){overflow:hidden}@media(max-width:1180px){.sync{display:none}}@media(min-width:701px){.hd1{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}.dh .facts{margin-top:8px}.nxt,.steps{margin-top:14px}}
 .fu-list .row{cursor:pointer}main .row .td-w .tag{margin:0}.td-w .city{margin-top:4px}.fu-list .row:has(.td-w){display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr);gap:4px 24px;align-items:start}.fu-list .row:hover,tr.here,.row.here{background:var(--soft)}.qall{margin-top:14px}
 main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 8px}
@@ -557,6 +557,28 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
   .top .in{gap:6px}.top .brand{font-size:15px;gap:7px}.dnav #dFull{display:none}.fu-list .row:has(.td-w){grid-template-columns:minmax(0,1fr) auto}.td-w{grid-area:2/1/3/3}.td-a{text-align:right}.dnav #navPos{white-space:nowrap}.steps{gap:20px}#mp{left:auto;right:10px}#mp:not(.open) .mp-bar{flex-direction:row}
   .dh{padding:10px 16px 0}.db{padding:0 16px 90px}.dh .t{font-size:20px}.kv{grid-template-columns:1fr 1fr}.actions .btn{flex:0 1 auto}.cpempty{flex-direction:column;align-items:flex-start}
 }
+/* calls */
+.cl-top{display:flex;gap:10px}.cl-top input{width:280px;max-width:100%;border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:var(--card);color:var(--ink);font:inherit}
+.cl-n{margin:-4px 0 16px}.cl-n .btn{margin-left:8px}
+.cl{display:grid;grid-template-columns:300px minmax(0,1fr);border-top:1px solid var(--line);height:calc(100vh - 176px);min-height:380px}
+.cl-l{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}#clList{overflow:auto;flex:1;padding-right:12px}
+.cl-f{display:flex;gap:18px;padding:14px 0 8px}.cl-f button{border:0;background:none;padding:0 0 3px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}.cl-f .on{color:var(--ink);font-weight:600;border-bottom-color:var(--blue)}
+.cl-d{color:var(--muted);font-size:13px;padding:12px 0 4px 10px}
+.cl-i{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;padding:9px 10px;cursor:pointer}.cl-i:hover{background:var(--soft)}.cl-i.on{background:var(--tb)}
+.cl-i b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cl-i span{color:var(--muted);font-size:13px}.cl-i small{grid-column:1/-1;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cl-i.on span,.cl-i.on small{color:var(--ink)}
+.cl-r{display:flex;flex-direction:column;min-width:0;min-height:0;padding-left:28px}.cl-b{display:none}
+.cl-h{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding:16px 0 14px}.cl-h h3{margin:0 0 3px;font-size:18px}.cl-h p{margin:0}.cl-a{display:flex;gap:8px;flex:none}
+.cl-m{position:relative}.cl-mm{position:absolute;right:0;top:calc(100% + 4px);z-index:5;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:4px;min-width:210px;display:grid;box-shadow:0 4px 14px rgba(0,0,0,.14)}.cl-mm button{border:0;background:none;color:var(--ink);font:inherit;text-align:left;padding:8px 10px;border-radius:5px;cursor:pointer}.cl-mm button:hover{background:var(--soft)}
+.cl-p{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:12px 0}.cl-p button{border:0;background:none;color:var(--ink);width:32px;height:32px;padding:4px;cursor:pointer;flex:none}.cl-p svg{width:24px;height:24px;fill:currentColor}
+.cl-w{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;font-size:13px;color:var(--muted)}.cl-w canvas{width:100%;height:28px;cursor:pointer;color:var(--ink);border:0 solid #B7BFCC}html[data-theme=dark] .cl-w canvas{border-color:#4A566B}.cl-c{display:grid;gap:14px;font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.cl-g{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,34%);border-top:1px solid var(--line)}.cl-t{overflow:auto;padding:12px 16px 12px 0}.cl-s{overflow:auto;border-left:1px solid var(--line);padding:16px 2px 16px 22px}
+.cl-t button{display:grid;grid-template-columns:44px 52px minmax(0,1fr);width:100%;text-align:left;border:0;background:none;color:var(--ink);font:inherit;line-height:1.5;padding:6px;border-radius:5px;cursor:pointer}.cl-t button:hover{background:var(--soft)}.cl-t .now{background:var(--ta)}.cl-t time,.cl-s time{color:var(--muted);font-variant-numeric:tabular-nums}.cl-t b{font-weight:600}
+.cl-s h4,.cl-o h4{margin:0 0 5px;font-size:14px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0}.cl-s p{margin:0 0 18px;line-height:1.55}.cl-s ul{list-style:none;margin:0 0 18px;padding:0}.cl-s li{padding:3px 0}.cl-s li button{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;background:none;color:var(--ink);font:inherit;text-align:left;padding:0;cursor:pointer}.cl-s li button:hover span{text-decoration:underline}
+.cl-g.solo{display:block;max-width:620px}.solo .cl-t{display:none}.solo .cl-s{border:0;padding-left:0}
+.btn.cl-x{display:block;width:100%;text-align:left;white-space:normal;margin-bottom:6px}.cl-e{grid-template-columns:1fr}
+.cl-o p{max-width:72ch;line-height:1.55;margin:0 0 10px}.cl-o+.cl-o{margin-top:24px}.cl-ob{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.btn:disabled{opacity:.5;cursor:default}
+@media(max-width:1180px){.cl-g{display:block;overflow:auto}.cl-t,.cl-s{overflow:visible}.cl-s{border-left:0;border-top:1px solid var(--line);padding:16px 0}.cl-g{display:flex;flex-direction:column-reverse;justify-content:flex-end}.cl-g .cl-s{border-top:0;border-bottom:1px solid var(--line);flex:none}.cl-g .cl-t{flex:none}}
+@media(max-width:900px){.cl{display:block;height:auto;border-top:0}.cl-l{border-right:0}#clList{padding:0}.cl.open .cl-l,.cl-r{display:none}.cl.open .cl-r{display:block;padding:0}.cl-b{display:inline-flex;margin-top:4px}.cl-h{flex-wrap:wrap}.cl-g{overflow:visible}.lhead{flex-wrap:wrap;gap:10px}.cl-top{width:100%}.cl-top input{flex:1;min-width:0}}
 </style>
 </head>
 <body>
@@ -569,6 +591,7 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
     <button class="tab on" data-v="dash">Dashboard</button>
     <button class="tab" data-v="leads">Leads</button>
     <button class="tab" data-v="fu">Follow-ups <span class="cnt" id="fuCnt" style="display:none"></span></button>
+    <button class="tab" data-v="calls">Calls <span class="cnt" id="clCnt" style="display:none"></span></button>
     <button class="tab" data-v="set">Settings</button>
   </nav>
   <div class="spacer"></div>
@@ -594,6 +617,8 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
+/* The call recorder on this computer opens the CRM with #rec=port-token (calls.js). */
+var REC = (function(){var m=location.hash.match(/rec=(\d{4,5}-[a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_rec',m[1])}catch(e){}history.replaceState(null,'',location.pathname+'#/calls');return m[1]}try{return localStorage.getItem('qs_rec')||''}catch(e){return ''}})();
 var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'__score',asc:false},
           f:null, cur:null };
 var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,rob:false,royall:'',ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
@@ -739,14 +764,14 @@ function renderShell(){
   var due=S.leads.filter(isDue).length;var c=$('#fuCnt');c.textContent=due;c.style.display=due?'':'none';
   $('#app').innerHTML=
    '<section class="view" id="v-dash"></section><section class="view" id="v-leads"></section>'+
-   '<section class="view" id="v-fu"></section><section class="view" id="v-set"></section>';
+   '<section class="view" id="v-fu"></section><section class="view" id="v-calls"></section><section class="view" id="v-set"></section>';
 }
 function isDue(l){if(['Closed','Dead'].indexOf(l.Status)>=0)return false;return l['Follow Up']?l['Follow Up']<=S.today:l.Status==='Follow Up'}
 function show(v){S.view=v;$$('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.v===v)});if(!S.popping&&location.hash!=='#/'+v)history.pushState({v:v},'','#/'+v);render()}
 
 /* ---------- the path a lead follows: house, numbers, offer, follow up ----------
    One function decides the next step from the lead's status, so the lead page, the dashboard and the follow-ups never disagree. */
-var VIEWS={dash:'Dashboard',leads:'Leads',fu:'Follow-ups',set:'Settings'};
+var VIEWS={dash:'Dashboard',leads:'Leads',fu:'Follow-ups',calls:'Calls',set:'Settings'};
 var STEPS=[['house','House'],['numbers','Numbers'],['offer','Offer'],['follow','Follow up']];
 function dayName(d){return new Date(d+'T12:00:00').toLocaleDateString([],{month:'short',day:'numeric'})}
 function offerOut(l){return ['Offer Sent','Negotiating'].indexOf(l.Status)>=0}
@@ -776,6 +801,7 @@ function nextStep(L,step){var s=L.Status||'New',ph=phoneDigits(L['Agent Phone'])
   if(s==='Dead')return {t:'You passed on this lead.',b:[['Next lead','next']]};
   if(s==='Closed')return {t:'This deal is closed.',b:[['Next lead','next']]};
   if(s==='Under Contract')return {t:'Under contract. Mark it closed once the sale goes through.',b:[['Mark closed','closed']].concat(call)};
+  var cs=window.CALLS&&CALLS.next(L);if(cs)return cs;
   var em0=mailActs(L)[0],told=em0&&em0.dir==='in'&&!(L.activity||[]).slice(0,em0.i).some(function(a){return a.type==='Call'||a.type==='Text'});
   if(told&&!(L['Follow Up']>S.today)){if(bounced(em0.addr))return {t:'The offer email did not arrive. Fix the agent email, then send it again.',b:[['Fix the email','fix'],['Send offer','offer']].concat(call)};
     return {t:'The agent replied '+String(em0.a.when).split(',')[0]+'. Read it and answer, then set the next date.',b:[['Read the reply','read']].concat(call,days,[['Pass','dead']])}}
@@ -797,7 +823,7 @@ function nextDraw(L){var el=$('#nxt');if(!el)return;var n=nextStep(L,S.step.k),d
   var has=n.b.map(function(b){return b[1]});$('#sendOffer').style.display=has.indexOf('offer')>=0?'none':'';var ca=$('#callAg');if(ca)ca.style.display=has.indexOf('call')>=0?'none':'';
   $$('[data-log]',el).forEach(function(a){a.onclick=function(){logFrom(a.dataset.log)}});
   $$('[data-n]',el).forEach(function(b){b.onclick=function(){var k=b.dataset.n;
-    if(k==='numbers')stepShow(L,'numbers');else if(k==='fix'){goSec('conSec');$('#cEmail').focus({preventScroll:true})}else if(k==='read'){
+    if(k==='numbers')stepShow(L,'numbers');else if(k==='sum')goSec('callSec');else if(k==='fix'){goSec('conSec');$('#cEmail').focus({preventScroll:true})}else if(k==='read'){
       var un=NT.list.filter(function(r){return String(r.id)===String(L['Lead ID'])&&!r.read});if(un.length){un.forEach(function(r){r.read=true});callQ('readNotes',un.map(function(r){return r.row})).catch(function(){});notesBadge();softRender()}
       openEm(mailActs(L)[0],L)}else if(k==='offer')openOffer(L);else if(k==='next')navLead(1);else if(k==='back')closeLead();
     else{var ch=k==='dead'?{Status:'Dead','Follow Up':''}:k==='closed'?{Status:'Closed','Follow Up':''}:{'Follow Up':addDays(+k.slice(1))};
@@ -815,7 +841,8 @@ function logFrom(type){goSec('logSec');$('#aType').value=type;$('#aTxt').focus({
 function render(){
   $$('.view').forEach(function(x){x.classList.remove('on')});
   var el=$('#v-'+S.view);if(!el)return;el.classList.add('on');
-  ({dash:renderDash,leads:renderLeads,fu:renderFU,set:renderSet})[S.view](el);
+  if(S.view==='calls'&&$('#clList'))return;
+  ({dash:renderDash,leads:renderLeads,fu:renderFU,calls:renderCalls,set:renderSet})[S.view](el);
 }
 
 /* ---------- dashboard ---------- */
@@ -1044,6 +1071,7 @@ function renderSet(el){
    '<p><button class="btn" id="hookCopy">Copy the Quo webhook link</button></p><div id="hookBox" class="desc" style="display:none;word-break:break-all"></div></div>'+
    '<div class="card"><h3>Connect Quo (logs calls and texts)</h3><p class="city" style="font-size:13px;line-height:1.5">In Quo open <b>Settings &gt; API</b>, copy your API key and paste it here. The CRM then creates its own webhook and logs every Quo call and text with a lead\'s phone numbers on that lead, and pauses the music during calls.</p>'+
    '<div class="form"><label class="full">Quo API key<input id="quoKey" type="password" autocomplete="off" placeholder="Paste the key"></label></div><p><button class="btn pri" id="quoGo">Connect Quo</button></p></div></div>'+
+   '<div class="card" id="recSet"></div>'+
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Owner phone finder</h3><p class="city" style="font-size:13px;line-height:1.5">Shows the owner of record, mailing address and the people behind an LLC on each lead, and grades the owner phone numbers you save. Paste the Phone Finder link and key from the setup steps (apps-script/README.md).</p>'+
    '<div class="form"><label class="full">Phone Finder link<input id="pfUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(pfUrl())+'"></label><label class="full">Phone Finder key<input id="pfKey" type="password" autocomplete="off" placeholder="'+(pfKey()?'(saved)':'Paste the key')+'"></label></div>'+
    '<p><button class="btn pri" id="pfSave">Save and test</button> <a class="btn" target="_blank" href="owner-phones.user.js">Install the phone saver add-on</a></p><div id="pfMsg" class="city"></div></div>'+
@@ -1060,6 +1088,7 @@ function renderSet(el){
    '<p class="city" style="font-size:13px;line-height:1.6">The FBI crime numbers work without a key, but the shared free key allows only about 50 lookups a day. For more, get your own free key at <a href="https://api.data.gov/signup/" target="_blank">api.data.gov/signup</a> (just a name and email) and paste it here.</p>'+
    '<div class="form"><label class="full">FBI / api.data.gov key (optional)<input id="fbiKey" type="password" autocomplete="off" placeholder="'+(localStorage.getItem('qs_fbi_key')?'(saved)':'Using the shared free key')+'"></label></div><p><button class="btn pri" id="fbiSave">Save key</button> <button class="btn" id="fbiClear">Use the shared key</button></p></div>'+
    '<div class="card"><h3>Shooting data by city</h3><p class="city" style="font-size:13px;line-height:1.6">Shootings come straight from city police open data, only where the police mark shootings themselves: '+(window.HOOD?HOOD.SHOOT.map(function(x){return '<b>'+x.city+'</b>'}).join(', '):'')+'. Everywhere else the lead shows <b>No data</b> instead of a guess, and the grade uses the city\'s FBI violent crime rate.</p></div></div>';
+  if(window.CALLS)CALLS.settings();
   var myLink=function(){return location.origin+location.pathname+'#k='+KEY};
   $('#showLink').onclick=function(){var b=$('#linkBox');b.style.display=b.style.display==='none'?'block':'none';b.textContent=myLink()};
   $('#copyLink').onclick=function(){navigator.clipboard.writeText(myLink()).then(function(){toast('Private link copied')})};
@@ -1177,6 +1206,7 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
    analysis(L)+'</div>'+
    stp('offer')+'<div id="osLead"></div>'+conSec()+'</div>'+
    stp('follow',[['dealSec','Status'],['logSec','Log a call'],['tlSec','Timeline']])+
+   '<div class="sec" id="callSec" hidden></div>'+
    '<div class="sec" id="dealSec"><h4>Status and follow up</h4><div class="form">'+
     '<label>Status<select id="eStatus">'+S.statuses.map(function(s){return '<option '+(s===L.Status?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
     '<label>Priority<select id="ePrio">'+['','Hot','Warm','Cold'].map(function(s){return '<option '+(s===L.Priority?'selected':'')+'>'+s+'</option>'}).join('')+'</select></label>'+
@@ -1200,6 +1230,7 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
   calcMount(L);costMount(L);stWatch(L);if($('#ryOpen'))$('#ryOpen').onclick=function(){CK.tab='ry';calcRender();goSec('calcSec')};compMount(L);pfMount(L);osLeadMount(L);emMount(L);if(window.HOOD)HOOD.mount(L);
+  if(window.CALLS)CALLS.lead(L);
   stepShow(L,S.step&&S.step.id===String(L['Lead ID'])?S.step.k:stepHome(L));
   $('#sendOffer').onclick=function(){openOffer(L)};if($('#textAg'))$('#textAg').onclick=function(){openText(L)};wireDispo(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
@@ -2148,5 +2179,6 @@ if(KEY)boot();else askKey();
 </script>
 <script src="hood.js?v=32"></script>
 <script src="texts.js?v=36"></script>
+<script src="calls.js?v=38"></script>
 </body>
 </html>

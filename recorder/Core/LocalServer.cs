@@ -76,6 +76,7 @@ public sealed class LocalServer(int port, string token, string[] origins, Func<R
                 await Send(s, Reply.Bad(401, "The CRM is not connected to the recorder yet"), cors, null, false, stop);
                 return;
             }
+            if (h.ContainsKey("Transfer-Encoding")) { await Send(s, Reply.Bad(411, "Send the length"), cors, null, false, stop); return; }
             var body = "";
             if (int.TryParse(h.GetValueOrDefault("Content-Length"), out var len) && len > 0)
             {

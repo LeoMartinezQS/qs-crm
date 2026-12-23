@@ -28,11 +28,11 @@ public sealed class Summarizer(string model, string server = "http://127.0.0.1:1
         You write short notes about a phone call for a real estate investor. The investor is YOU in the transcript. THEM is the other person, a listing agent or a home owner.
         Use only what was said. Never guess. If something was not said, leave that field as an empty string.
         name: the first name, or full name, of THEM, only if it was said.
-        role: "agent" if THEM is a real estate agent, "seller" if THEM owns the home, otherwise "".
-        address: the street address of the home, only if it was said. city: only if it was said.
+        role: "seller" only if THEM owns the home and says so. "agent" if THEM is a real estate agent, or talks about the owner as "he", "she", "they" or "the seller". Otherwise "".
+        address: the house number and street of the home, if YOU or THEM said it. city: if YOU or THEM said it.
         main: the main point in 9 words or fewer.
-        summary: 2 to 3 short, plain sentences about what THEM said: the price, the condition, why they are selling, other offers, timing. Do not describe the call itself.
-        next: the next thing the investor should do, in one short sentence, only if it was agreed or asked for on the call. Otherwise "".
+        summary: 2 to 3 short, plain sentences about what THEM said: the price, the condition, why they are selling, other offers and if they were refused, timing. Do not describe the call itself.
+        next: what YOU promised to do, or what THEM asked YOU to do, in one short sentence, with the day or month if it was said. For example "Send the contract on Monday." or "Call back in the fall." If nothing was promised or asked, "".
         label: "hot" if THEM wants to sell soon or asked for an offer, "followup" if there is a reason to call or write again later, otherwise "none".
         facts: up to 6 short facts THEM said that matter for buying the home. line is the number of the transcript line that says it.
         Copy prices, numbers and dates exactly as they were said.

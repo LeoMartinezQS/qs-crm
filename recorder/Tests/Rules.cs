@@ -153,6 +153,7 @@ static class Rules
         T.Is(Grounding.Said("One other offer", said) && Grounding.Said("3 bedrooms, 2 offers", said), "small numbers");
         T.Is(!Grounding.Said("5 bedrooms", said), "wrong bedrooms are refused");
         T.Eq(Grounding.Keep("The seller wants $89,900. He owes $40,000 on it. The roof is from 2021.", said), "The seller wants $89,900. The roof is from 2021.", "only the bad sentence is dropped");
+        T.Eq(Grounding.Keep("Seller wants at least $125k and owes $40k.", Grounding.Numbers("at least a hundred and twenty five thousand for it. I still owe about forty thousand")), "Seller wants at least $125k and owes $40k.", "$125k is the same as a hundred and twenty five thousand");
         T.Is(!Grounding.Said("Rent is $1,200", Grounding.Numbers("it needs 12 windows")), "12 is not 1,200");
         T.Is(!Grounding.Said("Needs $50 repairs", Grounding.Numbers("about 50,000")), "$50 is not 50,000");
     }

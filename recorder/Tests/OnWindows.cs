@@ -45,14 +45,16 @@ static class OnWindows
             Console.WriteLine("      still: " + (await Status()).ToJsonString());
             return false;
         }
-        Task Expect(string phone, string state) => http!.PostAsJsonAsync("expect", new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state, name = "" });
+        Task Expect(string phone, string state) => http!.PostAsync("expect", new StringContent(Json.To(new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state, name = "" })));
         Process Go(string exe, params string[] a) => Process.Start(new ProcessStartInfo(exe, a) { UseShellExecute = false })!;
         async Task<JsonNode?> Finished(string id, double seconds)
         {
+            if (id == "") return null;
             for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < seconds; await Task.Delay(1000))
             {
                 var c = await http!.GetFromJsonAsync<JsonNode>("calls/" + id);
-                if (c!["status"]!.ToString() is "summary" or "done" or "nospeech" or "error") return c;
+                if (c!["error"] == null || c["status"] == null) return null;
+                if (c["status"]!.ToString() is "summary" or "done" or "nospeech" or "error") return c;
             }
             return null;
         }

@@ -37,6 +37,8 @@ public static partial class Grounding
                 if (open && part > 0 && part % 100 == 0 && n < 100) part += n;
                 else { Close(); part = n; }
                 open = true;
+                /* "125k" is 125,000 and not also 125. */
+                if (i + 1 < toks.Count && toks[i + 1].V is "k" or "thousand" or "grand" or "m" or "million" or "hundred") continue;
                 found.Add(n);
                 run.Add(n);
                 continue;
