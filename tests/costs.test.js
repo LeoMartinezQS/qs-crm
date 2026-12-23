@@ -103,7 +103,8 @@ near(tx('Williamson', by('wilco').read({ PRVASSDVAL: 300000, CNTASSDVAL: 0, CVTT
 var hs = { val: 200000, at: { county: 'Harris', city: '', unit: '', schools: ['Cypress-Fairbanks Independent School District'] }, water: ['HARRIS COUNTY MUD 044'], fire: ['HC ESD 9 (FIRE)'] }, hs0 = Object.assign({}, hs, { water: [], fire: [] }); near(tx('Harris', hs).yr - tx('Harris', hs0).yr, 2000 * (.28 + .0388), 2); assert.ok(tx('Harris', Object.assign({}, hs, { water: ['NOT A KNOWN MUD'] })).acc <= 80);
 // Georgia: the sale price times the rate of the city, or of the county outside the cities.
 var gx = function (c, city) { return C.tax(lead({ State: 'GA', County: c, City: 'X', 'List Price': 200000, 'Value Est': 250000 }), { none: 'no-source', at: { county: c, city: city, unit: '', schools: [] } }); };
-near(gx('Chatham', 'Savannah').yr, 80 * (28.789 + 11.749), 1); near(gx('Chatham', '').yr, 80 * (28.789 + 6.502), 1); near(gx('Muscogee', 'Columbus').yr, 80 * 39.145, 1); assert.ok(gx('Gwinnett', 'Duluth').acc < gx('Gwinnett', '').acc);
+near(gx('Chatham', 'Savannah').yr, 80 * (28.789 + 11.749), 1); near(gx('Chatham', '').yr, 80 * (28.789 + 6.502), 1); near(gx('Muscogee', 'Columbus').yr, 80 * 39.145, 1); assert.strictEqual(gx('Gwinnett', 'Duluth').kind, 'area', 'a city whose rate is not on file is not guessed low');
+assert.strictEqual(tx('Montgomery', { none: 'x', at: { county: 'Montgomery', city: '', unit: '', schools: ['Conroe Independent School District'] } }).acc <= 75, true, 'outside a city the water district is unknown');
 
 // Every figure says how accurate it is: high with a county record, lower without one, never 100 unless Leo typed it.
 [C.tax(ca, { val: 51400, net: 45.132 }), C.tax(ca, null), C.tax(lead({ State: 'TX', County: 'Bexar', City: 'San Antonio' }), null)].forEach(function (x) { assert.ok(x.acc >= 50 && x.acc < 100, 'acc ' + x.acc); });

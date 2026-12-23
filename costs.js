@@ -175,7 +175,7 @@
   /* ---------- rates by place (tax-places.js) ---------- */
   var LISTS = {};
   function list(s) { if (!s) return {}; if (!LISTS[s]) { var m = LISTS[s] = {}; s.split(',').forEach(function (x) { var i = x.lastIndexOf(' '); m[x.slice(0, i)] = +x.slice(i + 1); }); } return LISTS[s]; }
-  function saint(s) { return up(s).replace(/\bSAINT\b/g, 'ST').replace(/\bMT\b/g, 'MOUNT'); }
+  function saint(s) { return up(s).replace(/-/g, ' ').replace(/\bSAINT\b/g, 'ST').replace(/\bMT\b/g, 'MOUNT'); }
   /* What the Census address finder says about where a home is */
   function spotOf(g) { return { county: String(g.countyName || '').replace(/ County$/, ''), city: g.place && g.place.kind === 'city' ? g.place.basename : '', unit: g.cousub ? g.cousub.name : '', schools: g.schools || [] }; }
   function names(rows) { var k = {}; rows.forEach(function (r) { var n = (r.attributes || r).name; if (n && String(n).trim()) k[n] = 1; }); return Object.keys(k); }
@@ -204,8 +204,8 @@
   }
   /* Georgia: county and schools, then the city's own rate, or the county's extra rate outside the cities */
   function gaRate(c, at) {
-    var g = at && pick(P.ga, at.county || c); if (!g) return null; if (g[2] === 'all') return { mills: Math.round((g[0] + g[1]) * 1e3) / 1e3, sure: true, where: (at.county || c) + ' County' };
-    var x = at.city ? pick(g[2], at.city) : g[1]; return { mills: Math.round((g[0] + (x || 0)) * 1e3) / 1e3, sure: x !== null, where: at.city || (at.county || c) + ' County, outside the cities' };
+    var g = at && pick(P.ga, at.county || c); if (!g) return null; if (g[2] === 'all') return { mills: Math.round((g[0] + g[1]) * 1e3) / 1e3, where: (at.county || c) + ' County' };
+    var x = at.city ? pick(g[2], at.city) : g[1]; return x === null ? null : { mills: Math.round((g[0] + x) * 1e3) / 1e3, where: at.city || (at.county || c) + ' County, outside the cities' };
   }
   function placed(L) { var st = up(L.State), c = county(L); return st === 'TX' ? pick(list(P.txCounty), c) !== null || !c : st === 'MI' ? !!pick(P.mi, c) : st === 'GA' ? !!pick(P.ga, c) : false; }
   /* Maryland: county rate (lower inside some towns) + county-wide special levies + town rate + state rate, per $100 */
@@ -295,13 +295,17 @@
       var kept = 1 - R.inDeduct, own = (r - ref[0]) / 100 * kept, cap = own > 0.02; eff = Math.min(0.02, own) + ref[1] / 100 * kept;
       return out(base * eff, kind, who + ' x ' + pct(eff) + (cap ? ' (the 2% state cap for rentals' : ' (the local rate after the rental deduction') + (ref[1] ? cap ? ' plus voter-approved school tax)' : ', school tax included)' : ')'), v ? 96 : 0); } }
     if (st === 'MI') { var mr = v && rec.mills ? null : miRate(at && at.county || c, at), mm = v && rec.mills || (mr ? mr.mills : v ? rec.city === 'LANSING' && rec.school === '33020' ? R.mi.Lansing : null : pick(R.mi, city));
-      if (mm) { var mo = out(base / 2 * mm / 1000, kind, (v ? 'assessed value ' : 'likely assessed value ') + money(base / 2) + ' x ' + mm + ' mills (the rate for rentals' + (mr ? ' in ' + mr.where : '') + '). The tax cap comes off the year after a sale', v ? mr && !mr.sure ? 88 : 96 : mr && !mr.sure ? 72 : 0); mo.local = !v && !!mr; return mo; } }
-    if (st === 'TX') { var tr = txRate(c, at, rec); if (tr) { var to = out(base * tr.per / 100, kind, (v ? 'county value ' : 'likely county value ') + money(base) + ' x ' + tr.per + '%, ' + tr.how + '. The owner discounts come off after a sale' + (tr.own ? '' : tr.city ? '. A water district, if there is one, adds to it' : '. Outside a city, water and fire districts often add 0.1% to 1%'), v ? tr.own ? rec.units ? tr.sure ? 95 : 85 : tr.sure ? 92 : 80 : 85 : !tr.sure || !tr.city ? 72 : 0); to.local = !v; return to; } }
+      if (mm) { var mo = out(base / 2 * mm / 1000, kind, (v ? 'assessed value ' : 'likely assessed value ') + money(base / 2) + ' x ' + mm + ' mills (the rate for rentals' + (mr ? ' in ' + mr.where : '') + '). The tax cap comes off the year after a sale', v ? mr && !mr.sure ? 88 : 96 : mr && !mr.sure ? 72 : city === 'Detroit' ? 60 : mr && c !== 'Ingham' ? 80 : 0); mo.local = !v && !!mr; return mo; } }
+    if (st === 'TX') { var tr = txRate(c, at, rec), why = tr && ' x ' + tr.per + '%, ' + tr.how + '. The owner discounts come off after a sale';
+      if (tr && v) return out(v * tr.per / 100, 'record', 'county value ' + money(v) + why, rec.units ? tr.sure ? 95 : 85 : tr.own ? tr.sure ? 92 : 80 : 85);
+      /* Outside the cities a water district often adds a third or more and nothing on hand says which home has one, so the county average stands when it is higher */
+      var usualTx = mid * (pick(pick(R.acs, st), c) || 0) * (R.investor[st] || 1) * (R.acsFit[st] || 1);
+      if (tr && (tr.city || mid * tr.per / 100 >= usualTx)) { var to = out(mid * tr.per / 100, 'rate', 'likely county value ' + money(mid) + why + (tr.city ? '' : '. Water and fire districts outside the cities often add to it'), tr.city ? tr.sure ? 87 : 75 : 70); to.local = true; return to; } }
     if (st === 'KY' && price) { var k = pick(R.ky, c); if (k) return out(price * k / 100, 'rate', 'price ' + money(price) + ' x ' + k + ' per $100. The county resets the value to the sale price', 92); }
     if (st === 'FL' && price) { var f = pick(R.fl, c); if (f && v) return out(v * f / 1000, 'record', 'county just value ' + money(v) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale', 88); if (f) { return out(price * 0.85 * f / 1000, 'rate', '85% of the price, ' + money(price * 0.85) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale'); } }
     if (st === 'GA' && v && rec.mills) { var gv = Math.min(v, price); return out(gv * 0.4 * rec.mills / 1000, 'record', (gv < v ? 'price ' : 'county value ') + money(gv) + ' x 40% x ' + rec.mills + ' mills. Georgia caps next year\'s value at the sale price', 95); }
     var gr = st === 'GA' && price ? gaRate(c, at) : null;
-    if (gr) { var go = out(price * 0.4 * gr.mills / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + gr.mills + ' mills, the 2025 rate for ' + gr.where + (gr.sure ? '' : ' without the city\'s own part, which is not on file') + '. Georgia caps next year\'s value at the sale price', gr.sure ? 88 : 75); go.local = true; return go; }
+    if (gr) { var go = out(price * 0.4 * gr.mills / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + gr.mills + ' mills, the 2025 rate for ' + gr.where + '. Georgia caps next year\'s value at the sale price', 88); go.local = true; return go; }
     if (st === 'GA' && price) { var g = pick(R.ga, c); if (g) return out(price * 0.4 * g / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + g + ' mills. Georgia caps next year\'s value at the sale price'); }
     if (st === 'IL' && v && rec.av && cookRate(rec.code)) { var cr0 = cookRate(rec.code); return out(rec.av * R.cookEq * cr0 / 100, 'record', 'the 2025 assessment of ' + money(rec.av) + ' x ' + R.cookEq + ' (the state multiplier) x ' + cr0 + '%, the full bill without the owner discounts a landlord does not get. A sale does not reset it', 95); }
     if (st === 'MA' && v && rec.per) { var gap = rec.year ? Math.abs(2026 - rec.year) : 2; return out(v * rec.per / 1000, 'record', 'town value ' + money(v) + (rec.year ? ' for ' + rec.year : '') + ' x $' + rec.per + ' per $1,000 in ' + titled(rec.town) + '. Some towns add up to 3% for the community fund. A sale does not reset it', 96 - 4 * Math.min(gap, 4)); }
