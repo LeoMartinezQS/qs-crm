@@ -61,6 +61,8 @@ var em = by('fulton').read({ TotAppr: 1165400, TaxDist: '05', ParcelID: 'p' }), 
 near(1165400 * .4 * em.mills / 1000, 19070, 100); near(C.tax(emL, em).yr, 519000 * .4 * .04074, 1);
 var ck = lead({ State: 'IL', County: 'Cook', City: 'Chicago', 'List Price': 365000 });
 near(C.tax(ck, { av: 17600, val: 176000, code: '70131' }).yr, 3666.27, 1); near(C.tax(ck, { av: 19461, val: 194610, code: '77170' }).yr, 4055.83, 1); assert.notStrictEqual(C.tax(ck, { av: 17600, val: 176000, code: '00000' }).kind, 'record', 'an unknown tax code is not a record');
+var ckL = lead({ State: 'IL', County: 'Cook', City: 'Chicago', Address: '848 N Lawler Ave', ZIP: '60651' }), ckR = function (id, u) { return { pin: id, prop_address_full: '848 N LAWLER AVE' + u, prop_address_zipcode_1: '60651' }; };
+assert.strictEqual(C.choose(by('cook'), [ckR('1', ' HSE')], P(ckL.Address), ckL).id, '1'); assert.strictEqual(C.choose(by('cook'), [ckR('1', ' 1'), ckR('2', ' 2')], P(ckL.Address), ckL), null, 'two flats at one address are not guessed');
 assert.strictEqual(by('cook').then[0].read({ 'class': '517', board_tot: '9000' }).av, undefined, 'a shop is taxed another way');
 near(C.tax(lead({ State: 'MA', County: 'Suffolk', City: 'Boston' }), by('ma').read({ TOTAL_VAL: 737000, CITY: 'BOSTON', FY: 2026 })).yr, 737 * 12.4, 1);
 assert.ok(C.tax(lead({ State: 'MA' }), by('ma').read({ TOTAL_VAL: 100000, CITY: 'BOSTON', FY: 2023 })).acc < C.tax(lead({ State: 'MA' }), by('ma').read({ TOTAL_VAL: 100000, CITY: 'BOSTON', FY: 2026 })).acc, 'an old value counts for less');

@@ -99,7 +99,7 @@
       where: function (a) { return "AddrNumber='" + a.no + "' AND " + like('Address', '', a); }, text: function (r) { return r.Address; }, out: 'Address,TotAppr,TaxDist,TaxYear,ParcelID',
       read: function (r) { var d = String(r.TaxDist || '').slice(0, 2); return { val: num(r.TotAppr), mills: pick(R.fulton, d), acc: d === '05' ? 95 : 90, year: r.TaxYear, id: r.ParcelID }; } },
     /* Cook County: the address gives the parcel number, the parcel gives its tax code, and the 2025 assessment is the one behind the last full bill */
-    { id: 'cook', st: 'IL', county: 'Cook', name: 'Cook County, IL assessor', page: 'https://www.cookcountypropertyinfo.com/', zip: 'prop_address_zipcode_1', text: function (r) { return r.prop_address_full; },
+    { id: 'cook', st: 'IL', county: 'Cook', name: 'Cook County, IL assessor', page: 'https://www.cookcountypropertyinfo.com/', zip: 'prop_address_zipcode_1', text: function (r) { return String(r.prop_address_full || '').replace(/\b(ST|AVE|RD|DR|LN|CT|PL|BLVD|CIR|TER|PKWY|WAY)\s+(HSE|\d{1,3}[A-Z]?)$/, '$1'); },
       link: function (a) { return soda('3723-97qp', 'pin,prop_address_full,prop_address_zipcode_1', "year='2026' AND " + like('prop_address_full', a.no + ' ', a), 60); }, read: function (r) { return { id: r.pin }; },
       then: [{ link: function (x) { return soda('uzyt-m557', 'year,class,mailed_tot,certified_tot,board_tot', "pin='" + pin14(x.id) + "' AND year='2025'", 1); },
         read: function (r) { var av = num(r.board_tot) || num(r.certified_tot) || num(r.mailed_tot); return /^[239]/.test(String(r['class'] || '')) && av > 0 ? { av: av, val: av * 10, year: r.year } : {}; } },
