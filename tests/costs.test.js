@@ -22,8 +22,8 @@ near(C.tax(lead(), { val: 49371, mills: 68.880355, nbc: .07766 }).yr, 2 * (603.3
 var ca = lead({ County: 'Stark', City: 'Canton' }), dy = lead({ County: 'Montgomery', City: 'Dayton' });
 near(C.tax(ca, { val: 51400, net: 45.132 }).yr, 811.92, 1); near(C.tax(ca, { val: 83000, net: 45.132 }).yr, 1311.08, 1);
 near(C.tax(dy, { val: 33910, net: 58.421 }).yr, 693.28 + 22.5, 2); near(C.tax(dy, { val: 44620, net: 58.421 }).yr, 912.30 + 22.5, 2);
-near(C.tax(lead({ State: 'IN', County: 'Marion', City: 'Indianapolis' }), { val: 100000, rate: 2.7291 }).yr, 2000, 0);
-near(C.tax(lead({ State: 'IN', County: 'Marion', City: 'Indianapolis' }), { val: 100000, rate: 2.0 }).yr, 1760, 0);
+near(C.tax(lead({ State: 'IN', County: 'Marion', City: 'Indianapolis' }), { val: 100000, rate: 2.7291, ref: [.373, .549] }).yr, 2000 + 483, 1);
+near(C.tax(lead({ State: 'IN', County: 'Marion', City: 'Indianapolis' }), { val: 100000, rate: 2.0, ref: [0, 0] }).yr, 1760, 0);
 near(C.tax(lead({ State: 'MI', County: 'Ingham', City: 'Lansing' }), { sev: 40000, taxable: 15000, city: 'LANSING', school: '33020' }).yr, 40000 * .0808934, 1);
 near(C.tax(lead({ State: 'KY', County: 'Jefferson', City: 'Louisville' }), null).yr, 80000 * .0126, 1);
 
@@ -50,7 +50,7 @@ assert.strictEqual(b.taxMo, 200); assert.strictEqual(b.tax.kind, 'record');
 near(C.tax(lead({ State: 'WI', County: 'Winnebago', City: 'Oshkosh' }), { val: 141803, bill: 2445.07 }).yr, 2445, 1);
 near(C.tax(lead({ State: 'GA', County: 'DeKalb', City: 'Decatur', 'List Price': 174900 }), { val: 272300, mills: 44.09 }).yr, 174900 * .4 * .04409, 1);
 near(C.tax(lead({ State: 'FL', County: 'Citrus', City: 'Hernando' }), { val: 97775 }).yr, 97775 * .0155066, 1);
-near(C.tax(lead({ State: 'IN', County: 'St. Joseph', City: 'South Bend' }), { val: 84100, rate: 4.9445 }).yr, 1682, 1);
+near(C.tax(lead({ State: 'IN', County: 'St. Joseph', City: 'South Bend' }), { val: 84100, rate: 4.9445, ref: [.346, .346] }).yr, 84100 * (.02 + .00346 * .88), 1);
 var W = C.SRC.filter(function (x) { return x.id === 'wi'; })[0].read; assert.strictEqual(W({ GRSPRPTA: 2515.35, NETPRPTA: 2445.07 }).bill, 2445.07); near(W({ GRSPRPTA: 4515.4, NETPRPTA: 3922.81 }).bill, 4445.4, .01);
 
 // Every figure says how accurate it is: high with a county record, lower without one, never 100 unless Leo typed it.
