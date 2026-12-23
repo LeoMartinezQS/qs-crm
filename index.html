@@ -228,14 +228,10 @@ tbody tr:hover{background:#F8FAFF}
 .cchk span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
 .cchk .q{background:#FEF0C7;color:#93370D}.cchk .y{background:#D1FADF;color:#05603A}.cchk .n{background:#FEE4E2;color:#B42318}
 .cverd{margin-top:10px;font-size:13px;line-height:1.5}
-.ccost{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
-.ccost small{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
-.ccost>div>b{font-size:24px;font-weight:700;letter-spacing:-.3px;margin-right:10px;vertical-align:middle}
-.ccost p{margin:8px 0;font-size:13px;line-height:1.5}.csrc{font-size:12.5px;color:var(--muted);margin-bottom:8px}
-.ccost label{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ccost input{width:120px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
-.ctag{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:3px 10px;vertical-align:middle}
-.ctag.ok{background:#DCF3E6;color:#14613D}.ctag.es{background:#FEF0C7;color:#7A4A07}.ctag.wt{background:#E6EAF2;color:#3A4660}
-.cnow{display:flex;gap:24px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+.cfw{position:relative;display:block}.cfw input{padding-right:62px}
+.cfw .acc{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;border-radius:99px;padding:3px 8px;font-family:inherit;font-weight:700;font-size:12px;line-height:1.2;letter-spacing:0;cursor:pointer}
+.acc.ok{background:#DCF3E6;color:#14613D}.acc.md{background:#E3EAFB;color:#2B458F}.acc.es{background:#FEF0C7;color:#7A4A07}.acc.wt{background:#E6EAF2;color:#3A4660}
+.cin label small{font-size:11.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted);line-height:1.3}
 .dnav{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:6px}.dnav #navPos{font-size:12px;font-weight:700;color:var(--muted);min-width:70px;text-align:center}.dnav .x{float:none}.dnav button:disabled{opacity:.4;cursor:default}
 .thm{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;width:36px;height:34px;cursor:pointer;font-size:16px}
 @media(max-width:700px){.ccols{grid-template-columns:1fr}}
@@ -554,7 +550,7 @@ function $(s,el){return (el||document).querySelector(s)}
 function $$(s,el){return Array.prototype.slice.call((el||document).querySelectorAll(s))}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function money(v){return v===''||v==null||isNaN(v)?'':'$'+Number(v).toLocaleString('en-US')}
-function toast(t){var el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove('on')},2600)}
+function toast(t,ms){var el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove('on')},ms||2600)}
 function stCls(s){return 'st st-'+String(s||'').split(' ')[0]}
 function call(fn){var args=[].slice.call(arguments,1);return callA(fn,args,false)}
 function callQ(fn){var args=[].slice.call(arguments,1);return callA(fn,args,true)}
@@ -915,7 +911,6 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
    research(L)+
    '<div class="sec" id="pfSec"></div>'+
    '<div class="sec" id="compSec"></div>'+
-   '<div class="sec" id="costSec"></div>'+
    '<div class="sec" id="calcSec"></div>'+
    analysis(L)+
    '<div class="sec"><h4>Deal</h4><div class="form">'+
@@ -1066,30 +1061,23 @@ var CIN={shared:[['asking','Asking price','$'],['arv','ARV / value','$'],['rent'
 function cKey(){return 'qs_calc_'+CK.id}
 function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv={};try{sv=JSON.parse(localStorage.getItem(cKey())||'{}')}catch(e){}delete sv.cRate;
   CK.v=Object.assign({},d,sv);CK.def=d;CK.edited=sv;calcRender()}
-/* ---------- taxes and insurance card ---------- */
+/* ---------- how accurate the taxes and insurance in the calculator are ---------- */
 var CO={L:null,busy:false,failed:false};
-function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;CO.busy=!!C&&!!C.source(L)&&!C.of(L).looked;costRender();if(!CO.busy)return;
-  C.fetchFor(L).then(function(got){if(got)RYC=new WeakMap();if(!CO.L||String(CO.L['Lead ID'])!==id)return;CO.busy=false;CO.failed=!got&&!C.of(L).looked;if(got)costApply();costRender()})}
+function costMount(L){var C=window.COSTS,id=String(L['Lead ID']);CO.L=L;CO.failed=false;CO.busy=!!C&&!!C.source(L)&&!C.of(L).looked;accShow();if(!CO.busy)return;
+  C.fetchFor(L).then(function(got){if(got)RYC=new WeakMap();if(!CO.L||String(CO.L['Lead ID'])!==id)return;CO.busy=false;CO.failed=!got&&!C.of(L).looked;if(got)costApply();accShow()})}
 /* New county numbers go into the open calculator without touching anything Leo typed. */
 function costApply(){if(!CK.L||String(CK.L['Lead ID'])!==String(CO.L['Lead ID']))return;var d=calcDefaults(CK.L);['tax','ins','piti'].forEach(function(k){CK.def[k]=d[k];if(k in CK.edited)return;CK.v[k]=d[k];
   var i=document.querySelector('.cin input[data-k="'+k+'"]');if(i&&document.activeElement!==i)i.value=fmtIn(k,d[k])});calcOut()}
-function costSet(k,yr){CK.v[k]=yr===null?CK.def[k]:yr/12;if(yr===null)delete CK.edited[k];else CK.edited[k]=yr/12;try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcRender();costRender()}
-function cTag(t,x){return '<span class="ctag '+t+'">'+x+'</span>'}
-function costRender(){var el=$('#costSec'),L=CO.L;if(!el||!L)return;var c=costOf(L);if(!c){el.style.display='none';return}el.style.display='';
-  var t=c.tax,i=c.ins,te=CK.edited&&CK.edited.tax!=null,ie=CK.edited&&CK.edited.ins!=null,ty=te?CK.edited.tax*12:t.yr,iy=ie?CK.edited.ins*12:i.yr;
-  var tt=te?cTag('ok','Your number'):CO.busy?cTag('wt','Checking the county...'):t.kind==='record'?cTag('ok','County record'):cTag('es','Estimate');
-  var how=te?'You typed this in. Worked out here: '+money(t.yr)+' a year.':esc(t.how.charAt(0).toUpperCase()+t.how.slice(1))+'.';
-  if(!te&&!CO.busy&&t.kind!=='record')how+=' '+(CO.failed?'The county site did not answer. Reopen this lead to try again.':c.none==='unit'?'Units are not looked up one by one, so check the county page.':c.looked?'This address did not match one county record for certain, so check it before you offer.':'This county has no free record lookup, so check the tax bill before you offer.');
-  if(!te&&!CO.busy&&t.note)how+=' <b>'+esc(t.note)+'</b>';
-  var src=!te&&t.kind==='record'&&t.src?'<div class="csrc">Source: '+(t.page?'<a target="_blank" rel="noopener" href="'+esc(t.page)+'">'+esc(t.src)+'</a>':esc(t.src))+'</div>':'';
-  el.innerHTML='<h4>Taxes and insurance</h4><div class="ccost">'+
-   '<div><small>Yearly tax after you buy</small><b>'+money(Math.round(ty))+'</b>'+tt+'<p>'+money(Math.round(ty/12))+' a month. '+how+'</p>'+src+
-    '<label>Have the real tax bill? <input id="ctIn" inputmode="decimal" placeholder="$ per year" value="'+(te?Math.round(ty):'')+'"></label></div>'+
-   '<div><small>Yearly landlord insurance</small><b>'+money(Math.round(iy))+'</b>'+(ie?cTag('ok','Your quote'):cTag('es','Estimate'))+'<p>'+money(Math.round(iy/12))+' a month. '+(ie?'You typed this in. Estimated here: '+money(i.yr)+' a year.':'Likely range '+money(i.lo)+' to '+money(i.hi)+' a year, to rebuild for about '+money(i.cover)+(i.sqft?'':' (size not listed, 1,400 sqft assumed)')+'. Only a quote makes this exact. Flood insurance is not in it.')+'</p>'+
-    '<label>Have a real quote? <input id="ciIn" inputmode="decimal" placeholder="$ per year" value="'+(ie?Math.round(iy):'')+'"></label></div></div>'+
-   (t.now||t.back!==null?'<div class="cnow">'+(t.now?'<span>Seller\'s yearly bill now <b>'+money(Math.round(t.now))+'</b></span>':'')+(t.back!==null?'<span>Back taxes owed <b class="'+(t.back>0?'r-t':'g-t')+'">'+(t.back>0?money(Math.round(t.back)):'None on record')+'</b></span>':'')+'</div>':'');
-  [['#ctIn','tax'],['#ciIn','ins']].forEach(function(x){$(x[0]).onchange=function(){var raw=this.value.replace(/[$,\s]/g,'');if(raw===''){costSet(x[1],null);return}if(isFinite(+raw)&&+raw>=0)costSet(x[1],+raw)}});
-  var a=$('#anDscr');if(a)a.innerHTML=dscrKv(L)}
+/* [percent, color, words under the box, full explanation] for the tax or insurance box */
+function accOf(k){var c=CK.L&&costOf(CK.L);if(!c)return null;var t=c.tax,i=c.ins;
+  if(k in CK.edited)return [100,'ok','Your number','You typed this in. Clear the box to go back to the CRM\'s figure of '+money(Math.round((k==='tax'?t.yr:i.yr)/12))+' a month.'];
+  if(k==='ins')return [i.acc,'','Estimate until you get a quote',money(i.yr)+' a year. Likely range '+money(i.lo)+' to '+money(i.hi)+', to rebuild for about '+money(i.cover)+(i.sqft?'':' (size not listed, 1,400 sqft assumed)')+'. Only a real quote makes it exact. Flood insurance is not in it.'];
+  if(CO.busy&&CO.L===CK.L)return ['...','wt','Checking the county','Looking up this home\'s own county record.'];
+  var rec=t.kind==='record',why=rec?'':CO.failed?' The county site did not answer. Reopen this lead to try again.':c.none==='unit'?' Units are not looked up one by one.':c.looked?' No single county record matched this address for certain.':' This county has no free record lookup.';
+  return [t.acc,'',rec?'County record':'Local estimate',money(t.yr)+' a year after you buy: '+t.how+'.'+why+(t.now?' Seller\'s bill now: '+money(Math.round(t.now))+'.':'')+(t.back>0?' Back taxes owed: '+money(Math.round(t.back))+'.':'')+(t.note?' '+t.note:'')+(t.src?' Source: '+t.src+'.':'')]}
+function accTone(a){return a[1]||(a[0]>=95?'ok':a[0]>=85?'md':'es')}
+function accShow(){['tax','ins'].forEach(function(k){var b=$('.acc[data-ac="'+k+'"]'),w=$('[data-acw="'+k+'"]'),a=b&&accOf(k);if(!a)return;b.className='acc '+accTone(a);b.textContent=a[0]+(a[0]>=0?'%':'');b.title=a[3];b.setAttribute('aria-label',(a[0]>=0?a[0]+'% accurate. ':'')+a[3]);w.textContent=a[2]});
+  var d=$('#anDscr');if(d&&CO.L)d.innerHTML=dscrKv(CO.L)}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
   el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cWif">&#127898; What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
@@ -1098,14 +1086,15 @@ function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
   $$('[data-chip]',el).forEach(function(b){b.onclick=function(){var c=CHIPS[+b.dataset.chip];if(c)c()}});
   $('#cWif').onclick=function(){if($('#wif').innerHTML)$('#wif').innerHTML='';else openWif()};
   $$('.ctab',el).forEach(function(b){b.onclick=function(){CK.tab=b.dataset.ct;calcRender()}});
-  $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);costRender();toast('Calculator reset to the lead data')};
+  $('#cReset').onclick=function(){try{localStorage.removeItem(cKey())}catch(e){}calcMount(CK.L);toast('Calculator reset to the lead data')};
   $$('.cin input',el).forEach(function(i){i.oninput=function(){var k=i.dataset.k,raw=i.value.replace(/[$,\s%]/g,'');
     if(k==='cRate'){if(raw!==''&&+raw>0){setDscrRate(+raw)}calcOut();return}
     if(raw===''){if(i.dataset.auto)CK.v[k]=null;else CK.v[k]=CK.def[k];delete CK.edited[k]}else if(isFinite(+raw)){CK.v[k]=+raw;CK.edited[k]=+raw}
-    i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut();if(k==='tax'||k==='ins')costRender()};
+    i.classList.toggle('ed',k in CK.edited);try{localStorage.setItem(cKey(),JSON.stringify(CK.edited))}catch(e){}calcOut();if(k==='tax'||k==='ins')accShow()};
     i.onblur=function(){if(i.value===''&&!i.dataset.auto)i.value=fmtIn(i.dataset.k,CK.v[i.dataset.k])}});
-  calcOut()}
-function cInputs(list){return list.map(function(f){var k=f[0],v=CK.v[k];return '<label>'+f[1]+(f[2]?' ('+f[2]+')':'')+'<input data-k="'+k+'"'+(f[3]?' data-auto="1"':'')+' inputmode="decimal" class="'+(k in CK.edited?'ed':'')+'" value="'+(f[3]&&v==null?'':esc(fmtIn(k,v)))+'"></label>'}).join('')}
+  $$('.acc',el).forEach(function(b){b.onclick=function(e){e.preventDefault();toast(b.title,9000)}});
+  accShow();calcOut()}
+function cInputs(list){return list.map(function(f){var k=f[0],v=CK.v[k],ac=window.COSTS&&(k==='tax'||k==='ins');return '<label>'+f[1]+(f[2]?' ('+f[2]+')':'')+(ac?'<span class="cfw">':'')+'<input data-k="'+k+'"'+(f[3]?' data-auto="1"':'')+' inputmode="decimal" class="'+(k in CK.edited?'ed':'')+'" value="'+(f[3]&&v==null?'':esc(fmtIn(k,v)))+'">'+(ac?'<button type="button" class="acc" data-ac="'+k+'"></button></span><small data-acw="'+k+'"></small>':'')+'</label>'}).join('')}
 function calcBest(){var v=CK.v,o=[['cash',cCash(v)],['sf',cSF(v)],['st',cST(v)],['hy',cHY(v)]].filter(function(x){return x[1].ready}),best=null,bs=-1e9;
   o.forEach(function(x){var r=x[1],sc=r.coc/r.target;if(r.checks)sc+=r.checks.filter(function(c){return c[1]}).length/r.checks.length;if(sc>bs){bs=sc;best=x[0]}});return best}
 function pc(x,d){return isFinite(x)?(x*100).toFixed(d==null?1:d)+'%':'-'}

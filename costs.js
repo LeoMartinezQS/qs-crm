@@ -54,9 +54,14 @@
       addr: 'property_address', out: 'property_address,parid', zipIn: true, read: function (r) { return { id: r.parid }; },
       then: { url: 'https://lcaudgis.co.lucas.oh.us/gisaudserver/rest/services/Hosted/Parcel_Values_view/FeatureServer/3', where: function (x) { return "parid='" + String(x.id).replace(/\D/g, '') + "'"; }, out: 'parid,aprtot,taxyr', read: function (r) { return { val: num(r.aprtot), year: r.taxyr }; } } },
     { id: 'summit', st: 'OH', county: 'Summit', name: 'Summit County, OH fiscal office', url: 'https://services3.arcgis.com/3Ukh5HzAdI6WZ3KP/arcgis/rest/services/TaxParcels_Viewer/FeatureServer/0', page: 'https://propertyaccess.summitoh.net/',
-      addr: 'SITEADDRESS', out: 'SITEADDRESS,CVTTXCD,CVTTXDSCRP,CNTASSDVAL,PARCELID', read: function (r) { var a = num(r.CNTASSDVAL); return { val: a === null ? null : Math.round(a / 0.35), mills: pick(R.summit, String(+r.CVTTXCD)), id: r.PARCELID }; } },
+      addr: 'SITEADDRESS', out: 'SITEADDRESS,CVTTXCD,CVTTXDSCRP,CNTASSDVAL,PARCELID', read: function (r) { var a = num(r.CNTASSDVAL); return { val: a === null ? null : Math.round(a / 0.35), mills: pick(R.summit, String(+r.CVTTXCD)), nbc: R.summitNbc, id: r.PARCELID }; } },
     { id: 'stark', st: 'OH', county: 'Stark', name: 'Stark County, OH auditor', url: 'https://scgisa.starkcountyohio.gov/arcgis/rest/services/Auditor/StarkCountyParcels/MapServer/0', page: 'https://realestate.starkcountyohio.gov/',
-      addr: 'SITE_ADDRESS1', out: 'SITE_ADDRESS1,SITE_ADDRESS,TAXYR,EFFECTIVE_TAX_RATE,RESIDENTIAL_DISCOUNT,APPRAISED_TOTAL_VALUE,PIN', zipFrom: 'SITE_ADDRESS', read: function (r) { return { val: num(r.APPRAISED_TOTAL_VALUE), mills: num(r.EFFECTIVE_TAX_RATE), id: r.PIN }; } },
+      addr: 'SITE_ADDRESS1', out: 'SITE_ADDRESS1,SITE_ADDRESS,TAX_DIXTRICT_CODE,EFFECTIVE_TAX_RATE,APPRAISED_TOTAL_VALUE,PIN', zipFrom: 'SITE_ADDRESS',
+      /* The map's own rate is for all property, commercial included, and runs far above a home's bill, so the rate read off real bills is used */
+      read: function (r) { var n = pick(R.net.Stark, r.TAX_DIXTRICT_CODE), g = num(r.EFFECTIVE_TAX_RATE); return { val: num(r.APPRAISED_TOTAL_VALUE), net: n || (g ? g * R.starkGis : null), acc: n ? null : 88, id: r.PIN }; } },
+    { id: 'montoh', st: 'OH', county: 'Montgomery', name: 'Montgomery County, OH auditor', url: 'https://services8.arcgis.com/O6MENQVX63Jn4008/arcgis/rest/services/TaxParcel_public_4c6bae8992624c18b7c59a55221a9623/FeatureServer/0', page: 'https://www.mcrealestate.org/',
+      where: function (a) { return like('siteaddress', a.no + ' ', a); }, text: function (r) { return String(r.siteaddress || '').replace(/^(\d+)\s+(\d+)\s/, '$1-$2 '); }, out: 'siteaddress,cntassdval,cvttxcd,classcd,parcelid',
+      read: function (r) { var m = R.net.Montgomery, k = String(r.cvttxcd || ''), n = pick(m, k); return { val: num(r.cntassdval), net: r.classcd === 'C' ? null : n || pick(m, k.slice(0, 3)), acc: n ? null : 90, id: r.parcelid }; } },
     { id: 'cuyahoga', st: 'OH', county: 'Cuyahoga', name: 'Cuyahoga County, OH fiscal office', url: 'https://gis.cuyahogacounty.gov/server/rest/services/CCFO/Parcel_Fabric_Taxparcels/FeatureServer/0', page: 'https://myplace.cuyahogacounty.gov/',
       addr: 'par_addr_all', out: 'par_addr_all,parcel_zip,cur_tax_year,certified_tax_total,gross_certified_total,net_tax_total,effective_rate,homestead_flag,rollback_flag,total_net_delq_balance,parcel_id', zip: 'parcel_zip', first: true,
       read: function (r) { return { val: num(r.certified_tax_total), bill: num(r.net_tax_total), year: r.cur_tax_year, eff: num(r.effective_rate), back: num(r.total_net_delq_balance), owner: /^(y|1)/i.test(String(r.rollback_flag || r.homestead_flag || '')), id: r.parcel_id }; } },
@@ -72,7 +77,22 @@
       out: 'STNUMBER,FULL_STNAME,ZIPCODE,ASSESSORYEAR_TOTALAV,TAX_DISTRICT_ID,PARCEL_C', zip: 'ZIPCODE', read: function (r) { return { val: num(r.ASSESSORYEAR_TOTALAV), rate: pick(R.inDistrict, 'Marion ' + r.TAX_DISTRICT_ID), id: r.PARCEL_C }; } },
     { id: 'ingham', st: 'MI', county: 'Ingham', name: 'Ingham County, MI equalization', url: 'https://services3.arcgis.com/ySzhFSJfYeginRjx/arcgis/rest/services/Ingham_County_Parcels_2025_view/FeatureServer/1',
       where: function (a) { return "PROPADDRNU='" + a.no + "' AND " + like('PROPSTREET', '', a); }, text: function (r) { return [r.PROPADDRNU, r.PROPADDRDI || '', r.PROPSTREET].join(' '); },
-      out: 'PROPADDRNU,PROPADDRDI,PROPSTREET,PROPCITY,PROPZIP,SCHOOLDIST,HOMESTEAD,MBORSEV,MBORTAX_0,PARCELNUM', zip: 'PROPZIP', read: function (r) { return { sev: num(r.MBORSEV), taxable: num(r.MBORTAX_0), school: String(r.SCHOOLDIST || ''), city: up(r.PROPCITY), year: 2025, id: r.PARCELNUM }; } }
+      out: 'PROPADDRNU,PROPADDRDI,PROPSTREET,PROPCITY,PROPZIP,SCHOOLDIST,HOMESTEAD,MBORSEV,MBORTAX_0,PARCELNUM', zip: 'PROPZIP', read: function (r) { return { sev: num(r.MBORSEV), taxable: num(r.MBORTAX_0), school: String(r.SCHOOLDIST || ''), city: up(r.PROPCITY), year: 2025, id: r.PARCELNUM }; } },
+    { id: 'stjoe', st: 'IN', county: 'St. Joseph', name: 'St. Joseph County, IN assessor', url: 'https://gis.southbendin.gov/arcgis/rest/services/LandRecords/Parcels/MapServer/1',
+      addr: 'PROP_ADDR', out: 'PROP_ADDR,PROP_ZIP,REALLANDVA,REALIMPROV,PastTNetTa,TAXDIST,PARCELSTAT', zip: 'PROP_ZIP', read: function (r) { return { val: (num(r.REALLANDVA) || 0) + (num(r.REALIMPROV) || 0), bill: num(r.PastTNetTa), rate: /^south bend/i.test(r.TAXDIST || '') ? pick(R.inCity, 'South Bend') : null, id: r.PARCELSTAT }; } },
+    { id: 'dekalb', st: 'GA', county: 'DeKalb', name: 'DeKalb County, GA tax assessor', url: 'https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/MapServer/0', page: 'https://dekalbtaxga.gov/',
+      where: function (a) { return 'ADDRESS_NUMBER=' + a.no + ' AND ' + like('FULL_STREET_NAME', '', a); }, text: function (r) { return r.ADDRESS_NUMBER + ' ' + r.FULL_STREET_NAME; },
+      out: 'ADDRESS_NUMBER,FULL_STREET_NAME,ZIP,TOTAPR1,CVTTXDSCRP,PARCELID', zip: 'ZIP', read: function (r) { return { val: num(r.TOTAPR1), mills: pick(R.dekalb, r.CVTTXDSCRP) || R.dekalb.UNINCORPORATED, id: r.PARCELID }; } },
+    { id: 'wi', st: 'WI', name: 'Wisconsin statewide parcel map', url: 'https://services3.arcgis.com/n6uYoouQZW75n5WI/ArcGIS/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0',
+      where: function (a, L) { return "CONAME='" + up(county(L)).replace(/[^A-Z ]/g, '') + "' AND " + like('SITEADRESS', a.no + ' ', a); }, text: function (r) { return r.SITEADRESS; },
+      out: 'SITEADRESS,ZIPCODE,TAXROLLYEAR,CNTASSDVALUE,ESTFMKVALUE,NETPRPTA,GRSPRPTA,STATEID', zip: 'ZIPCODE',
+      /* A gap over $150 between gross and net means the seller gets the owner's lottery credit, which a landlord loses */
+      read: function (r) { var g = num(r.GRSPRPTA), n = num(r.NETPRPTA); return { val: num(r.ESTFMKVALUE) || num(r.CNTASSDVALUE), bill: g - n > 150 ? g - 70 : n, year: r.TAXROLLYEAR, id: r.STATEID }; } },
+    /* Florida: the state's parcel map finds the home by address, the Department of Revenue copy has its value */
+    { id: 'fl', st: 'FL', name: 'Florida Department of Revenue tax roll', slow: true, url: 'https://ca.dep.state.fl.us/arcgis/rest/services/Map_Direct/Boundaries/MapServer/16',
+      where: function (a, L) { return 'PHY_ZIPCD=' + (+String(L.ZIP || '').slice(0, 5) || 0) + ' AND ' + like('PHY_ADDR1', a.no + ' ', a); }, text: function (r) { return r.PHY_ADDR1; },
+      out: 'PHY_ADDR1,PHY_ZIPCD,PARCELNO', read: function (r) { return { id: r.PARCELNO }; },
+      then: { url: 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0', where: function (x) { return "PARCELNO='" + String(x.id).replace(/'/g, "''") + "'"; }, out: 'PARCELNO,JV,ASMNT_YR', read: function (r) { return { val: num(r.JV), year: r.ASMNT_YR }; } } }
   ];
   function source(L) { var st = up(L.State), c = up(county(L)); return SRC.filter(function (s) { return s.st === st && (!s.county || up(s.county) === c); })[0] || null; }
   function getJSON(url, ms) {
@@ -94,7 +114,7 @@
     var s = source(L), a = parseAddr(L.Address);
     if (!s) return Promise.resolve({ none: 'no-source' }); if (!a) return Promise.resolve({ none: 'no-match', src: s.name });
     if (/\b(apt|unit|ste|#)\b|#/i.test(L.Address)) return Promise.resolve({ none: 'unit', src: s.name });
-    function ask(a) { return getJSON(qurl(s.url, s.where ? s.where(a, L) : like(s.addr, a.no + (a.alt ? '%' : ' '), a), s.out), 20000).then(function (rows) { return choose(s, rows, a, L); }); }
+    function ask(a) { return getJSON(qurl(s.url, s.where ? s.where(a, L) : like(s.addr, a.no + (a.alt ? '%' : ' '), a), s.out), s.slow ? 40000 : 20000).then(function (rows) { return choose(s, rows, a, L); }); }
     /* "471-473 Oxford Ave" can sit under either number */
     return ask(a).then(function (x) { return x || !a.alt ? x : ask(Object.assign({}, a, { no: a.alt, alt: a.no })); }).then(function (x) {
       if (!x) return { none: 'no-match', src: s.name };
@@ -113,23 +133,29 @@
     if (v && v < R.partial * Math.min(price, est)) { rec = null; v = null; }
     /* With no county record, the best guess at the county's value is a share of the midpoint of asking price and value estimate */
     var mid = Math.sqrt(price * est), base = v || mid * (R.share[st] || 1), who = (v ? 'county value ' : 'likely county value ') + money(base), kind = v ? 'record' : 'rate', eff;
-    function out(yr, k, how) { return { yr: Math.round(yr), kind: k, how: how, src: k === 'record' && rec ? rec.src : '', page: rec && rec.page || '', now: rec && rec.bill > 0 ? rec.bill : null, nowYear: rec && rec.year || null, back: rec && rec.back != null ? rec.back : null, note: k === 'record' && st === 'OH' && pick(R.reval, c) ? c + ' County raised home values about ' + pick(R.reval, c) + '% on average for 2026. This is still on the older value, so the bills mailed from January 2027 can be higher.' : '' }; }
-    if (st === 'AL') { var a = pick(R.al, c); if (a) { var m = pick(a.cities, city); if (m === null) m = a.base; return out(base * 0.2 * m / 1000, kind, who + ' x 20% (the investor class) x ' + m + ' mills'); } }
+    function out(yr, k, how, acc) {
+      acc = rec && rec.acc && k === 'record' ? rec.acc : acc || 100 - (pick(R.err, st + '|' + c) || R.errAny); if (k === 'record' && st === 'OH' && pick(R.reval, c)) acc -= 3;
+      return { yr: Math.round(yr), kind: k, how: how, acc: acc, src: k === 'record' && rec ? rec.src : '', page: rec && rec.page || '', now: rec && rec.bill > 0 ? rec.bill : null, nowYear: rec && rec.year || null, back: rec && rec.back != null ? rec.back : null, note: k === 'record' && st === 'OH' && pick(R.reval, c) ? c + ' County raised home values about ' + pick(R.reval, c) + '% on average for 2026. This is still on the older value, so the bills mailed from January 2027 can be higher.' : '' }; }
+    if (st === 'AL') { var a = pick(R.al, c); if (a) { var m = pick(a.cities, city); if (m === null) m = a.base; return out(base * 0.2 * m / 1000, kind, who + ' x 20% (the investor class) x ' + m + ' mills', v ? 95 : 0); } }
     if (st === 'OH') {
       var usual = v && (rec.eff ? rec.eff * 0.35 / 1000 * OHC : pick(R.bill, c));
       if (v && rec.bill > 0) {
-        if (usual && (rec.bill < usual * v * 0.7 || rec.bill > usual * v * 1.4)) return out(usual * v, 'record', who + ' x the usual ' + pct(usual) + '. The seller\'s own bill of ' + money(rec.bill) + ' is not used because it has a discount or extra charges in it');
-        var lost = rec.owner ? rec.bill * 0.025 : 0; return out(rec.bill + lost, 'record', 'the county bill of ' + money(rec.bill) + (lost ? ' plus the 2.5% owner discount a landlord loses' : '') + '. A sale does not reset it');
+        if (usual && (rec.bill < usual * v * 0.7 || rec.bill > usual * v * 1.4)) return out(usual * v, 'record', who + ' x the usual ' + pct(usual) + '. The seller\'s own bill of ' + money(rec.bill) + ' is not used because it has a discount or extra charges in it', 97);
+        var lost = rec.owner ? rec.bill * 0.025 : 0; return out(rec.bill + lost, 'record', 'the county bill of ' + money(rec.bill) + (lost ? ' plus the 2.5% owner discount a landlord loses' : '') + '. A sale does not reset it', 99);
       }
-      if (v && usual) return out(usual * v, 'record', who + ' x the usual ' + pct(usual));
-      var mills = v && rec.mills || pick(pick(R.oh, c), city);
-      if (v && mills) return out(v * 0.35 * mills / 1000 * OHC, 'record', who + ' x 35% x ' + mills.toFixed(1) + ' mills, less the 10% state credit. A sale does not reset it');
+      if (v && usual) return out(usual * v, 'record', who + ' x the usual ' + pct(usual), 97);
+      var fee = pick(R.fees, 'OH|' + city) || 0, feeT = fee ? ', plus about ' + money(fee) + ' of street and city fees on the bill' : '';
+      if (v && rec.net) return out(v * 0.35 * rec.net / 1000 + fee, 'record', who + ' x 35% x ' + rec.net.toFixed(1) + ' mills after credits, the rate on real 2025 bills' + feeT + '. A sale does not reset it', 99);
+      var mills = v && rec.mills || pick(pick(R.oh, c), city), nbc = v && rec.nbc || pick(R.ohNbc, city) || R.ohCredit;
+      if (v && mills) return out(v * 0.35 * mills / 1000 * (1 - nbc) + fee, 'record', who + ' x 35% x ' + mills.toFixed(1) + ' mills, less the ' + pct(nbc) + ' state credit' + feeT + '. A sale does not reset it', c === 'Summit' ? 99 : 97);
     }
+    if (st === 'WI' && rec && rec.bill > 0) return out(rec.bill, 'record', 'the ' + (rec.year || 'last') + ' bill on the state tax roll, without the owner\'s lottery credit. A sale does not reset it', 98);
     if (!v && (eff = pick(R.cty, st + '|' + c))) return out(mid * eff, 'rate', 'what county records show for our other leads in ' + c + ' County, ' + pct(eff) + ' of ' + money(mid) + ' (between asking price and value)');
-    if (st === 'IN') { var r = v && rec.rate || pick(R.inCity, city); if (v || r) { r = r || 2.2; eff = Math.min(0.02, r / 100 * (1 - R.inDeduct)); return out(base * eff, kind, who + ' x ' + pct(eff) + (eff === 0.02 ? ' (the state cap for rentals)' : ' (the local rate after the rental deduction)')); } }
-    if (st === 'MI') { var mm = v ? (rec.city === 'LANSING' && rec.school === '33020' ? R.mi.Lansing : null) : pick(R.mi, city); if (mm) return out(base / 2 * mm / 1000, kind, (v ? 'assessed value ' : 'likely assessed value ') + money(base / 2) + ' x ' + mm + ' mills (the rate for rentals). The tax cap comes off the year after a sale'); }
-    if (st === 'KY' && price) { var k = pick(R.ky, c); if (k) return out(price * k / 100, 'rate', 'price ' + money(price) + ' x ' + k + ' per $100. The county resets the value to the sale price'); }
-    if (st === 'FL' && price) { var f = pick(R.fl, c); if (f) { return out(price * 0.85 * f / 1000, 'rate', '85% of the price, ' + money(price * 0.85) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale'); } }
+    if (st === 'IN') { var r = v && rec.rate || pick(R.inCity, city); if (v || r) { r = r || 2.2; eff = Math.min(0.02, r / 100 * (1 - R.inDeduct)); return out(base * eff, kind, who + ' x ' + pct(eff) + (eff === 0.02 ? ' (the state cap for rentals)' : ' (the local rate after the rental deduction)'), v ? 95 : 0); } }
+    if (st === 'MI') { var mm = v ? (rec.city === 'LANSING' && rec.school === '33020' ? R.mi.Lansing : null) : pick(R.mi, city); if (mm) return out(base / 2 * mm / 1000, kind, (v ? 'assessed value ' : 'likely assessed value ') + money(base / 2) + ' x ' + mm + ' mills (the rate for rentals). The tax cap comes off the year after a sale', v ? 96 : 0); }
+    if (st === 'KY' && price) { var k = pick(R.ky, c); if (k) return out(price * k / 100, 'rate', 'price ' + money(price) + ' x ' + k + ' per $100. The county resets the value to the sale price', 92); }
+    if (st === 'FL' && price) { var f = pick(R.fl, c); if (f && v) return out(v * f / 1000, 'record', 'county just value ' + money(v) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale', 88); if (f) { return out(price * 0.85 * f / 1000, 'rate', '85% of the price, ' + money(price * 0.85) + ' x ' + f + ' mills (county average). The cap and homestead come off after a sale'); } }
+    if (st === 'GA' && v && rec.mills) { var gv = Math.min(v, price); return out(gv * 0.4 * rec.mills / 1000, 'record', (gv < v ? 'price ' : 'county value ') + money(gv) + ' x 40% x ' + rec.mills + ' mills. Georgia caps next year\'s value at the sale price', 95); }
     if (st === 'GA' && price) { var g = pick(R.ga, c); if (g) return out(price * 0.4 * g / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + g + ' mills. Georgia caps next year\'s value at the sale price'); }
     var fit = R.acsFit[st] || 1, inv = R.investor[st] || 1, cc = pick(R.acsCity[st], city), cr = cc || pick(pick(R.acs, st), c);
     if (cr) { eff = cr * inv * fit; return out(mid * eff, 'area', 'the average in ' + (cc ? city : c + ' County') + ' for a rental, ' + pct(eff) + ' of ' + money(mid)); }
@@ -145,7 +171,7 @@
     var st = up(L.State), sq = num(L.SqFt), known = sq > 300; if (!known) sq = 1400;
     var cover = Math.max(100000, sq * R.rebuild), I = R.ins, hv = pick(I.city[st], L.City) || I.home[st] || I.homeUS, bc = st === 'FL' && pick(I.city.FL, L.City) ? 500000 : 400000;
     var hi = hv * curve(cover) / curve(bc) * 1.25, lo = (I.landlord[st] || I.landlordUS) * curve(cover) / curve(I.landlordCover);
-    var a = Math.min(lo, hi), b = Math.max(lo, hi); return { yr: Math.round((a + b) / 2), lo: Math.round(a), hi: Math.round(b), cover: Math.round(cover), sqft: known };
+    var a = Math.min(lo, hi), b = Math.max(lo, hi); return { yr: Math.round((a + b) / 2), acc: Math.max(50, Math.round(100 - (b - a) / (a + b) * 100)), lo: Math.round(a), hi: Math.round(b), cover: Math.round(cover), sqft: known };
   }
 
   /* ---------- cache and what the rest of the CRM asks for ---------- */
@@ -157,7 +183,7 @@
     var m = MEM[kid(L)], bot = {}; try { bot = JSON.parse(L.Math || '{}'); } catch (e) {}
     var t = tax(L, m && m.r), i = ins(L);
     /* The daily scan reads the real bill for Royall leads; use it where the county has no open record. */
-    if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
+    if (t.kind !== 'record' && bot.tax_src === 'bill' && bot.tax_mo > 0) t = { yr: bot.tax_mo * 12, kind: 'record', acc: 95, how: bot.tax_how || 'tax bill on record', src: 'Realtor.com property record', page: '', now: null, back: null };
     return { tax: t, ins: i, taxMo: Math.round(t.yr / 12), insMo: Math.round(i.yr / 12), looked: !!m, none: m && m.r && m.r.none || '' };
   }
   var RUN = {};

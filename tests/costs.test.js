@@ -17,7 +17,11 @@ assert.strictEqual(C.choose(s, [row('A', '35206', 50000), row('B', '35211', 9000
 
 // Each state's rule, worked out by hand.
 var t = C.tax(al, { val: 50000, src: 'x' }); near(t.yr, 50000 * .2 * .0725, 1); assert.strictEqual(t.kind, 'record');
-near(C.tax(lead(), { val: 60000, mills: 68.880355 }).yr, 60000 * .35 * .068880355 * .907, 1);
+// Real 2025 bills, to the dollar: Akron 6722641, Canton 204103 and 225319, Dayton R72 16103 0048 and R72 12111 0094.
+near(C.tax(lead(), { val: 49371, mills: 68.880355, nbc: .07766 }).yr, 2 * (603.39 - 46.86) + 75.76, 15);
+var ca = lead({ County: 'Stark', City: 'Canton' }), dy = lead({ County: 'Montgomery', City: 'Dayton' });
+near(C.tax(ca, { val: 51400, net: 45.132 }).yr, 811.92, 1); near(C.tax(ca, { val: 83000, net: 45.132 }).yr, 1311.08, 1);
+near(C.tax(dy, { val: 33910, net: 58.421 }).yr, 693.28 + 22.5, 2); near(C.tax(dy, { val: 44620, net: 58.421 }).yr, 912.30 + 22.5, 2);
 near(C.tax(lead({ State: 'IN', County: 'Marion', City: 'Indianapolis' }), { val: 100000, rate: 2.7291 }).yr, 2000, 0);
 near(C.tax(lead({ State: 'IN', County: 'Marion', City: 'Indianapolis' }), { val: 100000, rate: 2.0 }).yr, 1760, 0);
 near(C.tax(lead({ State: 'MI', County: 'Ingham', City: 'Lansing' }), { sev: 40000, taxable: 15000, city: 'LANSING', school: '33020' }).yr, 40000 * .0808934, 1);
@@ -42,4 +46,14 @@ assert.ok(C.ins(lead({ SqFt: 2400 })).yr > C.ins(lead({ SqFt: 1200 })).yr, 'a bi
 // The daily scan's real tax bill is used where the county has no open record.
 var b = C.of(lead({ 'Lead ID': 'b', State: 'PA', County: 'Allegheny', City: 'Pittsburgh', Math: JSON.stringify({ tax_src: 'bill', tax_mo: 200, tax_how: 'tax bill on record, 2025' }) }));
 assert.strictEqual(b.taxMo, 200); assert.strictEqual(b.tax.kind, 'record');
+// New places: Wisconsin's state roll, DeKalb County GA (next year's value is capped at the price), Florida just value, South Bend's 2% cap.
+near(C.tax(lead({ State: 'WI', County: 'Winnebago', City: 'Oshkosh' }), { val: 141803, bill: 2445.07 }).yr, 2445, 1);
+near(C.tax(lead({ State: 'GA', County: 'DeKalb', City: 'Decatur', 'List Price': 174900 }), { val: 272300, mills: 44.09 }).yr, 174900 * .4 * .04409, 1);
+near(C.tax(lead({ State: 'FL', County: 'Citrus', City: 'Hernando' }), { val: 97775 }).yr, 97775 * .0155066, 1);
+near(C.tax(lead({ State: 'IN', County: 'St. Joseph', City: 'South Bend' }), { val: 84100, rate: 4.9445 }).yr, 1682, 1);
+var W = C.SRC.filter(function (x) { return x.id === 'wi'; })[0].read; assert.strictEqual(W({ GRSPRPTA: 2515.35, NETPRPTA: 2445.07 }).bill, 2445.07); near(W({ GRSPRPTA: 4515.4, NETPRPTA: 3922.81 }).bill, 4445.4, .01);
+
+// Every figure says how accurate it is: high with a county record, lower without one, never 100 unless Leo typed it.
+[C.tax(ca, { val: 51400, net: 45.132 }), C.tax(ca, null), C.tax(lead({ State: 'TX', County: 'Bexar', City: 'San Antonio' }), null)].forEach(function (x) { assert.ok(x.acc >= 50 && x.acc < 100, 'acc ' + x.acc); });
+assert.ok(C.tax(ca, { val: 51400, net: 45.132 }).acc > C.tax(ca, null).acc); assert.ok(C.ins(lead()).acc >= 50 && C.ins(lead()).acc < 100);
 console.log('Taxes and insurance: all checks passed');
