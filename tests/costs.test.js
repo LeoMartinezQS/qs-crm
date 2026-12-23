@@ -53,6 +53,21 @@ near(C.tax(lead({ State: 'FL', County: 'Citrus', City: 'Hernando' }), { val: 977
 near(C.tax(lead({ State: 'IN', County: 'St. Joseph', City: 'South Bend' }), { val: 84100, rate: 4.9445, ref: [.346, .346] }).yr, 84100 * (.02 + .00346 * .88), 1);
 var W = C.SRC.filter(function (x) { return x.id === 'wi'; })[0].read; assert.strictEqual(W({ GRSPRPTA: 2515.35, NETPRPTA: 2445.07 }).bill, 2445.07); near(W({ GRSPRPTA: 4515.4, NETPRPTA: 3922.81 }).bill, 4445.4, .01);
 
+// Detroit, Fulton GA, Cook IL, Massachusetts and Maryland. Cook: three real 2025 bills, to the dollar. 1637 Emerald Ave SW: its real 2026 bill was $19,070 on a value of $1,165,400.
+var by = function (id) { return C.SRC.filter(function (x) { return x.id === id; })[0]; };
+near(C.tax(lead({ State: 'MI', County: 'Wayne', City: 'Detroit' }), by('detroit').read({ amt_assessed_value: 34000, amt_taxable_value: 12947 })).yr, 2822, 1);
+assert.strictEqual(C.source(lead({ State: 'MI', County: 'Wayne', City: 'Romulus' })), null, 'the Detroit file has Detroit homes only'); assert.strictEqual(C.source(lead({ State: 'MI', County: 'Wayne', City: 'Detroit' })).id, 'detroit');
+var em = by('fulton').read({ TotAppr: 1165400, TaxDist: '05', ParcelID: 'p' }), emL = lead({ State: 'GA', County: 'Fulton', City: 'Atlanta', 'List Price': 519000, 'Value Est': 577000 });
+near(1165400 * .4 * em.mills / 1000, 19070, 100); near(C.tax(emL, em).yr, 519000 * .4 * .04074, 1);
+var ck = lead({ State: 'IL', County: 'Cook', City: 'Chicago', 'List Price': 365000 });
+near(C.tax(ck, { av: 17600, val: 176000, code: '70131' }).yr, 3666.27, 1); near(C.tax(ck, { av: 19461, val: 194610, code: '77170' }).yr, 4055.83, 1); assert.notStrictEqual(C.tax(ck, { av: 17600, val: 176000, code: '00000' }).kind, 'record', 'an unknown tax code is not a record');
+assert.strictEqual(by('cook').then[0].read({ 'class': '517', board_tot: '9000' }).av, undefined, 'a shop is taxed another way');
+near(C.tax(lead({ State: 'MA', County: 'Suffolk', City: 'Boston' }), by('ma').read({ TOTAL_VAL: 737000, CITY: 'BOSTON', FY: 2026 })).yr, 737 * 12.4, 1);
+assert.ok(C.tax(lead({ State: 'MA' }), by('ma').read({ TOTAL_VAL: 100000, CITY: 'BOSTON', FY: 2023 })).acc < C.tax(lead({ State: 'MA' }), by('ma').read({ TOTAL_VAL: 100000, CITY: 'BOSTON', FY: 2026 })).acc, 'an old value counts for less');
+near(C.tax(lead({ State: 'MD', County: 'Baltimore City', City: 'Baltimore' }), by('md').read({ NFMTTLVL: 150000, JURSCODE: 'BACI', DESCTOWN: null })).yr, 1500 * 2.36, 1);
+near(C.tax(lead({ State: 'MD', County: 'Wicomico', City: 'Fruitland' }), by('md').read({ NFMTTLVL: 388000, JURSCODE: 'WICO', DESCTOWN: 'WICO Fruitland' })).yr, 3880 * (.7799 + .92 + .112), 1);
+near(C.tax(lead({ State: 'MD', County: "Prince George's", City: 'Bowie' }), by('md').read({ NFMTTLVL: 100000, JURSCODE: 'PRIN', DESCTOWN: null })).yr, 1486, 1);
+
 // Every figure says how accurate it is: high with a county record, lower without one, never 100 unless Leo typed it.
 [C.tax(ca, { val: 51400, net: 45.132 }), C.tax(ca, null), C.tax(lead({ State: 'TX', County: 'Bexar', City: 'San Antonio' }), null)].forEach(function (x) { assert.ok(x.acc >= 50 && x.acc < 100, 'acc ' + x.acc); });
 assert.ok(C.tax(ca, { val: 51400, net: 45.132 }).acc > C.tax(ca, null).acc); assert.ok(C.ins(lead()).acc >= 50 && C.ins(lead()).acc < 100);

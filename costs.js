@@ -119,7 +119,7 @@
   function cookRate(code) { if (!CODES) { CODES = {}; String(R.cook || '').split(';').forEach(function (g) { var p = g.split(':'); (p[1] || '').split(' ').forEach(function (c) { CODES[c] = +p[0]; }); }); } return CODES[String(code)] || null; }
   /* Maryland: county rate (lower inside some towns) + county-wide special levies + town rate + state rate, per $100 */
   function mdRate(juris, town) { var m = pick(R.md, juris); if (!m) return {}; var t = town && pick(m[2], town), odd = !!town && !t;
-    return { per: Math.round(((t ? t[0] + t[1] : m[0]) + m[1] + R.mdState) * 1e4) / 1e3, town: t ? town : '', acc: odd ? 80 : juris === 'MONT' && t ? 85 : m[1] ? 90 : 93 }; }
+    return { per: Math.round(((t ? t[0] + t[1] : m[0]) + m[1] + R.mdState) * 1e4) / 1e3, town: t ? town : '', acc: odd ? 80 : juris === 'MONT' && t ? 85 : m[1] ? 88 : 90 }; }
   function source(L) { var st = up(L.State), c = up(county(L)); return SRC.filter(function (s) { return s.st === st && (!s.county || up(s.county) === c) && (!s.city || up(s.city) === up(L.City)); })[0] || null; }
   /* Some county servers do not answer from abroad. When the county fails, or has not answered after a few seconds, the CRM backend
      asks it instead (COSTS.api.via, set by the page). A county that needed that once goes straight to the backend from then on. */
@@ -206,7 +206,7 @@
     if (st === 'GA' && price) { var g = pick(R.ga, c); if (g) return out(price * 0.4 * g / 1000, 'rate', 'price ' + money(price) + ' x 40% x ' + g + ' mills. Georgia caps next year\'s value at the sale price'); }
     if (st === 'IL' && v && rec.av && cookRate(rec.code)) { var cr0 = cookRate(rec.code); return out(rec.av * R.cookEq * cr0 / 100, 'record', 'the 2025 assessment of ' + money(rec.av) + ' x ' + R.cookEq + ' (the state multiplier) x ' + cr0 + '%, the full bill without the owner discounts a landlord does not get. A sale does not reset it', 95); }
     if (st === 'MA' && v && rec.per) { var gap = rec.year ? Math.abs(2026 - rec.year) : 2; return out(v * rec.per / 1000, 'record', 'town value ' + money(v) + (rec.year ? ' for ' + rec.year : '') + ' x $' + rec.per + ' per $1,000 in ' + titled(rec.town) + '. Some towns add up to 3% for the community fund. A sale does not reset it', 96 - 4 * Math.min(gap, 4)); }
-    if (st === 'MD' && v && rec.per) return out(v * rec.per / 1000, 'record', 'state assessed value ' + money(v) + ' x $' + (rec.per / 10).toFixed(4).replace(/0+$/, '') + ' per $100 (state, county' + (rec.town ? ' and ' + rec.town : '') + '). Trash and stormwater fees are extra in some counties. A sale does not reset it');
+    if (st === 'MD' && v && rec.per) return out(v * rec.per / 1000, 'record', 'state assessed value ' + money(v) + ' x $' + (rec.per / 10).toFixed(4).replace(/0+$/, '') + ' per $100 (state, county' + (rec.town ? ' and ' + rec.town : '') + '). A rise in value is phased in over 3 years, so the first bills can be lower. Trash and stormwater fees are extra in some counties');
     var fit = R.acsFit[st] || 1, inv = R.investor[st] || 1, cc = pick(R.acsCity[st], city), cr = cc || pick(pick(R.acs, st), c);
     if (cr) { eff = cr * inv * fit; return out(mid * eff, 'area', 'the average in ' + (cc ? city : c + ' County') + ' for a rental, ' + pct(eff) + ' of ' + money(mid)); }
     eff = (R.state[st] || 0.012) * fit; return out(mid * eff, 'area', 'the state average for a rental, ' + pct(eff) + ' of ' + money(mid));
