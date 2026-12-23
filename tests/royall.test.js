@@ -3,7 +3,7 @@ var fs = require('fs'), vm = require('vm'), assert = require('assert');
 var html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
 function cut(from, to) { var a = html.indexOf(from), b = html.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return html.slice(a, b); }
 var code = 'var window={};var S={meta:{dscrRate:7.78}},localStorage={getItem:function(){return null},setItem:function(){}};function priceOff(l){return false}\n' +
-  cut('function ptGroup', 'S.f=(function') + cut('function isShortSale', 'try{S.showSS') +
+  cut('function isFresh', '/* ---------- ') + cut('function ptGroup', 'S.f=(function') + cut('function isShortSale', 'try{S.showSS') +
   cut('var RY={', 'var RANKS=') + cut('var CPMT=', '/* one DSCR') + cut('function dscrRate', 'var DSR=') + cut('var CBAL=', 'function cCashAt');
 var c = {}; vm.createContext(c); vm.runInContext(code, c);
 function near(a, b, t) { assert.ok(Math.abs(a - b) <= (t || 1), a + ' is not close to ' + b); }
@@ -47,7 +47,7 @@ near(c.ryVals(lead({ Math: '{}' })).tax, 310000 * .02 / 12);
 // Leads from the daily scan: the tier decides, and they stay hidden until Royall is ticked, that type is picked, or the lead is worked.
 assert.strictEqual(c.fitsRoyall(lead({ Tier: 'Y', SqFt: 1400 })), 'fit'); assert.strictEqual(c.fitsRoyall(lead({ Tier: 'YC' })), 'close');
 c.S.f = { royall: '', tier: '' };
-assert.ok(c.ryHidden(lead({ Tier: 'Y' })) && c.ryHidden(lead({ Tier: 'YC', Status: 'New' })));
+assert.ok(c.ryHidden(lead({ Tier: 'Y' })) && c.ryHidden(lead({ Tier: 'YC', Status: 'New' })) && c.ryHidden(lead({ Tier: 'Y', Status: 'Lead Calculated' })));
 assert.ok(!c.ryHidden(lead()) && !c.ryHidden(lead({ Tier: 'R' })) && !c.ryHidden(lead({ Tier: 'Y', Status: 'Contacted' })));
 c.S.f.royall = 'fit'; assert.ok(!c.ryHidden(lead({ Tier: 'Y' }))); c.S.f = { royall: '', tier: 'YC' }; assert.ok(!c.ryHidden(lead({ Tier: 'YC' })));
 // With costs.js loaded, the list and the lead page use the same taxes and insurance, not the scan's guess.

@@ -457,9 +457,10 @@ main .sc{min-width:38px;text-align:center}
 main .lt-A,main .lt-B,.drawer .lt-A,.drawer .lt-B,main .tag.bad,.ost.ost-failed,.ost.ost-missed{background:var(--tr);color:var(--tr-i)}
 main .lt-E,.drawer .lt-E,main .sc-md,main .st-Follow,.drawer .st-Follow{background:var(--ta);color:var(--ta-i)}
 main .sc-hi,main .tag.good,.drawer .tag.good,main .st-Under,main .st-Closed,.drawer .st-Under,.drawer .st-Closed,.ost.ost-sent{background:var(--tg);color:var(--tg-i)}
-main .lt-R,.drawer .lt-R,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled{background:var(--tb);color:var(--tb-i)}
+main .lt-R,.drawer .lt-R,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled,main .st-Checked,.drawer .st-Checked{background:var(--tb);color:var(--tb-i)}
 main .lt-W,.drawer .lt-W,main .st-Offer,main .st-Negotiating,.drawer .st-Offer,.drawer .st-Negotiating{background:var(--tp);color:var(--tp-i)}
 main .lt-F,.drawer .lt-F{background:var(--tt);color:var(--tt-i)}
+main .st-Calculated,.drawer .st-Calculated{background:var(--tt);color:var(--tt-i)}
 main .st-New,.drawer .st-New{background:none;color:var(--muted);padding:0;font-weight:500}
 .drawer .tag.bad{background:var(--tr);color:var(--tr-i)}.drawer .tag.warn{background:var(--ta);color:var(--ta-i)}
 main .addr .tag{margin-left:8px}main .city .tag{margin-top:2px}
@@ -636,7 +637,7 @@ var RYC=new WeakMap();
 /* Tier Y = fits, YC = close: found by the daily Royall scan (bot royall_deals.py), which checks nearby rents, the tax bill and sold homes. */
 function ryTier(l){return l.Tier==='Y'||l.Tier==='YC'}
 /* Scan matches stay out of the lists until Leo ticks the Royall box, picks that lead type, or has worked the lead. */
-function ryHidden(l){return ryTier(l)&&!S.f.royall&&S.f.tier!=='Y'&&S.f.tier!=='YC'&&(l.Status||'New')==='New'}
+function ryHidden(l){return ryTier(l)&&!S.f.royall&&S.f.tier!=='Y'&&S.f.tier!=='YC'&&isFresh(l)}
 function ryScore(l){var c=RYC.get(l);if(c)return c;c={fit:'',owed:false};RYC.set(l,c);
   if(ryTier(l)){c.fit=l.Tier==='Y'?'fit':'close';c.owed=ryChecks(l,ryVals(l),ryModel(ryVals(l)))[6][1]!==null;return c}
   if((l['Listing Status']||'Active')!=='Active'||isShortSale(l)||!ryType(l)||priceOff(l))return c;
@@ -674,7 +675,9 @@ function $$(s,el){return Array.prototype.slice.call((el||document).querySelector
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function money(v){return v===''||v==null||isNaN(v)?'':'$'+Number(v).toLocaleString('en-US')}
 function toast(t,ms){var el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove('on')},ms||2600)}
-function stCls(s){return 'st st-'+String(s||'').split(' ')[0]}
+function stCls(s){return 'st st-'+String(s||'').replace(/^Lead /,'').split(' ')[0]}
+/* Nobody has contacted the agent yet: new, only looked at, or only run through the calculator. */
+function isFresh(l){return ['New','Lead Checked','Lead Calculated'].indexOf(l.Status||'New')>=0}
 function call(fn){var args=[].slice.call(arguments,1);return callA(fn,args,false)}
 function callQ(fn){var args=[].slice.call(arguments,1);return callA(fn,args,true)}
 function callA(fn,args,quiet){
@@ -742,7 +745,7 @@ function renderDash(el){
   var byState={};active.forEach(function(l){byState[l.State]=(byState[l.State]||0)+1});
   var states=Object.keys(byState).sort(function(a,b){return byState[b]-byState[a]}).slice(0,10);
   var maxT=byState[states[0]]||1;
-  var hot=active.filter(function(l){return l.Status==='New'}).sort(function(a,b){return scoreOf(b,'best')-scoreOf(a,'best')}).slice(0,8);
+  var hot=active.filter(isFresh).sort(function(a,b){return scoreOf(b,'best')-scoreOf(a,'best')}).slice(0,8);
   var tc={};(S.allLeads||S.leads).forEach(function(l){tc[l.Tier]=(tc[l.Tier]||0)+1});
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
@@ -1077,14 +1080,14 @@ function drawLead(L){var EM=mailActs(L),emAt={};EM.forEach(function(e,k){emAt[e.
   '</div>';
   d.classList.toggle('full',!!S.fullLead);d.classList.toggle('split',splitOn());$('#dFull').onclick=function(){leadFull(!S.fullLead)};
   $('#dSplit').onclick=function(){leadSplit(!S.split)};railRender();
-  var db=$('.db',d),js=$$('#jump button');js.forEach(function(b){b.onclick=function(){var t=$('#'+b.dataset.j);if(t)db.scrollTo({top:t.offsetTop-db.offsetTop-6,behavior:'smooth'})}});
+  var db=$('.db',d),js=$$('#jump button');js.forEach(function(b){b.onclick=function(){if(b.dataset.j==='calcSec')stAuto(L,'Lead Calculated');var t=$('#'+b.dataset.j);if(t)db.scrollTo({top:t.offsetTop-db.offsetTop-6,behavior:'smooth'})}});
   var mark=function(){var end=db.scrollTop+db.clientHeight>=db.scrollHeight-4,cur=js[0];js.forEach(function(b){var t=$('#'+b.dataset.j);if(t&&(end||t.offsetTop-db.offsetTop<=db.scrollTop+90))cur=b});js.forEach(function(b){b.classList.toggle('on',b===cur)})};db.onscroll=mark;mark();
   $('#dx').onclick=closeLead;var ni=S.nav.indexOf(String(L['Lead ID']));$('#navPrev').disabled=ni<=0;$('#navNext').disabled=ni<0||ni>=S.nav.length-1;
   $('#navPrev').onclick=function(){navLead(-1)};$('#navNext').onclick=function(){navLead(1)};
   $('#cSave').onclick=function(){var b=this;b.disabled=true;b.textContent='Saving...';delete S.lc[String(L['Lead ID'])];
     call('updateLead',L['Lead ID'],{'Agent Name':$('#cName').value,'Agent Phone':$('#cPhone').value,'Agent Email':$('#cEmail').value,'Extra Phones':$('#cXP').value,'Extra Emails':$('#cXE').value})
      .then(function(n){syncLocal(n);S.lc[String(n['Lead ID'])]=Promise.resolve(n);cset('L'+n['Lead ID'],n);drawLead(n);toast('Contacts saved')}).catch(function(){b.disabled=false;b.textContent='Save contacts'})};
-  calcMount(L);costMount(L);if($('#ryOpen'))$('#ryOpen').onclick=function(){CK.tab='ry';calcRender();$('#calcSec').scrollIntoView({behavior:'smooth',block:'start'})};compMount(L);pfMount(L);osLeadMount(L);emMount(L);if(window.HOOD)HOOD.mount(L);
+  calcMount(L);costMount(L);stWatch(L);if($('#ryOpen'))$('#ryOpen').onclick=function(){CK.tab='ry';calcRender();$('#calcSec').scrollIntoView({behavior:'smooth',block:'start'})};compMount(L);pfMount(L);osLeadMount(L);emMount(L);if(window.HOOD)HOOD.mount(L);
   $('#sendOffer').onclick=function(){openOffer(L)};wireDispo(L);
   $('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
@@ -1209,6 +1212,8 @@ function costApply(){if(!CK.L||String(CK.L['Lead ID'])!==String(CO.L['Lead ID'])
 /* [percent, color, words under the box, full explanation] for the tax or insurance box */
 function accOf(k){var c=CK.L&&costOf(CK.L);if(!c)return null;var t=c.tax,i=c.ins;
   if(k in CK.edited)return [100,'ok','Your number','You typed this in. Clear the box to go back to the CRM\'s figure of '+money(Math.round((k==='tax'?t.yr:i.yr)/12))+' a month.'];
+  if(k==='ins'&&i.quote)return ['Steadily','ok','Estimate before fees and taxes','Steadily, a landlord insurer, estimates '+money(i.yr)+' a year for this home, before fees and taxes'+(i.quote.cover?', to rebuild for up to '+money(i.quote.cover):'')+'. Asked '+new Date(i.quote.on).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+'. It is not a final quote. Flood insurance is not in it.'];
+  if(k==='ins'&&INQ[String(CK.L['Lead ID'])]==='...')return ['...','wt','Asking Steadily','Asking Steadily, a landlord insurer, for an estimate on this home.'];
   if(k==='ins')return ['Estimate','wt','Likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+', no quote yet',money(i.yr)+' a year. Likely range '+money(i.lo)+' to '+money(i.hi)+', to rebuild for about '+money(i.cover)+(i.sqft?'':' (size not listed, 1,400 sqft assumed)')+'. Only a real quote makes it exact. Flood insurance is not in it.'];
   if(CO.busy&&CO.L===CK.L)return ['...','wt','Checking county record','Looking up this home\'s own county record.'];
   var rec=t.kind==='record',why=rec?'':CO.failed?' The county site did not answer. Reopen this lead to try again.':c.none==='unit'?' Units are not looked up one by one.':c.looked?' No single county record matched this address for certain.':' This county has no free record lookup.';
@@ -1217,22 +1222,36 @@ function accOf(k){var c=CK.L&&costOf(CK.L);if(!c)return null;var t=c.tax,i=c.ins
 var DC={id:'',busy:false,r:null,flood:null};
 var DCV={ok:['good','Two checks agree','Two separate checks land on the same tax.'],one:['new','One official source','The county record backs this up. Nothing else has confirmed it yet.'],bad:['bad','Check before you offer','The checks do not agree. Confirm the tax with the county first.'],bill:['new','Last bill only','This is the last bill on record. There is no county record here to test it against.'],est:['warn','Estimate only','There is no official figure for this home yet.']};
 function dcOn(){return CK.L&&DC.id===String(CK.L['Lead ID'])}
-function dcRun(scroll){var L=CK.L,C=window.COSTS;if(!L||!C||(DC.busy&&dcOn()))return;var id=String(L['Lead ID']);DC={id:id,busy:true,r:null,flood:null};dcShow();
+function dcRun(scroll){var L=CK.L,C=window.COSTS;if(!L||!C||(DC.busy&&dcOn()))return;var id=String(L['Lead ID']);DC={id:id,busy:true,r:null,flood:null};dcShow();insAsk(L,1);
   if(CP.id===id&&CP.data)C.putBill(L,(CP.data.subject||{}).taxes);
   C.recheck(L).then(function(r){if(DC.id!==id)return;DC.busy=false;DC.r=r;RYC=new WeakMap();if(dcOn()&&CO.L){CO.busy=false;CO.failed=false;costApply();accShow()}dcShow();if(scroll&&dcOn()&&$('.dck'))$('.dck').scrollIntoView({behavior:'smooth',block:'nearest'});
     if(window.HOOD&&HOOD.floodOf)HOOD.floodOf(L).then(function(f){if(DC.id===id){DC.flood=f;dcShow()}})},function(){if(DC.id!==id)return;DC.busy=false;dcShow();toast('The check did not finish. Try again.')})}
+/* Steadily's estimate for this one home, through the CRM backend. Asked once, when the calculator is on screen or Double check
+   is pressed, then saved. The address is all that is sent. INQ[lead] = '...' while asking, else why there is no figure. */
+var INQ={};
+function insAsk(L,again){var C=window.COSTS,id=String(L['Lead ID']);if(!C||C.insOf(L)||INQ[id]==='...'||INQ[id]==='off'||(INQ[id]&&!again))return;INQ[id]='...';insShow(id);
+  var done=function(n){INQ[id]=n;if(DC.id===id&&DC.r)DC.r.ins=C.of(L).ins;insShow(id,1)};
+  callQ('insEstimate',{address:L.Address,city:L.City,state:L.State,zip:fixZip(L.ZIP)}).then(function(q){done(C.putIns(L,q)?'':q&&q.none||'busy')},function(e){done(/unknown (function|action)|insEstimate/i.test(String(e&&e.message||e))?'off':'busy')})}
+function insShow(id,got){if(!CK.L||String(CK.L['Lead ID'])!==id)return;if(got){RYC=new WeakMap();costApply()}accShow();dcShow()}
+function dcInsRow(){var L=CK.L,o=COSTS.insOf(L),n=INQ[String(L['Lead ID'])],row=function(ok,tag,text){return dcRow({name:'Steadily',ok:ok,tag:tag,text:text})};
+  if(n==='...')return row(null,'Asking','Asking Steadily for an estimate on this home...');
+  if(o){var q=o.q,m=money(q.yr)+' a year, before fees and taxes',home=(q.sqft?Number(q.sqft).toLocaleString()+' sqft':'')+(q.year?', built '+q.year:'');
+    if(o.fit==='no')return row(false,'May not insure it',(q.why||'Steadily says this home is not eligible.')+' Its price is not used.');
+    if(o.fit==='ok')return row(true,'Used',m+', for a '+home+' home. It is an estimate from one insurer, not a final quote.');
+    return row(null,'Not used',o.fit==='unknown'?'Steadily does not seem to know this home and priced a typical one instead.':o.fit==='nosize'?'It says '+m+' for a '+home+' home. The listing has no size to check that against.':'It says '+m+', but for a '+home+' home. The listing says '+Number(L.SqFt).toLocaleString()+' sqft.')}
+  return !n||n==='off'?'':row(null,'No estimate',n==='limit'?'Today\'s limit of 40 homes is reached. Try again tomorrow.':n==='busy'?'Steadily did not answer. Press Double check again in a minute.':'Steadily has no estimate for this address.')}
 function dcRow(x){return '<div class="dcr"><span>'+esc(x.name)+'</span><span class="tag '+(x.ok===true?'good':x.ok===false?'bad':'')+'">'+esc(x.tag)+'</span><p>'+esc(x.text)+(x.url?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener">Open the county site</a>':'')+'</p></div>'}
 function dcShow(){var el=$('#dck');if(!el)return;if(!dcOn()){el.innerHTML='';return}
   if(DC.busy){el.innerHTML='<div class="dck"><span class="spin sm"></span> Reading the county record again and testing the figure...</div>';return}
   var r=DC.r;if(!r){el.innerHTML='';return}var v=DCV[r.level],i=r.ins,f=DC.flood,typed='tax' in CK.edited;
   el.innerHTML='<div class="dck"><div class="dch"><b>Taxes: '+money(Math.round(r.tax.yr/12))+' a month, '+money(r.tax.yr)+' a year</b><span class="tag '+v[0]+'">'+v[1]+'</span><button class="btn sm" id="dcX">Close</button></div><p class="dcv">'+v[2]+(typed?' The calculator is using the number you typed, not this one.':'')+'</p>'+
    r.rows.map(dcRow).join('')+(r.note?'<p class="dcv">'+esc(r.note)+'</p>':'')+
-   '<div class="dch dc2"><b>Insurance: likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+' a month</b><span class="tag warn">Needs a quote</span></div><p class="dcv">No public record holds the price of insurance. Only a quote for this home makes it exact.</p>'+
-   (f?dcRow({name:'Flood zone',ok:f.sfha?false:f.known?true:null,tag:f.sfha?'High risk':f.known?'Not high risk':'Not reached',text:f.sfha?'FEMA zone '+f.zone+'. A lender will ask for flood insurance on top of the range above.':f.known?'FEMA does not map this home in a high-risk zone.':'The FEMA map did not answer. See the Neighborhood section.'}):'')+
+   '<div class="dch dc2"><b>Insurance: '+(i.quote?money(Math.round(i.yr/12))+' a month, '+money(i.yr)+' a year':'likely '+money(Math.round(i.lo/12))+' to '+money(Math.round(i.hi/12))+' a month')+'</b><span class="tag warn">Needs a quote</span></div><p class="dcv">No public record holds the price of insurance. Only a quote for this home makes it exact.</p>'+dcInsRow()+
+   (f?dcRow({name:'Flood zone',ok:f.sfha?false:f.known?true:null,tag:f.sfha?'High risk':f.known?'Not high risk':'Not reached',text:f.sfha?'FEMA zone '+f.zone+'. A lender will ask for flood insurance on top of the figure above.':f.known?'FEMA does not map this home in a high-risk zone.':'The FEMA map did not answer. See the Neighborhood section.'}):'')+
    '<div class="dcb">'+(r.bill?'':'<button class="btn sm" id="dcBill">Pull the last tax bill</button>')+'<button class="btn sm" id="dcCopy">Copy for Claude</button></div><p class="dcv">'+(r.bill?'':'The last bill comes with fresh sold comps and takes 1 to 2 minutes. ')+'Paste the copied message in our chat and Claude checks the treasurer\'s site for this home.</p></div>';
   $('#dcX').onclick=function(){DC={id:'',busy:false,r:null,flood:null};dcShow()};
   if($('#dcBill'))$('#dcBill').onclick=function(){if(CP.id!==DC.id)return;if(CP.polling){toast('Already pulling it');return}DC.want=true;compPull();this.disabled=true;this.textContent='Pulling the last bill...'};
-  $('#dcCopy').onclick=function(){var L=CK.L;navigator.clipboard.writeText('Double check the property taxes and insurance on '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+(L.County?' ('+L.County+' County)':'')+'. List price '+money(L['List Price'])+'. The CRM says '+money(r.tax.yr)+' a year in taxes after I buy ('+v[1].toLowerCase()+') and '+money(i.lo)+' to '+money(i.hi)+' a year for insurance. Check the county assessor and treasurer sites: last full bill, back taxes owed, and the tax after a sale to a landlord. Show the source for each.').then(function(){toast('Copied. Paste it in our chat with Claude.')},function(){toast('Could not copy. Allow clipboard access and try again.')})}}
+  $('#dcCopy').onclick=function(){var L=CK.L;navigator.clipboard.writeText('Double check the property taxes and insurance on '+L.Address+', '+L.City+', '+L.State+' '+L.ZIP+(L.County?' ('+L.County+' County)':'')+'. List price '+money(L['List Price'])+'. The CRM says '+money(r.tax.yr)+' a year in taxes after I buy ('+v[1].toLowerCase()+') and '+(i.quote?money(i.yr)+' a year (Steadily estimate)':money(i.lo)+' to '+money(i.hi)+' a year')+' for insurance. Check the county assessor and treasurer sites: last full bill, back taxes owed, and the tax after a sale to a landlord. Show the source for each.').then(function(){toast('Copied. Paste it in our chat with Claude.')},function(){toast('Could not copy. Allow clipboard access and try again.')})}}
 /* The comps job brings the last tax bill with it */
 function dcBill(ok,msg){var L=CP.L;if(ok&&L&&window.COSTS)ok=COSTS.putBill(L,((CP.data||{}).subject||{}).taxes);if(ok&&CO.L&&String(CO.L['Lead ID'])===CP.id){costApply();accShow()}
   if(!DC.want||DC.id!==CP.id)return;DC.want=false;if(ok)dcRun();else{dcShow();toast(msg||'No tax bill is on record for this home.',6000)}}
@@ -1241,7 +1260,7 @@ function accShow(){['tax','ins'].forEach(function(k){var b=$('.acc[data-ac="'+k+
   var d=$('#anDscr');if(d&&CO.L)d.innerHTML=dscrKv(CO.L)}
 function fmtIn(k,x){if(x==null||x==='')return '';return String(Math.round(x*100)/100)}
 function calcRender(){var el=$('#calcSec');if(!el)return;var best=calcBest();
-  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Read the official tax record again and test the figure a second way">Double check taxes</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
+  el.innerHTML='<h4>Deal calculator <span style="display:flex;gap:6px"><button class="btn sm" id="cDc" title="Read the official tax record again, test it a second way and ask Steadily for an insurance estimate">Double check costs</button><button class="btn sm" id="cWif">What if</button><button class="btn sm" id="cReset">Reset to lead data</button></span></h4><div id="wif"></div>'+
    '<div class="ctabs">'+CTABS.map(function(t){return '<button class="ctab'+(CK.tab===t[0]?' on':'')+'" data-ct="'+t[0]+'">'+t[1]+(best===t[0]?'<span class="bf">best fit</span>':'')+'</button>'}).join('')+'</div>'+
    '<div class="cin" id="cinS">'+cInputs(CIN.shared)+'</div><div id="dck"></div><div class="csub">'+CTABS.filter(function(t){return t[0]===CK.tab})[0][1]+' terms</div><div class="cin" id="cinT">'+cInputs(CIN[CK.tab])+'</div>'+cChips()+'<div id="cOut"></div>';
   $$('[data-chip]',el).forEach(function(b){b.onclick=function(){var c=CHIPS[+b.dataset.chip];if(c)c()}});
@@ -1488,6 +1507,27 @@ function cpMap(s,comps,usedSet,dist){var box=$('#cpMap');if(!box)return;if(s.lat
        .bindPopup('<b>'+esc(c.address)+'</b><br>Sold '+esc(c.sold)+(c.price_src==='list'?', listed at ':' for ')+cm(c.price)+'<br>'+(c.beds||'-')+' bd / '+(c.baths||'-')+' ba, '+(c.sqft?Number(c.sqft).toLocaleString()+' sqft':'')+'<br>'+c.dist.toFixed(2)+' mi away'+(c.url?'<br><a target="_blank" href="'+esc(c.url)+'">Sold record</a>':'')).addTo(m)});
     Lf.marker([s.lat,s.lon],{title:'This property'}).bindPopup('<b>This property</b><br>'+esc(s.address)).addTo(m);
     m.fitBounds(Lf.latLng(s.lat,s.lon).toBounds(dist*2*1609.34))}).catch(function(){box.innerHTML='<div class="city" style="padding:12px">Map could not load.</div>'})}
+
+/* ---------- status that moves by itself ----------
+   Opening a lead marks it Lead Checked, using its calculator marks it Lead Calculated. The backend does the rest: a call, text or
+   email marks it Contacted Agent, an offer marks it Offer Sent. It only moves forward, and never changes a status picked by hand.
+   Works once the backend lists the two statuses. */
+var ST={off:false,run:{}},ST_FROM={'Lead Checked':['New'],'Lead Calculated':['New','Lead Checked']};
+function stHand(L){var a=(L.activity||[]).filter(function(x){return x.type==='Status'})[0];return !!a&&!/\(automatic\)$/.test(a.details)}
+function stAuto(L,to){var id=String(L['Lead ID']),ok=function(){return !ST.off&&S.statuses.indexOf(to)>=0&&ST_FROM[to].indexOf(L.Status||'New')>=0&&!stHand(L)};if(!ok()||!L.Address)return;
+  ST.run[id]=(ST.run[id]||Promise.resolve()).then(function(){if(!ok())return;var was=L.Status||'New';
+    return callQ('autoStatus',id,to).then(function(n){var C=S.cur&&String(S.cur['Lead ID'])===id&&S.cur.Address?S.cur:L;if(!n||!n.status||(C.Status||'New')!==was||n.status===was)return;
+      if(n.moved)(C.activity=C.activity||[]).unshift({when:n.when,at:Date.now(),type:'Status',details:was+' to '+to+' (automatic)',by:n.by||''});L.Status=C.Status=n.status;cset('L'+id,C);S.lc[id]=Promise.resolve(C);
+      var l=S.allLeads.find(function(x){return String(x['Lead ID'])===id});if(l)l.Status=n.status;softRender();
+      if(!S.cur||String(S.cur['Lead ID'])!==id||!$('#drawer').classList.contains('on'))return;
+      $$('#dpw .st').forEach(function(x){x.className=stCls(n.status);x.textContent=n.status});var e=$('#eStatus');if(e&&e.value===was)e.value=n.status},
+      function(e){if(/unknown (function|action)/i.test(String(e&&e.message||e)))ST.off=true})})}
+/* Waits a moment, so moving through the list with the arrow keys marks and looks up nothing. */
+function stWatch(L){var el=$('#calcSec'),here=function(){return S.cur===L&&$('#drawer').classList.contains('on')};
+  clearTimeout(ST.t);ST.t=setTimeout(function(){if(here())stAuto(L,'Lead Checked')},1500);
+  if(ST.io)ST.io.disconnect();clearTimeout(ST.c);
+  if(window.IntersectionObserver){ST.io=new IntersectionObserver(function(x){clearTimeout(ST.c);if(x[x.length-1].isIntersecting)ST.c=setTimeout(function(){if(here())insAsk(L)},1500)},{rootMargin:'0px 0px -200px 0px'});ST.io.observe(el)}
+  el.oninput=function(){stAuto(L,'Lead Calculated')};el.onclick=function(e){if(e.target.closest('button'))stAuto(L,'Lead Calculated')}}
 
 /* ---------- one-click disposition ---------- */
 function addDays(n){var d=new Date(S.today+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
