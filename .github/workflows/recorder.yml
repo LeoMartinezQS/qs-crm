@@ -1,0 +1,97 @@
+name: Call recorder
+on:
+  push:
+    paths: ['recorder/**', '.github/workflows/recorder.yml']
+permissions:
+  contents: read
+concurrency:
+  group: recorder-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2 | tar xj
+          pip install -q piper-tts numpy
+          python recorder/Tests/make_test_call.py vits-piper-en_US-libritts_r-medium recorder/Tests/call.txt voices
+      - uses: actions/upload-artifact@v4
+        with: { name: voices, path: voices }
+
+  windows:
+    needs: voices
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/download-artifact@v4
+        with: { name: voices, path: voices }
+      - name: Rules
+        run: dotnet run --project recorder/Tests
+      - name: Build the program
+        run: |
+          dotnet publish recorder/App -c Release -o out/app
+          dotnet publish recorder/FakeCall -c Release -o out/fake
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Select-Object -Last 3
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DApp=$pwd\out\app" /DVersion=1.0.${{ github.run_number }} "/O$pwd\out" recorder\Installer\setup.iss
+          Get-ChildItem out\*.exe
+          Start-Process out\QuickSellCallRecorderSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Get-Item "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: out/*.exe }
+      - uses: actions/cache@v4
+        with: { path: model, key: parakeet-v2-int8 }
+      - name: Pretend sound card
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Real program, pretend Quo calls
+        shell: pwsh
+        run: |
+          $h = "$env:TEMP\qs-recorder-test"; New-Item -ItemType Directory -Force $h | Out-Null
+          if (Test-Path model\silero_vad.onnx) { Copy-Item model "$h\model" -Recurse }
+          dotnet run --project recorder/Tests -- model "$h\model"
+          if (!(Test-Path model)) { Copy-Item "$h\model" model -Recurse }
+          dotnet run --project recorder/Tests -- windows "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe" "$pwd\out\fake\Quo.exe" "$pwd\voices" "$pwd\pictures"
+      - name: Pictures as text
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem pictures\*.png | ForEach-Object {
+            $i = [System.Drawing.Image]::FromFile($_.FullName); $w = [Math]::Min(560, $i.Width); $h = [Math]::Min(480, $i.Height)
+            $c = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($c)
+            $g.DrawImage($i, (New-Object System.Drawing.Rectangle 0, 0, $w, $h), ($i.Width - $w), ($i.Height - $h), $w, $h, [System.Drawing.GraphicsUnit]::Pixel)
+            $m = New-Object System.IO.MemoryStream; $c.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
+            "PIC $($_.BaseName) $([Convert]::ToBase64String($m.ToArray()))"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: pictures, if-no-files-found: ignore }
+
+  summaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: until curl -sf http://127.0.0.1:11434/api/tags; do sleep 1; done; dotnet run --project recorder/Tests -- summary qwen3.5:4b && ollama list
+
+  # The installer is offered for download from the Releases page once everything passed on main.
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, summaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: installer }
+      - env: { GH_TOKEN: '${{ github.token }}', V: 'recorder-1.0.${{ github.run_number }}' }
+        run: gh release create "$V" QuickSellCallRecorderSetup.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "QuickSell Call Recorder 1.0.${{ github.run_number }}" --notes "Windows 10 or 11. Records Quo calls on this computer and sends only the short summary to the CRM."

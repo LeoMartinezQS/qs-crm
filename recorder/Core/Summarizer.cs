@@ -1,0 +1,148 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace QuickSell.Recorder;
+
+/// <summary>Writes the short summary with Ollama on this computer. Everything it returns is checked against the transcript.</summary>
+public sealed partial class Summarizer(string model, string server = "http://127.0.0.1:11434")
+{
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
+
+    public sealed class Raw
+    {
+        public string Name { get; set; } = "";
+        public string Role { get; set; } = "";
+        public string Address { get; set; } = "";
+        public string City { get; set; } = "";
+        public string Main { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public string Next { get; set; } = "";
+        public string Label { get; set; } = "";
+        public List<RawFact> Facts { get; set; } = new();
+    }
+    public sealed class RawFact { public string Fact { get; set; } = ""; public int Line { get; set; } }
+
+    const string Rules = """
+        You write short notes about a phone call for a real estate investor. The investor is YOU in the transcript. THEM is the other person, a listing agent or a home owner.
+        Use only what was said. Never guess. If something was not said, leave that field as an empty string.
+        name: the first name, or full name, of THEM, only if it was said.
+        role: "seller" only if THEM owns the home and says so. "agent" if THEM is a real estate agent, or talks about the owner as "he", "she", "they" or "the seller". Otherwise "".
+        address: the house number and street of the home, if YOU or THEM said it. city: if YOU or THEM said it.
+        main: the main point in 9 words or fewer.
+        summary: 2 to 3 short, plain sentences about what THEM said: the price, the condition, why they are selling, other offers and if they were refused, timing. Do not describe the call itself.
+        next: what YOU promised to do, or what THEM asked YOU to do, in one short sentence, with the day or month if it was said. Use the words from the transcript. If nothing was promised or asked, "".
+        label: "hot" if THEM wants to sell soon or asked for an offer, "followup" if there is a reason to call or write again later, otherwise "none".
+        facts: up to 6 short facts THEM said that matter for buying the home. line is the number of the transcript line that says it.
+        Copy prices, numbers and dates exactly as they were said. Write prices with digits. Keep words like "not", "before", "after" and "at least", because they change the meaning.
+        """;
+
+    static JsonNode Schema()
+    {
+        JsonObject S() => new() { ["type"] = "string" };
+        JsonObject Pick(params string[] v) => new() { ["type"] = "string", ["enum"] = new JsonArray(v.Select(x => (JsonNode)x!).ToArray()) };
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["facts"] = new JsonObject
+                {
+                    ["type"] = "array", ["maxItems"] = 6,
+                    ["items"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["fact"] = S(), ["line"] = new JsonObject { ["type"] = "integer" } }, ["required"] = new JsonArray("fact", "line") },
+                },
+                ["name"] = S(), ["role"] = Pick("agent", "seller", ""), ["address"] = S(), ["city"] = S(),
+                ["summary"] = S(), ["main"] = S(), ["next"] = S(), ["label"] = Pick("hot", "followup", "none"),
+            },
+            ["required"] = new JsonArray("facts", "name", "role", "address", "city", "summary", "main", "next", "label"),
+        };
+    }
+
+    /* Some models write "line 4" behind the fact as well. */
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s*[\(\[]?line \d+[\)\]]?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex LineNumber();
+
+    /// <summary>What to tell the model about the other person before it reads.</summary>
+    public static string Known(CallRecord c) => c.Who == "" && c.Name == "" ? "" : $"THEM is {(c.Name == "" ? "" : c.Name + (c.Who == "" ? "" : ", "))}{c.Who switch { "agent" => "the listing agent. The owner is somebody else", "seller" => "the owner of the home", _ => "" }}.";
+
+    public static string Script(List<Line> lines) =>
+        string.Join("\n", lines.Select((l, i) => $"{i + 1}. {(l.Who == "you" ? "YOU" : "THEM")}: {l.Text}"));
+
+    /// <summary>Null = Ollama is not running or not installed. False = the model still has to be downloaded.</summary>
+    public async Task<bool?> Ready()
+    {
+        try
+        {
+            using var c = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            var j = await Http.GetFromJsonAsync<JsonObject>(server + "/api/tags", c.Token);
+            return j?["models"]?.AsArray().Any(m => m?["name"]?.ToString() is { } n && (n == model || n == model + ":latest")) == true;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return null; }
+    }
+
+    public async Task Pull(Action<int> progress, CancellationToken stop = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, server + "/api/pull") { Content = JsonContent.Create(new { model }) };
+        using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, stop);
+        res.EnsureSuccessStatusCode();
+        using var r = new StreamReader(await res.Content.ReadAsStreamAsync(stop));
+        while (await r.ReadLineAsync(stop) is { } l)
+        {
+            if (l == "") continue;
+            var j = JsonNode.Parse(l)!;
+            if (j["error"] != null) throw new InvalidOperationException(j["error"]!.ToString());
+            if (j["total"] is { } t && j["completed"] is { } d && (double)t > 0) progress((int)(100 * (double)d / (double)t));
+        }
+    }
+
+    /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
+    public async Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default)
+    {
+        var script = (known == "" ? "" : known + "\n\n") + Script(lines);
+        /* About 4 letters a token, plus room for the rules and the answer. */
+        var ctx = Math.Clamp((script.Length / 3 + 2500) / 2048 * 2048 + 2048, 4096, 32768);
+        var body = new
+        {
+            model, stream = false, think = false, format = Schema(), keep_alive = "2m",
+            options = new { temperature = 0, num_ctx = ctx, num_predict = 900, seed = 1 },
+            messages = new[] { new { role = "system", content = Rules }, new { role = "user", content = "Transcript:\n" + script } },
+        };
+        using var res = await Http.PostAsJsonAsync(server + "/api/chat", body, stop);
+        var text = await res.Content.ReadAsStringAsync(stop);
+        if (!res.IsSuccessStatusCode) throw new InvalidOperationException("Ollama said: " + text[..Math.Min(200, text.Length)]);
+        var answer = JsonNode.Parse(text)?["message"]?["content"]?.ToString() ?? "";
+        return Json.From<Raw>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
+    }
+
+    /// <summary>Puts the checked answer on the call. What the CRM lead already says about the person and the home wins.</summary>
+    public static void Apply(CallRecord c, Raw r)
+    {
+        var all = string.Join("\n", c.Lines.Select(l => l.Text));
+        var said = Grounding.Numbers(string.Join(" . ", c.Lines.Select(l => l.Text)));
+        /* A name nobody said takes its sentence with it. */
+        var wrong = string.IsNullOrWhiteSpace(r.Name) || Grounding.NameSaid(r.Name, all) || c.Name.Contains(r.Name.Trim(), StringComparison.OrdinalIgnoreCase) ? null : r.Name.Trim();
+        string Clean(string? s) => Grounding.Keep((s ?? "").Replace('\u2014', ',').Replace('\u2013', '-'), said, wrong);
+        c.Facts = (r.Facts ?? new()).Where(f => !string.IsNullOrWhiteSpace(f?.Fact))
+            .Select(f => (Text: LineNumber().Replace(f.Fact.Trim(), "").TrimEnd('.', ' '), f.Line))
+            .Select(f => (f.Text, From: wrong != null && f.Text.Contains(wrong) ? null : Grounding.Source(f.Text, c.Lines, f.Line - 1)))
+            .Where(f => f.From != null).DistinctBy(f => f.Text.ToLowerInvariant()).Take(6)
+            .Select(f => new Fact { Text = f.Text, T = f.From!.T }).OrderBy(f => f.T).ToList();
+        c.Summary = Clean(r.Summary);
+        c.Next = Clean(r.Next);
+        /* A next step with words nobody used ("send the contract") was made up. */
+        if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
+        /* "Seller wants $125k; no work needed" keeps only the part somebody said. */
+        var main = string.Join("; ", Clean(r.Main).Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(m => Grounding.Denied(m, c.Lines))).TrimEnd('.');
+        if (main == "" && c.Facts.Count > 0) main = c.Facts[0].Text;
+        c.Main = string.Join(" ", main.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(9));
+        c.Label = r.Label is "hot" or "followup" ? r.Label : "";
+        if (c.Name == "" && Grounding.NameSaid(r.Name ?? "", all)) c.Name = r.Name!.Trim();
+        if (c.Who == "") c.Who = r.Role is "agent" or "seller" ? r.Role : "";
+        if (c.Address == "" && Grounding.Meaning(r.Address ?? "") is { Count: >= 2 } a && a.All(w => w.Length < 3 || all.Contains(w, StringComparison.OrdinalIgnoreCase)) && Grounding.Said(r.Address!, said))
+        {
+            c.Address = r.Address!.Trim();
+            if (c.City == "" && Grounding.NameSaid(r.City ?? "", all)) c.City = r.City!.Trim();
+        }
+    }
+}

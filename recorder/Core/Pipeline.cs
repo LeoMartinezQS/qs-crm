@@ -1,0 +1,169 @@
+using System.Threading.Channels;
+
+namespace QuickSell.Recorder;
+
+/// <summary>After a call: join the sides, take out the echo, write the transcript, write the summary, tell the CRM.</summary>
+public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, string modelFolder)
+{
+    readonly Channel<(string Id, bool SummaryOnly)> queue = Channel.CreateUnbounded<(string, bool)>();
+    volatile string setupText = "";
+    /// <summary>What is being downloaded, in plain words. Empty when nothing is.</summary>
+    public string SetupText => setupText;
+    public bool ModelReady => Setup.HasModel(modelFolder);
+
+    public void Add(string id, bool summaryOnly = false) => queue.Writer.TryWrite((id, summaryOnly));
+
+    /// <summary>Finishes what a restart or a crash left open.</summary>
+    public void Resume()
+    {
+        foreach (var c in store.All().OrderBy(c => c.StartedAt))
+        {
+            if (c.Status == "recording") Log.Write($"Call {c.Id} was cut off by a restart. Saving what was recorded");
+            if (c.Status is "recording" or "waiting" or "transcript") Add(c.Id);
+            else if (c.Status == "summary") Add(c.Id, true);
+        }
+    }
+
+    public async Task Run(CancellationToken stop)
+    {
+        var telling = Tell(stop);
+        await foreach (var (id, summaryOnly) in queue.Reader.ReadAllAsync(stop))
+        {
+            try
+            {
+                if (store.Get(id) == null) continue;
+                if (!summaryOnly) await Transcript(id, stop);
+                await Summary(id, summaryOnly, stop);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+            catch (Exception e)
+            {
+                store.Update(id, c => { c.Status = "error"; c.Error = "The transcript could not be written. The recording is safe. Press Try again."; });
+                Log.Error($"The transcript of call {id} could not be written. The recording is safe", e);
+            }
+        }
+        await telling;
+    }
+
+    async Task Transcript(string id, CancellationToken stop)
+    {
+        string you = store.You(id), them = store.Them(id);
+        double seconds = 0;
+        foreach (var f in new[] { you, them })
+        {
+            if (!File.Exists(f)) Wav.Write(f, []);
+            seconds = Math.Max(seconds, Wav.Repair(f));
+        }
+        Wav.Join(you, them, store.Both(id));
+        store.Update(id, c => { c.Seconds = seconds; c.Status = ModelReady ? "transcript" : "waiting"; c.Progress = 0; c.Error = ""; });
+        if (!ModelReady)
+        {
+            await DownloadModel(stop);
+            store.Update(id, c => c.Status = "transcript");
+        }
+        float[] a = Wav.Read(you), b = Wav.Read(them);
+        var leak = Echo.Leak(a, b);
+        if (leak > 0.3)
+        {
+            Log.Write($"Call {id}: the other person was heard through your speakers ({leak:0.00}). Removing the echo");
+            a = Echo.Remove(a, b);
+            /* The recording you listen to is the clean one too. Your side as recorded is kept in you.wav. */
+            Wav.Write(store.PathOf(id, "you-clean.wav"), a);
+            Wav.Join(store.PathOf(id, "you-clean.wav"), them, store.Both(id));
+        }
+        using var t = new Transcriber(modelFolder);
+        var last = -1;
+        void Show(double p) { var n = (int)(p * 100); if (n > last) { last = n; store.Update(id, c => c.Progress = n); } }
+        var lines = await Task.Run(() =>
+        {
+            var y = t.Side(a, "you", p => Show(p / 2), stop);
+            var h = t.Side(b, "them", p => Show(0.5 + p / 2), stop);
+            return Transcriber.Merge(y, h);
+        }, stop);
+        store.Update(id, c => { c.Lines = lines; c.Progress = 100; c.Status = lines.Count == 0 ? "nospeech" : "summary"; });
+        Log.Write($"Call {id}: transcript written, {lines.Count} lines");
+    }
+
+    async Task Summary(string id, bool byHand, CancellationToken stop)
+    {
+        var c = store.Get(id)!;
+        if (c.Lines.Count == 0) return;
+        /* A voicemail or a wrong number has nothing to sum up. */
+        if (c.Lines.Where(l => l.Who == "them").Sum(l => l.Text.Split(' ').Length) < 8)
+        {
+            store.Update(id, x => { x.Status = "done"; x.Error = "Too short for a summary."; });
+            return;
+        }
+        var s = summarizer();
+        if (await s.Ready() != true)
+        {
+            store.Update(id, x => { x.Status = "summary"; x.Error = "The transcript is ready. The summary tool still has to be set up."; });
+            Log.Write($"Call {id}: no summary, Ollama is not set up");
+            return;
+        }
+        try
+        {
+            var raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
+            store.Update(id, x =>
+            {
+                if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Edited = false; }
+                x.Status = "done"; x.Error = ""; x.CrmPending = x.Crm is "" or "waiting";
+            });
+            Log.Write($"Call {id}: summary written");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException && !stop.IsCancellationRequested)
+        {
+            store.Update(id, x => { x.Status = "error"; x.Error = "The summary could not be written. The transcript is ready. Press Try again."; });
+            Log.Error($"The summary of call {id} could not be written", e);
+        }
+    }
+
+    readonly SemaphoreSlim downloading = new(1);
+    public async Task DownloadModel(CancellationToken stop)
+    {
+        await downloading.WaitAsync(stop);
+        try { await Setup.GetModel(modelFolder, p => setupText = $"Downloading the transcript model, {p}%", stop); }
+        finally { setupText = ""; downloading.Release(); }
+    }
+
+    /// <summary>Called when Ollama becomes ready: writes the summaries that were waiting for it.</summary>
+    public async Task SetUpSummaries(CancellationToken stop)
+    {
+        await downloading.WaitAsync(stop);
+        try { await summarizer().Pull(p => setupText = $"Downloading the summary model, {p}%", stop); }
+        finally { setupText = ""; downloading.Release(); }
+        foreach (var c in store.All().Where(c => c.Status == "summary")) Add(c.Id, true);
+    }
+
+    /// <summary>Keeps trying to hand summaries to the CRM, so nothing is lost when the internet is down.</summary>
+    async Task Tell(CancellationToken stop)
+    {
+        var wait = 3;
+        while (!stop.IsCancellationRequested)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(wait), stop); } catch (OperationCanceledException) { return; }
+            wait = 3;
+            if (!crm.Linked) continue;
+            foreach (var c in store.All().Where(c => c.CrmPending))
+            {
+                try
+                {
+                    var before = Json.To(c.Summary + c.Next + c.Address + c.LeadId + c.Main + c.Label + c.Name);
+                    var status = await crm.Save(c);
+                    store.Update(c.Id, x =>
+                    {
+                        x.Crm = status;
+                        x.CrmPending = Json.To(x.Summary + x.Next + x.Address + x.LeadId + x.Main + x.Label + x.Name) != before && status == "waiting";
+                    });
+                    Log.Write($"Call {c.Id}: summary is in the CRM ({status})");
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+                {
+                    Log.Write($"Call {c.Id}: the CRM could not be reached, trying again in a minute ({e.Message})");
+                    wait = 60;
+                    break;
+                }
+            }
+        }
+    }
+}

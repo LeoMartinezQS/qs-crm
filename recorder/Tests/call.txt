@@ -1,0 +1,12 @@
+you: Hi, this is Leo. I'm calling about the house on Sample Avenue. I record my calls for my notes, is that okay?
+them: Yes, that's fine. This is Pat.
+you: Great. Is it still available?
+them: It is. It's a three bedroom, one bath. The tenant is moving out in January.
+you: And how old is the roof?
+them: The roof was replaced in 2021, so that one is good.
+you: Okay. Anything that needs work right now?
+them: Yes, the furnace is not working at the moment. He got a quote but he does not want to put more money into it.
+you: Has he had other offers?
+them: Just one. It was seventy thousand dollars, and he said no.
+you: Alright. I'll email you a cash offer today.
+them: Sounds good. I will take it to him tonight.

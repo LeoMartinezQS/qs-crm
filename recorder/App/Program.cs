@@ -1,0 +1,102 @@
+using System.Diagnostics;
+using QuickSell.Recorder;
+using QuickSell.Recorder.App;
+
+static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        using var only = new Mutex(true, @"Local\QuickSellCallRecorder" + (Config.Testing ? "Test" : ""), out var first);
+        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\QuickSellCallRecorderShow" + (Config.Testing ? "Test" : ""));
+        if (!first) { wake.Set(); return; }
+        Log.Open(Config.LogFile);
+        Config.Load();
+        Log.Write("Started");
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => Log.Error("Something went wrong in a window. Recording is not affected", e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("STOPPED " + e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log.Write("ERROR " + e.Exception); e.SetObserved(); };
+        using var tray = new Tray(wake, args.Contains("--started-by-windows"));
+        Application.Run(tray);
+        Log.Write("Closed");
+    }
+}
+
+sealed class Tray : ApplicationContext
+{
+    readonly Engine engine = new();
+    readonly NotifyIcon icon = new();
+    readonly CallWindow window;
+    readonly ToolStripMenuItem record;
+    readonly Icon idle = Look.Icon(false), busy = Look.Icon(true);
+    SettingsWindow? settings;
+
+    public Tray(EventWaitHandle wake, bool quiet)
+    {
+        window = new CallWindow(engine, OpenCrm);
+        record = new ToolStripMenuItem("Record now", null, (_, _) => { if (engine.IsRecording) engine.StopNow(); else engine.RecordNow(); });
+        var menu = new ContextMenuStrip();
+        menu.Items.AddRange([record, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()),
+            new ToolStripMenuItem("Open log", null, (_, _) => Process.Start(new ProcessStartInfo(Config.LogFile) { UseShellExecute = true })), new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit())]);
+        icon.ContextMenuStrip = menu;
+        icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Settings(); };
+        icon.Icon = idle;
+        icon.Text = "QuickSell Call Recorder";
+        icon.Visible = true;
+        Log.Problem += Say;
+        engine.Tell += Say;
+        var t = new System.Windows.Forms.Timer { Interval = 300 };
+        t.Tick += (_, _) =>
+        {
+            if (wake.WaitOne(0)) Settings();
+            var on = engine.IsRecording;
+            record.Text = on ? "Stop recording" : "Record now";
+            if (icon.Icon != (on ? busy : idle)) icon.Icon = on ? busy : idle;
+            icon.Text = on ? "Recording a call" : engine.Pipeline.SetupText is { Length: > 0 and < 60 } s ? s : "QuickSell Call Recorder, waiting for a call";
+        };
+        t.Start();
+        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => engine.Dispose();
+        engine.Start();
+        if (!engine.Pipeline.ModelReady && !Config.Testing) _ = Task.Run(async () =>
+        {
+            try { await engine.Pipeline.DownloadModel(default); }
+            catch (Exception e) { Log.Error("The transcript model could not be downloaded. Check the internet and press the button in Settings", e); }
+        });
+        if (!Config.S.Welcomed)
+        {
+            Config.S.Welcomed = true;
+            Config.Save();
+            if (!Config.Testing) Config.StartsWithWindows = true;
+            Settings();
+        }
+        else if (!quiet) Settings();
+    }
+
+    /* The same trouble is told once in ten minutes, not on every try. */
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> told = new();
+    void Say(string text)
+    {
+        if (told.TryGetValue(text, out var at) && DateTime.UtcNow - at < TimeSpan.FromMinutes(10)) return;
+        told[text] = DateTime.UtcNow;
+        try { window.BeginInvoke(() => icon.ShowBalloonTip(8000, "QuickSell Call Recorder", text, ToolTipIcon.None)); } catch (InvalidOperationException) { }
+    }
+
+    void OpenCrm() => Process.Start(new ProcessStartInfo($"{Config.CrmPage}#rec={Config.S.Port}-{Config.S.Token}") { UseShellExecute = true });
+
+    void Settings()
+    {
+        if (settings is not { IsDisposed: false }) { settings = new SettingsWindow(engine, OpenCrm); settings.Show(); }
+        if (settings.WindowState == FormWindowState.Minimized) settings.WindowState = FormWindowState.Normal;
+        settings.Activate();
+    }
+
+    void Quit()
+    {
+        if (engine.IsRecording && MessageBox.Show("A call is being recorded. Stop it, save it and quit?", "QuickSell Call Recorder", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        icon.Visible = false;
+        engine.Dispose();
+        ExitThread();
+    }
+}

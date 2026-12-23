@@ -1,0 +1,254 @@
+using System.Diagnostics;
+
+namespace QuickSell.Recorder.App;
+
+/// <summary>Watches for calls, records them and hands them on. Everything here runs on one thread of its own.</summary>
+sealed class Engine : Api.IHost, IDisposable
+{
+    public readonly Store Store = new(Config.Calls);
+    public readonly Pipeline Pipeline;
+    readonly Crm crm = new(() => (Config.S.Api, Config.Key));
+    readonly Session session = new();
+    readonly CancellationTokenSource quit = new();
+    readonly Queue<Action> asks = new();
+    readonly Thread thread;
+    LocalServer? server;
+    Recording? rec;
+    MicUse? call;
+    string address = "", browserAsked = "";
+    (string Phone, Lead Lead, DateTime At)? expected;
+    bool? summaries;
+    volatile string summarySetup = "";
+
+    /// <summary>What the small window shows.</summary>
+    public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, double Seconds, float You, float Them, string Warning, string Id);
+    public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, 0, 0, 0, "", "");
+    /// <summary>The id and length of a call that was just saved.</summary>
+    public event Action<string, double>? Saved;
+    /// <summary>Something the person should read, not an error.</summary>
+    public event Action<string>? Tell;
+
+    public Engine()
+    {
+        Pipeline = new Pipeline(Store, crm, () => new Summarizer(Config.S.Model), Config.Models);
+        session.StartRecording += Begin;
+        session.StopRecording += End;
+        session.NotRecorded += why => Log.Write("Not recorded: " + why);
+        thread = new Thread(Loop) { IsBackground = true, Name = "calls" };
+        thread.SetApartmentState(ApartmentState.MTA);
+    }
+
+    public void Start()
+    {
+        Pipeline.Resume();
+        _ = Task.Run(() => Pipeline.Run(quit.Token));
+        server = new LocalServer(Config.S.Port, Config.S.Token, Config.Origins, new Api(Store, Pipeline, this).Handle);
+        try { server.Start(quit.Token); }
+        catch (System.Net.Sockets.SocketException e) { Log.Error("The CRM cannot read the recordings because another program is in the way. Restart the computer", e); }
+        _ = Task.Run(AskCrm);
+        _ = Task.Run(WatchSummaries);
+        thread.Start();
+    }
+
+    /// <summary>Runs something on the call thread, so a button and a stopping call never meet.</summary>
+    void Do(Action a) { lock (asks) asks.Enqueue(a); }
+
+    void Loop()
+    {
+        MicWatch? watch = null;
+        while (!quit.IsCancellationRequested)
+        {
+            var clock = Stopwatch.StartNew();
+            try
+            {
+                watch ??= new MicWatch();
+                var uses = watch.Poll();
+                if (session.Phase == Phase.Idle) call = uses.FirstOrDefault(u => u.App != null);
+                /* While a call runs, only the same app keeps it going. */
+                var mic = call == null ? session.Phase == Phase.Idle ? null : uses.FirstOrDefault(u => u.App != null) : uses.FirstOrDefault(u => u.App?.Name == call.App?.Name);
+                if (session.Phase != Phase.Idle && call == null && mic != null) call = mic;
+                AskAboutBrowser(uses);
+                while (true)
+                {
+                    Action? a;
+                    lock (asks) if (!asks.TryDequeue(out a)) break;
+                    a();
+                }
+                var before = session.Phase;
+                session.Tick(DateTimeOffset.Now, mic != null, rec?.ThemTalking == true);
+                if (before == Phase.Idle && session.Phase == Phase.Looking) Noticed();
+                rec?.Look(mic?.DeviceId).GetAwaiter().GetResult();
+                Show();
+            }
+            catch (Exception e)
+            {
+                Log.Error("Listening for calls had a problem and is starting again", e);
+                watch?.Dispose();
+                watch = null;
+                quit.Token.WaitHandle.WaitOne(3000);
+            }
+            quit.Token.WaitHandle.WaitOne(Math.Max(20, 200 - (int)clock.ElapsedMilliseconds));
+        }
+        watch?.Dispose();
+    }
+
+    void Noticed()
+    {
+        address = "";
+        Log.Write($"{call?.App?.Name} call noticed");
+        if (expected is { } x && DateTime.UtcNow - x.At < TimeSpan.FromSeconds(90)) session.Know(x.Phone, [x.Lead]);
+        expected = null;
+    }
+
+    void AskAboutBrowser(List<MicUse> uses)
+    {
+        var b = uses.FirstOrDefault(u => u.Browser && u.App == null)?.Exe ?? "";
+        if (b != "" && b != browserAsked && session.Phase == Phase.Idle) Tell?.Invoke("Your browser opened the microphone. If this is a call you want to record, press Record now.");
+        browserAsked = b;
+    }
+
+    void Show()
+    {
+        if (address == "" && session.Leads.Count == 1) address = session.Leads[0].Full;
+        Now = new View(session.Phase, call?.App?.Name ?? "", session.Phone, session.Why, address, session.Leads, session.ConsentGiven != "", rec?.Seconds ?? 0, rec?.YouLevel ?? 0, rec?.ThemLevel ?? 0, rec?.Warning ?? "", rec?.Id ?? "");
+    }
+
+    void Begin()
+    {
+        var c = Store.New(call?.App?.Name ?? "");
+        try
+        {
+            rec = Recording.Start(Store, c.Id, call?.Root ?? 0, call?.DeviceId ?? "").GetAwaiter().GetResult();
+            Store.Update(c.Id, x => x.WholePc = rec.WholePc);
+            Log.Write($"Recording started ({c.Id})");
+        }
+        catch (Exception e)
+        {
+            rec = null;
+            Store.Delete(c.Id);
+            session.Failed();
+            Log.Error("This call could not be recorded. Check that a microphone is connected and allowed in Windows Settings, Privacy, Microphone", e);
+        }
+    }
+
+    void End(string why)
+    {
+        if (rec is not { } r) return;
+        rec = null;
+        r.Dispose();
+        var mine = Config.S.MyNumbers.Select(Consent.Digits).ToHashSet();
+        var phone = mine.Contains(Consent.Digits(session.Phone)) ? "" : session.Phone;
+        var c = Store.Update(r.Id, x =>
+        {
+            x.Seconds = r.Seconds;
+            x.Phone = phone;
+            x.Consent = session.ConsentGiven;
+            x.Leads = session.Leads;
+            /* The address box decides. Text that is not one of the leads stays as typed. */
+            var lead = session.Leads.FirstOrDefault(l => l.Full == address) ?? (address == "" && session.Leads.Count == 1 ? session.Leads[0] : null);
+            if (lead != null) 
+            {
+                (x.LeadId, x.Address, x.City, x.State, x.Name) = (lead.Id, lead.Address, lead.City, lead.State, lead.Name);
+                /* The number on a lead is the listing agent's. */
+                if (lead.Name != "") x.Who = "agent";
+            }
+            else x.Address = address;
+            x.Status = "transcript";
+        })!;
+        Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}");
+        Pipeline.Add(c.Id);
+        Saved?.Invoke(c.Id, c.Seconds);
+    }
+
+    /// <summary>While a call is open, asks the CRM who it is with.</summary>
+    async Task AskCrm()
+    {
+        var said = false;
+        while (!quit.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(session.Phase == Phase.Idle ? 250 : 1500, quit.Token);
+                if (session.Phase == Phase.Idle) { said = false; continue; }
+                if (!crm.Linked) continue;
+                if (await crm.Now() is { } c) Do(() => session.Know(c));
+            }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                if (!said) Log.Write("The CRM did not say who this call is with: " + e.Message);
+                said = true;
+            }
+        }
+    }
+
+    async Task WatchSummaries()
+    {
+        while (!quit.IsCancellationRequested)
+        {
+            if (summarySetup == "")
+            {
+                var was = summaries;
+                summaries = await new Summarizer(Config.S.Model).Ready();
+                if (summaries == null && Ollama.Exe is { } exe) { Ollama.Start(exe); }
+                if (summaries == true && was != true) foreach (var c in Store.All().Where(c => c.Status == "summary")) Pipeline.Add(c.Id, true);
+            }
+            try { await Task.Delay(TimeSpan.FromSeconds(summaries == true ? 60 : 15), quit.Token); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /* Buttons */
+    public void Agreed() => Do(session.Agreed);
+    public void Refuse() => Do(session.Refuse);
+    public void Told(bool yes) => Do(() => session.Told(yes));
+    public void SetAddress(string a) => Do(() => address = a);
+    public void StopNow() => Do(session.StopByHand);
+    public void RecordNow() => Do(() => { if (session.Phase == Phase.Idle) address = ""; session.RecordNow(DateTimeOffset.Now, call != null); });
+    public bool IsRecording => rec != null;
+    public bool Busy(string id) => rec?.Id == id;
+    public void Pair(string api, string key) => Config.Link(api, key);
+    public void Expect(string phone, Lead lead) => Do(() =>
+    {
+        expected = (phone, lead, DateTime.UtcNow);
+        if (session.Phase != Phase.Idle && session.Phone == "") session.Know(phone, [lead]);
+    });
+    public void ShowFile(string path) => Process.Start(new ProcessStartInfo("explorer.exe", File.Exists(path) ? $"/select,\"{path}\"" : $"\"{path}\"") { UseShellExecute = true });
+
+    public string Summaries => summarySetup != "" ? "setup" : summaries == true ? "ready" : summaries == false ? "model" : "missing";
+    public string SetupText => summarySetup != "" && Pipeline.SetupText == "" ? summarySetup : Pipeline.SetupText;
+    public bool Linked => crm.Linked;
+
+    public void SetUpSummaries()
+    {
+        if (summarySetup != "") return;
+        summarySetup = "Setting up the summaries";
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Ollama.Install(t => summarySetup = t, new Summarizer(Config.S.Model), quit.Token);
+                await Pipeline.SetUpSummaries(quit.Token);
+                summaries = true;
+                Log.Write("Summaries are ready");
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { Log.Error("The summaries could not be set up. Check the internet and press the button again. Recordings and transcripts still work", e); }
+            finally { summarySetup = ""; }
+        });
+    }
+
+    public object Status() => new
+    {
+        app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, phone = Now.Phone,
+    };
+
+    public void Dispose()
+    {
+        /* Saves a running recording first. */
+        using var done = new ManualResetEventSlim();
+        Do(() => { session.StopByHand(); done.Set(); });
+        if (thread.IsAlive) done.Wait(4000);
+        quit.Cancel();
+    }
+}

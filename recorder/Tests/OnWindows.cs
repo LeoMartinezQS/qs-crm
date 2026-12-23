@@ -1,0 +1,160 @@
+using System.Diagnostics;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+
+namespace QuickSell.Recorder.Tests;
+
+/// <summary>
+/// The real program on a real Windows, with a pretend Quo and a pretend sound card. Everything played goes into the
+/// microphone too, like a laptop without a headset, so this also tests the echo removal.
+/// </summary>
+static class OnWindows
+{
+    public static async Task<int> Run(string app, string quo, string voices, string pictures)
+    {
+        var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qs-recorder-test")).FullName;
+        Directory.CreateDirectory(pictures);
+        string you = Path.Combine(voices, "you.wav"), them = Path.Combine(voices, "them.wav");
+        /* The same pretend app under another name: a program that is not for calls. */
+        var other = Path.Combine(Path.GetDirectoryName(quo)!, "Discord.exe");
+        File.Copy(quo, other, true);
+        Process? p = null;
+        HttpClient? http = null;
+
+        async Task Open()
+        {
+            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home } })!;
+            for (var i = 0; i < 100; i++)
+            {
+                await Task.Delay(300);
+                var f = Path.Combine(home, "settings.json");
+                if (!File.Exists(f)) continue;
+                var s = JsonNode.Parse(File.ReadAllText(f))!;
+                http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{s["port"]}/"), Timeout = TimeSpan.FromSeconds(20) };
+                http.DefaultRequestHeaders.Add("X-Token", s["token"]!.ToString());
+                http.DefaultRequestHeaders.Add("Origin", "https://leomartinezqs.github.io");
+                try { if ((await http.GetAsync("status")).IsSuccessStatusCode) return; } catch (HttpRequestException) { }
+            }
+            throw new Exception("The program did not answer");
+        }
+        async Task<JsonNode> Status() => (await http!.GetFromJsonAsync<JsonNode>("status"))!;
+        async Task<JsonArray> Calls() => (await http!.GetFromJsonAsync<JsonNode>("calls"))!.AsArray();
+        async Task<bool> Until(Func<JsonNode, bool> ok, double seconds)
+        {
+            for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < seconds; await Task.Delay(200)) if (ok(await Status())) return true;
+            Console.WriteLine("      still: " + (await Status()).ToJsonString());
+            return false;
+        }
+        Task Expect(string phone, string state) => http!.PostAsync("expect", new StringContent(Json.To(new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state, name = "" })));
+        Process Go(string exe, params string[] a) => Process.Start(new ProcessStartInfo(exe, a) { UseShellExecute = false })!;
+        async Task<JsonNode?> Finished(string id, double seconds)
+        {
+            if (id == "") return null;
+            for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < seconds; await Task.Delay(1000))
+            {
+                var c = await http!.GetFromJsonAsync<JsonNode>("calls/" + id);
+                if (c!["error"] == null || c["status"] == null) return null;
+                if (c["status"]!.ToString() is "summary" or "done" or "nospeech" or "error") return c;
+            }
+            return null;
+        }
+        string Side(JsonNode? c, string who) => string.Join(" ", c?["lines"]?.AsArray().Where(l => l!["who"]!.ToString() == who).Select(l => l!["text"]!.ToString()) ?? []);
+        void Picture(string name) => Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command",
+            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('" + Path.Combine(pictures, name + ".png") + "')"]) { UseShellExecute = false })!.WaitForExit(15000);
+
+        await Open();
+        var length = Wav.Read(them).Length / 16000.0;
+        try
+        {
+            Console.WriteLine("\nA normal call, other program with the microphone open");
+            using (Go(other, "mic", "20"))
+            {
+                await Task.Delay(4000);
+                T.Eq((await Status())["phase"]!.ToString(), "idle", "Discord with the microphone open is not a call");
+                await Expect("3305550142", "OH");
+                using var call = Go(quo, "call", them, (length + 1).ToString("0"));
+                using var me = Go(other, "play", you, length.ToString("0"));
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 5), "the Quo call starts recording by itself");
+                await Task.Delay(9000);
+                Picture("recording");
+                var id = (await Status())["callId"]!.ToString();
+                call.WaitForExit();
+                var ended = Stopwatch.StartNew();
+                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "it stops by itself");
+                T.Is(ended.Elapsed.TotalSeconds is > 3 and < 9, $"about 5 seconds after the call ({ended.Elapsed.TotalSeconds:0.0})");
+                Picture("saved");
+                var c = await Finished(id, 120);
+                string t = Side(c, "them"), y = Side(c, "you");
+                Console.WriteLine("THEM: " + t + "\nYOU: " + y);
+                T.Eq((bool)c!["wholePc"]!, false, "only Quo's sound was recorded, not the whole computer");
+                T.Is(t.Contains("furnace") && t.Contains("2021") && t.Contains("January"), "their words are on their side");
+                T.Is(!t.Contains("roof?") && !t.Contains("Sample"), "your words are not on their side");
+                T.Is(y.Contains("roof") && y.Contains("offer"), "your words are on your side");
+                T.Is(!y.Contains("furnace") && !y.Contains("2021") && !y.Contains("replaced") && !y.Contains("said no"), "their echo is gone from your side");
+                T.Eq(c["address"]!.ToString(), "123 Sample Ave", "the lead from the CRM is on it");
+                var a = await http!.GetAsync($"calls/{id}/audio");
+                T.Is(a.IsSuccessStatusCode && a.Content.Headers.ContentLength > length * 60000, "the recording plays");
+            }
+
+            Console.WriteLine("\nA muted call");
+            await Expect("3305550142", "OH");
+            using (var call = Go(quo, "call", them, "26", "6"))
+            {
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 5), "it starts");
+                await Task.Delay(17000);
+                T.Eq((await Status())["phase"]!.ToString(), "recording", "it goes on after the microphone closed, while they talk");
+                call.WaitForExit();
+                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "and stops after the call");
+            }
+
+            Console.WriteLine("\nFlorida");
+            var before = (await Calls()).Count;
+            await Expect("9415550117", "FL");
+            using (var call = Go(quo, "call", them, "12"))
+            {
+                T.Is(await Until(s => s["phase"]!.ToString() == "asking", 5), "it waits for a yes");
+                await Task.Delay(3000);
+                Picture("ask-first");
+                T.Eq((await Calls()).Count, before, "nothing is recorded");
+                call.WaitForExit();
+                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "the window goes away");
+                T.Eq((await Calls()).Count, before, "still nothing");
+            }
+
+            Console.WriteLine("\nA missed call");
+            using (var call = Go(quo, "call", them, "3")) call.WaitForExit();
+            await Task.Delay(7000);
+            T.Eq((await Calls()).Count, before, "leaves nothing");
+
+            Console.WriteLine("\nRecord now with no call");
+            await http!.PostAsync("record", null);
+            T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["warning"]!.ToString().Contains("Everything you hear"), 5), "records the whole computer and says so");
+            Picture("record-now");
+            await Task.Delay(3000);
+            await http.PostAsync("stop", null);
+            T.Is(await Until(s => s["phase"]!.ToString() is "idle" or "finished", 5), "Stop stops");
+
+            Console.WriteLine("\nThe computer goes off during a call");
+            await Expect("3305550142", "OH");
+            using (var call = Go(quo, "call", them, "30"))
+            {
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 5), "it starts");
+                await Task.Delay(15000);
+                var id = (await Status())["callId"]!.ToString();
+                p!.Kill(true);
+                p.WaitForExit();
+                call.Kill(true);
+                await Open();
+                var c = await Finished(id, 120);
+                T.Is(c != null && (double)c["seconds"]! > 12, $"the recording is saved up to that moment ({c?["seconds"]} of 15 seconds)");
+                T.Is(Side(c, "them").Contains("January"), "and its transcript is written after the restart");
+            }
+
+            var n = (await Calls()).Count;
+            T.Is(n >= 4, $"{n} calls in the list");
+            Console.WriteLine("\nLog:\n" + File.ReadAllText(Path.Combine(home, "log.txt")));
+        }
+        finally { try { p?.Kill(true); } catch (InvalidOperationException) { } }
+        return T.Failed;
+    }
+}

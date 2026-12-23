@@ -1,0 +1,96 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Win32;
+
+namespace QuickSell.Recorder.App;
+
+/// <summary>A program whose calls are recorded.</summary>
+public sealed class CallApp
+{
+    public string Name { get; set; } = "";
+    /// <summary>Program names without .exe. Helpers started by them count too.</summary>
+    public List<string> Exe { get; set; } = new();
+    /// <summary>Words in the title of a browser tab that show it is this app.</summary>
+    public List<string> Tab { get; set; } = new();
+}
+
+public sealed class Settings
+{
+    public List<CallApp> Apps { get; set; } = [new() { Name = "Quo", Exe = ["Quo", "OpenPhone"], Tab = ["my.quo.com", "Quo |", "| Quo", "OpenPhone"] }];
+    public List<string> MyNumbers { get; set; } = new();
+    public string Api { get; set; } = "";
+    /// <summary>The CRM key, readable only by this Windows user.</summary>
+    public string LockedKey { get; set; } = "";
+    public string Token { get; set; } = "";
+    public string Model { get; set; } = Config.DefaultModel;
+    public int Port { get; set; } = 47823;
+    public bool Welcomed { get; set; }
+}
+
+public static class Config
+{
+    public const string DefaultModel = "qwen3.5:4b";
+    public const string CrmPage = "https://leomartinezqs.github.io/qs-crm/";
+    public static readonly string[] Origins = ["https://leomartinezqs.github.io"];
+
+    /* Tests use their own folder, so they never touch the user's calls. */
+    static readonly string? test = Environment.GetEnvironmentVariable("QS_RECORDER_HOME");
+    public static bool Testing => test != null;
+    public static readonly string Folder = test ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickSell Call Recorder");
+    /// <summary>Not Documents: Windows often copies Documents to OneDrive, and the recordings must stay on this computer.</summary>
+    public static readonly string Calls = test != null ? Path.Combine(test, "calls") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "QuickSell Calls");
+    public static readonly string Models = Path.Combine(Folder, "model");
+    public static readonly string LogFile = Path.Combine(Folder, "log.txt");
+    static readonly string file = Path.Combine(Folder, "settings.json");
+    static readonly object gate = new();
+
+    public static Settings S { get; private set; } = new();
+    static string key = "";
+    public static string Key { get { lock (gate) return key; } }
+
+    public static void Load()
+    {
+        Directory.CreateDirectory(Folder);
+        try { if (File.Exists(file)) S = Json.From<Settings>(File.ReadAllText(file)) ?? new(); }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { Log.Error("The settings could not be read, so the normal ones are used", e); }
+        if (S.LockedKey != "")
+        {
+            try { key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(S.LockedKey), null, DataProtectionScope.CurrentUser)); }
+            catch (Exception e) when (e is CryptographicException or FormatException) { Log.Error("The CRM has to be connected again. Press Open CRM", e); }
+        }
+        if (S.Token == "") { S.Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant(); Save(); }
+    }
+
+    public static void Save()
+    {
+        lock (gate)
+        {
+            File.WriteAllText(file + ".new", Json.To(S));
+            File.Move(file + ".new", file, true);
+        }
+    }
+
+    public static void Link(string api, string k)
+    {
+        lock (gate)
+        {
+            if (S.Api == api && key == k) return;
+            S.Api = api;
+            key = k;
+            S.LockedKey = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(k), null, DataProtectionScope.CurrentUser));
+        }
+        Save();
+        Log.Write("Connected to the CRM");
+    }
+
+    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "QuickSell Call Recorder";
+    public static bool StartsWithWindows
+    {
+        get { using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue(RunName) != null; }
+        set
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(Run);
+            if (value) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --started-by-windows"); else k.DeleteValue(RunName, false);
+        }
+    }
+}

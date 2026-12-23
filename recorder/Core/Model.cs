@@ -1,0 +1,82 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace QuickSell.Recorder;
+
+public sealed class Line
+{
+    public double T { get; set; }
+    public double End { get; set; }
+    /// <summary>"you" or "them".</summary>
+    public string Who { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
+public sealed class Fact
+{
+    public string Text { get; set; } = "";
+    /// <summary>Second of the transcript line that says it.</summary>
+    public double T { get; set; }
+}
+
+public sealed class Lead
+{
+    public string Id { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string City { get; set; } = "";
+    public string State { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Full => string.Join(", ", new[] { Address, City, State }.Where(s => s != ""));
+}
+
+/// <summary>One call. Saved as call.json next to its sound files, on this computer only.</summary>
+public sealed class CallRecord
+{
+    public string Id { get; set; } = "";
+    public DateTimeOffset StartedAt { get; set; }
+    public double Seconds { get; set; }
+    public string App { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string LeadId { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string City { get; set; } = "";
+    public string State { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>"agent", "seller" or "" when it was not clear.</summary>
+    public string Who { get; set; } = "";
+    /// <summary>"agreed" = they said yes before it started, "told" = the box was ticked, "" = neither.</summary>
+    public string Consent { get; set; } = "";
+    /// <summary>recording, waiting, transcript, summary, done, nospeech or error.</summary>
+    public string Status { get; set; } = "recording";
+    public int Progress { get; set; }
+    public string Error { get; set; } = "";
+    /// <summary>True when only the sound of the whole computer could be recorded.</summary>
+    public bool WholePc { get; set; }
+    public List<Lead> Leads { get; set; } = new();
+    public List<Line> Lines { get; set; } = new();
+    public string Main { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Next { get; set; } = "";
+    /// <summary>"hot", "followup" or "".</summary>
+    public string Label { get; set; } = "";
+    public List<Fact> Facts { get; set; } = new();
+    /// <summary>Summary was changed by hand, so it is never written over by itself.</summary>
+    public bool Edited { get; set; }
+    /// <summary>"" = not in the CRM yet, "waiting", "added" or "deleted".</summary>
+    public string Crm { get; set; } = "";
+    /// <summary>The CRM still has to be told about the latest version.</summary>
+    public bool CrmPending { get; set; }
+}
+
+public static class Json
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+    public static string To(object o) => JsonSerializer.Serialize(o, Options);
+    public static T? From<T>(string s) => JsonSerializer.Deserialize<T>(s, Options);
+}

@@ -1,0 +1,31 @@
+namespace QuickSell.Recorder.Tests;
+
+static class Summaries
+{
+    static List<Line> L((string Who, string Text)[] c) => c.Select((x, i) => new Line { T = i * 5, End = i * 5 + 4, Who = x.Who, Text = x.Text }).ToList();
+
+    public static async Task<int> Run(string model)
+    {
+        var s = new Summarizer(model);
+        if (await s.Ready() != true) { var last = -1; await s.Pull(p => { if (p / 25 != last) Console.WriteLine($"downloading {p}%"); last = p / 25; }); }
+        async Task<CallRecord> Do(string what, (string, string)[] call, string who = "", string name = "")
+        {
+            var c = new CallRecord { Lines = L(call), Who = who, Name = name };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var raw = await s.Ask(c.Lines, Summarizer.Known(c));
+            Summarizer.Apply(c, raw);
+            Console.WriteLine($"\n--- {what} ({clock.Elapsed.TotalSeconds:0} s)\nraw: {Json.To(raw)}\nkept: name={c.Name} who={c.Who} address={c.Address} city={c.City} label={c.Label}\nmain: {c.Main}\nsummary: {c.Summary}\nnext: {c.Next}\nfacts: {string.Join("; ", c.Facts.Select(f => $"{f.Text} @{f.T}"))}");
+            return c;
+        }
+        var a = await Do("agent, wants an offer", Speech.Call, "agent", "Pat Example");
+        T.Is(a.Summary.Length > 40 && a.Next.Contains("offer", StringComparison.OrdinalIgnoreCase), "summary and next step");
+        T.Is(a.Facts.Count >= 2 && a.Facts.All(f => f.Text.Contains("furnace", StringComparison.OrdinalIgnoreCase) ? f.T == 35 : !f.Text.Contains("roof", StringComparison.OrdinalIgnoreCase) || f.T == 25), "facts point to the right line");
+        T.Is(a.Label != "", "worth following up");
+        var b = await Do("already sold", [("you", "Hi, is the house on Oak Street still available?"), ("them", "No, sorry, it closed last week. You can take it off your list."), ("you", "Okay, thank you."), ("them", "Bye now.")]);
+        T.Eq((b.Name, b.Facts.Any(f => f.Text.Contains('$'))), ("", false), "nothing invented on a short call"); T.Eq(b.Label, "", "not a lead");
+        var o = await Do("owner, price in words", [("you", "Hi, are you the owner of 45 Maple Drive in Akron?"), ("them", "Yes, I own it. My name is Dana."), ("you", "Would you think about selling it?"), ("them", "Maybe. I would want at least a hundred and twenty five thousand for it. I still owe about forty thousand to the bank."), ("you", "Does it need any work?"), ("them", "The kitchen is old, and the basement gets wet when it rains."), ("you", "When would you like to sell?"), ("them", "Not before summer. Call me back in May."), ("you", "I will. Thanks, Dana.")]);
+        T.Eq((o.Name, o.Who), ("Dana", "seller"), "owner"); T.Is(o.Address.Contains("45 Maple"), "address said on the call"); T.Is(o.Next.Contains("May"), "next step"); T.Eq(o.Label, "followup", "follow up");
+        T.Is((o.Main + ". " + o.Summary + ". " + string.Join(". ", o.Facts.Select(f => f.Text))).Split('.').Where(x => x.Contains("before summer", StringComparison.OrdinalIgnoreCase)).All(x => x.Contains("not", StringComparison.OrdinalIgnoreCase) || x.Contains("n't")), "\"not before summer\" keeps its meaning");
+        return T.Failed;
+    }
+}
