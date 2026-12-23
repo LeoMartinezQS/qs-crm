@@ -418,7 +418,7 @@
   }
   function price0(L) { return +L['List Price'] || Infinity; }
   /* Louisville has no open map, but the county clerk prints every unpaid bill before the yearly sale */
-  var LISTED = { 'KY|Jefferson': function (L) { var a = parseAddr(L.Address); return !a || /\b(apt|unit|ste|#)\b|#/i.test(L.Address) ? Promise.resolve(null) : file('ky/back').then(function (f) { if (!f.y) throw new Error('no list'); return { y: f.y, owed: f.d.filter(function (r) { return !/ (apt|unit|trlr|lot|ste)\b/i.test(r[0]) && sameAddr(a, parseAddr(r[0])); }).reduce(function (s, r) { return s + r[1]; }, 0) }; }); } };
+  var LISTED = { 'KY|Jefferson': function (L) { var a = parseAddr(L.Address); return !a || /\b(apt|unit|ste|#)\b|#/i.test(L.Address) ? Promise.resolve(null) : file('ky/back').then(function (f) { if (!f.y) { delete FILES['ky/back']; throw new Error('no list'); } return { y: f.y, owed: f.d.filter(function (r) { return !/ (apt|unit|trlr|lot|ste)\b/i.test(r[0]) && sameAddr(a, parseAddr(r[0])); }).reduce(function (s, r) { return s + r[1]; }, 0) }; }); } };
   /* Reads the county record again, right now, and tests the figure a second way. Resolves to { tax, ins, rows, level }.
      level: ok = two checks agree, one = one official source, bad = they disagree, est = no official record. */
   function recheck(L) {
