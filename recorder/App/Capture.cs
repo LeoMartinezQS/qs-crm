@@ -18,11 +18,21 @@ sealed class Side : IDisposable
     float[] mono = [];
     volatile float level;
     long loudAt;
-    volatile bool closing, broken;
+    volatile bool closing, broken, keep;
+    readonly Func<bool>? hush;
     public bool Broken => broken;
     public string? Trouble { get; private set; }
 
-    public Side(string path, string name, long zero, Func<Task<WasapiRecorder>> open) { file = new SideWriter(path); (this.name, this.zero, this.open) = (name, zero, open); }
+    public Side(string path, string name, long zero, Func<Task<WasapiRecorder>> open, bool keep = true, Func<bool>? hush = null)
+    {
+        file = new SideWriter(path);
+        (this.name, this.zero, this.open, this.keep, this.hush) = (name, zero, open, keep, hush);
+    }
+
+    /// <summary>False = only how loud it is gets looked at. No sound is written anywhere.</summary>
+    public bool Keep { get => keep; set => keep = value; }
+    /// <summary>True while there is sound on this side, and a moment after.</summary>
+    public bool Loud => Stopwatch.GetElapsedTime(Interlocked.Read(ref talkedAt)).TotalSeconds < 0.4;
 
     /// <summary>How loud it is now, 0 to 1, for the bar in the recording window.</summary>
     public float Level => Stopwatch.GetElapsedTime(Interlocked.Read(ref loudAt)).TotalSeconds > 0.3 ? 0 : level;
@@ -67,7 +77,9 @@ sealed class Side : IDisposable
         /* Windows says when the sound was heard (in 100 ns). That keeps both sides in step. */
         var now = Stopwatch.GetElapsedTime(zero).TotalSeconds;
         var heard = (qpc - zero * (10_000_000.0 / Stopwatch.Frequency)) / 1e7 + n / 48000.0;
-        file.Write(d.Process(mono.AsSpan(0, n)), Math.Abs(heard - now) < 1 ? heard : now);
+        if (hush?.Invoke() == true) Array.Clear(mono, 0, n);
+        var pcm = d.Process(mono.AsSpan(0, n));
+        if (keep) file.Write(pcm, Math.Abs(heard - now) < 1 ? heard : now);
         level = Math.Max(peak, level * 0.7f);
         var t = Stopwatch.GetTimestamp();
         Interlocked.Exchange(ref loudAt, t);
@@ -96,6 +108,19 @@ sealed class Side : IDisposable
     public static Task<WasapiRecorder> App(uint pid) =>
         new WasapiRecorderBuilder().WithProcessLoopback(pid, ProcessLoopbackMode.IncludeTargetProcessTree).WithFormat(Format).WithBufferLength(200).BuildAsync();
 
+    /// <summary>True when both this microphone and the sound go through a headset, so the other person cannot be heard in the microphone.</summary>
+    public static bool Headset(string deviceId)
+    {
+        static bool Is(MMDevice d) => d.Properties.Contains(PropertyKeys.PKEY_AudioEndpoint_FormFactor) && Convert.ToInt32(d.Properties[PropertyKeys.PKEY_AudioEndpoint_FormFactor].Value) is 3 or 4 or 5;
+        try
+        {
+            using var all = new MMDeviceEnumerator();
+            return Is(deviceId != "" ? all.GetDevice(deviceId) : all.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications))
+                && Is(all.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications)) && Is(all.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia));
+        }
+        catch (COMException) { return false; }
+    }
+
     public static Task<WasapiRecorder> WholePc()
     {
         using var all = new MMDeviceEnumerator();
@@ -103,15 +128,19 @@ sealed class Side : IDisposable
     }
 }
 
-/// <summary>Both sides of one call.</summary>
+/// <summary>
+/// One call. Starts with your side only. Until AddThem their sound is only used to see if somebody talks: it is never
+/// written down, and without a headset your microphone is written as silence while they talk, because it hears them too.
+/// </summary>
 sealed class Recording : IDisposable
 {
     readonly long zero = Stopwatch.GetTimestamp();
     readonly Side you;
-    Side them;
+    volatile Side them;
     readonly Func<Side> wholePc;
     string mic;
-    DateTime youRetry, themRetry;
+    DateTime youRetry, themRetry, headsetAt;
+    volatile bool both, headset;
     public string Id { get; }
     public bool WholePc { get; private set; }
     /// <summary>What is wrong, in plain words. Empty when all is well.</summary>
@@ -125,10 +154,11 @@ sealed class Recording : IDisposable
     {
         Id = id;
         mic = deviceId;
-        you = new Side(store.You(id), "your microphone", zero, () => Side.Mic(mic));
-        wholePc = () => new Side(store.Them(id), "the other person", zero, Side.WholePc);
+        headset = Side.Headset(mic);
+        you = new Side(store.You(id), "your microphone", zero, () => Side.Mic(mic), hush: () => !both && !headset && them!.Loud);
+        wholePc = () => new Side(store.Them(id), "the other person", zero, Side.WholePc, both);
         WholePc = pid == 0;
-        them = WholePc ? wholePc() : new Side(store.Them(id), "the other person", zero, () => Side.App(pid));
+        them = WholePc ? wholePc() : new Side(store.Them(id), "the other person", zero, () => Side.App(pid), false);
     }
 
     /// <param name="pid">The calling app. 0 = no app known, so the sound of the whole computer is used.</param>
@@ -145,23 +175,35 @@ sealed class Recording : IDisposable
             try { await r.them.Start(); } catch { r.Dispose(); throw; }
         }
         catch { r.Dispose(); throw; }
-        if (r.WholePc) r.Warning = "Everything you hear on this computer is being recorded. Close music and videos.";
         try { await r.you.Start(); } catch { r.Dispose(); throw; }
         return r;
     }
+
+    /// <summary>They agreed, or nobody has to be asked: from now on their side is kept too.</summary>
+    public void AddThem()
+    {
+        both = them.Keep = true;
+        if (Warning == "") Warning = Normal;
+    }
+
+    /// <summary>They said no. What was recorded while they agreed stays.</summary>
+    public void DropThem() => both = them.Keep = false;
+
+    string Normal => WholePc && both ? "Everything you hear on this computer is being recorded. Close music and videos." : "";
 
     /// <summary>Called a few times a second. Opens a side again when it dropped or when the app moved to another microphone.</summary>
     public async Task Look(string? deviceId)
     {
         var moved = !string.IsNullOrEmpty(deviceId) && deviceId != mic;
         if (moved) { mic = deviceId!; youRetry = default; Log.Write("The call moved to another microphone. Following it"); }
+        if (!both && (moved || DateTime.UtcNow > headsetAt)) { headset = Side.Headset(mic); headsetAt = DateTime.UtcNow.AddSeconds(2); }
         if ((you.Broken || moved) && DateTime.UtcNow > youRetry) youRetry = await Again(you, "Your microphone stopped. Trying to open it again.");
         if (them.Broken && DateTime.UtcNow > themRetry) themRetry = await Again(them, "The other person's sound stopped. Trying to open it again.");
     }
 
     async Task<DateTime> Again(Side s, string plain)
     {
-        try { await s.Restart(); Warning = WholePc ? "Everything you hear on this computer is being recorded. Close music and videos." : ""; }
+        try { await s.Restart(); Warning = Normal; }
         catch (Exception e)
         {
             if (Warning != plain) Log.Error(plain, e);

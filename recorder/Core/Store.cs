@@ -26,11 +26,11 @@ public sealed class Store
         }
     }
 
-    public CallRecord New(string app)
+    public CallRecord New(string app, DateTimeOffset? at = null)
     {
         lock (gate)
         {
-            var now = DateTimeOffset.Now;
+            var now = at ?? DateTimeOffset.Now;
             var id = now.ToString("yyyyMMdd-HHmmss");
             for (var n = 2; Directory.Exists(Path.Combine(Folder, id)); n++) id = now.ToString("yyyyMMdd-HHmmss") + "-" + n;
             Directory.CreateDirectory(Path.Combine(Folder, id));
@@ -78,17 +78,22 @@ public sealed class Store
         lock (gate)
             return Json.To(calls.Values.OrderByDescending(c => c.StartedAt).Select(c => new
             {
-                c.Id, c.StartedAt, c.Seconds, c.App, c.Phone, c.LeadId, c.Address, c.City, c.State, c.Name, c.Who, c.Consent, c.Status, c.Progress, c.Error, c.WholePc, c.Leads,
+                c.Id, c.StartedAt, c.Seconds, c.App, c.Phone, c.LeadId, c.Address, c.City, c.State, c.Name, c.Who, c.Consent, c.Status, c.Progress, c.Error, c.WholePc, c.Leads, c.Note, c.QuoId, c.Mine, c.Direction, c.Coverage, c.Checked,
+                File = File.Exists(Both(c.Id)) ? Both(c.Id) : "",
                 c.Main, c.Summary, c.Next, c.Label, c.Facts, c.Crm,
             }).ToList());
     }
 
+    /// <summary>Deletes the sound, the transcript and the summary. That there was a call stays in the call log.</summary>
     public void Delete(string id)
     {
         lock (gate)
         {
-            if (!calls.Remove(id)) return;
-            Directory.Delete(Path.Combine(Folder, id), true);
+            if (!calls.TryGetValue(id, out var c)) return;
+            foreach (var f in Directory.GetFiles(Path.Combine(Folder, id)).Where(f => Path.GetFileName(f) != "call.json")) File.Delete(f);
+            var n = new CallRecord { Id = id, StartedAt = c.StartedAt, Seconds = c.Seconds, App = c.App, Phone = c.Phone, Mine = c.Mine, Direction = c.Direction, QuoId = c.QuoId, Consent = c.Consent, LeadId = c.LeadId, Address = c.Address, City = c.City, State = c.State, Name = c.Name, Who = c.Who, Status = "deleted", Crm = c.Crm };
+            calls[id] = n;
+            Write(n);
         }
         Changed?.Invoke();
     }

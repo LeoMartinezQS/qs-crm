@@ -62,6 +62,10 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             store.Update(id, c => c.Status = "transcript");
         }
         float[] a = Wav.Read(you), b = Wav.Read(them);
+        var one = store.Get(id)?.Consent == Session.YourSide;
+        var quiet = seconds < 5 ? "" : a.All(x => x == 0) && !one ? "Your side has no sound. Check the microphone." : b.All(x => x == 0) && !one ? "Their side has no sound." : "";
+        if (quiet != "") Log.Write($"Call {id}: {quiet}");
+        store.Update(id, c => c.Note = quiet == "" ? c.Note : quiet);
         var leak = Echo.Leak(a, b);
         if (leak > 0.3)
         {
@@ -89,7 +93,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         var c = store.Get(id)!;
         if (c.Lines.Count == 0) return;
         /* A voicemail or a wrong number has nothing to sum up. */
-        if (c.Lines.Where(l => l.Who == "them").Sum(l => l.Text.Split(' ').Length) < 8)
+        if (c.Lines.Where(l => l.Who == (c.Consent == Session.YourSide ? "you" : "them")).Sum(l => l.Text.Split(' ').Length) < 8)
         {
             store.Update(id, x => { x.Status = "done"; x.Error = "Too short for a summary."; });
             return;
@@ -103,7 +107,17 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         }
         try
         {
-            var raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
+            Summarizer.Raw raw;
+            for (var again = 0; ; again++)
+            {
+                /* When memory is full Ollama can fail once and work a minute later. */
+                try { raw = await s.Ask(c.Lines, Summarizer.Known(c), stop); break; }
+                catch (Exception e) when (again < 2 && e is (HttpRequestException or InvalidOperationException))
+                {
+                    Log.Write($"Call {id}: the summary did not work, trying again in a minute ({e.Message})");
+                    await Task.Delay(TimeSpan.FromMinutes(1), stop);
+                }
+            }
             store.Update(id, x =>
             {
                 if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Edited = false; }

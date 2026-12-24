@@ -4,19 +4,29 @@ using QuickSell.Recorder.App;
 
 static class Program
 {
+    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int RegisterApplicationRestart(string arguments, int flags);
+
     [STAThread]
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
         using var only = new Mutex(true, @"Local\QuickSellCallRecorder" + (Config.Testing ? "Test" : ""), out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\QuickSellCallRecorderShow" + (Config.Testing ? "Test" : ""));
+        if (!first && args.Contains("--again")) try { first = only.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
         if (!first) { wake.Set(); return; }
         Log.Open(Config.LogFile);
         Config.Load();
         Log.Write("Started");
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Error("Something went wrong in a window. Recording is not affected", e.Exception);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("STOPPED " + e.ExceptionObject);
+        /* If the program ever stops by a mistake it opens again by itself, but not over and over. */
+        var since = Stopwatch.StartNew();
+        if (!Config.Testing) RegisterApplicationRestart("--started-by-windows --again", 0);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Log.Write("STOPPED " + e.ExceptionObject);
+            if (since.Elapsed.TotalSeconds > 30) Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--started-by-windows --again") { UseShellExecute = false });
+        };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Write("ERROR " + e.Exception); e.SetObserved(); };
         using var tray = new Tray(wake, args.Contains("--started-by-windows"));
         Application.Run(tray);
@@ -52,7 +62,8 @@ sealed class Tray : ApplicationContext
         {
             if (wake.WaitOne(0)) Settings();
             var on = engine.IsRecording;
-            record.Text = on ? "Stop recording" : "Record now";
+            record.Enabled = !on || engine.MayStop;
+            record.Text = on && !engine.MayStop ? "Recording, until the call ends" : on ? "Stop recording" : "Record now";
             if (icon.Icon != (on ? busy : idle)) icon.Icon = on ? busy : idle;
             icon.Text = on ? "Recording a call" : engine.Pipeline.SetupText is { Length: > 0 and < 60 } s ? s : "QuickSell Call Recorder, waiting for a call";
         };

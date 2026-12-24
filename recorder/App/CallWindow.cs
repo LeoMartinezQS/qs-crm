@@ -6,14 +6,14 @@ sealed class CallWindow : Form
     readonly Engine engine;
     readonly int w;
     readonly TableLayoutPanel body = new() { ColumnCount = 1, BackColor = Color.White };
-    readonly Label title, line, warning, time = Look.Words("0:00", 200, font: Look.Big);
+    readonly Label title, line, why, warning, time = Look.Words("0:00", 200, font: Look.Big);
     readonly TableLayoutPanel levels = new() { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 0, 0, 10) };
     readonly LevelBar you = new(), them = new();
     readonly ComboBox address = new() { DropDownStyle = ComboBoxStyle.DropDown, Font = Look.Font, Margin = new Padding(0, 0, 0, 10), FlatStyle = FlatStyle.System };
     readonly CheckBox told = new() { Text = "I told them I'm recording", AutoSize = true, Font = Look.Font, Margin = new Padding(0, 0, 0, 2) };
     readonly Button stop, yes, no, open;
-    readonly FlowLayoutPanel ask = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
     Phase shown = Phase.Idle;
+    bool only, agreed;
     bool filling;
     DateTime hideAt = DateTime.MaxValue;
 
@@ -31,14 +31,16 @@ sealed class CallWindow : Form
         StartPosition = FormStartPosition.Manual;
         title = Look.Words("", w, font: Look.Bold);
         line = Look.Words("\"" + Consent.Line + "\"", w, Look.Soft);
+        why = Look.Words("", w, Look.Soft);
         warning = Look.Words("", w, Color.FromArgb(0xA1, 0x2A, 0x1A));
         time.Margin = new Padding(-4, 0, 0, 6);
         stop = Look.Button("Stop recording", engine.StopNow);
-        yes = Look.Button("They said yes", engine.Agreed, true);
-        no = Look.Button("Don't record", engine.Refuse);
+        yes = Look.Button("They said yes", engine.Agreed);
+        no = Look.Button("They said no", engine.Refused);
         open = Look.Button("Open in CRM", () => { hideAt = DateTime.MinValue; openCrm(); });
-        stop.Anchor = open.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        stop.Anchor = yes.Anchor = no.Anchor = open.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         stop.Margin = open.Margin = Padding.Empty;
+        yes.Margin = no.Margin = new Padding(0, 0, 0, 8);
         address.Width = w;
         foreach (var (name, bar) in new[] { ("You", you), ("Agent", them) })
         {
@@ -48,10 +50,9 @@ sealed class CallWindow : Form
             bar.Anchor = AnchorStyles.Left;
             levels.Controls.Add(bar);
         }
-        ask.Controls.AddRange(yes, no);
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, w));
         body.Padding = new Padding(LogicalToDeviceUnits(14));
-        body.Controls.AddRange(title, time, levels, line, address, told, warning, ask, stop, open);
+        body.Controls.AddRange(title, time, levels, why, line, address, told, warning, yes, no, stop, open);
         Controls.Add(body);
         address.TextChanged += (_, _) => { if (!filling) engine.SetAddress(address.Text.Trim()); };
         told.Click += (_, _) => engine.Told(told.Checked);
@@ -63,32 +64,32 @@ sealed class CallWindow : Form
     }
 
     protected override bool ShowWithoutActivation => true;
+
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x8 | 0x80; return p; } }
 
     void Draw(Engine.View v)
     {
         if (hideAt != DateTime.MaxValue)
         {
-            if (v.Phase is Phase.Asking or Phase.Recording) hideAt = DateTime.MaxValue;
+            if (v.Phase == Phase.Recording) hideAt = DateTime.MaxValue;
             else if (DateTime.UtcNow > hideAt) { hideAt = DateTime.MaxValue; Hide(); }
             else return;
         }
-        if (v.Phase is not (Phase.Asking or Phase.Recording)) { if (Visible) Hide(); shown = v.Phase; return; }
-        var asking = v.Phase == Phase.Asking;
-        if (v.Phase != shown || !Visible)
+        if (v.Phase != Phase.Recording) { if (Visible) Hide(); shown = v.Phase; return; }
+        if (v.Phase != shown || v.OnlyYou != only || v.Agreed != agreed || !Visible)
         {
-            if (shown is not (Phase.Asking or Phase.Recording)) { filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
+            if (shown != Phase.Recording) { filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
             shown = v.Phase;
-            Parts(asking ? [title, line, address, ask] : [title, time, levels, address, told, line, stop]);
-            line.ForeColor = asking ? Look.Text : Look.Soft;
+            (only, agreed) = (v.OnlyYou, v.Agreed);
+            Control[] end = v.ByButton ? [stop] : [];
+            Parts(only ? [title, time, levels, why, address, yes, .. end] : agreed ? [time, levels, address, no, .. end] : [time, levels, address, told, line, .. end]);
         }
         var who = v.Phone != "" ? ", " + Consent.Pretty(v.Phone) : "";
         var app = v.App == "" ? "Call" : v.App + " call";
-        Text = asking ? app + who : "Recording " + (v.App == "" ? "" : app) + who;
-        Put(title, asking ? "Not recording. " + v.Why : v.App == "" ? "Recording" : "Recording " + app);
+        Text = "Recording " + (v.App == "" ? "" : app) + who;
+        if (only) { Put(title, "Recording your side"); Put(why, v.Why); }
         var t = TimeSpan.FromSeconds(v.Seconds);
         Put(time, t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss"));
-        title.Visible = asking;
         (you.Value, them.Value) = (v.You, v.Them);
         Put(warning, v.Warning);
         if (warning.Visible != (v.Warning != "")) { warning.Visible = v.Warning != ""; }
@@ -111,6 +112,7 @@ sealed class CallWindow : Form
         Put(title, $"Saved, {(int)t.TotalMinutes}:{t.Seconds:00}. The transcript is being written.");
         Parts([title, open]);
         shown = Phase.Idle;
+       
         hideAt = DateTime.UtcNow.AddSeconds(8);
         if (!Visible) Show();
         Place();

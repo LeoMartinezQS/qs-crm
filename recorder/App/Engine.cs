@@ -8,7 +8,7 @@ sealed class Engine : Api.IHost, IDisposable
     public readonly Store Store = new(Config.Calls);
     public readonly Pipeline Pipeline;
     readonly Crm crm = new(() => (Config.S.Api, Config.Key));
-    readonly Session session = new();
+    readonly Session session = new() { AgreedBefore = p => Config.S.Agreed.ContainsKey(Consent.Digits(p)) };
     readonly CancellationTokenSource quit = new();
     readonly Queue<Action> asks = new();
     readonly Thread thread;
@@ -16,13 +16,18 @@ sealed class Engine : Api.IHost, IDisposable
     Recording? rec;
     MicUse? call;
     string address = "", browserAsked = "";
+    /* The call being recorded. It keeps its place in the log also when the sound cannot be opened. */
+    string open = "";
+    DateTime retryAt;
+    readonly DateTimeOffset running = DateTimeOffset.Now;
+    volatile bool logSoon = true;
     (string Phone, Lead Lead, DateTime At)? expected;
     bool? summaries;
     volatile string summarySetup = "";
 
     /// <summary>What the small window shows.</summary>
-    public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, double Seconds, float You, float Them, string Warning, string Id);
-    public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, 0, 0, 0, "", "");
+    public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, bool OnlyYou, bool ByButton, bool Agreed, double Seconds, float You, float Them, string Warning, string Id);
+    public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, false, false, false, 0, 0, 0, "", "");
     /// <summary>The id and length of a call that was just saved.</summary>
     public event Action<string, double>? Saved;
     /// <summary>Something the person should read, not an error.</summary>
@@ -33,7 +38,8 @@ sealed class Engine : Api.IHost, IDisposable
         Pipeline = new Pipeline(Store, crm, () => new Summarizer(Config.S.Model), Config.Models);
         session.StartRecording += Begin;
         session.StopRecording += End;
-        session.NotRecorded += why => Log.Write("Not recorded: " + why);
+        session.AddThem += () => { rec?.AddThem(); Store.Update(open, x => { x.Consent = session.ConsentGiven; if (x.ThemFrom < 0) x.ThemFrom = rec?.Seconds ?? 0; }); Log.Write("Their side is recorded too"); };
+        session.DropThem += () => { rec?.DropThem(); Store.Update(open, x => x.Consent = Session.YourSide); if (session.No) Forget(session.Phone); Log.Write("Only your side is recorded from here. " + session.Why); };
         thread = new Thread(Loop) { IsBackground = true, Name = "calls" };
         thread.SetApartmentState(ApartmentState.MTA);
     }
@@ -47,6 +53,7 @@ sealed class Engine : Api.IHost, IDisposable
         catch (System.Net.Sockets.SocketException e) { Log.Error("The CRM cannot read the recordings because another program is in the way. Restart the computer", e); }
         _ = Task.Run(AskCrm);
         _ = Task.Run(WatchSummaries);
+        _ = Task.Run(KeepLog);
         thread.Start();
     }
 
@@ -76,7 +83,8 @@ sealed class Engine : Api.IHost, IDisposable
                 }
                 var before = session.Phase;
                 session.Tick(DateTimeOffset.Now, mic != null, rec?.ThemTalking == true);
-                if (before == Phase.Idle && session.Phase == Phase.Looking) Noticed();
+                if (before == Phase.Idle && session.Phase == Phase.Recording) Noticed();
+                if (session.Phase == Phase.Recording && rec == null && DateTime.UtcNow > retryAt) Begin();
                 rec?.Look(mic?.DeviceId).GetAwaiter().GetResult();
                 Show();
             }
@@ -110,37 +118,52 @@ sealed class Engine : Api.IHost, IDisposable
     void Show()
     {
         if (address == "" && session.Leads.Count == 1) address = session.Leads[0].Full;
-        Now = new View(session.Phase, call?.App?.Name ?? "", session.Phone, session.Why, address, session.Leads, session.ConsentGiven != "", rec?.Seconds ?? 0, rec?.YouLevel ?? 0, rec?.ThemLevel ?? 0, rec?.Warning ?? "", rec?.Id ?? "");
+        Now = new View(session.Phase, call?.App?.Name ?? "", session.Phone, session.Why, address, session.Leads, session.ConsentGiven is "agreed" or "told", session.OnlyYou, session.ByButton, session.ConsentGiven == "agreed", rec?.Seconds ?? 0, rec?.YouLevel ?? 0, rec?.ThemLevel ?? 0, rec?.Warning ?? "", rec?.Id ?? "");
     }
 
     void Begin()
     {
-        var c = Store.New(call?.App?.Name ?? "");
+        var first = open == "";
         try
         {
+            var c = first ? Store.New(call?.App?.Name ?? "") : Store.Get(open)!;
+            open = c.Id;
             rec = Recording.Start(Store, c.Id, call?.Root ?? 0, call?.DeviceId ?? "").GetAwaiter().GetResult();
-            Store.Update(c.Id, x => x.WholePc = rec.WholePc);
-            Log.Write($"Recording started ({c.Id})");
+            if (!session.OnlyYou) { rec.AddThem(); Store.Update(c.Id, x => x.ThemFrom = 0); }
+            var late = (DateTimeOffset.Now - session.StartedAt).TotalSeconds;
+            Store.Update(c.Id, x =>
+            {
+                (x.Status, x.Error, x.WholePc, x.Consent) = ("recording", "", rec.WholePc, session.ConsentGiven);
+                if (!first) x.Note = $"The first {late:0} seconds are missing, because the microphone could not be opened.";
+            });
+            Log.Write(first ? $"Recording started ({c.Id})" : $"Recording started after {late:0} seconds ({c.Id})");
         }
         catch (Exception e)
         {
+            /* Tried again every 3 seconds for as long as the call goes on. The call stays in the log with the reason. */
             rec = null;
-            Store.Delete(c.Id);
-            session.Failed();
-            Log.Error("This call could not be recorded. Check that a microphone is connected and allowed in Windows Settings, Privacy, Microphone", e);
+            retryAt = DateTime.UtcNow.AddSeconds(3);
+            Store.Update(open, x => (x.Status, x.Error) = ("failed", "The microphone or the sound could not be opened. Windows said: " + e.Message));
+            if (first) Log.Error("This call is not being recorded yet, trying again every 3 seconds. Check that a microphone is connected and allowed in Windows Settings, Privacy, Microphone", e);
         }
     }
 
     void End(string why)
     {
-        if (rec is not { } r) return;
+        var r = rec;
+        var id = open;
         rec = null;
-        r.Dispose();
+        open = "";
+        logSoon = true;
+        if (id == "") return;
+        var seconds = r?.Seconds ?? (DateTimeOffset.Now - session.StartedAt).TotalSeconds;
+        r?.Dispose();
         var mine = Config.S.MyNumbers.Select(Consent.Digits).ToHashSet();
         var phone = mine.Contains(Consent.Digits(session.Phone)) ? "" : session.Phone;
-        var c = Store.Update(r.Id, x =>
+        var c = Store.Update(id, x =>
         {
-            x.Seconds = r.Seconds;
+            x.Seconds = seconds;
+            x.QuoId = session.Crm?.QuoId ?? "";
             x.Phone = phone;
             x.Consent = session.ConsentGiven;
             x.Leads = session.Leads;
@@ -153,8 +176,10 @@ sealed class Engine : Api.IHost, IDisposable
                 if (lead.Name != "") x.Who = "agent";
             }
             else x.Address = address;
-            x.Status = "transcript";
+            if (r != null) x.Status = "transcript";
         })!;
+        if (session.ConsentGiven == "agreed" && phone != "" && Config.S.Agreed.TryAdd(Consent.Digits(phone), DateTimeOffset.Now)) Config.Save();
+        if (r == null) { Log.Write($"Call {id} was not recorded. {c.Error}"); return; }
         Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}");
         Pipeline.Add(c.Id);
         Saved?.Invoke(c.Id, c.Seconds);
@@ -182,6 +207,35 @@ sealed class Engine : Api.IHost, IDisposable
         }
     }
 
+    /// <summary>Compares with Quo's own call list after every call and every 10 minutes.</summary>
+    async Task KeepLog()
+    {
+        if (Config.S.LogSince == default) { Config.S.LogSince = running; Config.Save(); }
+        var told = false;
+        for (var next = DateTime.UtcNow; !quit.IsCancellationRequested;)
+        {
+            try
+            {
+                await Task.Delay(5000, quit.Token);
+                if (logSoon) { logSoon = false; next = DateTime.UtcNow.AddSeconds(75); }
+                if (DateTime.UtcNow < next || session.Phase != Phase.Idle || !crm.Linked) continue;
+                next = DateTime.UtcNow.AddMinutes(10);
+                var week = DateTimeOffset.Now.AddDays(-7);
+                var lost = CallLog.Match(Store, await crm.Log(Config.S.LogSince > week ? Config.S.LogSince : week), running, DateTimeOffset.Now);
+                if (lost.Count > 0) Tell?.Invoke(lost.Count == 1 ? "One Quo call has no recording. See Calls in the CRM." : $"{lost.Count} Quo calls have no recording. See Calls in the CRM.");
+                told = false;
+            }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                if (!told) Log.Write("Quo's call list could not be read, trying again later: " + e.Message);
+                told = true;
+            }
+        }
+    }
+
+    static void Forget(string phone) { if (Config.S.Agreed.Remove(Consent.Digits(phone))) Config.Save(); }
+
     async Task WatchSummaries()
     {
         while (!quit.IsCancellationRequested)
@@ -199,11 +253,12 @@ sealed class Engine : Api.IHost, IDisposable
 
     /* Buttons */
     public void Agreed() => Do(session.Agreed);
-    public void Refuse() => Do(session.Refuse);
     public void Told(bool yes) => Do(() => session.Told(yes));
     public void SetAddress(string a) => Do(() => address = a);
-    public void StopNow() => Do(session.StopByHand);
-    public void RecordNow() => Do(() => { if (session.Phase == Phase.Idle) address = ""; session.RecordNow(DateTimeOffset.Now, call != null); });
+    public void Refused() => Do(session.Refused);
+    public bool MayStop => Now.ByButton;
+    public void StopNow() => Do(() => { if (session.ByButton) session.StopByHand(); });
+    public void RecordNow() => Do(() => { if (session.Phase != Phase.Recording) address = ""; session.RecordNow(DateTimeOffset.Now, call != null); });
     public bool IsRecording => rec != null;
     public bool Busy(string id) => rec?.Id == id;
     public void Pair(string api, string key) => Config.Link(api, key);
@@ -240,7 +295,7 @@ sealed class Engine : Api.IHost, IDisposable
     public object Status() => new
     {
         app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
-        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, phone = Now.Phone,
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop,
     };
 
     public void Dispose()

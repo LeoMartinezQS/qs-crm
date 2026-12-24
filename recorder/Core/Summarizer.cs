@@ -30,13 +30,29 @@ public sealed partial class Summarizer(string model, string server = "http://127
         name: the first name, or full name, of THEM, only if it was said.
         role: "seller" only if THEM owns the home and says so. "agent" if THEM is a real estate agent, or talks about the owner as "he", "she", "they" or "the seller". Otherwise "".
         address: the house number and street of the home, if YOU or THEM said it. city: if YOU or THEM said it.
-        main: the main point in 9 words or fewer.
+        main: the most useful thing THEM said about the home or the price, in 9 words or fewer. If there is an offer to buy, it comes from YOU, never from THEM.
         summary: 2 to 3 short, plain sentences about what THEM said: the price, the condition, why they are selling, other offers and if they were refused, timing. Do not describe the call itself.
         next: what YOU promised to do, or what THEM asked YOU to do, in one short sentence, with the day or month if it was said. Use the words from the transcript. If nothing was promised or asked, "".
         label: "hot" if THEM wants to sell soon or asked for an offer, "followup" if there is a reason to call or write again later, otherwise "none".
         facts: up to 6 short facts THEM said that matter for buying the home. line is the number of the transcript line that says it.
         Copy prices, numbers and dates exactly as they were said. Write prices with digits. Keep words like "not", "before", "after" and "at least", because they change the meaning.
         """;
+
+    const string OneSide = """
+        You write short notes for a real estate investor about a phone call. Only the investor, YOU, was recorded. What the other person said is missing.
+        Use only what YOU said. Never guess what the other person answered. If something was not said, leave that field as an empty string.
+        name: the name YOU used for the other person, only if it was said. role: always "".
+        address: the house number and street of the home, if it was said. city: if it was said.
+        main: the most useful thing YOU said about the home or the price, in 9 words or fewer. Never a question.
+        summary: 1 to 3 short, plain sentences about what YOU said: the home, the price, an offer, the condition, timing. Start with "You". A question is not a fact: write "You asked about the roof", not that something is wrong with the roof.
+        next: what YOU promised to do, in one short sentence, with the day or month if it was said. Use the words from the transcript. If nothing was promised, "".
+        label: "followup" if YOU promised to call or write again, otherwise "none".
+        facts: up to 6 short facts that YOU said or repeated as true about the home or the deal. Leave out questions. line is the number of the transcript line that says it.
+        Copy prices, numbers and dates exactly as they were said. Write prices with digits. Keep words like "not", "before", "after" and "at least", because they change the meaning.
+        """;
+
+    /// <summary>Only your side was recorded.</summary>
+    static bool Alone(List<Line> lines) => lines.TrueForAll(l => l.Who == "you");
 
     static JsonNode Schema()
     {
@@ -62,6 +78,12 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /* Some models write "line 4" behind the fact as well. */
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*[\(\[]?line \d+[\)\]]?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex LineNumber();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bI(?:'ll| will) (?:also |just |then )?(?:e-?mail|send|call|text|get back|follow up|check|come|stop by|talk to|ask|write)\b[^.?!]*[.!]?", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Promised();
+
+    /// <summary>The last thing you promised, word for word, for when the model left the next step empty.</summary>
+    static string Promise(List<Line> lines) => lines.Where(l => l.Who == "you").Select(l => Promised().Match(l.Text)).LastOrDefault(m => m.Success && m.Length < 160)?.Value.Trim() ?? "";
 
     /// <summary>What to tell the model about the other person before it reads.</summary>
     public static string Known(CallRecord c) => c.Who == "" && c.Name == "" ? "" : $"THEM is {(c.Name == "" ? "" : c.Name + (c.Who == "" ? "" : ", "))}{c.Who switch { "agent" => "the listing agent. The owner is somebody else", "seller" => "the owner of the home", _ => "" }}.";
@@ -106,7 +128,7 @@ public sealed partial class Summarizer(string model, string server = "http://127
         {
             model, stream = false, think = false, format = Schema(), keep_alive = "2m",
             options = new { temperature = 0, num_ctx = ctx, num_predict = 900, seed = 1 },
-            messages = new[] { new { role = "system", content = Rules }, new { role = "user", content = "Transcript:\n" + script } },
+            messages = new[] { new { role = "system", content = Alone(lines) ? OneSide : Rules }, new { role = "user", content = "Transcript:\n" + script } },
         };
         using var res = await Http.PostAsJsonAsync(server + "/api/chat", body, stop);
         var text = await res.Content.ReadAsStringAsync(stop);
@@ -126,19 +148,23 @@ public sealed partial class Summarizer(string model, string server = "http://127
         c.Facts = (r.Facts ?? new()).Where(f => !string.IsNullOrWhiteSpace(f?.Fact))
             .Select(f => (Text: LineNumber().Replace(f.Fact.Trim(), "").TrimEnd('.', ' '), f.Line))
             .Select(f => (f.Text, From: wrong != null && f.Text.Contains(wrong) ? null : Grounding.Source(f.Text, c.Lines, f.Line - 1)))
-            .Where(f => f.From != null).DistinctBy(f => f.Text.ToLowerInvariant()).Take(6)
+            /* On your side alone a question must not turn into a fact. */
+            .Where(f => f.From != null && !(Alone(c.Lines) && f.From.Text.TrimEnd().EndsWith('?'))).DistinctBy(f => f.Text.ToLowerInvariant()).Take(6)
             .Select(f => new Fact { Text = f.Text, T = f.From!.T }).OrderBy(f => f.T).ToList();
         c.Summary = Clean(r.Summary);
         c.Next = Clean(r.Next);
         /* A next step with words nobody used ("send the contract") was made up. */
         if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
+        if (c.Next == "") c.Next = Promise(c.Lines);
         /* "Seller wants $125k; no work needed" keeps only the part somebody said. */
         var main = string.Join("; ", Clean(r.Main).Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(m => Grounding.Denied(m, c.Lines))).TrimEnd('.');
-        if (main == "" && c.Facts.Count > 0) main = c.Facts[0].Text;
+        /* "Agent offers a cash deal" when it was you who offered it. */
+        if (!Alone(c.Lines) && Grounding.OnlyYou(main, c.Lines)) main = "";
+        if (main == "" && c.Facts.Count > 0) main = (c.Facts.FirstOrDefault(f => f.Text.Contains('$')) ?? c.Facts[0]).Text;
         c.Main = string.Join(" ", main.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(9));
-        c.Label = r.Label is "hot" or "followup" ? r.Label : "";
+        c.Label = r.Label == "followup" || r.Label == "hot" && !Alone(c.Lines) ? r.Label : "";
         if (c.Name == "" && Grounding.NameSaid(r.Name ?? "", all)) c.Name = r.Name!.Trim();
-        if (c.Who == "") c.Who = r.Role is "agent" or "seller" ? r.Role : "";
+        if (c.Who == "" && !Alone(c.Lines)) c.Who = r.Role is "agent" or "seller" ? r.Role : "";
         if (c.Address == "" && Grounding.Meaning(r.Address ?? "") is { Count: >= 2 } a && a.All(w => w.Length < 3 || all.Contains(w, StringComparison.OrdinalIgnoreCase)) && Grounding.Said(r.Address!, said))
         {
             c.Address = r.Address!.Trim();

@@ -172,6 +172,17 @@ public static partial class Grounding
         return No(l.Text) && Meaning(text).Any(w => words.Any(x => Alike(x, w)));
     }).Any();
 
+    /// <summary>True when a text about the other person really comes from something you said, not from an answer of theirs.</summary>
+    public static bool OnlyYou(string text, List<Line> lines)
+    {
+        var words = Meaning(text);
+        if (words.Count == 0) return false;
+        double Best(string who) => lines.Where(l => l.Who == who && !(who == "you" && l.Text.TrimEnd().EndsWith('?')))
+            .Select(l => { var here = Meaning(l.Text); return (double)words.Count(w => here.Any(h => Alike(h, w))) / words.Count; }).DefaultIfEmpty().Max();
+        var you = Best("you");
+        return you >= 0.3 && you > Best("them");
+    }
+
     /// <summary>A name counts only if it was said on the call.</summary>
     public static bool NameSaid(string name, string transcript)
     {

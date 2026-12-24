@@ -1,0 +1,55 @@
+namespace QuickSell.Recorder;
+
+/// <summary>One line of Quo's own call list. Times are milliseconds since 1970, 0 = never.</summary>
+public sealed class QuoCall
+{
+    public string Id { get; set; } = "";
+    public string Direction { get; set; } = "";
+    public string Mine { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public double At { get; set; }
+    public double Answered { get; set; }
+    public double Ended { get; set; }
+    public double Seconds { get; set; }
+}
+
+/// <summary>Holds the recordings against Quo's own call list, so a call without a recording cannot go unseen.</summary>
+public static class CallLog
+{
+    /// <summary>Which part of the call the recording does not have. A few seconds of difference are only two clocks.</summary>
+    static string Gap(CallRecord c, QuoCall q)
+    {
+        const double fine = 5;
+        double from = c.StartedAt.ToUnixTimeMilliseconds(), late = (from - q.Answered) / 1000, early = (q.Ended - from) / 1000 - c.Seconds, them = c.ThemFrom < 0 ? 0 : late + c.ThemFrom;
+        return late > fine ? $"The first {late:0} seconds are missing." : early > fine ? $"The last {early:0} seconds are missing." : them > fine ? $"Their side starts {them:0} seconds into the call." : "";
+    }
+
+    /// <param name="running">Since when the recorder is open now.</param>
+    /// <returns>The calls that were answered and have no recording, new ones only.</returns>
+    public static List<CallRecord> Match(Store store, IEnumerable<QuoCall> quo, DateTimeOffset running, DateTimeOffset now)
+    {
+        var lost = new List<CallRecord>();
+        foreach (var q in quo.Where(q => q.Id != "" && q.Ended > 0).OrderBy(q => q.At))
+        {
+            DateTimeOffset at = DateTimeOffset.FromUnixTimeMilliseconds((long)q.At).ToLocalTime(), ended = DateTimeOffset.FromUnixTimeMilliseconds((long)q.Ended).ToLocalTime();
+            if (now - ended < TimeSpan.FromMinutes(1)) continue;
+            /* A restart in the middle makes two recordings of one call. */
+            var mine = store.All().Where(c => c.QuoId == q.Id || c.QuoId == "" && (c.Phone == "" || Consent.Digits(c.Phone) == Consent.Digits(q.Phone))
+                && c.StartedAt > at.AddMinutes(-1) && c.StartedAt < ended.AddSeconds(5)).ToList();
+            foreach (var c in mine.Where(c => c.QuoId == "" || c.Mine == "" || c.Direction == ""))
+                store.Update(c.Id, x => { (x.QuoId, x.Mine, x.Direction) = (q.Id, q.Mine, q.Direction); if (x.Phone == "") x.Phone = q.Phone; });
+            foreach (var c in mine.Where(c => !c.Checked && c.Status is not ("recording" or "failed" or "missing" or "noanswer" or "deleted")))
+                store.Update(c.Id, x => { x.Checked = true; x.NoAnswer = q.Answered <= 0; if (q.Answered > 0 && x.Note == "") x.Note = Gap(x, q); });
+            if (mine.Count > 0) continue;
+            var n = store.New("Quo", at);
+            n = store.Update(n.Id, x =>
+            {
+                (x.QuoId, x.Mine, x.Direction, x.Phone, x.Seconds) = (q.Id, q.Mine, q.Direction, q.Phone, q.Seconds);
+                x.Status = q.Answered > 0 ? "missing" : "noanswer";
+                if (q.Answered > 0) x.Error = at < running ? "The recorder was not open on this computer." : "Quo on this computer did not use the microphone. The call was probably on another device.";
+            })!;
+            if (n.Status == "missing") { lost.Add(n); QuickSell.Recorder.Log.Write($"Call {n.Id} has no recording. {n.Error}"); }
+        }
+        return lost;
+    }
+}

@@ -15,6 +15,8 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
         void Expect(string phone, Lead lead);
         void RecordNow();
         void StopNow();
+        /// <summary>False during a call that was noticed: it records until it ends.</summary>
+        bool MayStop { get; }
         void ShowFile(string path);
         void SetUpSummaries();
         /// <summary>True while this call is being recorded.</summary>
@@ -43,7 +45,9 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
                 host.Expect(S("phone"), new Lead { Id = S("leadId"), Address = S("address"), City = S("city"), State = S("state"), Name = S("name") });
                 return Reply.Ok(new { ok = true });
             case ("POST", "record", 1): host.RecordNow(); return Reply.Ok(host.Status());
-            case ("POST", "stop", 1): host.StopNow(); return Reply.Ok(host.Status());
+            case ("POST", "stop", 1):
+                if (!host.MayStop) return Reply.Bad(409, "A call records until it ends");
+                host.StopNow(); return Reply.Ok(host.Status());
             case ("POST", "summaries", 1): host.SetUpSummaries(); return Reply.Ok(host.Status());
         }
         if (p[0] != "calls" || p.Length is < 2 or > 3 || store.Get(p[1]) is not { } c) return Reply.Bad(404, "That call is not on this computer");
@@ -73,13 +77,14 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
                     });
                 return Reply.Ok(store.JsonOf(id)!);
             case ("POST", "retry"):
+                if (!File.Exists(store.You(id))) return Reply.Bad(409, "There is no recording of this call");
                 if (host.Busy(id) || c.Status is "transcript") return Reply.Bad(409, "This call is still being worked on");
                 store.Update(id, x => { x.Error = ""; x.Status = x.Lines.Count > 0 ? "summary" : "transcript"; });
                 pipeline.Add(id, c.Lines.Count > 0);
                 return Reply.Ok(store.JsonOf(id)!);
             case ("POST", "show"): host.ShowFile(File.Exists(store.Both(id)) ? store.Both(id) : store.PathOf(id)); return Reply.Ok(new { ok = true });
             case ("POST", "delete"):
-                if (host.Busy(id)) return Reply.Bad(409, "Stop the recording first");
+                if (host.Busy(id)) return Reply.Bad(409, "This call is still being recorded");
                 store.Delete(id);
                 Log.Write($"Call {id}: deleted by you");
                 return Reply.Ok(new { ok = true });

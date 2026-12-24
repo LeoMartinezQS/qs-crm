@@ -21,11 +21,14 @@ static class Summaries
         T.Is(a.Summary.Length > 40 && a.Next.Contains("offer", StringComparison.OrdinalIgnoreCase), "summary and next step");
         T.Is(a.Facts.Count >= 2 && a.Facts.All(f => f.Text.Contains("furnace", StringComparison.OrdinalIgnoreCase) ? f.T == 35 : !f.Text.Contains("roof", StringComparison.OrdinalIgnoreCase) || f.T == 25), "facts point to the right line");
         T.Is(a.Label != "", "worth following up");
+        T.Is(!a.Main.Contains("cash", StringComparison.OrdinalIgnoreCase), "your offer is not theirs");
         var b = await Do("already sold", [("you", "Hi, is the house on Oak Street still available?"), ("them", "No, sorry, it closed last week. You can take it off your list."), ("you", "Okay, thank you."), ("them", "Bye now.")]);
         T.Eq((b.Name, b.Facts.Any(f => f.Text.Contains('$'))), ("", false), "nothing invented on a short call"); T.Eq(b.Label, "", "not a lead");
         var o = await Do("owner, price in words", [("you", "Hi, are you the owner of 45 Maple Drive in Akron?"), ("them", "Yes, I own it. My name is Dana."), ("you", "Would you think about selling it?"), ("them", "Maybe. I would want at least a hundred and twenty five thousand for it. I still owe about forty thousand to the bank."), ("you", "Does it need any work?"), ("them", "The kitchen is old, and the basement gets wet when it rains."), ("you", "When would you like to sell?"), ("them", "Not before summer. Call me back in May."), ("you", "I will. Thanks, Dana.")]);
         T.Eq((o.Name, o.Who), ("Dana", "seller"), "owner"); T.Is(o.Address.Contains("45 Maple"), "address said on the call"); T.Is(o.Next.Contains("May"), "next step"); T.Eq(o.Label, "followup", "follow up");
         T.Is((o.Main + ". " + o.Summary + ". " + string.Join(". ", o.Facts.Select(f => f.Text))).Split('.').Where(x => x.Contains("before summer", StringComparison.OrdinalIgnoreCase)).All(x => x.Contains("not", StringComparison.OrdinalIgnoreCase) || x.Contains("n't")), "\"not before summer\" keeps its meaning");
+        var y = await Do("only your side", Speech.Call.Where(l => l.Item1 == "you").ToArray(), "agent", "Pat Example");
+        T.Is(y.Summary != "" && !new[] { "furnace", "2021", "January", "89" }.Any(w => (y.Summary + y.Main + y.Next + string.Join(" ", y.Facts.Select(f => f.Text))).Contains(w)), "only your side: a summary with nothing about their answers");
         return T.Failed;
     }
 }

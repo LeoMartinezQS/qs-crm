@@ -4,20 +4,17 @@ public enum Phase
 {
     /// <summary>No call.</summary>
     Idle,
-    /// <summary>A call started. Finding out who is on the phone.</summary>
-    Looking,
-    /// <summary>Not recording until the person says they agreed.</summary>
-    Asking,
     Recording,
-    /// <summary>Stopped or refused by hand. Nothing starts again until this call is over.</summary>
+    /// <summary>Stopped by hand, or the call is over and the app still holds the microphone. Nothing starts again until it lets go.</summary>
     Finished,
 }
 
-/// <summary>What the CRM knows about the call from Quo.</summary>
-public sealed record CrmCall(string QuoId, bool Live, bool Ended, DateTimeOffset At, string Phone, List<Lead> Leads);
+/// <summary>What the CRM knows about the call from Quo. Searching = the number is there and its homes are still being looked up.</summary>
+public sealed record CrmCall(string QuoId, bool Live, bool Ended, DateTimeOffset At, string Phone, List<Lead> Leads, bool Searching = false, List<string>? Others = null);
 
 /// <summary>
-/// Decides when a recording starts and stops. No Windows code in here, so every rule can be tested.
+/// Decides when a recording starts and stops. Every call starts by itself with your side only. Their side is added
+/// as soon as it is known that nobody has to be asked, or when they said yes. No Windows code in here, so every rule can be tested.
 /// Tick is called a few times a second.
 /// </summary>
 public sealed class Session
@@ -26,14 +23,17 @@ public sealed class Session
     public static readonly TimeSpan LookFor = TimeSpan.FromSeconds(8);
     public static readonly TimeSpan Quiet = TimeSpan.FromSeconds(5);
     /// <summary>A muted or held call that the CRM says is still open.</summary>
-    public static readonly TimeSpan QuietOnOpenCall = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan QuietOnOpenCall = TimeSpan.FromMinutes(30);
 
     public Phase Phase { get; private set; } = Phase.Idle;
     public DateTimeOffset StartedAt { get; private set; }
     public string Why { get; private set; } = "";
     public string Phone { get; private set; } = "";
     public List<Lead> Leads { get; private set; } = new();
+    /// <summary>"yourside" while only your side is recorded, then "agreed", "told" or "".</summary>
     public string ConsentGiven { get; private set; } = "";
+    public bool OnlyYou => ConsentGiven == YourSide;
+    public const string YourSide = "yourside";
     public bool ByHand { get; private set; }
     public CrmCall? Crm { get; private set; }
 
@@ -41,8 +41,12 @@ public sealed class Session
     public event Action? StartRecording;
     /// <summary>The reason, for the log.</summary>
     public event Action<string>? StopRecording;
-    /// <summary>The call ended and nothing was recorded.</summary>
-    public event Action<string>? NotRecorded;
+    /// <summary>From now on their side is recorded too.</summary>
+    public event Action? AddThem;
+    /// <summary>They changed their mind: from now on only your side again.</summary>
+    public event Action? DropThem;
+    /// <summary>True when they said yes on an earlier call.</summary>
+    public Func<string, bool> AgreedBefore { get; init; } = _ => false;
 
     /* endedSeen is this computer's own clock, so a small difference with the CRM's clock does not matter. */
     DateTimeOffset? micSince, lastBusy, endedSeen, tickedAt;
@@ -65,11 +69,18 @@ public sealed class Session
         if (call.Ended && Crm?.QuoId != call.QuoId && call.At < StartedAt) return;
         if (Crm != null && Crm.QuoId != call.QuoId)
         {
+            if (Phase == Phase.Finished && !call.Ended) { Reset(); return; }
             /* Another call. While this one is still going it is only somebody waiting in line. */
             if (Phase == Phase.Recording && tickedAt - lastBusy >= TimeSpan.FromSeconds(2)) { StopRecording?.Invoke("The next call started"); Reset(); }
             return;
         }
         Crm = call;
+        if (Phase == Phase.Recording && !OnlyYou && ConsentGiven == "" && Phone != "" && Ask() is { } joined)
+        {
+            /* Somebody joined who has to be asked. */
+            (ConsentGiven, Why) = (YourSide, joined);
+            DropThem?.Invoke();
+        }
         if (Phone == "") Phone = call.Phone;
         if (Leads.Count == 0 && Consent.Digits(Phone) == Consent.Digits(call.Phone)) Leads = call.Leads;
         Changed?.Invoke();
@@ -86,27 +97,18 @@ public sealed class Session
                 micSince ??= now;
                 if (now - micSince < Settle) return;
                 Begin(now);
-                Set(Phase.Looking);
-                return;
-
-            case Phase.Looking:
-                if (!mic) { Drop("The microphone closed before the call was matched"); return; }
-                var known = Phone != "" || Leads.Count > 0;
-                if (!known && now - StartedAt < LookFor) return;
-                Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? "";
-                if (Why == "") Record(""); else Set(Phase.Asking);
-                return;
-
-            case Phase.Asking:
-                /* The number can arrive late. It can only make the reason clearer, never start a recording by itself. */
-                if (Crm != null || Phone != "") Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? "Ask first.";
-                if (CallOver(now, mic)) Drop("The call ended before they agreed");
+                Start();
                 return;
 
             case Phase.Recording:
                 if (ByHand && !mic && Crm is not { Ended: true }) return;
                 if (mic) ByHand = false;
-                if (CallOver(now, mic)) { StopRecording?.Invoke("The call ended"); Reset(); }
+                if (CallOver(now, mic))
+                {
+                    StopRecording?.Invoke("The call ended");
+                    if (mic) Set(Phase.Finished); else Reset();
+                }
+                else if (OnlyYou) MayAdd(now);
                 return;
 
             case Phase.Finished:
@@ -123,17 +125,46 @@ public sealed class Session
         return quiet >= (Phase == Phase.Recording && Crm is { Live: true } ? QuietOnOpenCall : Quiet);
     }
 
+    const string Looking = "Looking up the number.";
+    /// <summary>Started with Record now. Only then is there a Stop button: a call that was noticed records until it ends.</summary>
+    public bool ByButton { get; private set; }
+    bool refused;
+    /// <summary>They said no on this call.</summary>
+    public bool No => refused;
+
+    /// <summary>Their side starts by itself when the number or the home shows that nobody has to be asked. The number can arrive late.</summary>
+    void MayAdd(DateTimeOffset now)
+    {
+        if (refused || Crm is { Ended: true }) return;
+        if (Phone != "" && AgreedBefore(Phone)) { Add("agreed"); return; }
+        if (Crm is { Searching: true } || Phone == "" && Leads.Count == 0) { Why = now - StartedAt < LookFor ? Looking : "The number is not known."; return; }
+        Why = Ask() ?? "";
+        if (Why == "") Add("");
+    }
+
+    /// <summary>On a conference call everybody counts, not only the first number.</summary>
+    string? Ask() => Consent.Why(Leads.Select(l => l.State), Phone)
+        ?? Crm?.Others?.Where(p => Consent.Digits(p) != Consent.Digits(Phone) && !AgreedBefore(p)).Select(p => Consent.Why([], p)).FirstOrDefault(w => w != null);
+
     /// <summary>They said yes.</summary>
-    public void Agreed() { if (Phase is Phase.Asking or Phase.Looking) Record("agreed"); }
+    public void Agreed() { if (Phase == Phase.Recording && OnlyYou) { refused = false; Add("agreed"); } }
+
+    /// <summary>They said no after all.</summary>
+    public void Refused()
+    {
+        if (Phase != Phase.Recording || OnlyYou) return;
+        refused = true;
+        ConsentGiven = YourSide;
+        Why = "They do not want to be recorded.";
+        DropThem?.Invoke();
+        Changed?.Invoke();
+    }
 
     public void Told(bool yes)
     {
-        if (ConsentGiven == "agreed") return;
+        if (ConsentGiven is "agreed" or YourSide) return;
         ConsentGiven = yes ? "told" : "";
     }
-
-    /// <summary>Don't record this call.</summary>
-    public void Refuse() { if (Phase is Phase.Asking or Phase.Looking) { NotRecorded?.Invoke("You chose not to record this call"); Set(Phase.Finished); } }
 
     public void StopByHand()
     {
@@ -146,27 +177,28 @@ public sealed class Session
     public void RecordNow(DateTimeOffset now, bool mic)
     {
         if (Phase == Phase.Recording) return;
-        if (Phase == Phase.Idle) Begin(now);
+        Begin(now);
+        ByButton = true;
         ByHand = !mic;
-        Record(ConsentGiven);
+        Start();
     }
-
-    /// <summary>The recording could not go on (for example the microphone was unplugged).</summary>
-    public void Failed() { if (Phase == Phase.Recording) Set(Phase.Finished); }
 
     void Begin(DateTimeOffset now)
     {
         StartedAt = now;
         lastBusy = now;
-        Why = Phone = ConsentGiven = "";
+        ByButton = refused = false;
+        Why = Looking;
+        Phone = "";
+        ConsentGiven = YourSide;
         Leads = new();
         Crm = null;
         endedSeen = null;
         ByHand = false;
     }
 
-    void Record(string consent) { ConsentGiven = consent; Set(Phase.Recording); StartRecording?.Invoke(); }
-    void Drop(string why) { NotRecorded?.Invoke(why); Reset(); }
+    void Start() { Set(Phase.Recording); StartRecording?.Invoke(); }
+    void Add(string consent) { ConsentGiven = consent; Why = ""; AddThem?.Invoke(); Changed?.Invoke(); }
     void Reset() { micSince = null; Set(Phase.Idle); }
     void Set(Phase p) { Phase = p; Changed?.Invoke(); }
 }
