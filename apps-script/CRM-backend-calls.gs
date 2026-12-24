@@ -5,7 +5,11 @@
  * 2. doPost fns: add  callNow: callNow, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
  * 3. quoHook_: right after the line that puts CALL_STATE in the cache, add
  *      try { callNote_(ev, map[type]); } catch (err2) {}
- * 4. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
+ * 4. quoHook_: answer with HtmlService.createHtmlOutput('ok') instead of ContentService.createTextOutput('ok'). ContentService
+ *    answers with a redirect. Quo counts that as a failure and after enough of them switches the connection off.
+ *    connectQuo: where the webhook is found, switch it on again when its status is not "enabled":
+ *      if (mine && mine.status !== 'enabled') { quoApi_('patch', '/webhooks/' + mine.id, { status: 'enabled' }); return 'Quo had switched off the connection. It is on again'; }
+ * 5. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
  * The recorder on the computer asks callNow who a Quo call is with, and sends the short summary with saveCallSummary.
  * Sound and transcripts never come here. A summary waits in the "Call Summaries" tab until Add to timeline is pressed.
@@ -13,14 +17,14 @@
  */
 var CALL_COLS = ['When', 'Call ID', 'Status', 'Lead ID', 'Address', 'Phone', 'Name', 'Who', 'Seconds', 'Recording OK', 'Main point', 'Summary', 'Next step', 'Label', 'Facts', 'Decided'];
 
-/** Remembers who the Quo call going on now is with, and which leads have that number. */
-function callNote_(ev, state) {
+/** Remembers who the Quo call going on now is with, and which leads have that number. at = when it started, if known. */
+function callNote_(ev, state, at) {
   if (!state) return;
   var d = ev.data || {}, res = d.resource || {}, phone = (((d.context || {}).participants || {}).external || [])[0], id = String(res.id || '');
   if (!id) return;
   var cache = CacheService.getScriptCache(), was = JSON.parse(cache.get('CALL_NOW') || 'null');
   if (was && was.id !== id && state === 'ended') return; // an older call ending does not hide the one going on
-  var now = was && was.id === id ? was : { id: id, at: Date.now(), phone: String(phone || ''), direction: String(res.direction || ''), leads: null };
+  var now = was && was.id === id ? was : { id: id, at: at || Date.now(), phone: String(phone || ''), direction: String(res.direction || ''), leads: null };
   if (now.state === 'ended') return; // Quo sometimes tells things in the wrong order
   now.state = state;
   cache.put('CALL_NOW', JSON.stringify(now), 21600); // first the number, the leads take a second longer
@@ -48,7 +52,25 @@ function leadsByPhone_(sh, phone) {
 /** Read only. The Quo call going on now, or the last one. leads is null while they are being looked up. */
 function callNow(k) {
   checkKey_(k);
-  return JSON.parse(CacheService.getScriptCache().get('CALL_NOW') || 'null');
+  var cache = CacheService.getScriptCache(), read = function () { return JSON.parse(cache.get('CALL_NOW') || 'null'); }, was = read();
+  var asked = cache.get('CALL_ASKED') === (was && was.id);
+  if (was && was.state !== 'ended' && !asked && Date.now() - was.at < 20000) return was;
+  try { callAsk_(cache, was); } catch (e) {}
+  return read();
+}
+/** When Quo did not tell the CRM about a call, this looks in Quo itself. At most once in 2 seconds. */
+function callAsk_(cache, was) {
+  if (cache.get('CALL_ASK_WAIT')) return;
+  cache.put('CALL_ASK_WAIT', '1', 2);
+  var c = (quoApi_('get', '/calls?limit=1&createdAt%5Bgte%5D=' + encodeURIComponent(new Date(Date.now() - 4 * 3600e3).toISOString())).data || [])[0];
+  if (!c || !c.id) return;
+  var state = c.completedAt ? 'ended' : { queued: 'ringing', initiated: 'ringing', ringing: 'ringing', 'in-progress': 'live' }[c.status] || 'ended';
+  if (was && was.id === c.id && was.state === state) return;
+  var mine = cache.get('QUO_MINE');
+  if (!mine) { mine = quoLines_().map(function (l) { return l.number.replace(/\D/g, '').slice(-10); }).join(','); cache.put('QUO_MINE', mine, 21600); }
+  var other = [].concat(c.participants || []).map(function (p) { return String(p && p.phoneNumber || p || ''); }).filter(function (p) { return mine.split(',').indexOf(p.replace(/\D/g, '').slice(-10)) < 0; })[0];
+  cache.put('CALL_ASKED', String(c.id), 21600);
+  callNote_({ data: { resource: { id: c.id, direction: c.direction }, context: { participants: { external: [other] } } } }, state, Date.parse(c.createdAt) || 0);
 }
 
 function callSheet_(ss) { return sheetOf_(ss, 'Call Summaries', CALL_COLS); }

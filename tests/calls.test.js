@@ -33,6 +33,16 @@ box.callNote_(ev('AC0'), 'ended'); assert.strictEqual(box.callNow('good').id, 'A
 box.callNote_(ev('AC1'), 'ended'); box.callNote_(ev('AC1'), 'live'); assert.strictEqual(box.callNow('good').state, 'ended', 'wrong order is ignored');
 box.callNote_(ev('AC2', '+12165559999'), 'ringing'); assert.strictEqual(box.callNow('good').leads.length, 0); box.callNote_({}, 'live'); box.callNote_(ev('AC3'), undefined); assert.strictEqual(box.callNow('good').id, 'AC2');
 assert.throws(function () { box.callNow('bad'); }, /Access denied/);
+/* Quo said nothing: the CRM looks in Quo itself. */
+var quo = null, looks = 0; box.quoLines_ = function () { return [{ number: '+15705550100' }]; }; box.quoApi_ = function (m, u) { looks++; assert(/^\/calls\?limit=1&createdAt%5Bgte%5D=2/.test(u)); if (!quo) throw new Error('down'); return { data: quo === 'none' ? [] : [quo] }; };
+var look = function () { delete cache.CALL_ASK_WAIT; return box.callNow('good'); }, began = new Date(Date.now() - 5000).toISOString();
+cache = {}; assert.strictEqual(look(), null, 'Quo is down'); quo = 'none'; assert.strictEqual(look(), null);
+quo = { id: 'Q1', status: 'ringing', direction: 'outgoing', participants: ['+15705550100', '+13305550142'], createdAt: began, completedAt: null };
+n = look(); assert.strictEqual([n.id, n.phone, n.state, n.at, n.leads.length].join(), ['Q1', '+13305550142', 'ringing', Date.parse(began), 2].join());
+quo.status = 'in-progress'; assert.strictEqual(look().state, 'live'); quo.status = 'completed'; quo.completedAt = began; assert.strictEqual(look().state, 'ended');
+looks = 0; box.callNow('good'); box.callNow('good'); assert.strictEqual(looks, 0, 'not more than once in 2 seconds');
+box.callNote_(ev('W1'), 'ringing'); looks = 0; assert.strictEqual(look().id, 'W1'); assert.strictEqual(looks, 0, 'Quo told the CRM itself');
+var stuck = JSON.parse(cache.CALL_NOW); stuck.at -= 60000; cache.CALL_NOW = JSON.stringify(stuck); quo = { id: 'Q2', status: 'ringing', participants: ['+13035550111'], createdAt: began }; assert.strictEqual(look().phone, '+13035550111', 'an old call that never ended hides nothing');
 
 var c = { id: '20261223-141403', at: 1798000000000, seconds: 62.4, phone: '+13305550142', leadId: '101', address: '123 Sample Ave, Akron, OH', name: 'Pat', consent: 'agreed', summary: '=1+1 is not a formula.', next: 'Email an offer.', label: 'hot', facts: ['Roof from 2021', 'Tenant out in January'] };
 assert.deepStrictEqual(JSON.parse(JSON.stringify(box.callSummaries('good'))), []);
