@@ -643,7 +643,12 @@ var ROB={focus:{'40210':1,'40211':1,'40212':1,'45402':1,'45406':1,'45417':1,'443
 /* Seller finance / creative terms (Leo, Dec 24 2026): the seller's own listing offers seller financing, a land contract, a lease option,
    an assumable loan or other terms. Tier S = found by the seller finance scan or read by hand; any other lead type counts when the bot
    read an offer in its description and wrote "Seller offers ..." in the reason. A listing that only refuses terms never gets either. */
-function fitsSF(l){return l.Tier==='S'||/\bSeller offers /.test(String(l.Reason||''))}
+function fitsSF(l){return l.Tier==='S'||!!SF_LEADS[l['Lead ID']]||/\bSeller offers /.test(String(l.Reason||''))}
+/* The lead list does not carry the reason, so the leads of other types whose listing offers terms are named in sf-leads.json,
+   written by the bot's `python seller_finance_hand.py publish`. Read once a day; the box counts them once it has arrived. */
+var SF_LEADS={};
+try{fetch('sf-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){SF_LEADS[i]=1});
+  if(typeof S!=='undefined'&&S.view==='leads'&&$('#fsf'))render()}).catch(function(){})}catch(e){}
 function robFocus(l){return !!ROB.focus[String(l.ZIP||'').slice(0,5)]}
 function fitsRob(l){if(l.Tier==='R')return true;
   var st=String(l.State||'').toUpperCase(),c=String(l.City||'').toLowerCase(),p=numv(l['List Price']),bd=numv(l.Beds),g=ptGroup(l);
