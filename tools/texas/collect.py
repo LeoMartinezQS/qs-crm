@@ -91,13 +91,16 @@ def zpid_of(home):
     return m.group(1) if m else ""
 
 
-def everything(pool, city, low, high):
-    """Every home for sale in the city between two prices: a search shows 100, so a full band is cut in two."""
+FIELDS = ("formattedAddress", "geoRegion", "homeDetailsPageUrl", "homeType", "bedroomCount", "bathroomCount", "livingAreaSquareFeet", "price")
+
+
+def everything(pool, city, low, high, wanted):
+    """The wanted homes that are for sale in the city between two prices: a search shows 100, so a full band is cut in two."""
     found, bands = {}, [(low, high)]
     while bands:
         again = []
         for band, (n, homes) in zip(bands, pool.map(lambda b: search(city, b), bands)):
-            found.update((zpid_of(h), h) for h in homes)
+            found.update((zpid_of(h), {k: h.get(k) for k in FIELDS}) for h in homes if zpid_of(h) in wanted)
             if n > len(homes) and band[1] > band[0]:
                 mid = (band[0] + band[1]) // 2
                 again += [(band[0], mid), (mid + 1, band[1])]
@@ -158,10 +161,19 @@ def run():
     for h in watch.values():
         cities[h["city"]].append(h["price"])
     live = {}
-    with ThreadPoolExecutor(12) as pool:
+    with ThreadPoolExecutor(6) as pool:
+        done = state.setdefault("live", {})  # a run that was cut short goes on where it stopped
+        if done.get("on") != today.isoformat():
+            done.clear()
+            done["on"] = today.isoformat()
         for city, prices in cities.items():
+            if city in done:
+                live.update(done[city])
+                continue
             note(done=False, step=f"for sale now: {city}", seconds=round(time.time() - start))
-            live.update(everything(pool, city, int(min(prices) * .75), int(max(prices) * 1.1)))
+            done[city] = everything(pool, city, int(min(prices) * .75), int(max(prices) * 1.1), watch)
+            live.update(done[city])
+            json.dump(state, open(path, "w"))
         note(done=False, step="counties", seconds=round(time.time() - start))
         mine = [(z, watch[z], live[z]) for z in watch if z in live]
         for (z, h, home), name in zip([x for x in mine if not x[1].get("county")], pool.map(lambda x: county(x[2]), [x for x in mine if not x[1].get("county")])):
@@ -175,6 +187,8 @@ def run():
                 if n is not None:
                     h["listed"] = (today - timedelta(days=n)).isoformat()
             json.dump(state, open(path, "w"))
+    del state["live"]  # the next run asks again
+    json.dump(state, open(path, "w"))
     rows = []
     for z, h, home in mine:
         a = home["formattedAddress"]
@@ -183,8 +197,7 @@ def run():
                      "sqft": home.get("livingAreaSquareFeet") or "", "type": TYPES.get(home.get("homeType"), home.get("homeType") or ""),
                      "list_date": h.get("listed", ""), "cut": h["cut"], "cut_on": h["cut_on"], "emailed": h["first"], "last_email": h["last"],
                      "url": home["homeDetailsPageUrl"].split("?")[0], "checked": today.isoformat()})
-    summary = {"emails": mails, "unread_subjects": missed, "homes_in_emails": len(homes), "watched": len(watch), "for_sale_in_searches": len(live),
-               "rows": len(rows), "no_county": sum(not r["county"] for r in rows), "days_listed_still_missing": sum(not r["list_date"] for r in rows),
+    summary = {"emails": mails, "unread_subjects": missed, "homes_in_emails": len(homes), "watched": len(watch), "rows": len(rows), "no_county": sum(not r["county"] for r in rows), "days_listed_still_missing": sum(not r["list_date"] for r in rows),
                "not_for_sale_now": len(watch) - len(rows), "seconds": round(time.time() - start)}
     json.dump({"summary": summary, "rows": rows}, open(f"{DIR}/out.json", "w"))
     return summary
