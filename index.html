@@ -708,7 +708,7 @@ var RYC=new WeakMap();
 /* Tier Y = fits, YC = close: found by the daily Royall scan (bot royall_deals.py), which checks nearby rents, the tax bill and sold homes. */
 function ryTier(l){return l.Tier==='Y'||l.Tier==='YC'}
 /* Scan matches stay out of the lists until Leo ticks the Royall box, picks that lead type, or has worked the lead. */
-function ryHidden(l){return ryTier(l)&&!S.f.royall&&S.f.tier!=='Y'&&S.f.tier!=='YC'&&isFresh(l)}
+function ryHidden(l){return ryTier(l)&&!S.f.royall&&!S.f.coc&&S.f.tier!=='Y'&&S.f.tier!=='YC'&&isFresh(l)}
 function ryScore(l){var c=RYC.get(l);if(c)return c;c={fit:'',owed:false};RYC.set(l,c);
   if(ryTier(l)){c.fit=l.Tier==='Y'?'fit':'close';c.owed=ryChecks(l,ryVals(l),ryModel(ryVals(l)))[6][1]!==null;return c}
   if((l['Listing Status']||'Active')!=='Active'||isShortSale(l)||!ryType(l)||priceOff(l))return c;
