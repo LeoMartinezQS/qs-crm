@@ -68,15 +68,17 @@ function callBook(k) {
   }
   return out;
 }
-/** Read only. Every contact in Quo that has a name, with its numbers: {'QS 123 Sample Ave': ['3305550142']}. Quo's call card shows the name and not the number. */
+/** Read only. Every contact in Quo that has a name, with its numbers: {'QS 123 Sample Ave': ['3305550142']}. Quo's call card shows the name and not the number.
+ *  Quo's search gives the newest 50 and has no next page, so every round asks for contacts made up to the oldest one so far. */
 function callNames(k) {
   checkKey_(k);
-  var out = {}, after = '', seen = {};
+  var out = {}, before = '', seen = {};
   for (var page = 0; page < 100; page++) {
-    var r = quoApi_('get', '/contacts/search?limit=50&include=properties' + (after ? '&after=' + encodeURIComponent(after) : '')), fresh = 0;
-    (r.data || []).forEach(function (c) {
+    var a = quoApi_('get', '/contacts/search?limit=50&include=properties&createdAt%5B' + (before ? 'lte%5D=' + encodeURIComponent(before) : 'gte%5D=2015-01-01T00%3A00%3A00.000Z')).data || [], fresh = 0;
+    a.forEach(function (c) {
       if (seen[c.id]) return;
       seen[c.id] = 1; fresh++;
+      if (!before || c.createdAt < before) before = c.createdAt;
       var name = [c.firstName, c.lastName].filter(function (x) { return x; }).join(' ').trim(); if (!name) return;
       (c.properties || []).forEach(function (p) {
         if (p.type !== 'phone-number' || !p.value) return;
@@ -84,7 +86,7 @@ function callNames(k) {
         if (l.indexOf(n) < 0) l.push(n);
       });
     });
-    after = r.nextCursor; if (!after || !fresh) break;
+    if (a.length < 50 || !fresh) break;
   }
   return out;
 }
