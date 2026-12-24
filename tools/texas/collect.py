@@ -120,6 +120,15 @@ def days_listed(city, home):
     return low
 
 
+def days_sweep(pool, city):
+    """Days on Zillow of every home for sale in a city, for when many are missing at once: to the day up to 120, to the week up to a year."""
+    bands = [(d, d) for d in range(121)] + [(d, d + 6) for d in range(121, 366, 7)]
+    out = {}
+    for band, (n, homes) in zip(bands, pool.map(lambda b: search(city, (1000, 20000000), b), bands)):
+        out.update((zpid_of(h), band[0]) for h in homes)
+    return out
+
+
 def county(home):
     g = home["geoRegion"]["latLong"]
     url = ("https://geocoding.geo.census.gov/geocoder/geographies/coordinates?benchmark=Public_AR_Current&vintage=Current_Current"
@@ -180,6 +189,15 @@ def run():
             h["county"] = name
         json.dump(state, open(path, "w"))
         todo = [x for x in mine if not x[1].get("listed")]
+        for city, n in collections.Counter(h["city"] for _, h, _ in todo).items():
+            if n > 15:
+                note(done=False, step=f"days listed: {city}", seconds=round(time.time() - start))
+                days = days_sweep(pool, city)
+                for z, h, _ in todo:
+                    if h["city"] == city and z in days:
+                        h["listed"] = (today - timedelta(days=days[z])).isoformat()
+                json.dump(state, open(path, "w"))
+        todo = [x for x in todo if not x[1].get("listed")]
         for i in range(0, len(todo), 16):
             note(done=False, step=f"days listed, {i} of {len(todo)}")
             part = todo[i:i + 16]
