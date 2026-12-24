@@ -16,6 +16,8 @@ public sealed class Live : IDisposable
         public Line? Now;
     }
 
+    /// <summary>Seconds the captions may be late.</summary>
+    const double Most = 8;
     readonly Ear[] ears = [new("you"), new("them")];
     readonly Channel<(int Ear, short[] Sound, double End)> sound = Channel.CreateUnbounded<(int, short[], double)>();
     readonly CancellationTokenSource quit = new();
@@ -49,11 +51,17 @@ public sealed class Live : IDisposable
         {
             using var r = Make(folder);
             foreach (var e in ears) e.Stream = r.CreateStream();
+            var skip = false;
             while (!quit.IsCancellationRequested || sound.Reader.Count > 0)
             {
                 if (sound.Reader.TryRead(out var s))
                 {
                     var e = ears[s.Ear];
+                    /* A computer that cannot keep up skips to now. Captions that are far behind help nobody, and the recording has everything. */
+                    var behind = clock() - s.End;
+                    if (behind > Most && !skip) { skip = true; Log.Write("The computer is too busy for the live captions. Some words are skipped"); }
+                    if (skip && behind < 0.5) skip = false;
+                    if (skip) continue;
                     var start = s.End - s.Sound.Length / (double)SideWriter.Rate;
                     if (start - e.Heard > 0.3) Quiet(r, e, start);
                     Hear(r, e, Array.ConvertAll(s.Sound, x => x / 32768f), Math.Max(e.Heard, s.End));
@@ -134,6 +142,6 @@ public sealed class Live : IDisposable
     public void Dispose()
     {
         quit.Cancel();
-        work.Wait(4000);
+        work.Wait(2000);
     }
 }

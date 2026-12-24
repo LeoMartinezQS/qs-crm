@@ -121,6 +121,17 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
     public Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default) => Chat<Raw>(Alone(lines) ? OneSide : Rules, Schema(), lines, known, stop);
 
+    /// <summary>Gives the memory back right away, about 3 GB. Nothing happens when Ollama is not there or the model is not loaded.</summary>
+    public async Task Unload()
+    {
+        try
+        {
+            var there = JsonNode.Parse(await Http.GetStringAsync(server + "/api/ps"))?["models"]?.AsArray().Any(m => m?["name"]?.ToString() == model);
+            if (there == true) using (await Http.PostAsJsonAsync(server + "/api/generate", new { model, keep_alive = 0 })) { }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
+    }
+
     async Task<R> Chat<R>(string rules, JsonNode schema, List<Line> lines, string known, CancellationToken stop)
     {
         var script = (known == "" ? "" : known + "\n\n") + Script(lines);

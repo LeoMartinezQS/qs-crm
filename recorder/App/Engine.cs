@@ -92,6 +92,7 @@ sealed class Engine : Api.IHost, IDisposable
                 var before = session.Phase;
                 session.Tick(DateTimeOffset.Now, mic != null, rec?.ThemTalking == true);
                 if (before == Phase.Idle && session.Phase == Phase.Recording) Noticed();
+                Pipeline.Call(session.Phase != Phase.Idle);
                 if (session.Phase == Phase.Recording && rec == null && DateTime.UtcNow > retryAt) Begin();
                 rec?.Look(mic?.DeviceId).GetAwaiter().GetResult();
                 Show();

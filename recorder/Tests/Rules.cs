@@ -50,6 +50,7 @@ static class Rules
         Numbers();
         Sources();
         await Web();
+        await OffThePhone();
         return T.Failed;
     }
 
@@ -272,6 +273,46 @@ static class Rules
         public bool MayStop => true; public void Update() => Did += "update ";
     }
 
+    /// <summary>A pretend Ollama: its first answer never comes, because a call starts.</summary>
+    static async Task OffThePhone()
+    {
+        var port = Random.Shared.Next(20000, 40000);
+        using var web = new System.Net.HttpListener { Prefixes = { $"http://127.0.0.1:{port}/" } };
+        web.Start();
+        int chats = 0, unloads = 0;
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var x = await web.GetContextAsync();
+                var path = x.Request.Url!.AbsolutePath;
+                if (path == "/api/chat" && Interlocked.Increment(ref chats) == 1) continue;
+                if (path == "/api/generate") unloads++;
+                var answer = path == "/api/chat" ? "{\"message\":{\"content\":\"{\\\"summary\\\":\\\"The furnace is not working.\\\"}\"}}" : "{\"models\":[{\"name\":\"x\"}]}";
+                x.Response.ContentType = "application/json";
+                x.Response.Close(System.Text.Encoding.UTF8.GetBytes(answer), false);
+            }
+        });
+        var store = new Store(Directory.CreateTempSubdirectory("phone").FullName);
+        var id = store.New("Quo").Id;
+        store.Update(id, c => { c.Status = "summary"; c.Lines = Speech.Call.Select((x, i) => new Line { T = i, Who = x.Who, Text = x.Text }).ToList(); });
+        var p = new Pipeline(store, new Crm(() => ("", "")), () => new Summarizer("x", $"http://127.0.0.1:{port}"), "");
+        using var stop = new CancellationTokenSource();
+        async Task<bool> Until(Func<bool> ok) { for (var i = 0; i < 100 && !ok(); i++) await Task.Delay(50); return ok(); }
+        var run = Task.Run(() => p.Run(stop.Token));
+        p.Add(id, true);
+        T.Is(await Until(() => chats == 1), "the summary is being written");
+        p.Call(true);
+        T.Is(await Until(() => unloads == 1), "a new call starts: the summary model leaves the memory");
+        await Task.Delay(1200);
+        T.Eq((chats, p.Working), (1, true), "nothing is written during the call");
+        p.Call(false);
+        T.Is(await Until(() => store.Get(id)!.Status == "done"), "after the call the summary is written");
+        T.Is(store.Get(id)!.Summary.Contains("furnace"), "and it is there");
+        stop.Cancel();
+        try { await run; } catch (OperationCanceledException) { }
+    }
+
     static async Task Web()
     {
         var dir = Directory.CreateTempSubdirectory("web").FullName;
@@ -345,6 +386,8 @@ static class Rules
         string[] dana = ["Y: Would you think about selling it?", "S: Maybe. I would want at least a hundred and twenty five thousand for it.", "Y: Does it need any work?", "S: The kitchen is old.", "Y: When would you like to sell?", "S: Not before summer. Call me back in May."];
         T.Eq((R("maybe", "The kitchen is old.", dana).Outcome, R("maybe", "The kitchen is old.", dana).Level), ("Qualified Lead", "Medium"), "a price, a time to sell and the condition make a qualified lead");
         T.Eq(R("no", "The kitchen is old.", dana).Outcome, "Not Interested", "but not when they refused");
+        foreach (var (label, yes) in new[] { ("Call (330) 555-0142 (330) 555-0142", true), ("Call 1104 Sample Ave (330) 555-0142", true), ("Call 6716 3rd Ave S +1 330-555-0142", true), ("Call 3305550142", true), ("Call", false), ("Call 1104 Sample Ave", false), ("Call 3305 Sample Ave (330) 555-0199", false), ("Call (330) 555-0142 (330) 555-0199", false), ("Call back (330) 555-01425", false), ("End call (330) 555-0142", false) })
+            T.Eq(Consent.IsCallButton(label, "3305550142"), yes, "button \"" + label + "\"");
         var many = Enumerable.Range(0, 50).SelectMany(n => Speech.Call.Select((x, i) => new Line { T = n * 100 + i, Who = x.Who, Text = x.Text })).ToList();
         var took = System.Diagnostics.Stopwatch.StartNew(); Seller.Read(many); Console.WriteLine($"      seller facts of a {many.Count} line call: {took.ElapsedMilliseconds} ms");
         var held = Path.GetTempFileName();

@@ -112,7 +112,7 @@ sealed class QuoWindow : IDisposable
                 if (pressed) continue;
                 foreach (AutomationElement b in top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
                 {
-                    if (!IsCallButton(b.Current.Name, ten) || !b.Current.IsEnabled || !b.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) continue;
+                    if (!Consent.IsCallButton(b.Current.Name, ten) || !b.Current.IsEnabled || !b.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) continue;
                     pressed = true;
                     ((InvokePattern)press).Invoke();
                     break;
@@ -121,14 +121,6 @@ sealed class QuoWindow : IDisposable
             catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { }
         }
         return pressed ? "Quo did not start the call. Look at Quo for the reason." : "Quo has the number, but its Call button was not found. Press Call in Quo.";
-    }
-
-    /// <summary>"Call (303) 499-7111 (303) 499-7111" for this number and no other.</summary>
-    static bool IsCallButton(string name, string ten)
-    {
-        if (!name.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return false;
-        var d = new string(name.Where(char.IsAsciiDigit).ToArray());
-        return d != "" && d.Replace("1" + ten, "").Replace(ten, "") == "" && d.Contains(ten);
     }
 
     static Rectangle Frame(nint w)

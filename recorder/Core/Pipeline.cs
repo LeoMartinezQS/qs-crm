@@ -15,6 +15,18 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
     /// <summary>A transcript or a summary is being made, or waits for its turn.</summary>
     public bool Working => working || queue.Reader.Count > 0;
 
+    volatile bool onCall;
+    volatile CancellationTokenSource? job;
+    /// <summary>During a call the computer belongs to the call. What was being written starts again after it, and the summary model leaves the memory.</summary>
+    public void Call(bool on)
+    {
+        if (onCall == on) return;
+        onCall = on;
+        if (!on) return;
+        try { job?.Cancel(); } catch (ObjectDisposedException) { }
+        _ = Task.Run(() => summarizer().Unload());
+    }
+
     public void Add(string id, bool summaryOnly = false) => queue.Writer.TryWrite((id, summaryOnly));
 
     /// <summary>Finishes what a restart or a crash left open.</summary>
@@ -36,9 +48,24 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             working = true;
             try
             {
-                if (store.Get(id) == null) continue;
-                if (!summaryOnly) await Transcript(id, stop);
-                await Summary(id, summaryOnly, stop);
+                var written = summaryOnly;
+                for (var done = false; !done; )
+                {
+                    while (onCall) await Task.Delay(500, stop);
+                    if (store.Get(id) == null) break;
+                    using var now = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    job = now;
+                    try
+                    {
+                        if (onCall) continue;
+                        if (!written) await Transcript(id, now.Token, stop);
+                        written = true;
+                        await Summary(id, summaryOnly, now.Token);
+                        done = true;
+                    }
+                    catch (Exception) when (now.IsCancellationRequested && !stop.IsCancellationRequested) { Log.Write($"Call {id}: waiting until you are off the phone"); }
+                    finally { job = null; }
+                }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
             catch (Exception e)
@@ -51,7 +78,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         await telling;
     }
 
-    async Task Transcript(string id, CancellationToken stop)
+    async Task Transcript(string id, CancellationToken stop, CancellationToken quit)
     {
         string you = store.You(id), them = store.Them(id);
         double seconds = 0;
@@ -64,7 +91,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         store.Update(id, c => { c.Seconds = seconds; c.Status = ModelReady ? "transcript" : "waiting"; c.Progress = 0; c.Error = ""; });
         if (!ModelReady)
         {
-            await DownloadModel(stop);
+            await DownloadModel(quit);
             store.Update(id, c => c.Status = "transcript");
         }
         float[] a = Wav.Read(you), b = Wav.Read(them);
