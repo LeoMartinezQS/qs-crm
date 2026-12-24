@@ -90,11 +90,13 @@ public sealed partial class Summarizer
         string Told(params string[] names) => string.Join(". ", names.Select(n => seller.FirstOrDefault(f => f.Name == n && f.Said)).OfType<SellerFact>().Select(f => f.Name + ": " + f.Value));
         var numbers = Grounding.Numbers(string.Join(" . ", c.Lines.Select(l => l.Text)));
         /* Every sentence has to be backed by a line of the call. */
-        string Real(string? s) => string.Join(" ", Regex.Split(Grounding.Keep((s ?? "").Replace('\u2014', ',').Replace('\u2013', '-'), numbers), @"(?<=[.!?])\s+")
-            .Where(x => x.Any(char.IsLetterOrDigit) && Grounding.Source(x, c.Lines, -1, 0.5, c.Name) != null && Grounding.Denied(x, c.Lines))).Trim();
+        string Real(string? s) => string.Join(" ", Regex.Split(Grounding.Keep((s ?? "").Replace('\u2014', ',').Replace('\u2013', '-'), numbers), @"(?<=[.!?;])\s+")
+            .Where(x => x.Any(char.IsLetterOrDigit) && Grounding.Source(x, c.Lines, -1, 0.5, c.Name) is { } from && Grounding.Denied(x, c.Lines) && People(x, from, c.Lines))).Trim().TrimEnd(';');
         string Or(string a, string b) => a != "" ? a : b;
         var level = seller.FirstOrDefault(f => f.Name == "Motivation");
         var price = seller.FirstOrDefault(f => f.Name == "Asking price");
+        /* Naming a price and a time to sell is more than being curious. */
+        var open = level?.Value == "Not clear yet" && r.Interest != "no" && price != null && seller.Any(f => f.Name == "When");
         var no = r.Interest == "no" && level?.Value is not ("High" or "Medium");
         var o = new Report
         {
@@ -104,8 +106,8 @@ public sealed partial class Summarizer
             Timeline = Or(Real(r.Timeline), Told("When").Replace("When: ", "")),
             Objections = Real(r.Objections),
             Opportunity = Real(r.Opportunity),
-            Level = no ? "Low" : level?.Value switch { "High" => "High", "Medium" => "Medium", "Just curious" => "Low", _ => "Unclear" },
-            LevelWhy = level?.Quote is { Length: > 0 } q ? "They said: \"" + q.Trim() + "\"" : no ? "They are not selling." : "They did not say how much they want to sell.",
+            Level = no ? "Low" : open ? "Medium" : level?.Value switch { "High" => "High", "Medium" => "Medium", "Just curious" => "Low", _ => "Unclear" },
+            LevelWhy = level?.Quote is { Length: > 0 } q ? "They said: \"" + q.Trim() + "\"" : no ? "They are not selling." : open ? "They named a price and a time to sell." : "They did not say how much they want to sell.",
             Next = c.Next,
             Said = (r.Important ?? new()).Distinct().Where(i => i >= 1 && i <= c.Lines.Count && c.Lines[i - 1].Who == "them" && !c.Lines[i - 1].Unsure && Grounding.Meaning(c.Lines[i - 1].Text).Count > 1)
                 .Order().Take(4).Select(i => new Fact { Text = c.Lines[i - 1].Text, T = c.Lines[i - 1].T }).ToList(),
@@ -122,6 +124,16 @@ public sealed partial class Summarizer
         else if (o.Outcome is "Qualified Lead" or "Interested") (o.FollowUp, o.FollowWhy) = (Work(today.AddDays(1)).ToString("yyyy-MM-dd"), "Suggested: they are open to selling. No day was named.");
         else if (o.Outcome == "Follow-Up Required") (o.FollowUp, o.FollowWhy) = (Work(today.AddDays(3)).ToString("yyyy-MM-dd"), "Suggested: there is something to do. No day was named.");
         return o;
+    }
+
+    [GeneratedRegex(@"\b(tenants?|renters?|buyers?|bank|lender|wife|husband|spouse|brothers?|sisters?|sons?|daughters?|mother|father|mom|dad|neighbou?rs?|contractors?|attorney|lawyer)\b", RegexOptions.IgnoreCase)] private static partial Regex Person();
+
+    /// <summary>False when a sentence gives somebody's words or wishes to a person who is not in that part of the call, for example the owner's to the tenant.</summary>
+    static bool People(string text, Line from, List<Line> lines)
+    {
+        var i = lines.IndexOf(from);
+        var near = lines[i].Text + " " + (i > 0 ? lines[i - 1].Text : "");
+        return Person().Matches(text).All(m => near.Contains(m.Value.TrimEnd('s'), StringComparison.OrdinalIgnoreCase));
     }
 
     static DateOnly Work(DateOnly d) { while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) d = d.AddDays(1); return d; }

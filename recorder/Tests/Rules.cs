@@ -339,6 +339,12 @@ static class Rules
         T.Eq(Day("Call me back in May.").Item1, new DateOnly(2027, 5, 3), "back in May"); T.Eq(Day("Can you call me tomorrow?").Item1, new DateOnly(2026, 12, 25), "tomorrow"); T.Eq(Day("Try me again on Tuesday.").Item1, new DateOnly(2026, 12, 29), "Tuesday"); T.Eq(Day("The tenant moves out in January.").Item1, null, "a month that is not about calling");
         List<Line> a = [new() { T = 1, End = 4, Who = "them", Text = "The furnace is not working at the moment" }], b = [new() { T = 1, End = 4, Who = "them", Text = "Let her in his nut working it the mermaid" }];
         Summarizer.MarkUnsure(a, a.Select(x => x.Copy()).ToList()); T.Eq(a[0].Unsure, false, "heard the same twice"); Summarizer.MarkUnsure(a, b); T.Eq(a[0].Unsure, true, "heard differently: marked as unsure");
+        Report R(string interest, string condition, params string[] c) => Summarizer.Build(new CallRecord { Lines = L(c) }, new() { Interest = interest, Condition = condition }, new DateOnly(2026, 12, 24));
+        var two = R("maybe", "The furnace is not working; the tenant does not want to spend more money on it.", "S: The tenant is moving out in January.", "Y: Does anything need work?", "S: The furnace is not working at the moment. He got a quote but he does not want to put more money into it.");
+        T.Eq(two.Condition, "The furnace is not working", "the owner's words are not given to the tenant");
+        string[] dana = ["Y: Would you think about selling it?", "S: Maybe. I would want at least a hundred and twenty five thousand for it.", "Y: Does it need any work?", "S: The kitchen is old.", "Y: When would you like to sell?", "S: Not before summer. Call me back in May."];
+        T.Eq((R("maybe", "The kitchen is old.", dana).Outcome, R("maybe", "The kitchen is old.", dana).Level), ("Qualified Lead", "Medium"), "a price, a time to sell and the condition make a qualified lead");
+        T.Eq(R("no", "The kitchen is old.", dana).Outcome, "Not Interested", "but not when they refused");
         var held = Path.GetTempFileName();
         File.WriteAllText(held, "kept");
         var hold = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
