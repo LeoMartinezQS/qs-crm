@@ -1,0 +1,191 @@
+"""Reads Zillow alert emails and lists the Texas homes in them that are still for sale.
+
+Runs in the Composio workbench, not here: it needs run_composio_tool, which only exists there. The daily task downloads this file
+to /mnt/files/tx/collect.py, sets TX_ACCOUNT (the connected mailbox) and runs `exec(open('/mnt/files/tx/collect.py').read())`.
+It only reads: nothing in the mailbox changes. Set TX_EMAIL_DAYS = 120 for a first run.
+  1. The emails say which homes: price, last cut, beds, baths, size, address and the Zillow id inside the link.
+  2. Zillow's own search connector (free) says which of them are for sale today, at what price, and gives the ZIP and type.
+     A home that is pending, sold or off the market is not in that search, so it is left out.
+  3. The Census geocoder gives the county, which the CRM needs for the tax estimate.
+Writes /mnt/files/tx/out.json: {"summary": {...}, "rows": [...]}. The bot's texas_email.py puts the rows in the CRM feed.
+"""
+import collections
+import json
+import os
+import re
+import time
+import traceback
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+DIR = "/mnt/files/tx"
+ACCOUNT = globals().get("TX_ACCOUNT", "")
+EMAIL_DAYS = globals().get("TX_EMAIL_DAYS", 5)      # how far back to read; 120 fills an empty state
+KEEP = 120                                          # days a home stays on watch after its last email
+BLOCK = re.compile(r"\n(For sale[^\n]*|New construction[^\n]*|Coming soon[^\n]*|[A-Z][a-z][^\n]{0,30})\s*\n\s*\$([\d,]+)\+?[ ]*(?:\|\s*([^\n]*))?\n"
+                   r"([^\n]*\bbd\b[^\n]*)\n\s*([^\n]+, [A-Z]{2})\b[^\n]*\n(.*?)View (?:this listing|home details) -\s*\n(\S+)", re.S)
+TYPES = {"singleFamily": "single_family", "townhome": "townhomes", "multiFamily": "multi_family", "condo": "condos",
+         "apartment": "apartment", "manufactured": "mobile", "land": "land"}
+
+
+def parse(message):
+    """The homes in one alert email: [(zpid, fields)]."""
+    text = "\n" + message["messageText"].replace("\r", "")
+    out = []
+    for kind, price, cut, facts, address, _, link in BLOCK.findall(text):
+        zpid = re.search(r"/(\d+)_zpid", urllib.parse.unquote(link))
+        line, city, state = [x.strip() for x in address.rsplit(", ", 2)] if address.count(", ") > 1 else (address, "", "")
+        if zpid and state == "TX":
+            m = re.search(r"\$([\d.]+)([KM]?)\s*\((\d+/\d+)\)", cut or "")
+            out.append((zpid.group(1), {"kind": kind.strip(), "price": int(price.replace(",", "")), "line": line, "city": city,
+                                        "cut": round(float(m.group(1)) * {"K": 1e3, "M": 1e6, "": 1}[m.group(2)]) if m else 0,
+                                        "cut_on": m.group(3) if m else ""}))
+    return out
+
+
+def emails(days):
+    token = None
+    while True:
+        args = {"query": f"from:instant-updates@mail.zillow.com newer_than:{days}d", "max_results": 50, "verbose": True, "include_payload": False}
+        if token:
+            args["page_token"] = token
+        for wait in (2, 5, 0):
+            r, e = run_composio_tool("GMAIL_FETCH_EMAILS", args, account=ACCOUNT)  # noqa: F821
+            data = (r or {}).get("data", {})
+            if not e and "messages" in data:
+                break
+            time.sleep(wait)
+        else:
+            raise RuntimeError(f"mailbox: {e or r}"[:300])
+        yield from data["messages"]
+        token = data.get("nextPageToken")
+        if not token:
+            return
+
+
+def search(city, price, days=None):
+    f = {"bedrooms": {"min": 1}, "homeStatuses": ["fsba", "fsbo"], "exclude": ["pending", "underContract", "contingent"],
+         "salePrice": {"min": int(price[0]), "max": int(price[1])}}
+    if days:
+        f["daysOnZillow"] = {"min": days[0], "max": days[1]}
+    e = r = None
+    for wait in (2, 5, 10, 0):
+        r, e = run_composio_tool("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", {"request": {"displayLimit": 100, "propertyFiltersRequest": f,  # noqa: F821
+               "propertySearchRegionFiltersRequest": {"propertySearchRegions": [{"name": f"{city}, TX", "regionDisplayName": city}]}}})
+        data = (r or {}).get("data", {})
+        if not e and "resultCounts" in data:
+            return data["resultCounts"].get("totalMatchingCount", 0), [x["result"] for x in data.get("results", [])]
+        time.sleep(wait)
+    raise RuntimeError(f"Zillow search: {e or r}"[:300])
+
+
+def zpid_of(home):
+    m = re.search(r"/(\d+)_zpid", home.get("homeDetailsPageUrl", ""))
+    return m.group(1) if m else ""
+
+
+def everything(pool, city, low, high):
+    """Every home for sale in the city between two prices: a search shows 100, so a full band is cut in two."""
+    found, bands = {}, [(low, high)]
+    while bands:
+        again = []
+        for band, (n, homes) in zip(bands, pool.map(lambda b: search(city, b), bands)):
+            found.update((zpid_of(h), h) for h in homes)
+            if n > len(homes) and band[1] > band[0]:
+                mid = (band[0] + band[1]) // 2
+                again += [(band[0], mid), (mid + 1, band[1])]
+        bands = again
+    return found
+
+
+def days_listed(city, home):
+    """Days on Zillow, narrowed down with the search's own days filter (the results do not carry it)."""
+    price, zpid, low, high = home["price"]["filteredPrice"], zpid_of(home), 0, 1023
+    there = lambda a, b: any(zpid_of(h) == zpid for h in search(city, (price, price), (a, b))[1])
+    if not there(low, high):
+        return None
+    while low < high:
+        mid = (low + high) // 2
+        low, high = (low, mid) if there(low, mid) else (mid + 1, high)
+    return low
+
+
+def county(home):
+    g = home["geoRegion"]["latLong"]
+    url = ("https://geocoding.geo.census.gov/geocoder/geographies/coordinates?benchmark=Public_AR_Current&vintage=Current_Current"
+           f"&layers=Counties&format=json&x={g['longitude']}&y={g['latitude']}")
+    for wait in (2, 5, 0):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as f:
+                return json.load(f)["result"]["geographies"]["Counties"][0]["BASENAME"]
+        except Exception:
+            time.sleep(wait)
+    return ""
+
+
+def run(budget=165):
+    if not ACCOUNT:
+        raise RuntimeError("set TX_ACCOUNT first")
+    start, today = time.time(), datetime.now(timezone.utc).date()
+    os.makedirs(DIR, exist_ok=True)
+    path = f"{DIR}/state.json"
+    state = json.load(open(path)) if os.path.exists(path) else {"homes": {}}
+    homes, missed, mails = state["homes"], [], 0
+    if state.get("emails_read") != today.isoformat() or globals().get("TX_REREAD"):
+        for m in emails(EMAIL_DAYS):
+            mails += 1
+            found = parse(m)
+            if not found:
+                missed.append(m["subject"])
+            day = m["messageTimestamp"][:10]
+            for zpid, new in found:
+                h = homes.setdefault(zpid, {"first": day, "last": ""})
+                h["first"] = min(h["first"], day)
+                if day >= h["last"]:
+                    h.update(new, last=day)
+        state["emails_read"] = today.isoformat()
+        json.dump(state, open(path, "w"))
+    limit = (today - timedelta(days=KEEP)).isoformat()
+    watch = {z: h for z, h in homes.items() if h["last"] >= limit and not h["kind"].startswith("New construction") and h["city"]}
+    cities = collections.defaultdict(list)
+    for h in watch.values():
+        cities[h["city"]].append(h["price"])
+    live = {}
+    with ThreadPoolExecutor(8) as pool:
+        for city, prices in cities.items():
+            live.update(everything(pool, city, int(min(prices) * .75), int(max(prices) * 1.1)))
+        mine = [(z, watch[z], live[z]) for z in watch if z in live]
+        for (z, h, home), name in zip([x for x in mine if not x[1].get("county")], pool.map(lambda x: county(x[2]), [x for x in mine if not x[1].get("county")])):
+            h["county"] = name
+        json.dump(state, open(path, "w"))
+        todo = [x for x in mine if not x[1].get("listed")]
+        for i in range(0, len(todo), 16):
+            if time.time() - start > budget - 25:
+                break
+            part = todo[i:i + 16]
+            for (z, h, home), n in zip(part, pool.map(lambda x: days_listed(x[1]["city"], x[2]), part)):
+                if n is not None:
+                    h["listed"] = (today - timedelta(days=n)).isoformat()
+            json.dump(state, open(path, "w"))
+    rows = []
+    for z, h, home in mine:
+        a = home["formattedAddress"]
+        rows.append({"zpid": z, "address": a["line1"], "city": a["city"], "state": a["stateOrProvince"], "zip": a["postalCode"], "county": h.get("county", ""),
+                     "list_price": home["price"]["filteredPrice"], "beds": home.get("bedroomCount") or "", "baths": home.get("bathroomCount") or "",
+                     "sqft": home.get("livingAreaSquareFeet") or "", "type": TYPES.get(home.get("homeType"), home.get("homeType") or ""),
+                     "list_date": h.get("listed", ""), "cut": h["cut"], "cut_on": h["cut_on"], "emailed": h["first"], "last_email": h["last"],
+                     "url": home["homeDetailsPageUrl"].split("?")[0], "checked": today.isoformat()})
+    summary = {"emails": mails, "unread_subjects": missed, "homes_in_emails": len(homes), "watched": len(watch), "for_sale_in_searches": len(live),
+               "rows": len(rows), "no_county": sum(not r["county"] for r in rows), "days_listed_still_missing": sum(not r["list_date"] for r in rows),
+               "not_for_sale_now": len(watch) - len(rows), "seconds": round(time.time() - start)}
+    json.dump({"summary": summary, "rows": rows}, open(f"{DIR}/out.json", "w"))
+    return summary
+
+
+if "run_composio_tool" in globals():
+    try:
+        output = json.dumps(run())
+    except Exception:
+        output = traceback.format_exc()[-1500:]
