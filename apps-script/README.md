@@ -105,3 +105,13 @@ The program itself is in `recorder/`:
 - `Core`: start and stop rules, ask-first states, WAV files, echo removal, transcript (sherpa-onnx with Parakeet TDT 0.6B v2), summary (Ollama), and the small web part on 127.0.0.1 that the CRM page reads.
 - `App`: the Windows program (tray icon, recording window, settings).
 - `Tests`, `FakeCall`: `dotnet run --project recorder/Tests` checks the rules. The "Call recorder" workflow also builds the installer and runs the real program on Windows against a pretend Quo and a pretend sound card.
+
+# Leads added from the Calculator page (one backend update)
+
+**Calculator** in the top bar is the lead page's calculator for any home, no lead needed. Type or paste the address and it fills in the county, taxes, rent and insurance the same way. **Add to CRM** saves the home as a lead (type "Added by you") with every number that was typed, and opens it. A home that is already a lead is opened instead of added twice.
+
+**CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-add-lead.gs`, make the small edits listed at its top, then deploy a new version (same /exec link). Until then the calculator works, and Add to CRM says it is not switched on yet and keeps the numbers.
+
+The daily scan does not know about homes added by hand, so the sync never marks them off market.
+
+**One lead per home:** also add `apps-script/CRM-backend-no-duplicates.gs` (edits at its top). Every sync then removes a second lead for the same address and ZIP. The lead you worked on stays, the untouched one goes, and a copy is kept in the Sheet's "Removed duplicates" tab. When both were worked on, both stay. If the scan finds a home you added by hand, or a home is listed again under a new number, your lead takes the new price and status instead of a second lead appearing.
