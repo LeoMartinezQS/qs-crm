@@ -314,7 +314,7 @@ tbody tr:hover{background:#F7F9FD}
 .st{font-weight:500;background:#F1F3F6;color:#475066}
 .st-New{background:#EEF1FA;color:#3F5FBF}.st-Contacted{background:#FBF1EA;color:#A2582E}.st-Follow{background:#FBF5E6;color:#946A1C}
 .st-Offer{background:#EAF5EF;color:#2F7A55}.st-Negotiating{background:#EFEFFA;color:#4B4FA6}.st-Under{background:#E2F2E9;color:#256746}.st-Closed{background:#2F8F63;color:#fff}.st-Dead{background:#F8ECEA;color:#9C4636}
-.lt{font-weight:600}.lt-A{background:#3F5FBF}.lt-B{background:#EEF1FA;color:#3F5FBF}.lt-YC,.lt-E{background:#FBF3E2;color:#8A5B12}.lt-F{background:#EAF5EF;color:#2F7A55}.lt-W{background:#F2EEFA;color:#6A4FA8}.lt-R{background:#FBEDEB;color:#A8342A}.lt-Y{background:#E6F4F1;color:#1F6F63}
+.lt{font-weight:600}.lt-A{background:#3F5FBF}.lt-B{background:#EEF1FA;color:#3F5FBF}.lt-YC,.lt-E{background:#FBF3E2;color:#8A5B12}.lt-F{background:#EAF5EF;color:#2F7A55}.lt-W{background:#F2EEFA;color:#6A4FA8}.lt-R{background:#FBEDEB;color:#A8342A}.lt-S,.lt-Y{background:#E6F4F1;color:#1F6F63}
 .sc{font-weight:600}.sc-hi{background:#E4F3EA;color:#2B6F4C}.sc-md{background:#FBF3E2;color:#8A5B12}.sc-lo{background:#F1F3F6;color:#6B7385}
 .tag.new{background:#F9ECE8;color:#B04E37}
 .down{color:#2F8F63}.up{color:#B9503E}.due{color:#B9503E}
@@ -457,7 +457,7 @@ main .sc{min-width:38px;text-align:center}
 main .lt-A,main .lt-B,.drawer .lt-A,.drawer .lt-B,main .tag.bad,.ost.ost-failed,.ost.ost-missed{background:var(--tr);color:var(--tr-i)}
 main .lt-E,.drawer .lt-E,main .sc-md,main .st-Follow,.drawer .st-Follow{background:var(--ta);color:var(--ta-i)}
 main .sc-hi,main .tag.good,.drawer .tag.good,main .st-Under,main .st-Closed,.drawer .st-Under,.drawer .st-Closed,.ost.ost-sent{background:var(--tg);color:var(--tg-i)}
-main .lt-R,.drawer .lt-R,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled,main .st-Checked,.drawer .st-Checked{background:var(--tb);color:var(--tb-i)}
+main .lt-R,.drawer .lt-R,main .lt-S,.drawer .lt-S,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled,main .st-Checked,.drawer .st-Checked{background:var(--tb);color:var(--tb-i)}
 main .lt-W,.drawer .lt-W,main .st-Offer,main .st-Negotiating,.drawer .st-Offer,.drawer .st-Negotiating{background:var(--tp);color:var(--tp-i)}
 main .lt-F,.drawer .lt-F{background:var(--tt);color:var(--tt-i)}
 main .st-Calculated,.drawer .st-Calculated{background:var(--tt);color:var(--tt-i)}
@@ -632,7 +632,7 @@ function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Descriptio
 function numv(v){var n=parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n}
 S.f=(function(){try{var x=JSON.parse(localStorage.getItem('qs_filters')||'null');if(x)return Object.assign({},FDEF,x)}catch(e){}return Object.assign({},FDEF)})();
 function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catch(e){}}
-var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut',R:"Rob's buy box",Y:"Royall's buy box",YC:"Royall's buy box (close)"};
+var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut',R:"Rob's buy box",Y:"Royall's buy box",YC:"Royall's buy box (close)",S:'Seller finance / creative'};
 /* Rob (The Winner Realty) buy box, Leo Dec 17 2026: SFR/duplex, 3+ bd, list <= ~$109K,
    top cash offer $65,450 (77% of list at $85K and under), focus zips + listed cities, Cleveland focus zips only. */
 var ROB={focus:{'40210':1,'40211':1,'40212':1,'45402':1,'45406':1,'45417':1,'44306':1,'44307':1,'35205':1,'35206':1,'35211':1,'35214':1,'35217':1,'35224':1,'44102':1,'44106':1,'44109':1,'44128':1,'44035':1,'44055':1},
@@ -867,7 +867,7 @@ function renderDash(el){
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
     return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'">See all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
-  var types=(S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC']),maxY=Math.max.apply(null,types.map(function(t){return tc[t]||0}).concat([1]));
+  var types=(S.showSS?['A','B','E','F','W','R','Y','YC','S']:['A','E','F','W','R','Y','YC','S']),maxY=Math.max.apply(null,types.map(function(t){return tc[t]||0}).concat([1]));
   function bar(attr,label,n,max){return '<div class="b" '+attr+'><div class="lbl">'+esc(label)+'</div><div class="trk"><div class="fill" style="width:'+(n/max*100)+'%"></div></div><div class="n">'+n.toLocaleString()+'</div></div>'}
   var W=waiting(),q=W.reply.concat(W.due,W.nodate,W.started),qn=S.qAll?q.length:6;
   var nb=W.reply.filter(function(l){return bounced(replyOf(l).from)}).length;
@@ -984,7 +984,7 @@ function renderLeads(el){
   el.innerHTML='<div class="lhead"><h2><span id="fcount"></span></h2><button class="btn sm" id="fcsv">Export CSV</button></div>'+
    '<div class="fbar"><input class="q" id="fq" data-f="q" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      sel('fst','All states',uniq('State'),f.state)+
-     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R','Y','YC']:['A','E','F','W','R','Y','YC'],f.tier,TIERS)+
+     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R','Y','YC','S']:['A','E','F','W','R','Y','YC','S'],f.tier,TIERS)+
      sel('fl','Any listing status',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
      '<span class="rng">'+inp('fp1','priceMin','Min price')+inp('fp2','priceMax','Max price')+'</span>'+
      '<button class="btn" id="fmore" aria-expanded="false" aria-controls="fpanel"></button></div>'+
