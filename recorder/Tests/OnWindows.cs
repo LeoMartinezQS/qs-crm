@@ -240,6 +240,7 @@ static class OnWindows
             Console.WriteLine("\nAn update by itself, nobody presses anything");
             offer = "9.9.10";
             await Open();
+            await Expect("3305550142", "OH");
             string own;
             using (var call = Go(quo, "call", them, "25"))
             {
