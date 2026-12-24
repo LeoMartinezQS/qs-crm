@@ -130,13 +130,20 @@ def days_sweep(pool, city):
 
 
 def county(home):
-    g = home["geoRegion"]["latLong"]
-    url = ("https://geocoding.geo.census.gov/geocoder/geographies/coordinates?benchmark=Public_AR_Current&vintage=Current_Current"
-           f"&layers=Counties&format=json&x={g['longitude']}&y={g['latitude']}")
+    g, a = (home.get("geoRegion") or {}).get("latLong") or {}, home["formattedAddress"]
+    url = "https://geocoding.geo.census.gov/geocoder/geographies/%s?benchmark=Public_AR_Current&vintage=Current_Current&layers=Counties&format=json&"
+    if g.get("longitude"):
+        url = url % "coordinates" + f"x={g['longitude']}&y={g['latitude']}"
+    else:
+        url = url % "onelineaddress" + urllib.parse.urlencode({"address": f"{a['line1']}, {a['city']}, TX {a['postalCode']}"})
     for wait in (2, 5, 0):
         try:
             with urllib.request.urlopen(url, timeout=30) as f:
-                return json.load(f)["result"]["geographies"]["Counties"][0]["BASENAME"]
+                r = json.load(f)["result"]
+            r = r if "geographies" in r else r["addressMatches"][0]
+            return r["geographies"]["Counties"][0]["BASENAME"]
+        except (IndexError, KeyError):  # the address is not in the Census map
+            return ""
         except Exception:
             time.sleep(wait)
     return ""
@@ -185,9 +192,13 @@ def run():
             json.dump(state, open(path, "w"))
         note(done=False, step="counties", seconds=round(time.time() - start))
         mine = [(z, watch[z], live[z]) for z in watch if z in live]
-        for (z, h, home), name in zip([x for x in mine if not x[1].get("county")], pool.map(lambda x: county(x[2]), [x for x in mine if not x[1].get("county")])):
-            h["county"] = name
-        json.dump(state, open(path, "w"))
+        todo = [x for x in mine if not x[1].get("county")]
+        for i in range(0, len(todo), 60):
+            part = todo[i:i + 60]
+            for (z, h, home), name in zip(part, pool.map(lambda x: county(x[2]), part)):
+                h["county"] = name
+            json.dump(state, open(path, "w"))
+            note(done=False, step=f"counties, {i + len(part)} of {len(todo)}", seconds=round(time.time() - start))
         todo = [x for x in mine if not x[1].get("listed")]
         for city, n in collections.Counter(h["city"] for _, h, _ in todo).items():
             if n > 15:
