@@ -206,6 +206,7 @@ sealed class Engine : Api.IHost, IDisposable
                 Log.Write("The model for live captions could not be downloaded, trying again in 5 minutes: " + e.Message);
                 try { await Task.Delay(TimeSpan.FromMinutes(5), quit.Token); } catch (OperationCanceledException) { return; }
             }
+        try { QuickSell.Recorder.Live.Warm(Setup.Live(Config.Models)); } catch (Exception e) { Log.Error("The live captions could not be prepared", e); }
     }
 
     public object Captions()

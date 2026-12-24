@@ -87,8 +87,14 @@ static void Window(string wav, double seconds, string link)
             var card = new Form { TopLevel = false, Text = "Call in progress", FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(560, 60, 305, 150), BackColor = Color.FromArgb(0x1A, 0x1A, 0x21) };
             var end = new Button { Text = "End call", Bounds = new Rectangle(190, 100, 100, 32), BackColor = Color.FromArgb(0xFA, 0x32, 0x0A), ForeColor = Color.White };
             card.Controls.AddRange([new Label { Text = "Operations  0:05\n\n" + pretty, ForeColor = Color.White, AutoSize = true, Location = new Point(12, 12) }, end]);
-            main.Controls.Add(card);
+            /* Like the real one: the card is in a second see-through window over the first, and it can be moved. */
+            var over = new Form { Text = "OpenPhone", FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, StartPosition = FormStartPosition.Manual, Bounds = main.Bounds, BackColor = Color.Fuchsia, TransparencyKey = Color.Fuchsia };
+            over.Controls.Add(card);
+            over.Show();
             card.Show();
+            var move = new System.Windows.Forms.Timer { Interval = 6000 };
+            move.Tick += (_, _) => { move.Stop(); card.Location = new Point(660, 540); };
+            move.Start();
             var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", wav, seconds.ToString("0")]))!;
             end.Click += (_, _) => { if (!p.HasExited) p.Kill(); };
             p.EnableRaisingEvents = true;

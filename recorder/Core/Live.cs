@@ -49,7 +49,7 @@ public sealed class Live : IDisposable
     {
         try
         {
-            using var r = Make(folder);
+            var r = Warm(folder);
             foreach (var e in ears) e.Stream = r.CreateStream();
             var skip = false;
             while (!quit.IsCancellationRequested || sound.Reader.Count > 0)
@@ -76,6 +76,13 @@ public sealed class Live : IDisposable
         }
         catch (Exception x) { Log.Error("Live captions stopped. The recording goes on, and the transcript is written after the call", x); }
         finally { foreach (var e in ears) e.Stream?.Dispose(); }
+    }
+
+    static readonly Dictionary<string, OnlineRecognizer> ready = new();
+    /// <summary>Loads the model once and keeps it. Loading it when a call starts took so long on a full computer that the first words were lost.</summary>
+    public static OnlineRecognizer Warm(string folder)
+    {
+        lock (ready) return ready.TryGetValue(folder, out var r) ? r : ready[folder] = Make(folder);
     }
 
     static OnlineRecognizer Make(string folder)

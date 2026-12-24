@@ -5,8 +5,8 @@ using System.Runtime.InteropServices;
 namespace QuickSell.Recorder.App;
 
 /// <summary>
-/// The waves and the last words of the call right above the taskbar, on top of every program. It has no box: letters and bars are dark where
-/// the screen behind them is light, and light where it is dark, with an outline in the other color. The mouse goes through it.
+/// The waves and the last words of the call right above the taskbar, on top of every program. A soft shade that you can see through keeps
+/// the words of the page behind it apart from the captions: dark with light letters over a dark page, and the other way round over a light one. The mouse goes through it.
 /// Other people do not see it when the screen is shared, and that is also how the program can see what is behind it.
 /// </summary>
 sealed class Strip : Form
@@ -22,6 +22,8 @@ sealed class Strip : Form
     /* One mark for every small piece of the screen behind the strip. */
     readonly bool[] light = new bool[Cols * Rows];
     readonly bool unseen;
+    bool onLight;
+    static readonly Color DarkShade = Color.FromArgb(160, 0x0E, 0x0E, 0x15), LightShade = Color.FromArgb(190, 0xFF, 0xFF, 0xFF);
     /// <param name="Kind">0 = said, 1 = your name, 2 = the seller's.</param>
     sealed record Word(string Text, float X, int Row, float Wide, int Kind);
     List<Word> words = [];
@@ -59,6 +61,7 @@ sealed class Strip : Form
     int WaveHigh => U(26);
     int RowHigh => U(29);
     int Edge => U(4);
+    int Side => U(12);
     int High => WaveHigh + Most * RowHigh + Edge;
 
     void Draw(Engine.View v)
@@ -70,7 +73,7 @@ sealed class Strip : Form
         var a = Screen.PrimaryScreen!.WorkingArea;
         fit = 1;
         fit = Math.Min(1, Screen.PrimaryScreen.Bounds.Height * Share / (High + U(6)));
-        var size = new Size(Math.Min(U(960), a.Width * 7 / 10), High);
+        var size = new Size(Math.Min(U(960), a.Width * 47 / 100), High);
         var at = new Rectangle(a.X + (a.Width - size.Width) / 2, a.Bottom - size.Height - U(6), size.Width, size.Height);
         if (picture == null || picture.Size != size) { Make(size); fresh = true; }
         if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; rows = 1; words = []; fresh = true; }
@@ -78,7 +81,7 @@ sealed class Strip : Form
         var changed = fresh;
         if (!shown || beat % 6 == 0) changed |= Look(at);
         if (engine.Live is { } live && live.Version != version) { version = live.Version; words = Place(live.Lines()); changed = true; }
-        var n = Math.Max(1, (size.Width / 2 - U(76)) / U(6));
+        var n = Math.Max(1, (size.Width / 2 - U(80)) / U(6));
         float[] y = on ? engine.YouWave(n) : new float[n], t = on ? engine.ThemWave(n) : new float[n];
         var moved = !y.AsSpan().SequenceEqual(you) || !t.AsSpan().SequenceEqual(them);
         (you, them) = (y, t);
@@ -87,14 +90,16 @@ sealed class Strip : Form
         using (var g = Graphics.FromImage(picture!))
         {
             var top = size.Height - Edge / 2 - rows * RowHigh - WaveHigh;
-            if (changed) g.Clear(Color.Transparent);
-            else { g.CompositingMode = CompositingMode.SourceCopy; using var none = new SolidBrush(Color.Transparent); g.FillRectangle(none, 0, top, size.Width, WaveHigh); g.CompositingMode = CompositingMode.SourceOver; }
-            Wave(g, 0, top, "You", you, false);
-            Wave(g, size.Width / 2 + U(10), top, "Seller", them, true);
+            /* When only the waves moved, only their row is drawn again. */
+            if (!changed) g.SetClip(new Rectangle(0, 0, size.Width, top + WaveHigh));
+            g.Clear(Color.Transparent);
+            Shade(g, new Rectangle(0, top - Edge / 2, size.Width - 1, size.Height - top + Edge / 2 - 1));
+            Wave(g, Side - Edge, top, "You", you, false);
+            Wave(g, size.Width / 2 + U(4), top, "Seller", them, true);
             if (changed)
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                foreach (var w in words) Letters(g, w.Text, big, w.X, top + WaveHigh + w.Row * RowHigh, RowHigh, w.Wide, w.Kind);
+                foreach (var w in words) Letters(g, w.Text, big, w.X, top + WaveHigh + w.Row * RowHigh, RowHigh, w.Kind);
             }
         }
         fresh = false;
@@ -104,6 +109,20 @@ sealed class Strip : Form
         if (Config.Testing && beat % 25 == 0) Keep(at);
     }
 
+    void Shade(Graphics g, Rectangle r)
+    {
+        var d = 2 * U(10);
+        using var p = new GraphicsPath();
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var b = new SolidBrush(onLight ? LightShade : DarkShade);
+        g.FillPath(b, p);
+    }
+
     /// <summary>The newest words, at most two rows: the last two captions, or the end of a long one.</summary>
     List<Word> Place(List<Line> lines)
     {
@@ -111,7 +130,7 @@ sealed class Strip : Form
         var last = lines.TakeLast(2).ToList();
         using var g = Graphics.FromImage(picture!);
         float Wide(string s) => g.MeasureString(s, big, int.MaxValue, StringFormat.GenericTypographic).Width;
-        float gap = U(7), room = picture!.Width - 2 * Edge;
+        float gap = U(7), room = picture!.Width - 2 * Side;
         for (var i = 0; i < last.Count; i++)
         {
             var mine = last[i].Who == "you";
@@ -132,24 +151,17 @@ sealed class Strip : Form
         all = all.TakeLast(Most).ToList();
         /* It grows with the words and does not jump back during the call. */
         rows = Math.Clamp(Math.Max(rows, all.Count), 1, Most);
-        return all.SelectMany((r, i) => r.Select(w => w with { X = w.X + Edge, Row = i })).ToList();
+        return all.SelectMany((r, i) => r.Select(w => w with { X = w.X + Side, Row = i })).ToList();
     }
 
-    (Color Text, Color Edge, Color You, Color Them) Colors(float x, float y, float w, float h)
-    {
-        int l = 0, n = 0;
-        for (var c = Cell(x, picture!.Width, Cols); c <= Cell(x + w, picture.Width, Cols); c++)
-            for (var r = Cell(y, picture.Height, Rows); r <= Cell(y + h - 1, picture.Height, Rows); r++) { n++; if (light[r * Cols + c]) l++; }
-        return l * 2 >= n ? OnLight : OnDark;
-        static int Cell(float p, int size, int cells) => Math.Clamp((int)(p * cells / size), 0, cells - 1);
-    }
+    (Color Text, Color Edge, Color You, Color Them) Colors => onLight ? OnLight : OnDark;
 
-    void Letters(Graphics g, string text, Font f, float x, float y, float high, float wide, int kind)
+    void Letters(Graphics g, string text, Font f, float x, float y, float high, int kind)
     {
-        var c = Colors(x, y, wide, high);
+        var c = Colors;
         using var p = new GraphicsPath();
         p.AddString(text, f.FontFamily, (int)f.Style, f.SizeInPoints * g.DpiY / 72, new PointF(x, y + (high - f.GetHeight(g)) / 2), StringFormat.GenericTypographic);
-        using var edge = new Pen(c.Edge, U(6)) { LineJoin = LineJoin.Round };
+        using var edge = new Pen(c.Edge, U(3)) { LineJoin = LineJoin.Round };
         g.DrawPath(edge, p);
         using var b = new SolidBrush(kind switch { 1 => c.You, 2 => c.Them, _ => c.Text });
         g.FillPath(b, p);
@@ -159,12 +171,12 @@ sealed class Strip : Form
     void Wave(Graphics g, int x, int y, string name, float[] wave, bool seller)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        Letters(g, name, small, x + Edge, y, WaveHigh, U(48), seller ? 2 : 1);
+        Letters(g, name, small, x + Edge, y, WaveHigh, seller ? 2 : 1);
         g.SmoothingMode = SmoothingMode.None;
         int left = x + U(62), step = U(6), bar = U(3), e = Math.Max(1, U(1)), mid = y + WaveHigh / 2;
+        var c = Colors;
         for (var i = 0; i < wave.Length; i++)
         {
-            var c = Colors(left + i * step, y, bar, WaveHigh);
             var v = wave[i] < 0.008f ? 0 : Math.Min(1, Math.Sqrt(wave[i]) * 1.25);
             var h = Math.Max(bar, (int)(v * (WaveHigh - 2 * e - 2)));
             using var edge = new SolidBrush(c.Edge);
@@ -174,7 +186,7 @@ sealed class Strip : Form
         }
     }
 
-    /// <summary>Looks at the screen behind the strip, very small. True when a piece went from light to dark or back.</summary>
+    /// <summary>Looks at the screen behind the strip, very small. True when the page went from light to dark or back.</summary>
     bool Look(Rectangle at)
     {
         /* When Windows cannot leave the strip out of the picture, the line right above it is looked at. */
@@ -193,13 +205,13 @@ sealed class Strip : Form
         var px = new int[Cols * Rows];
         Marshal.Copy(d.Scan0, px, 0, px.Length);
         b.UnlockBits(d);
-        var changed = false;
-        for (var i = 0; i < px.Length; i++)
-        {
-            var is1 = Contrast.Light(px[i] >> 16 & 255, px[i] >> 8 & 255, px[i] & 255, light[i]);
-            if (is1 != light[i]) { light[i] = is1; changed = true; }
-        }
-        return changed;
+        for (var i = 0; i < px.Length; i++) light[i] = Contrast.Light(px[i] >> 16 & 255, px[i] >> 8 & 255, px[i] & 255, light[i]);
+        /* Most of the page decides. Close to half and half it stays as it is, so it does not flicker. */
+        var part = light.Count(l => l) / (double)light.Length;
+        var now = onLight ? part > 0.4 : part > 0.6;
+        if (now == onLight) return false;
+        onLight = now;
+        return true;
     }
 
     void Make(Size s)

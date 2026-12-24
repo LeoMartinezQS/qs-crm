@@ -12,6 +12,7 @@ namespace QuickSell.Recorder.Tests;
 static class OnWindows
 {
     [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint FindWindow(string? kind, string title);
+    [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string? kind, string title);
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool IsWindowVisible(nint w);
     [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(nint w, int what);
 
@@ -141,6 +142,8 @@ static class OnWindows
             {
                 await Task.Delay(9000);
                 Picture("captions-early");
+                T.Is(GetWindowRect(FindWindowEx(FindWindow(null, "OpenPhone"), 0, null, "Call in progress"), out var card) & GetWindowRect(FindWindow(null, "Call captions"), out var panel), "the call card and the panel are there");
+                T.Is(Math.Abs(panel.R - card.L) < 20 && Math.Abs(panel.T - card.T) < 20, $"the panel went along when the call card was moved ({panel.R},{panel.T} at {card.L},{card.T})");
                 using (Go(quo, "page", "8"))
                 {
                     await Task.Delay(5000);
