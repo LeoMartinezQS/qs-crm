@@ -33,7 +33,7 @@ jobs:
         run: dotnet run --project recorder/Tests
       - name: Build the program
         run: |
-          dotnet publish recorder/App -c Release -o out/app
+          dotnet publish recorder/App -c Release -p:Version=1.0.${{ github.run_number }} -o out/app
           dotnet publish recorder/FakeCall -c Release -o out/fake
       - name: Installer
         shell: pwsh

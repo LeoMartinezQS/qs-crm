@@ -30,7 +30,7 @@ public sealed partial class Summarizer(string model, string server = "http://127
         name: the first name, or full name, of THEM, only if it was said.
         role: "seller" only if THEM owns the home and says so. "agent" if THEM is a real estate agent, or talks about the owner as "he", "she", "they" or "the seller". Otherwise "".
         address: the house number and street of the home, if YOU or THEM said it. city: if YOU or THEM said it.
-        main: the main point in 9 words or fewer.
+        main: the most useful thing THEM said about the home or the price, in 9 words or fewer. If there is an offer to buy, it comes from YOU, never from THEM.
         summary: 2 to 3 short, plain sentences about what THEM said: the price, the condition, why they are selling, other offers and if they were refused, timing. Do not describe the call itself.
         next: what YOU promised to do, or what THEM asked YOU to do, in one short sentence, with the day or month if it was said. Use the words from the transcript. If nothing was promised or asked, "".
         label: "hot" if THEM wants to sell soon or asked for an offer, "followup" if there is a reason to call or write again later, otherwise "none".
@@ -62,6 +62,12 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /* Some models write "line 4" behind the fact as well. */
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*[\(\[]?line \d+[\)\]]?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex LineNumber();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bI(?:'ll| will) (?:also |just |then )?(?:e-?mail|send|call|text|get back|follow up|check|come|stop by|talk to|ask|write)\b[^.?!]*[.!]?", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Promised();
+
+    /// <summary>The last thing you promised, word for word, for when the model left the next step empty.</summary>
+    static string Promise(List<Line> lines) => lines.Where(l => l.Who == "you").Select(l => Promised().Match(l.Text)).LastOrDefault(m => m.Success && m.Length < 160)?.Value.Trim() ?? "";
 
     /// <summary>What to tell the model about the other person before it reads.</summary>
     public static string Known(CallRecord c) => c.Who == "" && c.Name == "" ? "" : $"THEM is {(c.Name == "" ? "" : c.Name + (c.Who == "" ? "" : ", "))}{c.Who switch { "agent" => "the listing agent. The owner is somebody else", "seller" => "the owner of the home", _ => "" }}.";
@@ -132,9 +138,12 @@ public sealed partial class Summarizer(string model, string server = "http://127
         c.Next = Clean(r.Next);
         /* A next step with words nobody used ("send the contract") was made up. */
         if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
+        if (c.Next == "") c.Next = Promise(c.Lines);
         /* "Seller wants $125k; no work needed" keeps only the part somebody said. */
         var main = string.Join("; ", Clean(r.Main).Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(m => Grounding.Denied(m, c.Lines))).TrimEnd('.');
-        if (main == "" && c.Facts.Count > 0) main = c.Facts[0].Text;
+        /* "Agent offers a cash deal" when it was you who offered it. */
+        if (Grounding.OnlyYou(main, c.Lines)) main = "";
+        if (main == "" && c.Facts.Count > 0) main = (c.Facts.FirstOrDefault(f => f.Text.Contains('$')) ?? c.Facts[0]).Text;
         c.Main = string.Join(" ", main.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(9));
         c.Label = r.Label is "hot" or "followup" ? r.Label : "";
         if (c.Name == "" && Grounding.NameSaid(r.Name ?? "", all)) c.Name = r.Name!.Trim();
