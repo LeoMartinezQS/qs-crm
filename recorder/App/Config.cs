@@ -30,6 +30,8 @@ public sealed class Settings
     public DateTimeOffset LogSince { get; set; }
     /// <summary>The version that ran last time.</summary>
     public string Version { get; set; } = "";
+    /// <summary>The last new version that was tried. It is not tried again by itself, only with the Update button.</summary>
+    public string Tried { get; set; } = "";
     public bool Welcomed { get; set; }
 }
 
@@ -46,6 +48,8 @@ public static class Config
     static readonly string? testUpdates = Testing ? Environment.GetEnvironmentVariable("QS_RECORDER_UPDATES") : null;
     public static readonly string UpdatePage = testUpdates != null ? testUpdates + "latest" : Updates.Page;
     public static readonly string UpdateFiles = testUpdates ?? Updates.Files;
+    /// <summary>How long no call may have been going on before the recorder updates by itself. Calls often follow each other.</summary>
+    public static readonly TimeSpan UpdateQuiet = Testing ? TimeSpan.FromSeconds(10) : TimeSpan.FromMinutes(5);
     public static readonly string Folder = test ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickSell Call Recorder");
     /// <summary>Not Documents: Windows often copies Documents to OneDrive, and the recordings must stay on this computer.</summary>
     public static readonly string Calls = test != null ? Path.Combine(test, "calls") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "QuickSell Calls");
@@ -61,8 +65,8 @@ public static class Config
     public static void Load()
     {
         Directory.CreateDirectory(Folder);
-        try { if (File.Exists(file)) S = Json.From<Settings>(File.ReadAllText(file)) ?? new(); }
-        catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { Log.Error("The settings could not be read, so the normal ones are used", e); }
+        try { if (File.Exists(file)) S = Json.From<Settings>(Busy.Wait(() => File.ReadAllText(file))) ?? new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Log.Error("The settings could not be read, so the normal ones are used", e); }
         if (S.LockedKey != "")
         {
             try { key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(S.LockedKey), null, DataProtectionScope.CurrentUser)); }
@@ -76,7 +80,7 @@ public static class Config
         lock (gate)
         {
             File.WriteAllText(file + ".new", Json.To(S));
-            File.Move(file + ".new", file, true);
+            Busy.Wait(() => File.Move(file + ".new", file, true));
         }
     }
 

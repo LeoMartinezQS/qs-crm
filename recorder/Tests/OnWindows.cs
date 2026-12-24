@@ -1,3 +1,4 @@
+#pragma warning disable CA1416 // this file only runs on Windows
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -21,7 +22,7 @@ static class OnWindows
         /* A pretend Releases page with the real installer under a higher number. */
         const string shop = "http://127.0.0.1:47999/";
         var setup = await File.ReadAllBytesAsync(installer);
-        var (offer, served) = (false, setup);
+        var (offer, served) = ("", setup);
         using var releases = new System.Net.HttpListener { Prefixes = { shop } };
         releases.Start();
         _ = Task.Run(async () =>
@@ -30,7 +31,7 @@ static class OnWindows
             {
                 var x = await releases.GetContextAsync();
                 var latest = x.Request.Url!.AbsolutePath == "/latest";
-                var bytes = !latest ? served : System.Text.Encoding.UTF8.GetBytes(offer ? Json.To(new { tag_name = "recorder-9.9.9", assets = new[] { new { name = "QuickSellCallRecorderSetup.exe", browser_download_url = shop + "recorder-9.9.9/QuickSellCallRecorderSetup.exe", digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(setup)) } } }) : "{}");
+                var bytes = !latest ? served : System.Text.Encoding.UTF8.GetBytes(offer != "" ? Json.To(new { tag_name = "recorder-" + offer, assets = new[] { new { name = "QuickSellCallRecorderSetup.exe", browser_download_url = shop + "recorder-" + offer + "/QuickSellCallRecorderSetup.exe", digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(served)) } } }) : "{}");
                 try { x.Response.ContentLength64 = bytes.Length; await x.Response.OutputStream.WriteAsync(bytes); x.Response.Close(); } catch (System.Net.HttpListenerException) { }
             }
         });
@@ -39,13 +40,13 @@ static class OnWindows
 
         async Task Open()
         {
-            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop } })!;
+            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app } })!;
             for (var i = 0; i < 100; i++)
             {
                 await Task.Delay(300);
                 var f = Path.Combine(home, "settings.json");
                 if (!File.Exists(f)) continue;
-                var s = JsonNode.Parse(File.ReadAllText(f))!;
+                var s = JsonNode.Parse(Busy.Wait(() => File.ReadAllText(f)))!;
                 http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{s["port"]}/"), Timeout = TimeSpan.FromSeconds(20) };
                 http.DefaultRequestHeaders.Add("X-Token", s["token"]!.ToString());
                 http.DefaultRequestHeaders.Add("Origin", "https://leomartinezqs.github.io");
@@ -113,6 +114,35 @@ static class OnWindows
                 T.Is(a.IsSuccessStatusCode && a.Content.Headers.ContentLength > length * 60000, "the recording plays");
             }
 
+            Console.WriteLine("\nCall agent in the CRM: one click, captions under the call card");
+            using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\openphone"))
+            {
+                k.SetValue("URL Protocol", "");
+                using var c = k.CreateSubKey(@"shell\open\command");
+                c.SetValue("", $"\"{quo}\" link \"{them}\" {length + 1:0} \"%1\"");
+            }
+            T.Is(await Until(s => (bool)s["captions"]!, 90), "the model for live captions is there");
+            Task<HttpResponseMessage> Dial(string phone) => http!.PostAsync("dial", new StringContent(Json.To(new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state = "OH", name = "Pat Example" })));
+            T.Eq((await Dial("555-0142")).StatusCode, System.Net.HttpStatusCode.BadRequest, "half a number is not called");
+            var clicked = Stopwatch.StartNew();
+            T.Is((await Dial("(330) 555-0142")).IsSuccessStatusCode, "the call button is accepted");
+            T.Eq((await Dial("(330) 555-0142")).StatusCode, System.Net.HttpStatusCode.Conflict, "a double click makes one call");
+            T.Is(await Until(s => s["phase"]!.ToString() == "recording" && !(bool)s["onlyYou"]!, 20), $"Quo calls by itself and both sides are recorded ({clicked.Elapsed.TotalSeconds:0.0} s)");
+            T.Is(!File.Exists(Path.Combine(Path.GetDirectoryName(quo)!, "wrong.txt")), "no other call button was pressed");
+            using (var me = Go(other, "play", you, length.ToString("0")))
+            {
+                await Task.Delay(9000);
+                Picture("captions-early");
+                await Task.Delay(13000);
+                var live = await http!.GetFromJsonAsync<JsonNode>("live");
+                Console.WriteLine(live!.ToJsonString());
+                var said = string.Join(" ", live["lines"]!.AsArray().Where(l => l!["who"]!.ToString() == "them").Select(l => l!["text"]!.ToString()));
+                T.Is(said.Contains("January"), "their words show during the call");
+                T.Is(live["seller"]!.AsArray().Any(f => f!["name"]!.ToString() == "Roof"), "the roof is picked up during the call");
+                Picture("captions");
+                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "it ends with the call");
+            }
+
             Console.WriteLine("\nA muted call");
             await Expect("3305550142", "OH");
             using (var call = Go(quo, "call", them, "26", "6"))
@@ -172,7 +202,7 @@ static class OnWindows
             }
 
             Console.WriteLine("\nAn update, pressed during a call");
-            offer = true;
+            offer = "9.9.9";
             p!.Kill(true);
             p.WaitForExit();
             await Open();
@@ -190,17 +220,58 @@ static class OnWindows
                 T.Is(!p!.HasExited && (await Status())["phase"]!.ToString() == "recording", "the call goes on being recorded");
                 call.WaitForExit();
             }
+            async Task<bool> Back()
+            {
+                for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 180; await Task.Delay(1000)) try { if ((await http!.GetAsync("status")).IsSuccessStatusCode) return true; } catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+                return false;
+            }
+            string Notes() => Busy.Wait(() => File.ReadAllText(Path.Combine(home, "log.txt")));
+            void Close() { foreach (var x in Process.GetProcessesByName("QuickSellRecorder")) { x.Kill(true); x.WaitForExit(); } }
             T.Is(p.WaitForExit(30000), "then the program closes");
-            var back = false;
-            for (var t = Stopwatch.StartNew(); !back && t.Elapsed.TotalSeconds < 90; await Task.Delay(1000)) try { back = (await http!.GetAsync("status")).IsSuccessStatusCode; } catch (HttpRequestException) { }
+            var back = await Back();
             T.Is(back, "and opens again by itself");
             var kept = back ? await Finished(during, 120) : null;
             T.Is(kept != null && (double)kept["seconds"]! > 20 && Side(kept, "them").Contains("January"), $"the call is whole, with its transcript ({kept?["seconds"]} seconds)");
             T.Eq((await Calls()).Count, had + 1, "no call is lost");
             T.Is(File.ReadAllText(Path.Combine(home, "log.txt")).Contains("to 9.9.9"), "it is in the log");
-            foreach (var x in Process.GetProcessesByName("QuickSellRecorder")) x.Kill(true);
+            await Task.Delay(8000);
+            Close();
 
-            var n = had + 1;
+            Console.WriteLine("\nAn update by itself, nobody presses anything");
+            offer = "9.9.10";
+            await Open();
+            await Expect("3305550142", "OH");
+            string own;
+            using (var call = Go(quo, "call", them, "25"))
+            {
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 10), "a call is going on while the new version is out");
+                own = (await Status())["callId"]!.ToString();
+                call.WaitForExit();
+            }
+            T.Is(!p!.HasExited, "it does not close during the call");
+            T.Is(p.WaitForExit(240000), "it closes by itself some time after the call");
+            back = await Back();
+            T.Is(back, "and opens again");
+            var whole = back ? await Finished(own, 120) : null;
+            T.Is(whole != null && (double)whole["seconds"]! > 20 && Side(whole, "them").Contains("January"), $"that call is whole ({whole?["seconds"]} seconds)");
+            T.Is(Notes().Contains("to 9.9.10, by itself"), "it is in the log");
+            await Task.Delay(8000);
+            Close();
+
+            Console.WriteLine("\nA new version that does not work");
+            (served, offer) = (File.ReadAllBytes(quo), "9.9.11");
+            var good = new FileInfo(app).Length;
+            await Open();
+            T.Is(p!.WaitForExit(120000), "it is tried");
+            T.Is(await Back(), "the recorder is open again");
+            T.Eq(new FileInfo(app).Length, good, "with the old version put back");
+            T.Is(Notes().Contains("Going back to"), "it is in the log");
+            await Task.Delay(20000);
+            T.Is((await Status())["update"]!.ToString() == "9.9.11" && Notes().Split("to 9.9.11, by itself").Length == 2, "it is not tried again by itself, the button is still there");
+            Close();
+
+
+            var n = had + 2;
             T.Is(n >= 4, $"{n} calls in the list");
             Console.WriteLine("\nLog:\n" + File.ReadAllText(Path.Combine(home, "log.txt")));
         }

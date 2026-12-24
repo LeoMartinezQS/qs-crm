@@ -174,7 +174,7 @@
       facts(c) +
       (!(v && v.bad && v.why === c.error) && (c.status === 'error' || c.error) ? '<p class="note">' + esc(c.error) + '</p>' : '') +
       (has ? '<div class="cl-p"><button id="clPlay" aria-label="Play"></button><div class="cl-w"><span>You</span><canvas data-k="you"></canvas><span>' + who(c) + '</span><canvas data-k="them"></canvas></div><div class="cl-c"><span id="clT">0:00</span><span>' + clock(c.seconds) + '</span></div></div>' : '') +
-      (c.pc && !has && c.status !== 'recording' && !c.summary ? '' : '<div class="cl-g' + (c.pc ? '' : ' solo') + '"><div class="cl-t">' + (f.lines && f.lines.length ? f.lines.map(function (l, i) { return '<button data-t="' + l.t + '" data-e="' + l.end + '"><time>' + clock(l.t) + '</time><b>' + (l.who === 'you' ? 'You' : who(c)) + '</b><span>' + esc(l.text) + '</span></button>'; }).join('') : '<p class="note">' + esc(working(c) || 'No transcript.') + '</p>') + '</div>' +
+      (c.pc && !has && c.status !== 'recording' && !c.summary ? '' : '<div class="cl-g' + (c.pc ? '' : ' solo') + '"><div class="cl-t">' + (f.lines && f.lines.length ? f.lines.map(function (l, i) { return '<button data-t="' + l.t + '" data-e="' + l.end + '"><time>' + clock(l.t) + '</time><b>' + (l.who === 'you' ? 'You' : who(c)) + '</b><span>' + esc(l.text) + (l.unsure ? ' <i class="cl-u" title="The words were hard to hear here. Play it to check.">not sure</i>' : '') + '</span></button>'; }).join('') : '<p class="note">' + esc(working(c) || 'No transcript.') + '</p>') + '</div>' +
       '<div class="cl-s">' + (C.edit ? form(c) : sum(c, g)) + (c.pc ? '' : '<p class="city">The recording and the transcript are on the computer that recorded this call.</p>') + '</div></div>');
     if ($('.cl-t')) $('.cl-t').scrollTop = y; wire(el, c, g); waves();
   }
@@ -185,8 +185,9 @@
     return (can ? '<button class="btn pri" data-a="add"' + (g.lead ? '' : ' disabled title="' + esc(g.why) + '"') + '>Add to timeline</button>' : done && g.lead ? '<button class="btn" data-a="open">Open lead</button>' : '') +
       (!done && c.status !== 'recording' ? '<button class="btn" data-a="edit">Edit</button>' : '') + (c.status !== 'recording' ? '<span class="cl-m"><button class="btn" data-a="more" aria-expanded="' + C.menu + '">More</button>' + (C.menu ? '<span class="cl-mm">' + (c.pc ? '<button data-a="again">' + (c.status === 'error' ? 'Try again' : 'Write summary again') + '</button><button data-a="show">Show recording file</button>' : '') + (can && g.lead ? '<button data-a="open">Open lead</button>' : '') + '<button data-a="del">' + (c.pc ? 'Delete call and recording' : 'Delete summary') + '</button></span>' : '') + '</span>' : '');
   }
+  function parts2(c) { return (c.sections || []).filter(function (x) { return x[1]; }).map(function (x) { return '<h4>' + esc(x[0]) + '</h4><p class="cl-x2">' + esc(x[1]) + '</p>'; }).join(''); }
   function sum(c, g) {
-    var o = c.summary ? '<h4>Summary</h4><p>' + esc(c.summary) + '</p>' + (c.next ? '<h4>Next step</h4><p>' + esc(c.next) + '</p>' : '') + (c.facts.length ? '<h4>Facts</h4><ul>' + c.facts.map(function (f) { return '<li>' + (f.t != null && c.pc ? '<button data-t="' + f.t + '"><span>' + esc(f.text) + '</span><time>' + clock(f.t) + '</time></button>' : esc(f.text)) + '</li>'; }).join('') + '</ul>' : '') : '<h4>Summary</h4><p class="city">' + esc(working(c) || 'None.') + '</p>';
+    var o = c.summary && (c.sections || []).length ? '<h4>In short</h4><p>' + esc(c.summary) + '</p>' + parts2(c) : c.summary ? '<h4>Summary</h4><p>' + esc(c.summary) + '</p>' + (c.next ? '<h4>Next step</h4><p>' + esc(c.next) + '</p>' : '') + (c.facts.length ? '<h4>Facts</h4><ul>' + c.facts.map(function (f) { return '<li>' + (f.t != null && c.pc ? '<button data-t="' + f.t + '"><span>' + esc(f.text) + '</span><time>' + clock(f.t) + '</time></button>' : esc(f.text)) + '</li>'; }).join('') + '</ul>' : '') : '<h4>Summary</h4><p class="city">' + esc(working(c) || 'None.') + '</p>';
     if (c.summary) o += c.crm === 'added' ? '<p class="city">On the timeline' + (g.lead ? ' of ' + esc(g.lead.Address) : '') + '.</p>' : g.lead ? '<p class="city">Will go to ' + esc(g.lead.Address + ', ' + g.lead.City + ', ' + g.lead.State) + '.</p>' : '<p class="city">' + esc(g.why) + '</p>' + g.some.slice(0, 8).map(function (l) { return '<button class="btn sm cl-x" data-l="' + esc(l['Lead ID']) + '">' + esc(l.Address + ', ' + l.City + ', ' + l.State) + '</button>'; }).join('');
     return o;
   }
@@ -278,15 +279,24 @@
   function settings() {
     var el = $('#recSet'); if (!el) return; var s = C.st;
     el.innerHTML = '<h3>Call recorder</h3><p class="city" style="font-size:13px;line-height:1.5">' + (s ? 'Connected on this computer. ' + (s.transcripts ? 'Transcripts are ready. ' : 'The transcript model is still being downloaded. ') + (s.setup ? esc(s.setup) + '.' : s.summaries === 'ready' ? 'Summaries are ready.' : 'Summaries still have to be set up.') : rec() ? 'The recorder is installed but not open. Open it from the Start menu.' : 'Not connected on this computer. Install the recorder, open it and press <b>Open CRM</b> in its settings.') +
-      '</p><p class="city" style="font-size:13px;line-height:1.5">Recordings and transcripts stay on that computer. Only the short summary comes here, and nothing goes on a lead until you press <b>Add to timeline</b>.</p>' + (s && s.summaries !== 'ready' && !s.setup ? '<p><button class="btn pri" id="recSum">Set up summaries</button></p>' : '') + (s && s.update ? '<p>' + (s.updating ? esc(s.updating) + '.' : '<button class="btn pri" id="recUp">Update the recorder to ' + esc(s.update) + '</button>') + '</p>' : '');
+      '</p><p class="city" style="font-size:13px;line-height:1.5">Recordings and transcripts stay on that computer. Only the summary comes here. It goes on the lead by itself when it is sure which house the call was about. If not, it waits until you pick the lead.</p>' + (s && s.summaries !== 'ready' && !s.setup ? '<p><button class="btn pri" id="recSum">Set up summaries</button></p>' : '') + (s && s.update ? '<p>' + (s.updating ? esc(s.updating) + '.' : '<button class="btn pri" id="recUp">Update the recorder to ' + esc(s.update) + '</button> It also updates by itself when you have not been on a call for a few minutes.') + '</p>' : '');
     if ($('#recUp')) $('#recUp').onclick = function () { this.disabled = true; pc('update', {}).then(function (x) { C.st = x; C.seen = ''; mix(); }, function (e) { toast(e.message, 5000); }); };
     if ($('#recSum')) $('#recSum').onclick = setUp;
   }
-  /* Call agent was pressed: the recorder learns who it is before Quo even rings. */
+  /* A phone number was pressed on a lead. With the recorder open Quo calls right away, with one click. Without it the number opens in Quo as before. */
+  var dialing = 0;
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('[data-log="Call"]'); if (!a || !rec() || !S.cur) return; var L = S.cur;
-    pc('expect', { phone: (a.getAttribute('href') || '').replace('tel:', '') || L['Agent Phone'], leadId: String(L['Lead ID']), address: L.Address || '', city: L.City || '', state: L.State || '', name: L['Agent Name'] || '' }).catch(function () {});
+    var a = e.target.closest && e.target.closest('a[href^="tel:"]'); if (!a || !rec() || !S.cur) return; var L = S.cur, link = a.getAttribute('href');
+    var agent = a.dataset.log === 'Call', num = link.replace('tel:', '') || L['Agent Phone'], who = { phone: num, leadId: String(L['Lead ID']), address: L.Address || '', city: L.City || '', state: L.State || '', name: agent ? L['Agent Name'] || '' : '' };
+    if (!C.st || !C.st.canDial) { if (agent) pc('expect', who).catch(function () {}); return; }
+    e.preventDefault(); if (Date.now() - dialing < 4000) return; dialing = Date.now();
+    toast('Calling ' + (who.name ? who.name + ', ' : '') + phone(num));
+    pc('dial', who).then(function () { watch(num, 0); }, function (x) { if (/not open/.test(x.message)) location.href = link; else toast(x.message, 6000); });
   }, true);
+  function watch(num, i) {
+    if (i > 20) return;
+    setTimeout(function () { pc('status').then(function (s) { C.st = s; if (s.dial === 'dialing') watch(num, i + 1); else if (s.dial === 'calling') toast('Quo is calling ' + phone(num)); else if (s.dial) toast(s.dial, 8000); }, function () {}); }, 800);
+  }
   var n = 0; setInterval(function () { if (document.hidden) return; n++; if (rec() && (S.view === 'calls' && !S.cur ? n % 3 === 0 : n % 12 === 0)) pcLoad(); if (KEY && n % 90 === 0) crmLoad(); }, 1000);
   setTimeout(function () { if (KEY) { crmLoad(); pcLoad(); } }, 1500);
   root.CALLS = Object.assign(X, { lead: leadPart, next: next, settings: settings, state: C, load: pcLoad, mix: mix });

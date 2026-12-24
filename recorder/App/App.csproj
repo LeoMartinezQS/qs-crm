@@ -18,6 +18,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
+    <!-- UI Automation, to find Quo's call card and its call button. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <PackageReference Include="NAudio.Wasapi" Version="3.4.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
   </ItemGroup>

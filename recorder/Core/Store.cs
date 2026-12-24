@@ -67,7 +67,7 @@ public sealed class Store
     {
         var f = Path.Combine(Folder, c.Id, "call.json");
         File.WriteAllText(f + ".new", Json.To(c));
-        File.Move(f + ".new", f, true);
+        Busy.Wait(() => File.Move(f + ".new", f, true));
     }
 
     /// <summary>Text of a call as it is right now, safe to send while other threads change it.</summary>
@@ -80,7 +80,7 @@ public sealed class Store
             {
                 c.Id, c.StartedAt, c.Seconds, c.App, c.Phone, c.LeadId, c.Address, c.City, c.State, c.Name, c.Who, c.Consent, c.Status, c.Progress, c.Error, c.WholePc, c.Leads, c.Note, c.QuoId, c.Mine, c.Direction, c.Coverage, c.Checked,
                 File = File.Exists(Both(c.Id)) ? Both(c.Id) : "",
-                c.Main, c.Summary, c.Next, c.Label, c.Facts, c.Crm,
+                c.Main, c.Summary, c.Next, c.Label, c.Facts, c.Crm, c.Sections,
             }).ToList());
     }
 

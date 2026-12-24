@@ -11,6 +11,22 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
     public string SetupText => setupText;
     public bool ModelReady => Setup.HasModel(modelFolder);
 
+    volatile bool working;
+    /// <summary>A transcript or a summary is being made, or waits for its turn.</summary>
+    public bool Working => working || queue.Reader.Count > 0;
+
+    volatile bool onCall;
+    volatile CancellationTokenSource? job;
+    /// <summary>During a call the computer belongs to the call. What was being written starts again after it, and the summary model leaves the memory.</summary>
+    public void Call(bool on)
+    {
+        if (onCall == on) return;
+        onCall = on;
+        if (!on) return;
+        try { job?.Cancel(); } catch (ObjectDisposedException) { }
+        _ = Task.Run(() => summarizer().Unload());
+    }
+
     public void Add(string id, bool summaryOnly = false) => queue.Writer.TryWrite((id, summaryOnly));
 
     /// <summary>Finishes what a restart or a crash left open.</summary>
@@ -29,11 +45,27 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         var telling = Tell(stop);
         await foreach (var (id, summaryOnly) in queue.Reader.ReadAllAsync(stop))
         {
+            working = true;
             try
             {
-                if (store.Get(id) == null) continue;
-                if (!summaryOnly) await Transcript(id, stop);
-                await Summary(id, summaryOnly, stop);
+                var written = summaryOnly;
+                for (var done = false; !done; )
+                {
+                    while (onCall) await Task.Delay(500, stop);
+                    if (store.Get(id) == null) break;
+                    using var now = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    job = now;
+                    try
+                    {
+                        if (onCall) continue;
+                        if (!written) await Transcript(id, now.Token, stop);
+                        written = true;
+                        await Summary(id, summaryOnly, now.Token);
+                        done = true;
+                    }
+                    catch (Exception) when (now.IsCancellationRequested && !stop.IsCancellationRequested) { Log.Write($"Call {id}: waiting until you are off the phone"); }
+                    finally { job = null; }
+                }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
             catch (Exception e)
@@ -41,11 +73,12 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                 store.Update(id, c => { c.Status = "error"; c.Error = "The transcript could not be written. The recording is safe. Press Try again."; });
                 Log.Error($"The transcript of call {id} could not be written. The recording is safe", e);
             }
+            finally { working = false; }
         }
         await telling;
     }
 
-    async Task Transcript(string id, CancellationToken stop)
+    async Task Transcript(string id, CancellationToken stop, CancellationToken quit)
     {
         string you = store.You(id), them = store.Them(id);
         double seconds = 0;
@@ -58,7 +91,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         store.Update(id, c => { c.Seconds = seconds; c.Status = ModelReady ? "transcript" : "waiting"; c.Progress = 0; c.Error = ""; });
         if (!ModelReady)
         {
-            await DownloadModel(stop);
+            await DownloadModel(quit);
             store.Update(id, c => c.Status = "transcript");
         }
         float[] a = Wav.Read(you), b = Wav.Read(them);
@@ -84,6 +117,8 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             var h = t.Side(b, "them", p => Show(0.5 + p / 2), stop);
             return Transcriber.Merge(y, h);
         }, stop);
+        var heard = store.PathOf(id, "live.json");
+        if (File.Exists(heard)) try { Summarizer.MarkUnsure(lines, Json.From<List<Line>>(File.ReadAllText(heard)) ?? []); } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { }
         store.Update(id, c => { c.Lines = lines; c.Progress = 100; c.Status = lines.Count == 0 ? "nospeech" : "summary"; });
         Log.Write($"Call {id}: transcript written, {lines.Count} lines");
     }
@@ -108,10 +143,16 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         try
         {
             Summarizer.Raw raw;
+            Summarizer.RawReport? more = null;
             for (var again = 0; ; again++)
             {
                 /* When memory is full Ollama can fail once and work a minute later. */
-                try { raw = await s.Ask(c.Lines, Summarizer.Known(c), stop); break; }
+                try
+                {
+                    raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
+                    if (!Summarizer.Alone(c.Lines)) more = await s.AskReport(c.Lines, Summarizer.Known(c), stop);
+                    break;
+                }
                 catch (Exception e) when (again < 2 && e is (HttpRequestException or InvalidOperationException))
                 {
                     Log.Write($"Call {id}: the summary did not work, trying again in a minute ({e.Message})");
@@ -120,7 +161,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             }
             store.Update(id, x =>
             {
-                if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Edited = false; }
+                if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Report = more == null ? null : Summarizer.Build(x, more, DateOnly.FromDateTime(x.StartedAt.LocalDateTime)); x.Edited = false; }
                 Summarizer.Finish(x);
             });
             Log.Write(store.Get(id)?.Summary == "" ? $"Call {id}: nothing to sum up" : $"Call {id}: summary written");

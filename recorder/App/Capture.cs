@@ -40,6 +40,31 @@ sealed class Side : IDisposable
     public bool Talking => Stopwatch.GetElapsedTime(Interlocked.Read(ref talkedAt)).TotalSeconds < 1;
     long talkedAt;
 
+    /// <summary>Gets every kept piece of sound and the second at which it ends, for the live captions.</summary>
+    public Action<short[], double>? Hear { get; set; }
+
+    /* The loudest point of every 40 ms, for the moving line on screen. Taken from the real sound, nothing is made up. */
+    public const double WaveStep = 0.04;
+    readonly float[] wave = new float[256];
+    readonly long[] slot = new long[256];
+
+    /// <summary>The last n steps, oldest first. No sound = 0.</summary>
+    public float[] Wave(int n)
+    {
+        /* A moment behind, because Windows hands over sound in small parcels. */
+        var last = (long)((Stopwatch.GetElapsedTime(zero).TotalSeconds - 0.12) / WaveStep);
+        var r = new float[n];
+        for (var i = 0; i < n; i++) { var k = last - n + 1 + i; if (k >= 0 && Volatile.Read(ref slot[k % 256]) == k) r[i] = wave[k % 256]; }
+        return r;
+    }
+
+    void Mark(double end, float peak)
+    {
+        var k = (long)(Math.Max(0, end) / WaveStep);
+        if (Volatile.Read(ref slot[k % 256]) != k) { wave[k % 256] = 0; Volatile.Write(ref slot[k % 256], k); }
+        wave[k % 256] = Math.Max(wave[k % 256], peak);
+    }
+
     public async Task Start()
     {
         var r = await open();
@@ -79,7 +104,9 @@ sealed class Side : IDisposable
         var heard = (qpc - zero * (10_000_000.0 / Stopwatch.Frequency)) / 1e7 + n / 48000.0;
         if (hush?.Invoke() == true) Array.Clear(mono, 0, n);
         var pcm = d.Process(mono.AsSpan(0, n));
-        if (keep) file.Write(pcm, Math.Abs(heard - now) < 1 ? heard : now);
+        var end = Math.Abs(heard - now) < 1 ? heard : now;
+        Mark(end, peak);
+        if (keep) { file.Write(pcm, end); Hear?.Invoke(pcm, end); }
         level = Math.Max(peak, level * 0.7f);
         var t = Stopwatch.GetTimestamp();
         Interlocked.Exchange(ref loudAt, t);
@@ -149,6 +176,10 @@ sealed class Recording : IDisposable
     public float YouLevel => you.Level;
     public float ThemLevel => them.Level;
     public bool ThemTalking => them.Talking;
+    public float[] YouWave(int n) => you.Wave(n);
+    public float[] ThemWave(int n) => them.Wave(n);
+    /// <summary>What is being said, while it is said. Null when the model for it is not there yet.</summary>
+    public Live? Live { get; }
 
     Recording(Store store, string id, uint pid, string deviceId)
     {
@@ -159,7 +190,13 @@ sealed class Recording : IDisposable
         wholePc = () => new Side(store.Them(id), "the other person", zero, Side.WholePc, both);
         WholePc = pid == 0;
         them = WholePc ? wholePc() : new Side(store.Them(id), "the other person", zero, () => Side.App(pid), false);
+        if (!Setup.HasLive(Config.Models)) return;
+        Live = new Live(Setup.Live(Config.Models), () => Seconds);
+        /* Without a headset your microphone hears them too. Their words must not show up as yours. */
+        you.Hear = (pcm, end) => Live.Feed("you", !headset && them!.Loud ? new short[pcm.Length] : pcm, end);
     }
+
+    void Listen() => them.Hear = Live == null ? null : (pcm, end) => Live.Feed("them", pcm, end);
 
     /// <param name="pid">The calling app. 0 = no app known, so the sound of the whole computer is used.</param>
     public static async Task<Recording> Start(Store store, string id, uint pid, string deviceId)
@@ -175,6 +212,7 @@ sealed class Recording : IDisposable
             try { await r.them.Start(); } catch { r.Dispose(); throw; }
         }
         catch { r.Dispose(); throw; }
+        r.Listen();
         try { await r.you.Start(); } catch { r.Dispose(); throw; }
         return r;
     }
@@ -196,7 +234,7 @@ sealed class Recording : IDisposable
     {
         var moved = !string.IsNullOrEmpty(deviceId) && deviceId != mic;
         if (moved) { mic = deviceId!; youRetry = default; Log.Write("The call moved to another microphone. Following it"); }
-        if (!both && (moved || DateTime.UtcNow > headsetAt)) { headset = Side.Headset(mic); headsetAt = DateTime.UtcNow.AddSeconds(2); }
+        if ((!both || Live != null) && (moved || DateTime.UtcNow > headsetAt)) { headset = Side.Headset(mic); headsetAt = DateTime.UtcNow.AddSeconds(2); }
         if ((you.Broken || moved) && DateTime.UtcNow > youRetry) youRetry = await Again(you, "Your microphone stopped. Trying to open it again.");
         if (them.Broken && DateTime.UtcNow > themRetry) themRetry = await Again(them, "The other person's sound stopped. Trying to open it again.");
     }
@@ -220,5 +258,6 @@ sealed class Recording : IDisposable
         them.PadTo(length);
         you.Dispose();
         them.Dispose();
+        Live?.Dispose();
     }
 }

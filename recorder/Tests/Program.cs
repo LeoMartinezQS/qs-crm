@@ -6,7 +6,7 @@ using QuickSell.Recorder.Tests;
 var failed = args.FirstOrDefault() switch
 {
     "model" => await Model(args[1]),
-    "speech" => Speech.Run(args[1], args[2]),
+    "speech" => await Speech.Run(args[1], args[2]),
     "summary" => await Summaries.Run(args[1]),
     "windows" => await OnWindows.Run(args[1], args[2], args[3], args[4], args[5]),
     _ => await Rules.Run(),
@@ -19,5 +19,6 @@ static async Task<int> Model(string folder)
 {
     var last = -1;
     await QuickSell.Recorder.Setup.GetModel(folder, p => { if (p / 20 != last) Console.WriteLine($"model {p}%"); last = p / 20; });
-    return QuickSell.Recorder.Setup.HasModel(folder) ? 0 : 1;
+    await QuickSell.Recorder.Setup.GetLive(folder, _ => { });
+    return QuickSell.Recorder.Setup.HasLive(folder) && QuickSell.Recorder.Setup.HasModel(folder) ? 0 : 1;
 }

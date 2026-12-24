@@ -50,6 +50,7 @@ static class Rules
         Numbers();
         Sources();
         await Web();
+        await OffThePhone();
         return T.Failed;
     }
 
@@ -238,6 +239,12 @@ static class Rules
         c = new CallRecord { Lines = promise, Name = "Pat Example" }; Summarizer.Apply(c, new Summarizer.Raw { Next = "Send the contract to Pat tonight." }); T.Eq(c.Next, "I'll email you a cash offer today.", "a next step nobody talked about makes way for what you promised");
         Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         List<Line> work = [new() { T = 1, Who = "you", Text = "Does it need any work?" }, new() { T = 5, Who = "them", Text = "The kitchen is old. I want 125,000." }];
+        SellerCalls();
+        foreach (var (lead, house, sure) in new[] { ("7", "", true), ("7", "123 Sample Ave", true), ("7", "45 Maple Drive", false), ("", "", false) })
+        {
+            c = new CallRecord { LeadId = lead, Address = "123 Sample Ave", Lines = [new() { Who = "them", Text = "It is 45 Maple Drive, and I also have 123 Sample Avenue." }] };
+            Summarizer.Apply(c, new Summarizer.Raw { Address = house }); T.Eq(c.SureLead, sure, $"lead \"{lead}\", house \"{house}\": {(sure ? "goes on the lead by itself" : "waits")}");
+        }
         c = new CallRecord(); Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error != ""), ("done", false, true), "a blank summary is not sent to the CRM");
         c = new CallRecord { Summary = "The roof is new." }; Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error), ("done", true, ""), "a summary with words is");
         c = new CallRecord { Lines = work }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Seller wants $125k; no work needed yet" }); T.Eq(c.Main, "Seller wants $125k", "a no that nobody said is dropped");
@@ -258,10 +265,52 @@ static class Rules
         public string Did = "";
         public object Status() => new { app = "test" };
         public void Pair(string api, string key) => Did += "pair ";
+        public string Dial(string phone, Lead lead) { Did += "dial:" + Consent.Digits(phone) + " "; return phone.EndsWith('9') ? "You are already on a call." : ""; }
+        public object Captions() => new { lines = Array.Empty<Line>() };
         public void Expect(string phone, Lead lead) => Did += "expect:" + lead.State + " ";
         public void RecordNow() => Did += "record "; public void StopNow() => Did += "stop "; public void ShowFile(string p) => Did += "show "; public void SetUpSummaries() => Did += "ollama ";
         public bool Busy(string id) => false;
         public bool MayStop => true; public void Update() => Did += "update ";
+    }
+
+    /// <summary>A pretend Ollama: its first answer never comes, because a call starts.</summary>
+    static async Task OffThePhone()
+    {
+        var port = Random.Shared.Next(20000, 40000);
+        using var web = new System.Net.HttpListener { Prefixes = { $"http://127.0.0.1:{port}/" } };
+        web.Start();
+        int chats = 0, unloads = 0;
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var x = await web.GetContextAsync();
+                var path = x.Request.Url!.AbsolutePath;
+                if (path == "/api/chat" && Interlocked.Increment(ref chats) == 1) continue;
+                if (path == "/api/generate") unloads++;
+                var answer = path == "/api/chat" ? "{\"message\":{\"content\":\"{\\\"summary\\\":\\\"The furnace is not working.\\\"}\"}}" : "{\"models\":[{\"name\":\"x\"}]}";
+                x.Response.ContentType = "application/json";
+                x.Response.Close(System.Text.Encoding.UTF8.GetBytes(answer), false);
+            }
+        });
+        var store = new Store(Directory.CreateTempSubdirectory("phone").FullName);
+        var id = store.New("Quo").Id;
+        store.Update(id, c => { c.Status = "summary"; c.Lines = Speech.Call.Select((x, i) => new Line { T = i, Who = x.Who, Text = x.Text }).ToList(); });
+        var p = new Pipeline(store, new Crm(() => ("", "")), () => new Summarizer("x", $"http://127.0.0.1:{port}"), "");
+        using var stop = new CancellationTokenSource();
+        async Task<bool> Until(Func<bool> ok) { for (var i = 0; i < 100 && !ok(); i++) await Task.Delay(50); return ok(); }
+        var run = Task.Run(() => p.Run(stop.Token));
+        p.Add(id, true);
+        T.Is(await Until(() => chats == 1), "the summary is being written");
+        p.Call(true);
+        T.Is(await Until(() => unloads == 1), "a new call starts: the summary model leaves the memory");
+        await Task.Delay(1200);
+        T.Eq((chats, p.Working), (1, true), "nothing is written during the call");
+        p.Call(false);
+        T.Is(await Until(() => store.Get(id)!.Status == "done"), "after the call the summary is written");
+        T.Is(store.Get(id)!.Summary.Contains("furnace"), "and it is there");
+        stop.Cancel();
+        try { await run; } catch (OperationCanceledException) { }
     }
 
     static async Task Web()
@@ -308,5 +357,45 @@ static class Rules
         stop.Cancel();
         T.Is(Crm.Read(JsonNode.Parse("""{"id":"AC1","state":"ended","at":1798000000000,"phone":"+13305550142","leads":[{"id":"7","address":"1 A St","city":"Akron","state":"OH","name":"Pat"}]}""")) is { Ended: true, Leads: [{ State: "OH" }] }, "the CRM's answer about a call is understood");
         T.Is(Crm.Read(JsonNode.Parse("""{"state":"idle","at":0}""")) == null, "no call is no call");
+    }
+
+    static void SellerCalls()
+    {
+        static List<Line> L(params string[] c) => c.Select((x, i) => new Line { T = i * 5, Who = x.StartsWith("Y: ") ? "you" : "them", Text = x[3..] }).ToList();
+        static string Get(List<SellerFact> f, string name) => f.FirstOrDefault(x => x.Name == name)?.Value ?? "";
+        T.Eq(Seller.Read(L("Y: Hi, how are you?", "S: Good, thanks.")).Count, 0, "small talk gives nothing");
+        var f = Seller.Read(L("Y: Hey, I was calling about your property.", "S: Yeah, I'm actually thinking about selling it. We are behind on the payments.", "Y: What price do you want for it?", "S: One hundred and eighty five thousand dollars.", "Y: And how old is the roof?", "S: It is about twenty years old and it leaks.",
+            "Y: Is anybody living there?", "S: No, it is empty now.", "Y: When would you like to close?", "S: In thirty days would be great.", "Y: Do you still owe anything?", "S: About forty thousand."));
+        Console.WriteLine(string.Join("\n", f.Select(x => $"      {x.Name}: {x.Value}{(x.Said ? "" : " (guess)")}")));
+        T.Eq(Get(f, "Asking price"), "$185,000", "asking price in words"); T.Eq(Get(f, "Motivation"), "High", "behind on payments"); T.Eq(Get(f, "Owed on it"), "$40,000", "what they owe is not the price");
+        T.Is(Get(f, "Roof").Contains("twenty years"), "an answer without the word roof"); T.Eq(Get(f, "Who lives there"), "Vacant", "empty"); T.Is(Get(f, "When").Contains("thirty days"), "when"); T.Is(f.Where(x => !x.Said).Select(x => x.Name).SequenceEqual(["Motivation", "Next"]), "only two guesses, and they are marked");
+        f = Seller.Read(L("Y: Would you sell the house?", "S: Not really, I'm just curious what it's worth."));
+        T.Eq((Get(f, "Motivation"), Get(f, "Asking price")), ("Just curious", ""), "curious is not motivated");
+        f = Seller.Read(L("Y: Has he had other offers?", "S: Just one. It was seventy thousand dollars, and he said no.", "S: The furnace is not working. He got a quote for eight thousand."));
+        T.Eq((Get(f, "Asking price"), Get(f, "Other offers")), ("", "$70,000, they said no"), "a refused offer is not the asking price"); T.Is(Get(f, "Heating and air").Contains("not working"), "furnace");
+        f = Seller.Read(Speech.Call.Select((x, i) => new Line { T = i, Who = x.Who, Text = x.Text }).ToList());
+        Console.WriteLine(string.Join("\n", f.Select(x => $"      {x.Name}: {x.Value}{(x.Said ? "" : " (guess)")}")));
+        T.Is(Get(f, "Roof").Contains("2021") && Get(f, "Motivation") == "Not clear yet", "the listing agent call");
+        (DateOnly?, string) Day(string t) => Summarizer.FollowDay(L("S: " + t), new DateOnly(2026, 12, 24));
+        T.Eq(Day("Call me back in May.").Item1, new DateOnly(2027, 5, 3), "back in May"); T.Eq(Day("Can you call me tomorrow?").Item1, new DateOnly(2026, 12, 25), "tomorrow"); T.Eq(Day("Try me again on Tuesday.").Item1, new DateOnly(2026, 12, 29), "Tuesday"); T.Eq(Day("The tenant moves out in January.").Item1, null, "a month that is not about calling");
+        List<Line> a = [new() { T = 1, End = 4, Who = "them", Text = "The furnace is not working at the moment" }], b = [new() { T = 1, End = 4, Who = "them", Text = "Let her in his nut working it the mermaid" }];
+        Summarizer.MarkUnsure(a, a.Select(x => x.Copy()).ToList()); T.Eq(a[0].Unsure, false, "heard the same twice"); Summarizer.MarkUnsure(a, b); T.Eq(a[0].Unsure, true, "heard differently: marked as unsure");
+        Report R(string interest, string condition, params string[] c) => Summarizer.Build(new CallRecord { Lines = L(c) }, new() { Interest = interest, Condition = condition }, new DateOnly(2026, 12, 24));
+        var two = R("maybe", "The furnace is not working; the tenant does not want to spend more money on it.", "S: The tenant is moving out in January.", "Y: Does anything need work?", "S: The furnace is not working at the moment. He got a quote but he does not want to put more money into it.");
+        T.Eq(two.Condition, "The furnace is not working", "the owner's words are not given to the tenant");
+        string[] dana = ["Y: Would you think about selling it?", "S: Maybe. I would want at least a hundred and twenty five thousand for it.", "Y: Does it need any work?", "S: The kitchen is old.", "Y: When would you like to sell?", "S: Not before summer. Call me back in May."];
+        T.Eq((R("maybe", "The kitchen is old.", dana).Outcome, R("maybe", "The kitchen is old.", dana).Level), ("Qualified Lead", "Medium"), "a price, a time to sell and the condition make a qualified lead");
+        T.Eq(R("no", "The kitchen is old.", dana).Outcome, "Not Interested", "but not when they refused");
+        foreach (var (label, yes) in new[] { ("Call (330) 555-0142 (330) 555-0142", true), ("Call 1104 Sample Ave (330) 555-0142", true), ("Call 6716 3rd Ave S +1 330-555-0142", true), ("Call 3305550142", true), ("Call", false), ("Call 1104 Sample Ave", false), ("Call 3305 Sample Ave (330) 555-0199", false), ("Call (330) 555-0142 (330) 555-0199", false), ("Call back (330) 555-01425", false), ("End call (330) 555-0142", false) })
+            T.Eq(Consent.IsCallButton(label, "3305550142"), yes, "button \"" + label + "\"");
+        var many = Enumerable.Range(0, 50).SelectMany(n => Speech.Call.Select((x, i) => new Line { T = n * 100 + i, Who = x.Who, Text = x.Text })).ToList();
+        var took = System.Diagnostics.Stopwatch.StartNew(); Seller.Read(many); Console.WriteLine($"      seller facts of a {many.Count} line call: {took.ElapsedMilliseconds} ms");
+        var held = Path.GetTempFileName();
+        File.WriteAllText(held, "kept");
+        var hold = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        _ = Task.Run(async () => { await Task.Delay(400); hold.Dispose(); });
+        T.Eq(Busy.Wait(() => File.ReadAllText(held)), "kept", "a file another program holds for a moment is read a little later");
+        File.Delete(held);
+        T.Is(Seller.Read(L("S: It is not vacant.", "S: I don't have to sell.")).All(x => x.Value is not ("Vacant" or "High")), "a no stays a no");
     }
 }

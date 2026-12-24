@@ -16,7 +16,7 @@ assert.strictEqual(cv({ coverage: 'consent' }), 'Consent required Only your side
 assert.strictEqual(cv({ coverage: 'none', error: 'x' }), 'Not recorded x'); assert.strictEqual(C.cover({ status: 'done' }), null, 'a summary from another computer has no recording status');
 
 /* ---------- backend ---------- */
-var COLS = ['Lead ID', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Status'], tabs, cache, acts = 0;
+var COLS = ['Lead ID', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Status', 'Follow Up'], tabs, cache, acts = 0;
 function sheet(name, rows) {
   return { rows: rows, getLastRow: function () { return rows.length; }, getRange: function (r, c, n, m) { n = n || 1; m = m || 1;
     return { getValue: function () { return (rows[r - 1] || [])[c - 1]; }, getValues: function () { var o = []; for (var i = 0; i < n; i++) o.push((rows[r - 1 + i] || []).slice(c - 1, c - 1 + m)); return o; }, setValue: function (v) { this.setValues([[v]]); },
@@ -24,7 +24,7 @@ function sheet(name, rows) {
 }
 var box = { checkKey_: function (k) { if (k !== 'good') throw new Error('Access denied'); }, normId_: function (id) { return String(id).replace(/\D/g, '') || String(id); }, col_: function (c) { return COLS.indexOf(c) + 1; }, TZ: 'Africa/Cairo',
   CacheService: { getScriptCache: function () { return { get: function (k) { return cache[k] || null; }, put: function (k, v) { cache[k] = v; } }; } }, LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } }, SpreadsheetApp: { flush: function () {} },
-  Utilities: { formatDate: function () { return 'Dec 23, 2:14 PM'; } }, getSpreadsheet_: function () { return { getSheetByName: function (n) { return tabs[n] || null; } }; }, sheetOf_: function (ss, n, cols) { return tabs[n] = tabs[n] || sheet(n, [cols.slice()]); },
+  Utilities: { formatDate: function (d, z, f) { return f === 'yyyy-MM-dd' ? new Date(d).toISOString().slice(0, 10) : 'Dec 23, 2:14 PM'; } }, getSpreadsheet_: function () { return { getSheetByName: function (n) { return tabs[n] || null; } }; }, sheetOf_: function (ss, n, cols) { return tabs[n] = tabs[n] || sheet(n, [cols.slice()]); },
   findRow_: function (s, id) { for (var i = 1; i < s.rows.length; i++) if (String(s.rows[i][0]) === String(id)) return i + 1; return -1; }, getLead_: function (id) { return { 'Lead ID': id }; },
   activity_: function (ss, sh, r, id, type, text) { acts++; tabs.Activity.rows.push([new Date(), id, '', type, text, 'me']); } };
 vm.createContext(box); vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/CRM-backend-calls.gs'), 'utf8'), box);
@@ -69,4 +69,12 @@ assert.strictEqual(box.saveCallSummary('good', c).status, 'added'); assert.throw
 tabs['Call Summaries'].rows[1][2] = 'waiting'; box.decideCallSummary('good', c.id, 'add', '101'); assert.strictEqual(acts, 1, 'a stop halfway does not add it twice');
 var d = Object.assign({}, c, { id: '20261223-150000' }); box.saveCallSummary('good', d); box.decideCallSummary('good', d.id, 'delete'); assert.strictEqual(box.callSummaries('good').length, 1); assert.strictEqual(tabs['Call Summaries'].rows[2][11], ''); assert.strictEqual(box.saveCallSummary('good', d).status, 'deleted', 'a deleted one does not come back'); assert.throws(function () { box.decideCallSummary('good', d.id, 'add', '101'); }, /deleted/);
 assert.throws(function () { box.saveCallSummary('good', { id: '../x' }); }, /Not a call/); assert.throws(function () { box.saveCallSummary('bad', c); }, /Access denied/);
+/* The recorder knows the lead for sure: it goes on by itself, once, with the full summary. A follow-up date that is already there stays. */
+var row = tabs.Leads.rows.filter(function (x) { return String(x[0]) === '102'; })[0], before = acts, soon = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), later = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10);
+var full = Object.assign({}, c, { id: '20261224-090000', leadId: '102', auto: true, summary: 'They want $125,000.', sections: [['Call outcome', 'Qualified Lead'], ['Objections', ''], ['Price expectations', 'They want $125,000.']], follow: soon });
+assert.strictEqual(box.saveCallSummary('good', full).status, 'added'); assert.strictEqual(acts, before + 1); assert.strictEqual(row[8], soon, 'follow-up date filled in');
+assert(/\nCall outcome: Qualified Lead\nPrice expectations: They want \$125,000\.\n\(recording/.test(tabs.Activity.rows[tabs.Activity.rows.length - 1][4])); assert.strictEqual(box.callSummaries('good')[0].sections.length, 2); assert.strictEqual(box.callSummaries('good')[0].follow, soon);
+assert.strictEqual(box.saveCallSummary('good', full).status, 'added'); assert.strictEqual(acts, before + 1, 'once');
+assert.strictEqual(box.saveCallSummary('good', Object.assign({}, full, { id: '20261224-100000', follow: later })).status, 'added'); assert.strictEqual(row[8], soon, 'a date that is still ahead stays');
+assert.strictEqual(box.saveCallSummary('good', Object.assign({}, full, { id: '20261224-110000', leadId: '999' })).status, 'waiting', 'an unknown lead waits'); assert.strictEqual(box.saveCallSummary('good', Object.assign({}, full, { id: '20261224-120000', auto: false })).status, 'waiting', 'not sure: waits for the button');
 console.log('calls: all passed');

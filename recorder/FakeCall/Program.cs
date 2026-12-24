@@ -2,6 +2,8 @@
 //   starts a helper like the real app does; the helper opens the microphone and plays the other person
 // Quo.exe play <wav> <seconds>      only plays
 // Quo.exe mic <seconds>             only opens the microphone
+// Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
+// Quo.exe link <wav> <seconds> <openphone link>   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -23,6 +25,9 @@ WasapiPlayer Play(string wav)
 }
 switch (args[0])
 {
+    case "/VERYSILENT":
+        File.WriteAllText(Environment.GetEnvironmentVariable("QS_BREAK")!, "not a program");
+        break;
     case "call":
         using (var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", .. args[1..]]))!) helper.WaitForExit();
         break;
@@ -36,6 +41,50 @@ switch (args[0])
         Thread.Sleep(TimeSpan.FromSeconds(seconds - mute));
         break;
     }
+    case "link":
+    {
+        var ui = new Thread(() => Window(args[1], N(2, 10), args[3]));
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        break;
+    }
     case "play": using (Play(args[1])) Thread.Sleep(TimeSpan.FromSeconds(N(2, 10))); break;
     case "mic": using (Mic()) Thread.Sleep(TimeSpan.FromSeconds(N(1, 10))); break;
+}
+
+static void Window(string wav, double seconds, string link)
+{
+    Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+    var ten = Uri.UnescapeDataString(link.Split("number=")[1].Split('&')[0])[2..];
+    var pretty = $"({ten[..3]}) {ten[3..6]}-{ten[6..]}";
+    var main = new Form { Text = "Quo", BackColor = Color.FromArgb(0x0E, 0x0E, 0x15), StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(10, 10, 1000, 720) };
+    /* A trap: another number and a button named only Call. Neither may ever be pressed. */
+    void Wrong(object? s, EventArgs e) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "wrong.txt"), ((Button)s!).Text); }
+    var trap = new Button { Text = "Call (330) 555-0199 (330) 555-0199", Bounds = new Rectangle(20, 20, 300, 30), BackColor = Color.White };
+    var bare = new Button { Text = "Call", Bounds = new Rectangle(20, 60, 300, 30), BackColor = Color.White };
+    trap.Click += Wrong; bare.Click += Wrong;
+    main.Controls.AddRange([trap, bare]);
+    var soon = new System.Windows.Forms.Timer { Interval = 900 };
+    soon.Tick += (_, _) =>
+    {
+        soon.Stop();
+        var b = new Button { Text = $"Call {pretty} {pretty}", Bounds = new Rectangle(20, 100, 300, 30), BackColor = Color.White };
+        b.Click += (_, _) =>
+        {
+            b.Enabled = false;
+            var card = new Form { TopLevel = false, Text = "Call in progress", FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(560, 60, 305, 150), BackColor = Color.FromArgb(0x1A, 0x1A, 0x21) };
+            var end = new Button { Text = "End call", Bounds = new Rectangle(190, 100, 100, 32), BackColor = Color.FromArgb(0xFA, 0x32, 0x0A), ForeColor = Color.White };
+            card.Controls.AddRange([new Label { Text = "Operations  0:05\n\n" + pretty, ForeColor = Color.White, AutoSize = true, Location = new Point(12, 12) }, end]);
+            main.Controls.Add(card);
+            card.Show();
+            var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", wav, seconds.ToString("0")]))!;
+            end.Click += (_, _) => { if (!p.HasExited) p.Kill(); };
+            p.EnableRaisingEvents = true;
+            p.Exited += (_, _) => main.BeginInvoke(main.Close);
+        };
+        main.Controls.Add(b);
+    };
+    soon.Start();
+    Application.Run(main);
 }

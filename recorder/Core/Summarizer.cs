@@ -52,7 +52,7 @@ public sealed partial class Summarizer(string model, string server = "http://127
         """;
 
     /// <summary>Only your side was recorded.</summary>
-    static bool Alone(List<Line> lines) => lines.TrueForAll(l => l.Who == "you");
+    internal static bool Alone(List<Line> lines) => lines.TrueForAll(l => l.Who == "you");
 
     static JsonNode Schema()
     {
@@ -119,22 +119,35 @@ public sealed partial class Summarizer(string model, string server = "http://127
     }
 
     /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
-    public async Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default)
+    public Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default) => Chat<Raw>(Alone(lines) ? OneSide : Rules, Schema(), lines, known, stop);
+
+    /// <summary>Gives the memory back right away, about 3 GB. Nothing happens when Ollama is not there or the model is not loaded.</summary>
+    public async Task Unload()
+    {
+        try
+        {
+            var there = JsonNode.Parse(await Http.GetStringAsync(server + "/api/ps"))?["models"]?.AsArray().Any(m => m?["name"]?.ToString() == model);
+            if (there == true) using (await Http.PostAsJsonAsync(server + "/api/generate", new { model, keep_alive = 0 })) { }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
+    }
+
+    async Task<R> Chat<R>(string rules, JsonNode schema, List<Line> lines, string known, CancellationToken stop)
     {
         var script = (known == "" ? "" : known + "\n\n") + Script(lines);
         /* About 4 letters a token, plus room for the rules and the answer. */
         var ctx = Math.Clamp((script.Length / 3 + 2500) / 2048 * 2048 + 2048, 4096, 32768);
         var body = new
         {
-            model, stream = false, think = false, format = Schema(), keep_alive = "2m",
+            model, stream = false, think = false, format = schema, keep_alive = "2m",
             options = new { temperature = 0, num_ctx = ctx, num_predict = 900, seed = 1 },
-            messages = new[] { new { role = "system", content = Alone(lines) ? OneSide : Rules }, new { role = "user", content = "Transcript:\n" + script } },
+            messages = new[] { new { role = "system", content = rules }, new { role = "user", content = "Transcript:\n" + script } },
         };
         using var res = await Http.PostAsJsonAsync(server + "/api/chat", body, stop);
         var text = await res.Content.ReadAsStringAsync(stop);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException("Ollama said: " + text[..Math.Min(200, text.Length)]);
         var answer = JsonNode.Parse(text)?["message"]?["content"]?.ToString() ?? "";
-        return Json.From<Raw>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
+        return Json.From<R>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
     }
 
     /// <summary>A call with nothing to sum up (a recorded message, small talk) says so. No blank summary goes to the CRM.</summary>
@@ -162,6 +175,9 @@ public sealed partial class Summarizer(string model, string server = "http://127
             .Select(f => new Fact { Text = f.Text, T = f.From!.T }).OrderBy(f => f.T).ToList();
         c.Summary = Clean(r.Summary);
         c.Next = Clean(r.Next);
+        /* An agent can start about one house and go on about another. Then a person has to look. */
+        string House(string a) => Grounding.Meaning(a).FirstOrDefault(w => w.All(char.IsAsciiDigit)) ?? "";
+        c.SureLead = c.LeadId != "" && (House(r.Address ?? "") is not { Length: > 0 } h || !Grounding.Said(h, said) || h == House(c.Address));
         /* A next step with words nobody used ("send the contract") was made up. */
         if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
         /* "I will take it to him tonight" when they said it: that is their step, not yours. */

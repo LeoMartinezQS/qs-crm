@@ -33,6 +33,14 @@ public static class Consent
     static readonly HashSet<string> Abroad = new(("204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 387 403 416 418 428 431 437 438 450 460 468 474 506 514 519 548 579 581 584 587 600 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942 " +
         "242 246 264 268 284 345 441 473 649 658 664 721 758 767 784 809 829 849 868 869 876").Split(' '));
 
+    /// <summary>Quo names its button "Call (303) 499-7111 (303) 499-7111", or with a contact's name in front. True when the only number on it is this one.</summary>
+    public static bool IsCallButton(string name, string ten)
+    {
+        if (!name.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return false;
+        var on = System.Text.RegularExpressions.Regex.Matches(name, @"(?<![\d-])(?:\+?1[\s.-]*)?(?:\(\d{3}\)|\d{3})[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)");
+        return ten.Length == 10 && on.Count > 0 && on.All(m => Digits(m.Value) == ten);
+    }
+
     public static string Digits(string? phone)
     {
         var d = new string((phone ?? "").Where(char.IsAsciiDigit).ToArray());

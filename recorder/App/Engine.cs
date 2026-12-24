@@ -28,6 +28,12 @@ sealed class Engine : Api.IHost, IDisposable
     /// <summary>What the small window shows.</summary>
     public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, bool OnlyYou, bool ByButton, bool Agreed, double Seconds, float You, float Them, string Warning, string Id);
     public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, false, false, false, 0, 0, 0, "", "");
+    public Live? Live => rec?.Live;
+    public float[] YouWave(int n) => rec?.YouWave(n) ?? new float[n];
+    public float[] ThemWave(int n) => rec?.ThemWave(n) ?? new float[n];
+    volatile string liveText = "Captions start with the next call. The small speech model is still being downloaded.";
+    /// <summary>Why there are no captions.</summary>
+    public string LiveText => liveText;
     /// <summary>The id and length of a call that was just saved.</summary>
     public event Action<string, double>? Saved;
     /// <summary>Something the person should read, not an error.</summary>
@@ -55,6 +61,7 @@ sealed class Engine : Api.IHost, IDisposable
         _ = Task.Run(WatchSummaries);
         _ = Task.Run(KeepLog);
         _ = Task.Run(WatchUpdates);
+        _ = Task.Run(GetLive);
         thread.Start();
     }
 
@@ -85,6 +92,7 @@ sealed class Engine : Api.IHost, IDisposable
                 var before = session.Phase;
                 session.Tick(DateTimeOffset.Now, mic != null, rec?.ThemTalking == true);
                 if (before == Phase.Idle && session.Phase == Phase.Recording) Noticed();
+                Pipeline.Call(session.Phase != Phase.Idle);
                 if (session.Phase == Phase.Recording && rec == null && DateTime.UtcNow > retryAt) Begin();
                 rec?.Look(mic?.DeviceId).GetAwaiter().GetResult();
                 Show();
@@ -159,6 +167,7 @@ sealed class Engine : Api.IHost, IDisposable
         if (id == "") return;
         var seconds = r?.Seconds ?? (DateTimeOffset.Now - session.StartedAt).TotalSeconds;
         r?.Dispose();
+        if (r?.Live is { } live) try { File.WriteAllText(Store.PathOf(id, "live.json"), Json.To(live.Lines())); } catch (IOException e) { Log.Write("The live captions were not kept: " + e.Message); }
         var mine = Config.S.MyNumbers.Select(Consent.Digits).ToHashSet();
         var phone = mine.Contains(Consent.Digits(session.Phone)) ? "" : session.Phone;
         var c = Store.Update(id, x =>
@@ -184,6 +193,50 @@ sealed class Engine : Api.IHost, IDisposable
         Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}");
         Pipeline.Add(c.Id);
         Saved?.Invoke(c.Id, c.Seconds);
+    }
+
+    /// <summary>The small model for live captions, about 57 MB, once.</summary>
+    async Task GetLive()
+    {
+        while (!quit.IsCancellationRequested && !Setup.HasLive(Config.Models))
+            try { await Setup.GetLive(Config.Models, _ => { }, quit.Token); }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                Log.Write("The model for live captions could not be downloaded, trying again in 5 minutes: " + e.Message);
+                try { await Task.Delay(TimeSpan.FromMinutes(5), quit.Token); } catch (OperationCanceledException) { return; }
+            }
+    }
+
+    public object Captions()
+    {
+        var lines = Live?.Lines() ?? [];
+        return new { lines, seller = Seller.Read(lines) };
+    }
+
+    int dialing;
+    /// <summary>What the call button did: "" (nothing yet), "dialing", "calling" or what went wrong.</summary>
+    volatile string dial = "";
+
+    /// <summary>Call agent was pressed in the CRM. One press is one call.</summary>
+    public string Dial(string phone, Lead lead)
+    {
+        if (Now.Phase == Phase.Recording) return "You are already on a call.";
+        if (Interlocked.Exchange(ref dialing, 1) == 1) return "Quo is already calling.";
+        dial = "dialing";
+        Expect(phone, lead);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var wrong = QuoWindow.Dial(phone);
+                dial = wrong == "" ? "calling" : wrong;
+                Log.Write(wrong == "" ? "Called from the CRM" : "Call from the CRM: " + wrong);
+            }
+            catch (Exception e) { dial = "Quo could not be opened. Call from Quo itself."; Log.Error("Quo could not be told to call", e); }
+            finally { await Task.Delay(3000); dialing = 0; }
+        });
+        return "";
     }
 
     /// <summary>While a call is open, asks the CRM who it is with.</summary>
@@ -248,7 +301,8 @@ sealed class Engine : Api.IHost, IDisposable
         while (!quit.IsCancellationRequested)
         {
             await LookForUpdate();
-            try { await Task.Delay(TimeSpan.FromHours(6), quit.Token); } catch (OperationCanceledException) { return; }
+            if (Newer is { } n && Config.S.Tried != n.Version.ToString()) Update(true);
+            try { await Task.Delay(TimeSpan.FromHours(1), quit.Token); } catch (OperationCanceledException) { return; }
         }
     }
 
@@ -258,7 +312,7 @@ sealed class Engine : Api.IHost, IDisposable
         try
         {
             var n = await Updates.Look(Mine, Config.UpdatePage, Config.UpdateFiles, quit.Token);
-            if (n != null && n.Version != Newer?.Version) { Log.Write($"Version {n.Version} is out"); Tell?.Invoke($"A new version of the call recorder is ready ({n.Version}). Press Update in its settings."); }
+            if (n != null && n.Version != Newer?.Version) { Log.Write($"Version {n.Version} is out"); if (Config.S.Tried == n.Version.ToString()) Tell?.Invoke($"A new version of the call recorder is ready ({n.Version}). Press Update in its settings."); }
             Newer = n;
             return true;
         }
@@ -267,25 +321,45 @@ sealed class Engine : Api.IHost, IDisposable
     }
 
     int updating;
-    public void Update()
+    /// <summary>The Update button was pressed: do not wait for a quiet moment, only for the end of a call.</summary>
+    volatile bool hurry;
+    public void Update() => Update(false);
+
+    /// <summary>By itself it says nothing until it starts, so the button keeps working.</summary>
+    void Update(bool byItself)
     {
-        if (Newer is not { } n || Interlocked.Exchange(ref updating, 1) == 1) return;
+        if (Newer is not { } n) return;
+        if (!byItself) { hurry = true; if (UpdateText == "") UpdateText = "Getting the new version ready"; }
+        if (Interlocked.Exchange(ref updating, 1) == 1) return;
         _ = Task.Run(async () =>
         {
             try
             {
-                UpdateText = "Downloading the new version";
-                var file = await Updates.Get(n, Path.Combine(Config.Folder, "update"), p => UpdateText = $"Downloading the new version, {p}%", quit.Token);
-                UpdateText = "The new version is installed right after this call";
+                var file = await Updates.Get(n, Path.Combine(Config.Folder, "update"), p => { if (hurry) UpdateText = $"Downloading the new version, {p}%"; }, quit.Token);
+                Updater.Keep();
+                var quiet = System.Diagnostics.Stopwatch.StartNew();
                 for (var gone = false; !gone; )
                 {
+                    if (hurry) UpdateText = "The new version is installed right after this call";
                     var asked = new TaskCompletionSource<bool>();
                     /* On the call thread, so no call can start in between. */
                     Do(() =>
                     {
-                        var free = session.Phase == Phase.Idle && call == null;
-                        if (free) Install(file, n);
-                        asked.SetResult(free);
+                        try
+                        {
+                            var free = session.Phase == Phase.Idle && call == null && dialing == 0;
+                            if (!free || Pipeline.Working) quiet.Restart();
+                            free = free && (hurry || quiet.Elapsed > Config.UpdateQuiet);
+                            if (free)
+                            {
+                                Config.S.Tried = n.Version.ToString();
+                                Config.Save();
+                                Log.Write($"Updating from {Mine} to {n.Version}{(hurry ? "" : ", by itself")}");
+                                Updater.HandOver(file);
+                            }
+                            asked.SetResult(free);
+                        }
+                        catch (Exception e) { asked.SetException(e); }
                     });
                     gone = await asked.Task;
                     if (!gone) await Task.Delay(2000, quit.Token);
@@ -296,18 +370,12 @@ sealed class Engine : Api.IHost, IDisposable
             catch (OperationCanceledException) when (quit.IsCancellationRequested) { }
             catch (Exception e)
             {
-                UpdateText = "";
-                updating = 0;
-                Log.Error("The update did not work. The version you have goes on working. Try again later", e);
+                var asked = hurry;
+                (hurry, UpdateText, updating) = (false, "", 0);
+                if (asked) Log.Error("The update did not work. The version you have goes on working. Try again later", e);
+                else Log.Write("The update did not work, the next try is in an hour: " + e.Message);
             }
         });
-    }
-
-    /// <summary>A hidden helper runs the installer after this program closed and opens the program again, also when the installer failed.</summary>
-    static void Install(string file, NewVersion n)
-    {
-        Log.Write($"Updating from {Mine} to {n.Version}");
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"ping -n 4 127.0.0.1 >nul & \"{file}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART & start \"\" \"{Environment.ProcessPath}\" --started-by-windows --again\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Config.Folder })!.Dispose();
     }
 
     static void Forget(string phone) { if (Config.S.Agreed.Remove(Consent.Digits(phone))) Config.Save(); }
@@ -371,7 +439,7 @@ sealed class Engine : Api.IHost, IDisposable
     public object Status() => new
     {
         app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
-        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText,
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText, dial, canDial = true, captions = Setup.HasLive(Config.Models),
     };
 
     public void Dispose()
