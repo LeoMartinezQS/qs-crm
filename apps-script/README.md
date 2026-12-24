@@ -112,4 +112,6 @@ The program itself is in `recorder/`:
 
 **CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-add-lead.gs`, make the small edits listed at its top, then deploy a new version (same /exec link). Until then the calculator works, and Add to CRM says it is not switched on yet and keeps the numbers.
 
-The daily scan does not know about homes added by hand: it never marks them off market, and if it finds the same home later it adds its own lead next to yours.
+The daily scan does not know about homes added by hand, so the sync never marks them off market.
+
+**One lead per home:** also add `apps-script/CRM-backend-no-duplicates.gs` (edits at its top). Every sync then removes a second lead for the same address and ZIP. The lead you worked on stays, the untouched one goes, and a copy is kept in the Sheet's "Removed duplicates" tab. When both were worked on, both stay. If the scan finds a home you added by hand, or a home is listed again under a new number, your lead takes the new price and status instead of a second lead appearing.
