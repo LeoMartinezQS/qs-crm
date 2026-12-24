@@ -73,14 +73,14 @@ table{width:100%;border-collapse:collapse}
 #ofr{position:fixed;inset:0;z-index:45;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;padding:16px}#ofr.on{display:flex}
 .obox{background:var(--card,#fff);color:var(--ink);border-radius:16px;width:min(760px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .oh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}.oh b{font-size:16px}.oh .city{flex:1}
-.ob{padding:14px 18px;overflow:auto;flex:1}.oopt{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px;font-size:13px}.oopt>span{font-weight:800}.ohint{font-size:12px;color:var(--muted);margin:-4px 0 10px}
+.ob{padding:14px 18px;overflow:auto;flex:1}.oopt{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px;font-size:13px}.oopt>span{font-weight:800}.ohint{font-size:12px;color:var(--muted);margin:-4px 0 10px}.owarn{background:var(--ta);color:var(--ta-i);border-radius:8px;padding:9px 12px;margin:0 0 12px;line-height:1.5}.owarn ul{margin:3px 0 0;padding-left:18px}
 .ofld{display:flex;gap:10px;margin-bottom:8px}.ofld label{flex:1;font-size:12px;font-weight:700;color:var(--muted)}.ofld input{display:block;width:100%;margin-top:3px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;color:var(--ink);background:var(--card)}
 .otb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.otb button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px}.otb button.pri{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:700}
 .oed{border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:240px;font-family:Arial,sans-serif;font-size:14px;line-height:21px;outline:none;background:#fff;color:#0b1220}.oed:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(63,95,191,.12)}.oed p{margin:0 0 10px}.oed ul{margin:0 0 10px;padding-left:22px}
 .ofiles{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:12.5px}.ofiles .fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 10px;background:var(--card);color:var(--ink);max-width:100%}.ofiles .fchip b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.ofiles .fchip small{color:var(--muted)}.ofiles .fchip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}.ofiles .fchip button:hover{color:#B42318}.ofiles .fhint{color:var(--muted)}
 .obox.drop{outline:3px dashed var(--blue);outline-offset:-8px}
 .osig{margin-top:10px;padding:10px 14px;border-radius:10px;background:#fff;opacity:.9}
-.of{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.of .city{flex:1;font-size:12px}.btn.warn{background:#B9503E!important;border-color:#B9503E!important;color:#fff!important}
+.of{flex-wrap:wrap;display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.of .city{flex:1;font-size:12px}.btn.warn{background:#B9503E!important;border-color:#B9503E!important;color:#fff!important}
 .bellw{position:relative}.bcnt{position:absolute;top:-6px;right:-6px;background:#B9503E;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:17px;padding:0 4px}
 .osch{padding:12px 18px;border-top:1px solid var(--line);background:var(--bg,#F8FAFC);font-size:13px}.osch .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.osch input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;color:var(--ink);background:var(--card)}.osch .when{margin-top:8px;line-height:1.5}.osch .when.bad{color:#B42318}
 .osrow{padding:10px 14px;border-top:1px solid var(--line);font-size:13px}.osrow .bt{display:flex;justify-content:space-between;gap:8px}.osrow .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ost{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#EEF4FF;color:#3538CD}.ost-sent{background:#DCFAE6;color:#067647}.ost-failed,.ost-missed{background:#FEE4E2;color:#B42318}.ost-cancelled{background:#F2F4F7;color:#475467}
@@ -1796,7 +1796,46 @@ function buyStates(){try{return localStorage.getItem('qs_buy_states')||BUY_DEF}c
 function buyText(v){var a=String(v==null?buyStates():v).split(/\s*(?:,|;|\band\b|&)\s*/i).map(function(x){return x.trim()}).filter(Boolean);
   return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]}
 function sigHtml(v){return SIG.replace('{{STATES}}',esc(buyText(v)))}
-var OF={opts:{cash:1,sf:1,st:0,hy:0}};
+var OF={opts:{cash:1,sf:1,st:0,hy:0,ry:0}};
+/* Signature check: the disclaimer names the states QS Capital buys in, so a home in another state contradicts it. */
+var ST_NAMES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
+function sigMiss(L){var ab=String(L.State||'').trim().toUpperCase(),nm=ST_NAMES[ab];if(!nm)return '';
+  var on=buyStates().split(/\s*(?:,|;|\band\b|&)\s*/i).some(function(x){x=x.trim().toLowerCase();return x===nm.toLowerCase()||x===ab.toLowerCase()});return on?'':nm}
+/* ---------- Royall (stack) offer: a new first loan, cash to the seller at closing, and the seller carries the rest as a second ----------
+   Written for the realtor to pass on to the seller. Every figure comes from the Royall calculator. The new first loan, the seller's
+   second place behind it and the lender's say are always stated, and Royall and the method are never named (Leo, Dec 23 2026). */
+function ryOffer(v){var r=ryModel(v),P=Math.round(r.P),owe=Math.round(r.owe),cash=rnd(r.cash,100),carry=P-owe-cash,pay=Math.round(r.pay),i=v.ryCarry/1200,n=Math.round(v.ryYears*12);
+  if(!r.ready||carry<=0||pay<=0||n<=0)return null;
+  var bal=Math.round(CBAL(carry,pay,i,n)),early=bal<=0;
+  if(early){var b=carry;n=0;while(b>0.5&&n<1200){b=b*(1+i)-pay;n++}bal=0}
+  return {r:r,P:P,owe:owe,known:r.oweKnown||r.oweEst,cash:cash,carry:carry,pay:pay,n:n,bal:bal,early:early,paid:early?null:pay*n,rate:v.ryCarry,loan:rnd(r.loan,100),asking:v.asking}}
+function ryTime(n){var y=n/12;return n%12?n+' months':y+(y===1?' year':' years')}
+function ryPart(o){var li=function(a,b){return '<li><b>'+a+'</b>'+(b||'')+'</li>'},rate=+(+o.rate).toFixed(2),d=o.asking?o.P/o.asking-1:0,t=ryTime(o.n),
+   tag=!o.asking?'':o.P===Math.round(o.asking)?' (<b>asking price</b>)':Math.abs(d)<.005?'':' (<b>'+Math.round(Math.abs(d)*100)+'% '+(d>0?'above':'below')+' asking</b>)';
+  var terms=li('Purchase Price: '+cm(o.P),tag)+li('Cash to Seller at Closing: '+cm(o.cash),', before commission and anything owed on the property, such as back taxes')+
+   (o.owe>0?li('Current Mortgage: paid off at closing',' (about '+cm(o.owe)+')'):'')+
+   li('Seller Finances: '+cm(o.carry),' at <b>'+(rate>0?rate+'% interest':'0% interest')+'</b>')+li('Monthly Payment to Seller: '+cm(o.pay))+
+   (o.early?li('Paid in Full: in '+t):li('Final Payment to Seller: '+cm(o.bal),' at the end of <b>'+t+'</b>'))+
+   li('Earnest Money Deposit: $1,000',', deposited <b>after the inspection period</b>')+li('Inspection Period: 10 business days')+li('Closing Costs: I cover all closing costs',' (excluding commission)')+li('Closing: 30 to 45 days',' from signing the PSA');
+  var steps=li('At closing:',' '+(o.owe>0?'the current mortgage is paid off and your seller gets ':'your seller gets ')+cm(o.cash)+' in cash.')+
+   li('Every month after that:',' your seller gets '+cm(o.pay)+(o.early?' until the '+cm(o.carry)+' is paid in full, which takes '+t+'.':' for '+t+'. That adds up to '+cm(o.paid)+'.'))+
+   (o.early?'':li('At the end of '+t+':',' I pay the last '+cm(o.bal)+' in one payment.'));
+  var total=o.early||rate>0?'':'<p>'+'Altogether'+(o.owe>0?', with the mortgage payoff,':'')+' that comes to '+cm(o.P)+', the full purchase price.</p>';
+  var know='<li>I buy with a new first mortgage of about '+cm(o.loan)+' from a lender. The '+cm(o.carry)+' your seller finances is a second loan on the property, behind that first one.</li>'+
+   (o.loan+o.carry>o.P?'<li>Together the two loans come to about '+cm(o.loan+o.carry)+', which is more than the purchase price.'+(o.loan-o.owe-o.cash-o.r.close>0?' What\'s left after '+(o.owe>0?'the mortgage payoff, ':'')+'your seller\'s cash and the closing costs goes to the buyer.':'')+'</li>':'')+
+   '<li>The lender will be told about the seller\'s loan and has to agree to it before we close.</li>'+
+   (o.owe>0?'<li>The mortgage payoff is an estimate. If the lender\'s payoff letter shows a different number, the amount your seller finances changes by the difference.</li>':
+    '<li>These numbers assume there is no mortgage on the property. If there is one, it is paid off at closing and the amount your seller finances goes down by the same amount.</li>')+
+   '<li>The buyer is QS Capital, or a partner company it assigns the contract to.</li><li>Your seller is welcome to have an attorney review everything before signing.</li>';
+  return ['SELLER FINANCE OFFER WITH CASH AT CLOSING',terms,'<p><b>How your seller gets paid</b></p><ol style="margin-top:0">'+steps+'</ol>'+total+'<p><b>What your seller should know</b></p><ul style="margin-top:0">'+know+'</ul>']}
+/* What to look at before a stack offer goes out. Shown in the window only, never in the email. */
+function ryWarn(L,v){var o=ryOffer(v);if(!o)return ['The Royall offer needs a price, the rent, and enough rent left over to pay the seller every month. Fill those in the Royall calculator.'];
+  var r=o.r,w=[],no=ryChecks(L,v,r).filter(function(c){return c[1]===false}).map(function(c){return c[0]});
+  if(!o.known)w.push('Nobody has confirmed what the seller owes, so this email assumes no mortgage. Ask the agent, then type it in the Royall calculator.');
+  else if(r.oweEst)w.push('The '+cm(o.owe)+' mortgage is an estimate. Ask the agent for the payoff.');
+  if(no.length)w.push('Misses Royall\'s buy box: '+no.join('; ')+'.');
+  if(r.debt>1)w.push('The first loan plus the seller\'s part is '+pc(r.debt,0)+' of the price, so the lender may refuse it.'+(r.left>r.P*.02?' There is '+cm(r.left)+' left over at closing. Raising "Cash to seller" in the Royall calculator lowers both.':''));
+  return w}
 function rnd(x,n){return Math.round(x/(n||100))*(n||100)}
 function offerParts(L){if(!CK.v||CK.id!==String(L['Lead ID']))calcMount(L);var v=CK.v,o=OF.opts,parts=[],first=0,sum=[];
   var cc='<li><b>Closing Costs: I cover all closing costs</b> (excluding commission)</li>',emd='<li><b>Earnest Money Deposit: $1,000</b></li>';
@@ -1808,13 +1847,14 @@ function offerParts(L){if(!CK.v||CK.id!==String(L['Lead ID']))calcMount(L);var v
     parts.push(['MORTGAGE TAKEOVER OFFER','<li><b>Purchase Price: '+cm(P2)+'</b></li><li><b>Existing Loan: I take over the current mortgage</b> (about '+cm(t.bal)+'), with payments of about '+cm(t.piti)+'/mo kept current</li><li><b>Cash to Seller at Closing: '+cm(rnd(t.down,100))+'</b></li>'+emd+cc+'<li><b>Closing: 30 days or sooner</b> from signing the PSA</li>'])}}
   if(o.hy){var y=cHY(v),P3=rnd(y.P,500);if(P3>0){first=first||P3;sum.push('Hybrid '+cm(P3));
     parts.push(['HYBRID OFFER (TAKEOVER + SELLER FINANCE)','<li><b>Purchase Price: '+cm(P3)+'</b></li><li><b>Down Payment: '+cm(rnd(y.down,100))+'</b></li><li><b>Existing Loan: I take over the current mortgage</b> (about '+cm(y.bal)+')</li><li><b>Seller Carries: '+cm(rnd(y.carry,100))+'</b> at <b>'+cm(rnd(y.pay,25))+'/mo</b>'+(y.rate>0?', '+(+(y.rate*100).toFixed(2))+'% interest':', 0% interest')+'</li><li><b>Balloon Payment: due at '+y.yrs+' years</b></li>'+emd+cc])}}
+  if(o.ry){var k=ryOffer(v);if(k){first=first||k.P;sum.push('Royall (stack) '+cm(k.P));parts.push(ryPart(k))}}
   return {parts:parts,first:first,sum:sum.join('; ')}}
-function offerBody(L){var x=offerParts(L),n=x.parts.length,W=['','one','two','three','four'][n];
-  var h='<p>Hi '+esc(firstName(L['Agent Name']))+',</p>'+(n>1?'<p>I\'m giving your seller <b>'+W+' options</b>. They pick, I close.</p>':'<p>Here is my offer on <b>'+esc(L.Address)+'</b>.</p>');
-  x.parts.forEach(function(p,i){h+='<p><b>'+(n>1?'OPTION '+(i+1)+': ':'')+p[0]+'</b></p><ul style="margin-top:0">'+p[1]+'</ul>'});
+function offerBody(L){var x=offerParts(L),n=x.parts.length,W=['','one','two','three','four','five'][n];
+  var h='<p>Hi '+esc(firstName(L['Agent Name']))+',</p>'+(n>1?'<p>I\'m giving your seller <b>'+W+' options</b>. They pick, I close.</p>':'<p>Here is my offer on <b>'+esc(L.Address)+'</b>.'+(x.parts[0]&&x.parts[0][2]?' It is written so you can forward it to your seller.':'')+'</p>');
+  x.parts.forEach(function(p,i){h+='<p><b>'+(n>1?'OPTION '+(i+1)+': ':'')+p[0]+'</b></p><ul style="margin-top:0">'+p[1]+'</ul>'+(p[2]||'')});
   var sf=OF.opts.sf&&cSF(CK.v).P>CK.v.asking;if(sf)h+='<p>Your seller gets <b>more than they asked for</b> and a monthly check in the mail.</p>';
   h+='<p>You may counter if you wish.</p><p>Thanks,<br>Leo</p>';return {html:h,n:n,first:x.first,sum:x.sum}}
-function offerSubject(L,n){return L.Address+' | '+(n>1?['','','Two','Three','Four'][n]+' Offers':'Offer')}
+function offerSubject(L,n){return L.Address+' | '+(n>1?['','','Two','Three','Four','Five'][n]+' Offers':'Offer')}
 function autoBold(root){var keep=/^(B|STRONG)$/;var re=/(\$\d[\d,]*(?:\.\d+)?(?:\s?(?:\/mo|per month|k\b))?|\d+(?:\.\d+)?%(?:\s(?:above|below)\sasking)?|\b\d+\s(?:business\s)?(?:days?|years?|months?)\b|\b(?:all closing costs|as-is|no contingencies|proof of funds|two options|three options|four options)\b)/gi;
   var walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),nodes=[],n;while(n=walk.nextNode()){var p=n.parentNode,inB=false;while(p&&p!==root){if(keep.test(p.nodeName)){inB=true;break}p=p.parentNode}if(!inB&&re.test(n.nodeValue))nodes.push(n);re.lastIndex=0}
   nodes.forEach(function(t){var f=document.createDocumentFragment(),last=0,s=t.nodeValue,m;re.lastIndex=0;while(m=re.exec(s)){if(m.index>last)f.appendChild(document.createTextNode(s.slice(last,m.index)));var b=document.createElement('b');b.textContent=m[0];f.appendChild(b);last=m.index+m[0].length}
@@ -1822,11 +1862,14 @@ function autoBold(root){var keep=/^(B|STRONG)$/;var re=/(\$\d[\d,]*(?:\.\d+)?(?:
   $$('li',root).forEach(function(li){var t=li.firstChild;if(t&&t.nodeType===3){var m=/^\s*([A-Z][A-Za-z ]{2,30}:)/.exec(t.nodeValue);if(m){var b=document.createElement('b');b.textContent=m[1];t.nodeValue=t.nodeValue.slice(m[0].length);li.insertBefore(b,t)}}})}
 function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');ov.id='ofr';document.body.appendChild(ov)}
   var em=[L['Agent Email']].concat(String(L['Extra Emails']||'').split(/[,;\s]+/)).filter(function(x){return x&&/@/.test(x)}),to=em[0]||'';
+  if(!CK.v||CK.id!==String(L['Lead ID']))calcMount(L);
+  /* A Royall lead opens on the stack offer. Any other lead opens on the choices used last. */
+  if(!OF.std)OF.std=OF.opts;OF.std.ry=0;OF.opts=ryTier(L)||(CK.tab==='ry'&&fitsRoyall(L))?{cash:0,sf:0,st:0,hy:0,ry:1}:OF.std;
   var cv=cSF(CK.v||{}),okST=CK.v&&cST(CK.v).ready,okHY=CK.v&&cHY(CK.v).ready;
   ov.innerHTML='<div class="obox"><div class="oh"><b>Send offer</b><span class="city">'+esc(L.Address)+', '+esc(L.City)+'</span><button class="btn sm" id="oX">Close</button></div>'+
-   '<div class="ob"><div class="oopt"><span>Include:</span>'+[['cash','Cash'],['sf','Seller finance'],['st','Takeover'],['hy','Hybrid']].map(function(o){return '<label class="chk"><input type="checkbox" data-o="'+o[0]+'" '+(OF.opts[o[0]]?'checked':'')+'> '+o[1]+'</label>'}).join('')+
+   '<div class="ob"><div class="oopt"><span>Include:</span>'+[['cash','Cash'],['sf','Seller finance'],['st','Takeover'],['hy','Hybrid'],['ry','Royall (stack)']].map(function(o){return '<label class="chk"><input type="checkbox" data-o="'+o[0]+'" '+(OF.opts[o[0]]?'checked':'')+'> '+o[1]+'</label>'}).join('')+
    '<button class="btn sm" id="oRe" title="Rebuild the email from the calculator numbers">Refresh numbers</button></div>'+
-   ((!okST&&!okHY)?'<div class="ohint">Takeover and hybrid need the loan balance and seller payment in the calculator.</div>':'')+
+   ((!okST&&!okHY)?'<div class="ohint">Takeover and hybrid need the loan balance and seller payment in the calculator.</div>':'')+'<div id="oWarn"></div>'+
    '<div class="ofld"><label>To<input id="oTo" list="oEm" value="'+esc(to)+'" placeholder="agent@email.com"><datalist id="oEm">'+em.map(function(e){return '<option value="'+esc(e)+'">'}).join('')+'</datalist></label><label>Cc<input id="oCc" placeholder="optional"></label></div>'+
    '<div class="ofld"><label style="flex:1">Subject<input id="oSub"></label></div>'+
    '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">List</button><button id="oAB" class="pri">Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
@@ -1836,7 +1879,9 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
    '<div class="osch" id="oSchBox" style="display:none"></div>'+
    '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn" id="oSch" title="Pick a date and time for this offer to go out">Schedule send</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
   ov.classList.add('on');
-  var build=function(){var b=offerBody(L);$('#oEd').innerHTML=b.html;$('#oSub').value=offerSubject(L,b.n);OF.first=b.first;OF.sum=b.sum;$('#oSum').textContent=b.sum||'Turn on at least one option'};build();
+  var build=function(){var b=offerBody(L);$('#oEd').innerHTML=b.html;$('#oSub').value=offerSubject(L,b.n);OF.first=b.first;OF.sum=b.sum;
+    var w=OF.opts.ry?ryWarn(L,CK.v):[],sm=sigMiss(L);if(sm)w.push('Your signature says QS Capital only buys in '+buyText()+'. This home is in '+sm+'. Add it in Settings, under "Email signature: where we buy".');
+    $('#oWarn').innerHTML=w.length?'<div class="ohint owarn"><b>Check before you send</b><ul>'+w.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>':'';$('#oSum').textContent=b.sum||'Turn on at least one option'};build();
   $$('#ofr [data-o]').forEach(function(c){c.onchange=function(){OF.opts[c.dataset.o]=c.checked?1:0;build()}});
   $('#oRe').onclick=build;
   $$('#ofr [data-cmd]').forEach(function(b){b.onmousedown=function(e){e.preventDefault();document.execCommand(b.dataset.cmd)}});
