@@ -44,7 +44,7 @@ public sealed class CallRecord
     public string Name { get; set; } = "";
     /// <summary>"agent", "seller" or "" when it was not clear.</summary>
     public string Who { get; set; } = "";
-    /// <summary>"agreed" = they said yes before it started, "told" = the box was ticked, "" = neither.</summary>
+    /// <summary>"agreed" = they said yes before it started, "told" = the box was ticked, "yourside" = their side was never recorded, "" = none of these.</summary>
     public string Consent { get; set; } = "";
     /// <summary>recording, waiting, transcript, summary, done, nospeech or error.</summary>
     public string Status { get; set; } = "recording";

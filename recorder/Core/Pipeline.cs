@@ -89,7 +89,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         var c = store.Get(id)!;
         if (c.Lines.Count == 0) return;
         /* A voicemail or a wrong number has nothing to sum up. */
-        if (c.Lines.Where(l => l.Who == "them").Sum(l => l.Text.Split(' ').Length) < 8)
+        if (c.Lines.Where(l => l.Who == (c.Consent == Session.YourSide ? "you" : "them")).Sum(l => l.Text.Split(' ').Length) < 8)
         {
             store.Update(id, x => { x.Status = "done"; x.Error = "Too short for a summary."; });
             return;

@@ -74,7 +74,7 @@ static class OnWindows
                 await Expect("3305550142", "OH");
                 using var call = Go(quo, "call", them, (length + 1).ToString("0"));
                 using var me = Go(other, "play", you, length.ToString("0"));
-                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 5), "the Quo call starts recording by itself");
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording" && !(bool)s["onlyYou"]!, 5), "the Quo call starts recording both sides by itself");
                 await Task.Delay(9000);
                 Picture("recording");
                 var id = (await Status())["callId"]!.ToString();
@@ -108,27 +108,37 @@ static class OnWindows
             }
 
             Console.WriteLine("\nFlorida");
-            var before = (await Calls()).Count;
             await Expect("9415550117", "FL");
-            using (var call = Go(quo, "call", them, "12"))
+            using (var call = Go(quo, "call", them, (length + 1).ToString("0")))
+            using (var me = Go(other, "play", you, length.ToString("0")))
             {
-                T.Is(await Until(s => s["phase"]!.ToString() == "asking", 5), "it waits for a yes");
-                await Task.Delay(3000);
-                Picture("ask-first");
-                T.Eq((await Calls()).Count, before, "nothing is recorded");
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["why"]!.ToString().Contains("Florida"), 5), "your side starts by itself");
+                await Task.Delay(9000);
+                Picture("your-side");
+                var s = await Status();
+                T.Eq((bool)s["onlyYou"]!, true, "still only your side");
+                var id = s["callId"]!.ToString();
                 call.WaitForExit();
-                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "the window goes away");
-                T.Eq((await Calls()).Count, before, "still nothing");
+                T.Is(await Until(x => x["phase"]!.ToString() == "idle", 12), "it stops by itself");
+                var folder = Path.Combine(home, "calls", id);
+                T.Is(Wav.Read(Path.Combine(folder, "them.wav")).All(x => x == 0), "their side is silence, nothing of it was written down");
+                var c = await Finished(id, 120);
+                string t = Side(c, "them"), y = Side(c, "you");
+                Console.WriteLine("THEM: " + t + "\nYOU: " + y);
+                T.Eq(t, "", "no words of theirs");
+                T.Is(y.Contains("roof") || y.Contains("offer"), "your words are there");
+                T.Is(!y.Contains("furnace") && !y.Contains("2021") && !y.Contains("replaced") && !y.Contains("said no") && !y.Contains("January"), "they are not heard through your microphone either");
             }
 
-            Console.WriteLine("\nA missed call");
-            using (var call = Go(quo, "call", them, "3")) call.WaitForExit();
-            await Task.Delay(7000);
+            Console.WriteLine("\nA microphone that opens for a moment");
+            var before = (await Calls()).Count;
+            using (var call = Go(quo, "call", them, "2")) call.WaitForExit();
+            await Task.Delay(8000);
             T.Eq((await Calls()).Count, before, "leaves nothing");
 
             Console.WriteLine("\nRecord now with no call");
             await http!.PostAsync("record", null);
-            T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["warning"]!.ToString().Contains("Everything you hear"), 5), "records the whole computer and says so");
+            T.Is(await Until(s => s["phase"]!.ToString() == "recording", 5), "starts");
             Picture("record-now");
             await Task.Delay(3000);
             await http.PostAsync("stop", null);

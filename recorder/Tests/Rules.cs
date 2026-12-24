@@ -21,7 +21,8 @@ sealed class Sim
     {
         S.StartRecording += () => Log.Add("start");
         S.StopRecording += w => Log.Add("stop");
-        S.NotRecorded += w => Log.Add("none");
+        S.AddThem += () => Log.Add("them");
+        S.Discard += w => Log.Add("none");
     }
     public Sim Run(double seconds, bool mic, bool them = false)
     {
@@ -51,48 +52,40 @@ static class Rules
 
     static void Sessions()
     {
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(60, true).Run(4, false, true).Run(6, false).Did, "start stop", "a call in Ohio starts and stops by itself");
+        T.Eq(new Sim().Run(1, true).S.Phase, Phase.Recording, "every call starts within a second");
+        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(60, true).Run(4, false, true).Run(6, false).Did, "start them stop", "Ohio: both sides, start and stop by themselves");
         T.Eq(new Sim().Run(0.4, true).Run(3, false).Did, "", "a microphone blip is not a call");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "9415550117", "FL").Run(60, true).Did, "", "Florida: nothing is recorded before they agree");
-        var s = new Sim().Run(2, true).Crm("ringing", "3135550199").Run(5, true);
-        T.Eq(s.S.Phase, Phase.Asking, "a Michigan number waits");
-        T.Is(s.S.Why.Contains("Michigan"), "and says why");
-        s.S.Agreed(); s.Run(30, true).Run(6, false);
-        T.Eq(s.Did, "start stop", "it records after They said yes");
-        T.Eq(s.S.Phase, Phase.Idle, "and is ready for the next call");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "FL").Run(9, true).S.Phase, Phase.Asking, "an Ohio number with a Florida home waits");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "9415550117", "OH").Run(9, true).S.Phase, Phase.Asking, "a Florida number with an Ohio home waits");
-        T.Eq(new Sim().Run(12, true).S.Phase, Phase.Asking, "nobody knows who is calling: it waits");
-        T.Eq(new Sim().Run(12, true).Crm("live", "3305550142", "OH").Run(20, true).Did, "start", "a number that comes in late starts the recording when nobody has to be asked");
-        T.Eq(new Sim().Run(12, true).Crm("live", "3135550142", "OH").Run(20, true).Did, "", "a late Michigan number still waits");
-        T.Eq(new Sim().Run(12, true).Crm("ended", "3305550142", "OH").Run(1, true).Did, "", "a call that is already over is not recorded");
-        T.Is(Consent.Why([], "+442071234567") != null, "outside the US: ask"); T.Is(Consent.Why([], "8005550100") != null, "toll-free: ask"); T.Eq(Consent.Why(["OH"], "8005550100"), null, "toll-free with an Ohio home may start"); T.Eq(Consent.Why([], "+13034997111"), null, "Colorado may start");
-        T.Eq(new Sim().Run(12, true).Run(8, false).Did, "none", "a call that ends unanswered leaves nothing");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Did, "start", "a muted call goes on while the CRM says it is open");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Run(20, true).Crm("ended", "3305550142", "OH").Run(2, false).Did, "start stop", "and stops when the CRM says it ended");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(320, false).Did, "start stop", "but not for ever");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Run(40, false, true).Did, "start", "a muted call goes on while they talk, even without the CRM");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("ended", "3305550142", "OH").Run(4, true).Did, "start", "ended in the CRM, sound still open: waits a moment");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("ended", "3305550142", "OH").Run(7, true).Did, "start stop", "then stops even if Quo keeps the microphone");
-        s = new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true);
-        s.S.StopByHand(); s.Run(30, true);
-        T.Eq(s.Did, "start stop", "after Stop it does not start again on the same call");
-        s.Run(3, false).Run(2, true).Crm("ringing", "3305550142", "OH", "AC2").Run(5, true);
-        T.Eq(s.Did, "start stop start", "the next call is recorded");
-        s = new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(10, true).Crm("ringing", "3305550199", "OH", "AC2").Run(10, true);
-        T.Eq(s.Did, "start", "somebody waiting in line does not cut the call");
-        s.Run(4, false).Crm("ringing", "3305550199", "OH", "AC2").Run(2, true).Crm("ringing", "3305550199", "OH", "AC2").Run(5, true);
-        T.Eq((s.Did, s.S.Phone), ("start stop start", "3305550199"), "the next call never lands in the same recording");
-        s = new Sim().Run(9, true); s.S.Refuse(); s.Run(30, true);
-        T.Eq(s.Did, "none", "Don't record is final for that call");
+        T.Eq(new Sim().Run(3, true).Run(8, false).Did, "start none", "a microphone that was open for a moment is not kept");
+        var s = new Sim().Run(2, true).Crm("ringing", "9415550117", "FL").Run(60, true);
+        T.Eq((s.Did, s.S.OnlyYou), ("start", true), "Florida: only your side");
+        T.Is(s.S.Why.Contains("Florida"), "and says why");
+        T.Eq(s.Run(6, false).Did, "start stop", "and it is saved");
+        s = new Sim().Run(2, true).Crm("ringing", "3135550199").Run(5, true); s.S.Agreed(); s.Run(30, true);
+        T.Eq((s.Did, s.S.ConsentGiven), ("start them", "agreed"), "Michigan: their side is added after They said yes");
+        T.Eq(s.Run(6, false).S.Phase, Phase.Idle, "and it is ready for the next call");
+        foreach (var (phone, home, what) in new[] { ("3305550142", "FL", "an Ohio number with a Florida home"), ("9415550117", "OH", "a Florida number with an Ohio home"), ("+442071234567", "", "a number outside the US"), ("8005550100", "", "a toll-free number") })
+            T.Eq(new Sim().Run(2, true).Crm("ringing", phone, home).Run(9, true).S.OnlyYou, true, what + ": only your side");
+        s = new Sim().Run(12, true); T.Eq((s.Did, s.S.OnlyYou), ("start", true), "nobody knows who is calling: only your side");
+        T.Eq(s.Crm("live", "3305550142", "OH").Run(5, true).Did, "start them", "a number that comes in late adds their side when nobody has to be asked");
+        T.Eq(new Sim().Run(12, true).Crm("ended", "3305550142", "OH").Run(1, true).S.OnlyYou, true, "but not once the call is over");
+        s = new Sim().Run(2, true); s.S.Know(new CrmCall("AC1", true, false, s.Now, "3305550142", new(), true)); T.Eq(s.Run(3, true).S.OnlyYou, true, "it waits while the homes are looked up");
+        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Did, "start them", "a muted call goes on while the CRM says it is open");
+        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Run(20, true).Crm("ended", "3305550142", "OH").Run(2, false).Did, "start them stop", "and stops when the CRM says it ended");
+        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(320, false).Did, "start them stop", "but not for ever");
+        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Run(40, false, true).Did, "start them", "a muted call goes on while they talk");
+        s = new Sim().Run(2, true).Crm("live", "3305550142", "OH").Run(20, true).Crm("ended", "3305550142", "OH").Run(60, true);
+        T.Eq((s.Did, s.S.Phase), ("start them stop", Phase.Finished), "a microphone left open after the call does not start another recording");
+        T.Eq(s.Crm("live", "2165550100", "OH", "AC2").Run(2, true).Crm("live", "2165550100", "OH", "AC2").Run(5, true).Did, "start them stop start them", "but the next call does");
+        s = new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(5, true); s.S.StopByHand(); s.Run(30, true);
+        T.Eq(s.Did, "start them stop", "Stop is final for that call");
         s = new Sim(); s.S.RecordNow(s.Now, false); s.Run(60, false);
         T.Eq(s.Did, "start", "Record now works with no call noticed and waits for Stop");
         s.S.StopByHand(); T.Eq(s.Did, "start stop", "and stops by hand");
         s = new Sim(); s.S.RecordNow(s.Now, false); s.Run(3, false).Run(20, true).Run(7, false);
         T.Eq(s.Did, "start stop", "Record now before a call stops when that call ends");
         s = new Sim(); s.Run(1, true); s.S.Know(new CrmCall("OLD", false, true, s.Now.AddMinutes(-10), "3305550142", [new Lead { State = "OH" }])); s.Run(10, true);
-        T.Eq(s.S.Phase, Phase.Asking, "an old call in the CRM is not taken for this one");
-        s = new Sim().Run(1, true).Crm("ended", "", ""); T.Eq(s.S.Phase is Phase.Looking or Phase.Recording, true, "an end without a number does no harm");
+        T.Eq(s.S.OnlyYou, true, "an old call in the CRM is not taken for this one");
+        s = new Sim().Run(1, true).Crm("ended", "", ""); T.Eq(s.S.Phase, Phase.Recording, "an end without a number does no harm");
     }
 
     static void Consents()

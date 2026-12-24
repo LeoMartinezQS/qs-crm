@@ -21,8 +21,8 @@ sealed class Engine : Api.IHost, IDisposable
     volatile string summarySetup = "";
 
     /// <summary>What the small window shows.</summary>
-    public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, double Seconds, float You, float Them, string Warning, string Id);
-    public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, 0, 0, 0, "", "");
+    public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, bool OnlyYou, double Seconds, float You, float Them, string Warning, string Id);
+    public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, false, 0, 0, 0, "", "");
     /// <summary>The id and length of a call that was just saved.</summary>
     public event Action<string, double>? Saved;
     /// <summary>Something the person should read, not an error.</summary>
@@ -33,7 +33,8 @@ sealed class Engine : Api.IHost, IDisposable
         Pipeline = new Pipeline(Store, crm, () => new Summarizer(Config.S.Model), Config.Models);
         session.StartRecording += Begin;
         session.StopRecording += End;
-        session.NotRecorded += why => Log.Write("Not recorded: " + why);
+        session.AddThem += () => { if (rec is not { } r) return; r.AddThem(); Store.Update(r.Id, x => x.Consent = ""); Log.Write("Their side is recorded too"); };
+        session.Discard += why => { if (rec is not { } r) return; rec = null; r.Dispose(); Store.Delete(r.Id); Log.Write("Not kept: " + why); };
         thread = new Thread(Loop) { IsBackground = true, Name = "calls" };
         thread.SetApartmentState(ApartmentState.MTA);
     }
@@ -76,7 +77,7 @@ sealed class Engine : Api.IHost, IDisposable
                 }
                 var before = session.Phase;
                 session.Tick(DateTimeOffset.Now, mic != null, rec?.ThemTalking == true);
-                if (before == Phase.Idle && session.Phase == Phase.Looking) Noticed();
+                if (before == Phase.Idle && session.Phase == Phase.Recording) Noticed();
                 rec?.Look(mic?.DeviceId).GetAwaiter().GetResult();
                 Show();
             }
@@ -110,7 +111,7 @@ sealed class Engine : Api.IHost, IDisposable
     void Show()
     {
         if (address == "" && session.Leads.Count == 1) address = session.Leads[0].Full;
-        Now = new View(session.Phase, call?.App?.Name ?? "", session.Phone, session.Why, address, session.Leads, session.ConsentGiven != "", rec?.Seconds ?? 0, rec?.YouLevel ?? 0, rec?.ThemLevel ?? 0, rec?.Warning ?? "", rec?.Id ?? "");
+        Now = new View(session.Phase, call?.App?.Name ?? "", session.Phone, session.Why, address, session.Leads, session.ConsentGiven is "agreed" or "told", session.OnlyYou, rec?.Seconds ?? 0, rec?.YouLevel ?? 0, rec?.ThemLevel ?? 0, rec?.Warning ?? "", rec?.Id ?? "");
     }
 
     void Begin()
@@ -119,7 +120,7 @@ sealed class Engine : Api.IHost, IDisposable
         try
         {
             rec = Recording.Start(Store, c.Id, call?.Root ?? 0, call?.DeviceId ?? "").GetAwaiter().GetResult();
-            Store.Update(c.Id, x => x.WholePc = rec.WholePc);
+            Store.Update(c.Id, x => { x.WholePc = rec.WholePc; x.Consent = Session.YourSide; });
             Log.Write($"Recording started ({c.Id})");
         }
         catch (Exception e)
@@ -199,11 +200,10 @@ sealed class Engine : Api.IHost, IDisposable
 
     /* Buttons */
     public void Agreed() => Do(session.Agreed);
-    public void Refuse() => Do(session.Refuse);
     public void Told(bool yes) => Do(() => session.Told(yes));
     public void SetAddress(string a) => Do(() => address = a);
     public void StopNow() => Do(session.StopByHand);
-    public void RecordNow() => Do(() => { if (session.Phase == Phase.Idle) address = ""; session.RecordNow(DateTimeOffset.Now, call != null); });
+    public void RecordNow() => Do(() => { if (session.Phase != Phase.Recording) address = ""; session.RecordNow(DateTimeOffset.Now, call != null); });
     public bool IsRecording => rec != null;
     public bool Busy(string id) => rec?.Id == id;
     public void Pair(string api, string key) => Config.Link(api, key);
@@ -240,7 +240,7 @@ sealed class Engine : Api.IHost, IDisposable
     public object Status() => new
     {
         app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
-        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, phone = Now.Phone,
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone,
     };
 
     public void Dispose()

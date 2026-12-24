@@ -36,19 +36,19 @@ public static class Consent
     }
 
     /// <summary>
-    /// Null = the recording may start by itself. Otherwise the reason to ask first, in plain words.
-    /// Not knowing who is on the phone also means asking first.
+    /// Null = the recording may start by itself. Otherwise the reason why their side needs a yes, in plain words.
+    /// Not knowing who is on the phone also means their side needs a yes.
     /// </summary>
     public static string? Why(IEnumerable<string> states, string? phone)
     {
         var known = states.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim().ToUpperInvariant()).ToList();
-        foreach (var s in known) if (AskFirst.TryGetValue(s, out var x)) return x.Name + " needs a yes first.";
+        foreach (var s in known) if (AskFirst.TryGetValue(s, out var x)) return x.Name + " asks for a yes from everyone.";
         var d = Digits(phone);
         var raw = (phone ?? "").Trim();
-        if (known.Count == 0 && raw.StartsWith('+') && !raw.StartsWith("+1")) return "This number is outside the US. Ask first.";
-        if (known.Count == 0 && d.Length == 10 && d[..3] is ("800" or "822" or "833" or "844" or "855" or "866" or "877" or "888")) return "A toll-free number can be in any state. Ask first.";
-        if (d.Length == 10 && ByArea.TryGetValue(d[..3], out var st)) return $"This is a {AskFirst[st].Name} number. Ask first.";
-        if (known.Count == 0 && d.Length < 10) return "The number is not known yet. Ask first.";
+        if (known.Count == 0 && raw.StartsWith('+') && !raw.StartsWith("+1")) return "This number is outside the US.";
+        if (known.Count == 0 && d.Length == 10 && d[..3] is ("800" or "822" or "833" or "844" or "855" or "866" or "877" or "888")) return "A toll-free number can be in any state.";
+        if (d.Length == 10 && ByArea.TryGetValue(d[..3], out var st)) return $"This is a {AskFirst[st].Name} number, so they have to agree.";
+        if (known.Count == 0 && d.Length < 10) return "The number is not known.";
         return null;
     }
 
