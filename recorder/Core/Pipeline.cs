@@ -121,9 +121,9 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             store.Update(id, x =>
             {
                 if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Edited = false; }
-                x.Status = "done"; x.Error = ""; x.CrmPending = x.Crm is "" or "waiting";
+                Summarizer.Finish(x);
             });
-            Log.Write($"Call {id}: summary written");
+            Log.Write(store.Get(id)?.Summary == "" ? $"Call {id}: nothing to sum up" : $"Call {id}: summary written");
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException && !stop.IsCancellationRequested)
         {

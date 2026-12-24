@@ -238,6 +238,8 @@ static class Rules
         c = new CallRecord { Lines = promise, Name = "Pat Example" }; Summarizer.Apply(c, new Summarizer.Raw { Next = "Send the contract to Pat tonight." }); T.Eq(c.Next, "I'll email you a cash offer today.", "a next step nobody talked about makes way for what you promised");
         Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         List<Line> work = [new() { T = 1, Who = "you", Text = "Does it need any work?" }, new() { T = 5, Who = "them", Text = "The kitchen is old. I want 125,000." }];
+        c = new CallRecord(); Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error != ""), ("done", false, true), "a blank summary is not sent to the CRM");
+        c = new CallRecord { Summary = "The roof is new." }; Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error), ("done", true, ""), "a summary with words is");
         c = new CallRecord { Lines = work }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Seller wants $125k; no work needed yet" }); T.Eq(c.Main, "Seller wants $125k", "a no that nobody said is dropped");
         c = new CallRecord { Lines = [work[0], new() { T = 5, Who = "them", Text = "No, nothing." }] }; Summarizer.Apply(c, new Summarizer.Raw { Main = "No work needed" }); T.Eq(c.Main, "No work needed", "a no that was said stays");
         List<Line> deal = [new() { T = 1, Who = "them", Text = "It is available. The tenant is moving out in January." }, new() { T = 5, Who = "you", Text = "Alright. I'll email you a cash offer today." }, new() { T = 9, Who = "them", Text = "Sounds good." }];
