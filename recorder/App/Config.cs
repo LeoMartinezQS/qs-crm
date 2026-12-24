@@ -32,6 +32,8 @@ public sealed class Settings
     public string Version { get; set; } = "";
     /// <summary>The last new version that was tried. It is not tried again by itself, only with the Update button.</summary>
     public string Tried { get; set; } = "";
+    /// <summary>Waves and captions above the taskbar, on top of every program.</summary>
+    public bool Strip { get; set; } = true;
     public bool Welcomed { get; set; }
 }
 

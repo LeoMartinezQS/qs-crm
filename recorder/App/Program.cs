@@ -45,6 +45,7 @@ sealed class Tray : ApplicationContext
     readonly Engine engine = new();
     readonly NotifyIcon icon = new();
     readonly CallWindow window;
+    readonly Strip strip;
     readonly ToolStripMenuItem record;
     readonly Icon idle = Look.Icon(false), busy = Look.Icon(true);
     SettingsWindow? settings;
@@ -52,12 +53,14 @@ sealed class Tray : ApplicationContext
     public Tray(EventWaitHandle wake, bool quiet)
     {
         window = new CallWindow(engine, OpenCrm);
+        strip = new Strip(engine);
         record = new ToolStripMenuItem("Record now", null, (_, _) => { if (engine.IsRecording) engine.StopNow(); else engine.RecordNow(); });
         var update = new ToolStripMenuItem("Update", null, (_, _) => engine.Update()) { Visible = false };
+        var over = new ToolStripMenuItem("Captions above the taskbar", null, (_, _) => { Config.S.Strip = !Config.S.Strip; Config.Save(); });
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([record, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()), update,
+        menu.Items.AddRange([record, over, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()), update,
             new ToolStripMenuItem("Open log", null, (_, _) => Process.Start(new ProcessStartInfo(Config.LogFile) { UseShellExecute = true })), new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit())]);
-        menu.Opening += (_, _) => { update.Visible = engine.Newer != null; update.Enabled = engine.UpdateText == ""; update.Text = engine.UpdateText != "" ? engine.UpdateText : $"Update to {engine.Newer?.Version}"; };
+        menu.Opening += (_, _) => { over.Checked = Config.S.Strip; update.Visible = engine.Newer != null; update.Enabled = engine.UpdateText == ""; update.Text = engine.UpdateText != "" ? engine.UpdateText : $"Update to {engine.Newer?.Version}"; };
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Settings(); };
         icon.Icon = idle;

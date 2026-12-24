@@ -140,8 +140,9 @@ sealed class CallWindow : Form
         small.Visible = on;
         small.Bounds = new Rectangle(box.Width - pad - bw, y - U(1), bw, U(24));
         y += line + U(6);
-        Set(you, on, U(34), U(2));
-        Set(them, on, U(34), U(6));
+        /* The waves are above the taskbar. Here only when that is switched off. */
+        Set(you, on && !Config.S.Strip, U(34), U(2));
+        Set(them, on && !Config.S.Strip, U(34), U(6));
         Set(warning, on && warning.Text != "", High(warning), U(4));
         Set(why, on && why.Text != "", High(why), U(4));
         Set(yes, on && v.OnlyYou, U(28), U(6));

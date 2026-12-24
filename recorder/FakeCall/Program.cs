@@ -3,6 +3,7 @@
 // Quo.exe play <wav> <seconds>      only plays
 // Quo.exe mic <seconds>             only opens the microphone
 // Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
+// Quo.exe page <seconds>            another program on the whole screen, half white and half dark
 // Quo.exe link <wav> <seconds> <openphone link>   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
@@ -39,6 +40,16 @@ switch (args[0])
         Thread.Sleep(TimeSpan.FromSeconds(mute));
         mic.Dispose();
         Thread.Sleep(TimeSpan.FromSeconds(seconds - mute));
+        break;
+    }
+    case "page":
+    {
+        var page = new Form { Text = "Another program", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen!.Bounds, BackColor = Color.FromArgb(0x10, 0x10, 0x18), TopMost = true };
+        page.Controls.Add(new Label { Dock = DockStyle.Left, Width = page.Width / 2, BackColor = Color.White, ForeColor = Color.DimGray, Text = string.Concat(Enumerable.Repeat("A white page with words on it. ", 150)) });
+        var close = new System.Windows.Forms.Timer { Interval = (int)(N(1, 8) * 1000) };
+        close.Tick += (_, _) => page.Close();
+        close.Start();
+        Application.Run(page);
         break;
     }
     case "link":
