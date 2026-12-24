@@ -24,6 +24,10 @@ public sealed class Settings
     public string Token { get; set; } = "";
     public string Model { get; set; } = Config.DefaultModel;
     public int Port { get; set; } = 47823;
+    /// <summary>Numbers of people who said yes to being recorded, and when.</summary>
+    public Dictionary<string, DateTimeOffset> Agreed { get; set; } = new();
+    /// <summary>The call log is complete from here on.</summary>
+    public DateTimeOffset LogSince { get; set; }
     public bool Welcomed { get; set; }
 }
 

@@ -62,6 +62,10 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             store.Update(id, c => c.Status = "transcript");
         }
         float[] a = Wav.Read(you), b = Wav.Read(them);
+        var one = store.Get(id)?.Consent == Session.YourSide;
+        var quiet = seconds < 5 ? "" : a.All(x => x == 0) && !one ? "Your side has no sound. Check the microphone." : b.All(x => x == 0) && !one ? "Their side has no sound." : "";
+        if (quiet != "") Log.Write($"Call {id}: {quiet}");
+        store.Update(id, c => c.Note = quiet == "" ? c.Note : quiet);
         var leak = Echo.Leak(a, b);
         if (leak > 0.3)
         {

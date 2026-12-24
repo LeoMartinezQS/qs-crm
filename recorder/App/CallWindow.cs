@@ -11,9 +11,9 @@ sealed class CallWindow : Form
     readonly LevelBar you = new(), them = new();
     readonly ComboBox address = new() { DropDownStyle = ComboBoxStyle.DropDown, Font = Look.Font, Margin = new Padding(0, 0, 0, 10), FlatStyle = FlatStyle.System };
     readonly CheckBox told = new() { Text = "I told them I'm recording", AutoSize = true, Font = Look.Font, Margin = new Padding(0, 0, 0, 2) };
-    readonly Button stop, yes, open;
+    readonly Button stop, yes, no, open;
     Phase shown = Phase.Idle;
-    bool only;
+    bool only, agreed;
     bool filling;
     DateTime hideAt = DateTime.MaxValue;
 
@@ -36,10 +36,11 @@ sealed class CallWindow : Form
         time.Margin = new Padding(-4, 0, 0, 6);
         stop = Look.Button("Stop recording", engine.StopNow);
         yes = Look.Button("They said yes", engine.Agreed);
+        no = Look.Button("They said no", engine.Refused);
         open = Look.Button("Open in CRM", () => { hideAt = DateTime.MinValue; openCrm(); });
-        stop.Anchor = yes.Anchor = open.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        stop.Anchor = yes.Anchor = no.Anchor = open.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         stop.Margin = open.Margin = Padding.Empty;
-        yes.Margin = new Padding(0, 0, 0, 8);
+        yes.Margin = no.Margin = new Padding(0, 0, 0, 8);
         address.Width = w;
         foreach (var (name, bar) in new[] { ("You", you), ("Agent", them) })
         {
@@ -51,7 +52,7 @@ sealed class CallWindow : Form
         }
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, w));
         body.Padding = new Padding(LogicalToDeviceUnits(14));
-        body.Controls.AddRange(title, time, levels, why, line, address, told, warning, yes, stop, open);
+        body.Controls.AddRange(title, time, levels, why, line, address, told, warning, yes, no, stop, open);
         Controls.Add(body);
         address.TextChanged += (_, _) => { if (!filling) engine.SetAddress(address.Text.Trim()); };
         told.Click += (_, _) => engine.Told(told.Checked);
@@ -75,12 +76,13 @@ sealed class CallWindow : Form
             else return;
         }
         if (v.Phase != Phase.Recording) { if (Visible) Hide(); shown = v.Phase; return; }
-        if (v.Phase != shown || v.OnlyYou != only || !Visible)
+        if (v.Phase != shown || v.OnlyYou != only || v.Agreed != agreed || !Visible)
         {
             if (shown != Phase.Recording) { filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
             shown = v.Phase;
-            only = v.OnlyYou;
-            Parts(only ? [title, time, levels, why, address, yes, stop] : [time, levels, address, told, line, stop]);
+            (only, agreed) = (v.OnlyYou, v.Agreed);
+            Control[] end = v.ByButton ? [stop] : [];
+            Parts(only ? [title, time, levels, why, address, yes, .. end] : agreed ? [time, levels, address, no, .. end] : [time, levels, address, told, line, .. end]);
         }
         var who = v.Phone != "" ? ", " + Consent.Pretty(v.Phone) : "";
         var app = v.App == "" ? "Call" : v.App + " call";

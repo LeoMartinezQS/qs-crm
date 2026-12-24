@@ -46,10 +46,32 @@ public sealed class CallRecord
     public string Who { get; set; } = "";
     /// <summary>"agreed" = they said yes before it started, "told" = the box was ticked, "yourside" = their side was never recorded, "" = none of these.</summary>
     public string Consent { get; set; } = "";
-    /// <summary>recording, waiting, transcript, summary, done, nospeech or error.</summary>
+    /// <summary>recording, waiting, transcript, summary, done, nospeech or error. Without a sound file: failed (Error says why), missing (Quo had the call, this computer did not), noanswer or deleted.</summary>
     public string Status { get; set; } = "recording";
     public int Progress { get; set; }
     public string Error { get; set; } = "";
+    /// <summary>Something that is wrong with a saved recording, in plain words.</summary>
+    public string Note { get; set; } = "";
+    /// <summary>Second at which their side started. -1 = never.</summary>
+    public double ThemFrom { get; set; } = -1;
+    /// <summary>Compared with the times in Quo's own call list.</summary>
+    public bool Checked { get; set; }
+    /// <summary>Quo says nobody picked up.</summary>
+    public bool NoAnswer { get; set; }
+    /// <summary>What there is of this call: recording, full, partial, consent (only your side, theirs needs a yes), failure, none, noanswer or deleted.</summary>
+    public string Coverage => Status switch
+    {
+        "recording" or "deleted" => Status,
+        "failed" => "failure",
+        "missing" => "none",
+        "noanswer" => "noanswer",
+        _ => NoAnswer ? "noanswer" : Note != "" || Consent == Session.YourSide && ThemFrom >= 0 ? "partial" : Consent == Session.YourSide ? "consent" : "full",
+    };
+    public string QuoId { get; set; } = "";
+    /// <summary>Your own Quo number on this call.</summary>
+    public string Mine { get; set; } = "";
+    /// <summary>"incoming", "outgoing" or "" when not known.</summary>
+    public string Direction { get; set; } = "";
     /// <summary>True when only the sound of the whole computer could be recorded.</summary>
     public bool WholePc { get; set; }
     public List<Lead> Leads { get; set; } = new();

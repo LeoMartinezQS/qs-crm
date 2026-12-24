@@ -10,7 +10,7 @@ public enum Phase
 }
 
 /// <summary>What the CRM knows about the call from Quo. Searching = the number is there and its homes are still being looked up.</summary>
-public sealed record CrmCall(string QuoId, bool Live, bool Ended, DateTimeOffset At, string Phone, List<Lead> Leads, bool Searching = false);
+public sealed record CrmCall(string QuoId, bool Live, bool Ended, DateTimeOffset At, string Phone, List<Lead> Leads, bool Searching = false, List<string>? Others = null);
 
 /// <summary>
 /// Decides when a recording starts and stops. Every call starts by itself with your side only. Their side is added
@@ -21,10 +21,9 @@ public sealed class Session
 {
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(0.6);
     public static readonly TimeSpan LookFor = TimeSpan.FromSeconds(8);
-    public static readonly TimeSpan Blip = TimeSpan.FromSeconds(4);
     public static readonly TimeSpan Quiet = TimeSpan.FromSeconds(5);
     /// <summary>A muted or held call that the CRM says is still open.</summary>
-    public static readonly TimeSpan QuietOnOpenCall = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan QuietOnOpenCall = TimeSpan.FromMinutes(30);
 
     public Phase Phase { get; private set; } = Phase.Idle;
     public DateTimeOffset StartedAt { get; private set; }
@@ -44,11 +43,13 @@ public sealed class Session
     public event Action<string>? StopRecording;
     /// <summary>From now on their side is recorded too.</summary>
     public event Action? AddThem;
-    /// <summary>The microphone was only open for a moment. That is not a call, so nothing is kept.</summary>
-    public event Action<string>? Discard;
+    /// <summary>They changed their mind: from now on only your side again.</summary>
+    public event Action? DropThem;
+    /// <summary>True when they said yes on an earlier call.</summary>
+    public Func<string, bool> AgreedBefore { get; init; } = _ => false;
 
     /* endedSeen is this computer's own clock, so a small difference with the CRM's clock does not matter. */
-    DateTimeOffset? micSince, lastMic, lastBusy, endedSeen, tickedAt;
+    DateTimeOffset? micSince, lastBusy, endedSeen, tickedAt;
 
     /// <summary>The lead whose Call agent button was pressed in the CRM just before this call.</summary>
     public void Know(string phone, List<Lead> leads)
@@ -74,6 +75,12 @@ public sealed class Session
             return;
         }
         Crm = call;
+        if (Phase == Phase.Recording && !OnlyYou && ConsentGiven == "" && Phone != "" && Ask() is { } joined)
+        {
+            /* Somebody joined who has to be asked. */
+            (ConsentGiven, Why) = (YourSide, joined);
+            DropThem?.Invoke();
+        }
         if (Phone == "") Phone = call.Phone;
         if (Leads.Count == 0 && Consent.Digits(Phone) == Consent.Digits(call.Phone)) Leads = call.Leads;
         Changed?.Invoke();
@@ -82,7 +89,6 @@ public sealed class Session
     public void Tick(DateTimeOffset now, bool mic, bool themTalking)
     {
         tickedAt = now;
-        if (mic) lastMic = now;
         if (mic || themTalking) lastBusy = now;
         switch (Phase)
         {
@@ -99,8 +105,7 @@ public sealed class Session
                 if (mic) ByHand = false;
                 if (CallOver(now, mic))
                 {
-                    if (lastMic - StartedAt < Blip && !started) Discard?.Invoke("The microphone was only open for a moment");
-                    else StopRecording?.Invoke("The call ended");
+                    StopRecording?.Invoke("The call ended");
                     if (mic) Set(Phase.Finished); else Reset();
                 }
                 else if (OnlyYou) MayAdd(now);
@@ -121,20 +126,39 @@ public sealed class Session
     }
 
     const string Looking = "Looking up the number.";
-    /* Record now was pressed, so even a short one is kept. */
-    bool started;
+    /// <summary>Started with Record now. Only then is there a Stop button: a call that was noticed records until it ends.</summary>
+    public bool ByButton { get; private set; }
+    bool refused;
+    /// <summary>They said no on this call.</summary>
+    public bool No => refused;
 
     /// <summary>Their side starts by itself when the number or the home shows that nobody has to be asked. The number can arrive late.</summary>
     void MayAdd(DateTimeOffset now)
     {
-        if (Crm is { Ended: true }) return;
+        if (refused || Crm is { Ended: true }) return;
+        if (Phone != "" && AgreedBefore(Phone)) { Add("agreed"); return; }
         if (Crm is { Searching: true } || Phone == "" && Leads.Count == 0) { Why = now - StartedAt < LookFor ? Looking : "The number is not known."; return; }
-        Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? "";
+        Why = Ask() ?? "";
         if (Why == "") Add("");
     }
 
+    /// <summary>On a conference call everybody counts, not only the first number.</summary>
+    string? Ask() => Consent.Why(Leads.Select(l => l.State), Phone)
+        ?? Crm?.Others?.Where(p => Consent.Digits(p) != Consent.Digits(Phone) && !AgreedBefore(p)).Select(p => Consent.Why([], p)).FirstOrDefault(w => w != null);
+
     /// <summary>They said yes.</summary>
-    public void Agreed() { if (Phase == Phase.Recording && OnlyYou) Add("agreed"); }
+    public void Agreed() { if (Phase == Phase.Recording && OnlyYou) { refused = false; Add("agreed"); } }
+
+    /// <summary>They said no after all.</summary>
+    public void Refused()
+    {
+        if (Phase != Phase.Recording || OnlyYou) return;
+        refused = true;
+        ConsentGiven = YourSide;
+        Why = "They do not want to be recorded.";
+        DropThem?.Invoke();
+        Changed?.Invoke();
+    }
 
     public void Told(bool yes)
     {
@@ -154,20 +178,16 @@ public sealed class Session
     {
         if (Phase == Phase.Recording) return;
         Begin(now);
-        started = true;
+        ByButton = true;
         ByHand = !mic;
         Start();
     }
-
-    /// <summary>The recording could not go on (for example the microphone was unplugged).</summary>
-    public void Failed() { if (Phase == Phase.Recording) Set(Phase.Finished); }
 
     void Begin(DateTimeOffset now)
     {
         StartedAt = now;
         lastBusy = now;
-        lastMic = null;
-        started = false;
+        ByButton = refused = false;
         Why = Looking;
         Phone = "";
         ConsentGiven = YourSide;

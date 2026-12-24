@@ -2,7 +2,7 @@
  * Call recorder (Dec 23, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
  * 1. Paste everything in this file into the backend.
- * 2. doPost fns: add  callNow: callNow, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
+ * 2. doPost fns: add  callNow: callNow, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
  * 3. quoHook_: right after the line that puts CALL_STATE in the cache, add
  *      try { callNote_(ev, map[type]); } catch (err2) {}
  * 4. quoHook_: answer with HtmlService.createHtmlOutput('ok') instead of ContentService.createTextOutput('ok'). ContentService
@@ -24,7 +24,7 @@ function callNote_(ev, state, at) {
   if (!id) return;
   var cache = CacheService.getScriptCache(), was = JSON.parse(cache.get('CALL_NOW') || 'null');
   if (was && was.id !== id && state === 'ended') return; // an older call ending does not hide the one going on
-  var now = was && was.id === id ? was : { id: id, at: at || Date.now(), phone: String(phone || ''), direction: String(res.direction || ''), leads: null };
+  var now = was && was.id === id ? was : { id: id, at: at || Date.now(), phone: String(phone || ''), others: ((d.context || {}).participants || {}).external || [], direction: String(res.direction || ''), leads: null };
   if (now.state === 'ended') return; // Quo sometimes tells things in the wrong order
   now.state = state;
   cache.put('CALL_NOW', JSON.stringify(now), 21600); // first the number, the leads take a second longer
@@ -65,12 +65,34 @@ function callAsk_(cache, was) {
   var c = (quoApi_('get', '/calls?limit=1&createdAt%5Bgte%5D=' + encodeURIComponent(new Date(Date.now() - 4 * 3600e3).toISOString())).data || [])[0];
   if (!c || !c.id) return;
   var state = c.completedAt ? 'ended' : { queued: 'ringing', initiated: 'ringing', ringing: 'ringing', 'in-progress': 'live' }[c.status] || 'ended';
-  if (was && was.id === c.id && was.state === state) return;
   var mine = cache.get('QUO_MINE');
   if (!mine) { mine = quoLines_().map(function (l) { return l.number.replace(/\D/g, '').slice(-10); }).join(','); cache.put('QUO_MINE', mine, 21600); }
-  var other = [].concat(c.participants || []).map(function (p) { return String(p && p.phoneNumber || p || ''); }).filter(function (p) { return mine.split(',').indexOf(p.replace(/\D/g, '').slice(-10)) < 0; })[0];
+  var ext = callOthers_(c, mine.split(','));
+  if (was && was.id === c.id && was.state === state) {
+    if (JSON.stringify(ext) !== JSON.stringify(was.others)) { was.others = ext; cache.put('CALL_NOW', JSON.stringify(was), 21600); } // somebody joined
+    return;
+  }
   cache.put('CALL_ASKED', String(c.id), 21600);
-  callNote_({ data: { resource: { id: c.id, direction: c.direction }, context: { participants: { external: [other] } } } }, state, Date.parse(c.createdAt) || 0);
+  callNote_({ data: { resource: { id: c.id, direction: c.direction }, context: { participants: { external: ext } } } }, state, Date.parse(c.createdAt) || 0);
+}
+
+/** The numbers on a call that are not yours. */
+function callOthers_(c, mine) {
+  return [].concat(c.participants || []).map(function (p) { return String(p && p.phoneNumber || p || ''); }).filter(function (p) { return p && mine.indexOf(p.replace(/\D/g, '').slice(-10)) < 0; });
+}
+/** Read only. Quo's own list of calls since then (milliseconds), at most 500, so the recorder can find calls without a recording. */
+function callLog(k, since) {
+  checkKey_(k);
+  var lines = quoLines_(), mine = lines.map(function (l) { return l.number.replace(/\D/g, '').slice(-10); }), out = [], after = '', ms = function (t) { return t ? Date.parse(t) || 0 : 0; };
+  for (var page = 0; page < 10; page++) {
+    var r = quoApi_('get', '/calls?limit=50&createdAt%5Bgte%5D=' + encodeURIComponent(new Date(Number(since) || Date.now() - 864e5).toISOString()) + (after ? '&after=' + encodeURIComponent(after) : ''));
+    (r.data || []).forEach(function (c) {
+      var line = lines.filter(function (l) { return l.id === String(c.phoneNumberId); })[0];
+      out.push({ id: String(c.id), direction: String(c.direction || ''), mine: line ? line.number : '', phone: callOthers_(c, mine)[0] || '', at: ms(c.createdAt), answered: ms(c.answeredAt), ended: ms(c.completedAt), seconds: Number(c.duration) || 0 });
+    });
+    after = r.nextCursor; if (!after) break;
+  }
+  return out;
 }
 
 function callSheet_(ss) { return sheetOf_(ss, 'Call Summaries', CALL_COLS); }

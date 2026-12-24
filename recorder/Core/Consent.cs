@@ -29,6 +29,10 @@ public static class Consent
     static readonly Dictionary<string, string> ByArea =
         AskFirst.SelectMany(s => s.Value.Areas.Split(' ').Select(a => (a, s.Key))).ToDictionary(x => x.a, x => x.Key);
 
+    /* Countries that share +1 with the US. Their rules were not looked up, so their side needs a yes. */
+    static readonly HashSet<string> Abroad = new(("204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 387 403 416 418 428 431 437 438 450 460 468 474 506 514 519 548 579 581 584 587 600 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942 " +
+        "242 246 264 268 284 345 441 473 649 658 664 721 758 767 784 809 829 849 868 869 876").Split(' '));
+
     public static string Digits(string? phone)
     {
         var d = new string((phone ?? "").Where(char.IsAsciiDigit).ToArray());
@@ -46,6 +50,7 @@ public static class Consent
         var d = Digits(phone);
         var raw = (phone ?? "").Trim();
         if (known.Count == 0 && raw.StartsWith('+') && !raw.StartsWith("+1")) return "This number is outside the US.";
+        if (known.Count == 0 && d.Length == 10 && Abroad.Contains(d[..3])) return "This number is outside the US.";
         if (known.Count == 0 && d.Length == 10 && d[..3] is ("800" or "822" or "833" or "844" or "855" or "866" or "877" or "888")) return "A toll-free number can be in any state.";
         if (d.Length == 10 && ByArea.TryGetValue(d[..3], out var st)) return $"This is a {AskFirst[st].Name} number, so they have to agree.";
         if (known.Count == 0 && d.Length < 10) return "The number is not known.";

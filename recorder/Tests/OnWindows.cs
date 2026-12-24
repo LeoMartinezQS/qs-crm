@@ -77,6 +77,7 @@ static class OnWindows
                 T.Is(await Until(s => s["phase"]!.ToString() == "recording" && !(bool)s["onlyYou"]!, 5), "the Quo call starts recording both sides by itself");
                 await Task.Delay(9000);
                 Picture("recording");
+                T.Eq((await http!.PostAsync("stop", null)).StatusCode, System.Net.HttpStatusCode.Conflict, "nobody can stop it halfway");
                 var id = (await Status())["callId"]!.ToString();
                 call.WaitForExit();
                 var ended = Stopwatch.StartNew();
@@ -129,12 +130,6 @@ static class OnWindows
                 T.Is(y.Contains("roof") || y.Contains("offer"), "your words are there");
                 T.Is(!y.Contains("furnace") && !y.Contains("2021") && !y.Contains("replaced") && !y.Contains("said no") && !y.Contains("January"), "they are not heard through your microphone either");
             }
-
-            Console.WriteLine("\nA microphone that opens for a moment");
-            var before = (await Calls()).Count;
-            using (var call = Go(quo, "call", them, "2")) call.WaitForExit();
-            await Task.Delay(8000);
-            T.Eq((await Calls()).Count, before, "leaves nothing");
 
             Console.WriteLine("\nRecord now with no call");
             await http!.PostAsync("record", null);

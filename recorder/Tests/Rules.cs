@@ -14,15 +14,16 @@ static class T
 /// <summary>A pretend call on a pretend clock.</summary>
 sealed class Sim
 {
-    public readonly Session S = new();
+    public readonly Session S;
     public readonly List<string> Log = new();
     public DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
-    public Sim()
+    public Sim(string agreed = "")
     {
+        S = new() { AgreedBefore = p => Consent.Digits(p) == agreed };
         S.StartRecording += () => Log.Add("start");
         S.StopRecording += w => Log.Add("stop");
         S.AddThem += () => Log.Add("them");
-        S.Discard += w => Log.Add("none");
+        S.DropThem += () => Log.Add("drop");
     }
     public Sim Run(double seconds, bool mic, bool them = false)
     {
@@ -55,7 +56,11 @@ static class Rules
         T.Eq(new Sim().Run(1, true).S.Phase, Phase.Recording, "every call starts within a second");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(60, true).Run(4, false, true).Run(6, false).Did, "start them stop", "Ohio: both sides, start and stop by themselves");
         T.Eq(new Sim().Run(0.4, true).Run(3, false).Did, "", "a microphone blip is not a call");
-        T.Eq(new Sim().Run(3, true).Run(8, false).Did, "start none", "a microphone that was open for a moment is not kept");
+        T.Eq(new Sim().Run(3, true).Run(8, false).Did, "start stop", "a very short call is kept too");
+        var again = new Sim("3135550199").Run(2, true).Crm("ringing", "3135550199").Run(5, true);
+        T.Eq((again.Did, again.S.ConsentGiven), ("start them", "agreed"), "Michigan: somebody who agreed before is recorded by itself");
+        again.S.Refused(); again.Run(20, true);
+        T.Eq((again.Did, again.S.OnlyYou), ("start them drop", true), "They said no: only your side, for the rest of the call");
         var s = new Sim().Run(2, true).Crm("ringing", "9415550117", "FL").Run(60, true);
         T.Eq((s.Did, s.S.OnlyYou), ("start", true), "Florida: only your side");
         T.Is(s.S.Why.Contains("Florida"), "and says why");
@@ -71,7 +76,7 @@ static class Rules
         s = new Sim().Run(2, true); s.S.Know(new CrmCall("AC1", true, false, s.Now, "3305550142", new(), true)); T.Eq(s.Run(3, true).S.OnlyYou, true, "it waits while the homes are looked up");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Did, "start them", "a muted call goes on while the CRM says it is open");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Run(20, true).Crm("ended", "3305550142", "OH").Run(2, false).Did, "start them stop", "and stops when the CRM says it ended");
-        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(320, false).Did, "start them stop", "but not for ever");
+        T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(1900, false).Did, "start them stop", "but not for ever");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Run(40, false, true).Did, "start them", "a muted call goes on while they talk");
         s = new Sim().Run(2, true).Crm("live", "3305550142", "OH").Run(20, true).Crm("ended", "3305550142", "OH").Run(60, true);
         T.Eq((s.Did, s.S.Phase), ("start them stop", Phase.Finished), "a microphone left open after the call does not start another recording");
@@ -88,7 +93,39 @@ static class Rules
         s = new Sim().Run(1, true).Crm("ended", "", ""); T.Eq(s.S.Phase, Phase.Recording, "an end without a number does no harm");
     }
 
+    static void History(Store store)
+    {
+        var t0 = DateTimeOffset.Now.AddHours(-2);
+        double Ms(double s) => t0.AddSeconds(s).ToUnixTimeMilliseconds();
+        QuoCall Q(string id, double at, double seconds, string phone, bool answered = true) => new() { Id = id, At = Ms(at), Answered = answered ? Ms(at + 5) : 0, Ended = Ms(at + 5 + seconds), Seconds = seconds, Phone = phone, Mine = "+15705550100", Direction = "outgoing" };
+        CallRecord Rec(double at, double seconds, string phone, Action<CallRecord>? more = null)
+        {
+            var c = store.New("Quo", t0.AddSeconds(at));
+            return store.Update(c.Id, x => { (x.Seconds, x.Phone, x.Status, x.ThemFrom) = (seconds, phone, "done", 2); more?.Invoke(x); })!;
+        }
+        var full = Rec(1, 66, "3305550142"); var unknown = Rec(301, 66, ""); var late = Rec(630, 40, "3305550142"); var cut = Rec(901, 30, "3305550142");
+        var only = Rec(1201, 66, "9415550117", x => (x.Consent, x.ThemFrom) = (Session.YourSide, -1)); var them = Rec(1501, 66, "3305550142", x => x.ThemFrom = 30); var rang = Rec(1801, 20, "3305550142");
+        var quo = new[] { Q("A", 0, 60, "+13305550142"), Q("B", 300, 60, "+13305550199"), Q("C", 600, 60, "+13305550142"), Q("D", 900, 60, "+13305550142"), Q("E", 1200, 60, "+19415550117"), Q("F", 1500, 60, "+13305550142"), Q("G", 1800, 20, "+13305550142", false), Q("H", 2100, 60, "+13305550142"), Q("I", 6000, 60, "+13305550142"), Q("J", 2400, 9, "+13305550142", false), Q("K", 7170, 0, "+13305550142") };
+        var lost = CallLog.Match(store, quo, t0.AddSeconds(5000), DateTimeOffset.Now);
+        T.Eq(string.Join(" ", new[] { full, unknown, late, cut, only, them, rang }.Select(c => store.Get(c.Id)!.Coverage)), "full full partial partial consent partial noanswer", "full only when both sides cover the whole call");
+        var u = store.Get(unknown.Id)!; T.Eq((u.Phone, u.Mine, u.Direction), ("+13305550199", "+15705550100", "outgoing"), "Quo fills in the numbers");
+        T.Is(store.Get(late.Id)!.Note.Contains("first 25"), "and it says what is missing: " + store.Get(late.Id)!.Note + " " + store.Get(cut.Id)!.Note + " " + store.Get(them.Id)!.Note);
+        T.Eq(string.Join("|", lost.Select(c => c.QuoId + c.Coverage + c.Error.Contains("not open"))), "HnoneTrue|InoneFalse", "calls without a recording are found, with the reason");
+        T.Eq(CallLog.Match(store, quo, t0.AddSeconds(5000), DateTimeOffset.Now).Count, 0, "and told once");
+        T.Eq(store.All().Count(c => c.QuoId == "J" && c.Coverage == "noanswer"), 1, "a call nobody answered is not a missing one");
+        store.Delete(full.Id); CallLog.Match(store, quo, t0, DateTimeOffset.Now); T.Eq(store.All().Count(c => c.QuoId == "A"), 1, "a deleted one does not come back as missing");
+        T.Eq(store.Update(store.New("Quo").Id, x => (x.Status, x.Error) = ("failed", "x"))!.Coverage, "failure", "a failed one stays in the log");
+    }
+
     static void Consents()
+    {
+        T.Is(Consent.Why([], "+14165550100") != null && Consent.Why([], "+18765550100") != null, "Canada and Jamaica share +1 with the US: their side needs a yes");
+        var s = new Sim().Run(2, true).Crm("live", "3305550142", "OH").Run(5, true); s.S.Know(new CrmCall("AC1", true, false, s.Now, "3305550142", new(), false, ["+13305550142", "+12135550100"])); s.Run(5, true);
+        T.Eq((s.Did, s.S.OnlyYou, s.S.Why.Contains("California")), ("start them drop", true, true), "somebody from California joins: only your side from there");
+        ConsentStates();
+    }
+
+    static void ConsentStates()
     {
         T.Eq(Consent.Why(["OH"], "+1 (330) 555-0142"), null, "Ohio may start");
         T.Is(Consent.Why(["OH", "PA"], "3305550142") != null, "one of several homes in Pennsylvania: ask");
@@ -133,7 +170,7 @@ static class Rules
         store.Update(c.Id, x => { x.Address = "123 Sample Ave"; x.Lines.Add(new Line { Who = "you", Text = "Hi" }); });
         var again = new Store(Path.Combine(dir, "calls"));
         T.Eq(again.Get(c.Id)?.Address, "123 Sample Ave", "calls are there after a restart"); T.Eq(again.Get(c.Id)?.Status, "recording", "and an unfinished one is known");
-        store.Delete(c2.Id); T.Is(!Directory.Exists(store.PathOf(c2.Id)), "delete removes the folder");
+        store.Delete(c2.Id); T.Eq((Directory.GetFiles(store.PathOf(c2.Id)).Length, store.Get(c2.Id)!.Coverage), (1, "deleted"), "delete removes the sound, the log line stays"); History(store);
         Directory.Delete(dir, true);
     }
 
@@ -196,6 +233,7 @@ static class Rules
         public void Expect(string phone, Lead lead) => Did += "expect:" + lead.State + " ";
         public void RecordNow() => Did += "record "; public void StopNow() => Did += "stop "; public void ShowFile(string p) => Did += "show "; public void SetUpSummaries() => Did += "ollama ";
         public bool Busy(string id) => false;
+        public bool MayStop => true;
     }
 
     static async Task Web()
@@ -238,7 +276,7 @@ static class Rules
         T.Eq((await Ask(HttpMethod.Post, "pair", body: """{"api":"https://evil.example/exec","key":"k"}""")).StatusCode, HttpStatusCode.BadRequest, "summaries only ever go to a Google script address");
         await Ask(HttpMethod.Post, "pair", body: """{"api":"https://script.google.com/macros/s/abc/exec","key":"k"}"""); await Ask(HttpMethod.Post, "expect", body: """{"phone":"3305550142","state":"OH"}""");
         T.Eq(host.Did, "pair expect:OH ", "connecting and Call agent reach the recorder");
-        T.Eq((await Ask(HttpMethod.Post, $"calls/{id}/delete")).StatusCode, HttpStatusCode.OK, "delete"); T.Eq(store.All().Count, 0, "is done");
+        T.Eq((await Ask(HttpMethod.Post, $"calls/{id}/delete")).StatusCode, HttpStatusCode.OK, "delete"); T.Eq(store.Get(id)!.Status, "deleted", "is done, the log line stays");
         stop.Cancel();
         T.Is(Crm.Read(JsonNode.Parse("""{"id":"AC1","state":"ended","at":1798000000000,"phone":"+13305550142","leads":[{"id":"7","address":"1 A St","city":"Akron","state":"OH","name":"Pat"}]}""")) is { Ended: true, Leads: [{ State: "OH" }] }, "the CRM's answer about a call is understood");
         T.Is(Crm.Read(JsonNode.Parse("""{"state":"idle","at":0}""")) == null, "no call is no call");

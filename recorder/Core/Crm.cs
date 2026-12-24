@@ -27,12 +27,15 @@ public sealed class Crm(Func<(string Api, string Key)> link)
     /// <summary>The Quo call that is going on now, or the last one.</summary>
     public async Task<CrmCall?> Now() => Read(await Call("callNow"));
 
+    /// <summary>Quo's own list of calls since then.</summary>
+    public async Task<List<QuoCall>> Log(DateTimeOffset since) => (await Call("callLog", since.ToUnixTimeMilliseconds()))?.Deserialize<List<QuoCall>>(Json.Options) ?? new();
+
     public static CrmCall? Read(JsonNode? d)
     {
         if (d?["id"]?.ToString() is not { Length: > 0 } id) return null;
         var state = d["state"]?.ToString();
         return new CrmCall(id, state == "live", state == "ended", DateTimeOffset.FromUnixTimeMilliseconds((long)(double)d["at"]!),
-            d["phone"]?.ToString() ?? "", d["leads"]?.Deserialize<List<Lead>>(Json.Options) ?? new(), d["leads"] == null);
+            d["phone"]?.ToString() ?? "", d["leads"]?.Deserialize<List<Lead>>(Json.Options) ?? new(), d["leads"] == null, d["others"]?.Deserialize<List<string>>(Json.Options));
     }
 
     /// <summary>Puts the summary in the CRM, waiting for approval. Sending it again updates it and never makes a second one.</summary>

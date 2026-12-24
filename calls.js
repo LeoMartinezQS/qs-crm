@@ -46,9 +46,16 @@
       if (x) { x.crm = c.status; if (c.status === 'added') x.leadId = c.leadId; }
       else by[c.id] = Object.assign({}, c, { at: c.when, crm: c.status, status: 'done', pc: false, facts: (c.facts || []).map(function (f) { return { text: f }; }) });
     });
-    return Object.keys(by).map(function (k) { return by[k]; }).filter(function (c) { return !(c.pc && c.crm === 'deleted' && !c.summary); }).sort(function (a, b) { return b.at - a.at; });
+    return Object.keys(by).map(function (k) { return by[k]; }).slice().sort(function (a, b) { return b.at - a.at; });
   }
-  var X = { parts: parts, match: match, clock: clock, phone: phone, join: join };
+  /* What there is of a call. Only "full" means both sides of the whole call. */
+  var COV = { recording: 'Recording now', full: 'Full recording', partial: 'Partial recording', consent: 'Consent required', failure: 'Technical failure', none: 'Not recorded', noanswer: 'No answer', deleted: 'Deleted by you' };
+  function cover(c) {
+    var k = c.coverage || (c.status === 'recording' ? 'recording' : ''); if (!COV[k]) return null;
+    var why = k === 'consent' ? 'Only your side was saved. Their side needs a yes.' : k === 'partial' ? c.note || 'Their side is only there for part of the call.' : k === 'failure' || k === 'none' ? c.error || '' : k === 'full' ? (c.checked ? 'Both sides, the whole call. Checked with Quo\'s call list.' : 'Both sides. Not checked with Quo\'s call list yet.') : '';
+    return { k: k, name: COV[k], why: why, bad: ['partial', 'consent', 'failure', 'none'].indexOf(k) >= 0, sound: ['full', 'partial', 'consent'].indexOf(k) >= 0 };
+  }
+  var X = { cover: cover, parts: parts, match: match, clock: clock, phone: phone, join: join };
   if (typeof module !== 'undefined' && module.exports) { module.exports = X; return; }
 
   /* ---------- talking to the recorder on this computer ---------- */
@@ -102,18 +109,19 @@
   function day(t) { var d = new Date(t), n = new Date(), a = new Date(d).setHours(0, 0, 0, 0), b = new Date(n).setHours(0, 0, 0, 0), k = Math.round((b - a) / 864e5); return k === 0 ? 'Today' : k === 1 ? 'Yesterday' : k < 7 ? d.toLocaleDateString([], { weekday: 'long' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); }
   function time(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function title(c) { return c.address ? c.address.split(',')[0] : c.phone ? phone(c.phone) : c.name || 'Unknown caller'; }
-  function working(c) { return { recording: 'Recording now', waiting: 'Waiting for the transcript model', transcript: 'Writing the transcript' + (c.progress ? ', ' + c.progress + '%' : ''), nospeech: 'Nobody spoke', error: 'Needs a look' }[c.status] || (c.status === 'summary' ? (c.error ? 'Transcript ready, no summary yet' : 'Writing the summary') : ''); }
+  function working(c) { return { recording: 'Recording now', waiting: 'Waiting for the transcript model', transcript: 'Writing the transcript' + (c.progress ? ', ' + c.progress + '%' : ''), nospeech: 'Nobody spoke', error: 'Needs a look', failed: 'Technical failure', missing: 'Not recorded', noanswer: 'No answer', deleted: 'Deleted by you' }[c.status] || (c.status === 'summary' ? (c.error ? 'Transcript ready, no summary yet' : 'Writing the summary') : ''); }
   function label(c) { return c.label === 'hot' ? 'Hot. ' : c.label === 'followup' ? 'Follow up. ' : ''; }
   function shown() {
     var q = C.q.toLowerCase().trim(), d = q.replace(/\D/g, '');
-    return C.list.filter(function (c) { return (!C.f || c.label === C.f) && (!q || (c.address + ' ' + c.name + ' ' + c.main).toLowerCase().indexOf(q) >= 0 || d.length > 2 && String(c.phone).replace(/\D/g, '').indexOf(d) >= 0); });
+    return C.list.filter(function (c) { var v = cover(c); return (!C.f || (C.f === 'gaps' ? v && v.bad : c.label === C.f)) && (!q || [c.address, c.name, c.main, c.summary, c.direction, v && v.name, when(c.at)].join(' ').toLowerCase().indexOf(q) >= 0 || d.length > 2 && String(c.phone).replace(/\D/g, '').indexOf(d) >= 0 || d.length > 2 && String(c.mine).replace(/\D/g, '').indexOf(d) >= 0); });
   }
+  function when(t) { return new Date(t).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }); }
   function who(c) { return c.who === 'seller' ? 'Seller' : 'Agent'; }
 
   /* ---------- the Calls page ---------- */
   root.renderCalls = function (el) {
-    el.innerHTML = '<div class="lhead"><h2>Calls</h2><div class="cl-top"><input id="clQ" type="search" placeholder="Search address, name or number" aria-label="Search calls"><button class="btn" id="clRec">Record now</button></div></div><div id="clMsg"></div><div class="cl"><div class="cl-l"><div class="cl-f" role="tablist">' +
-      [['', 'All'], ['hot', 'Hot'], ['followup', 'Follow up']].map(function (x) { return '<button data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="clList"></div></div><div class="cl-r" id="clOne"></div></div>';
+    el.innerHTML = '<div class="lhead"><h2>Calls</h2><div class="cl-top"><input id="clQ" type="search" placeholder="Search name, number, date or status" aria-label="Search calls"><button class="btn" id="clRec">Record now</button></div></div><div id="clMsg"></div><div class="cl"><div class="cl-l"><div class="cl-f" role="tablist">' +
+      [['', 'All'], ['hot', 'Hot'], ['followup', 'Follow up'], ['gaps', 'Not full']].map(function (x) { return '<button data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div><div id="clList"></div></div><div class="cl-r" id="clOne"></div></div>';
     $('#clQ').value = C.q; $('#clQ').oninput = function () { C.q = this.value; list(); };
     $$('.cl-f button', el).forEach(function (b) { b.onclick = function () { C.f = b.dataset.f; list(); }; });
     $('#clRec').onclick = function () { pc(C.st && C.st.phase === 'recording' ? 'stop' : 'record', {}).then(function () { setTimeout(pcLoad, 500); }, function (e) { toast(e.message, 5000); }); };
@@ -135,7 +143,7 @@
     else if (C.st.summaries !== 'ready') { t = 'Summaries need Ollama, a free program. Recordings and transcripts work without it.'; b = '<button class="btn sm" id="clSet">Set up summaries</button>'; }
     $('#clMsg').innerHTML = t ? '<p class="note cl-n">' + esc(t) + ' ' + b + '</p>' : '';
     if ($('#clSet')) $('#clSet').onclick = setUp;
-    var r = $('#clRec'); r.style.display = there() ? '' : 'none'; r.textContent = there() && C.st.phase === 'recording' ? 'Stop recording' : 'Record now';
+    var r = $('#clRec'); r.style.display = there() && !(C.st.phase === 'recording' && C.st.mayStop === false) ? '' : 'none'; r.textContent = there() && C.st.phase === 'recording' ? 'Stop recording' : 'Record now';
   }
   function setUp() { pc('summaries', {}).then(function (s) { C.st = s; C.seen = ''; mix(); }, function (e) { toast(e.message, 5000); }); }
   function list() {
@@ -143,27 +151,36 @@
     var rows = shown(), last = '';
     if (!C.cur && innerWidth > 900 && rows[0]) C.cur = rows[0].id;
     el.innerHTML = rows.length ? rows.map(function (c) { var d = day(c.at), h = d !== last ? '<div class="cl-d">' + d + '</div>' : ''; last = d;
-      return h + '<button class="cl-i' + (c.id === C.cur ? ' on' : '') + '" data-c="' + esc(c.id) + '"><b>' + esc(title(c)) + '</b><span>' + time(c.at) + '</span><small>' + esc(working(c) || label(c) + (c.main || c.error || '')) + '</small></button>'; }).join('')
+      return h + '<button class="cl-i' + (c.id === C.cur ? ' on' : '') + '" data-c="' + esc(c.id) + '"><b>' + esc(title(c)) + '</b><span>' + time(c.at) + '</span><small>' + esc(row(c)) + '</small></button>'; }).join('')
       : '<p class="note">' + (C.list.length ? 'No call fits.' : 'No calls yet. Make a call in Quo and it shows up here.') + '</p>';
     $$('[data-c]', el).forEach(function (b) { b.onclick = function () { C.cur = b.dataset.c; C.edit = C.menu = false; C.drawn = ''; list(); one(); if (innerWidth <= 900) scrollTo(0, 0); }; });
+  }
+  function row(c) { var v = cover(c); return working(c) || (v && v.bad ? v.name + '. ' : '') + label(c) + (c.main || c.error || ''); }
+  function facts(c) {
+    var v = cover(c); if (!v) return '';
+    var r = [['Status', v.name + (v.why ? '. ' + v.why : '')], ['Your number', c.mine ? phone(c.mine) : 'Not known yet'], [c.direction === 'incoming' ? 'Call from' : c.direction === 'outgoing' ? 'Call to' : 'Their number', c.phone ? phone(c.phone) : 'Not known'], ['Date and time', when(c.at)], ['Length', clock(c.seconds)]].concat(c.file ? [['File', c.file]] : []);
+    return '<details class="cl-k"' + (v.bad ? ' open' : '') + '><summary>' + esc(v.name) + '</summary><dl>' + r.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl></details>';
   }
   function one() {
     var el = $('#clOne'); if (!el) return; var c = C.list.filter(function (x) { return x.id === C.cur; })[0];
     $('.cl').classList.toggle('open', !!c); if (!c) { stopSound(); C.drawn = ''; el.innerHTML = ''; return; }
-    if (c.pc) full(c.id);
+    var v = cover(c), has = c.pc && (!v || v.sound || v.k === 'noanswer' && c.file);
+    if (has) full(c.id);
     var f = C.full[c.id] || {}, key = JSON.stringify([c, f.lines && f.lines.length, !!f.peaks, C.edit, C.menu]); if (key === C.drawn) return; if (C.edit && C.drawn && el.querySelector('#ceS')) return; C.drawn = key;
     var g = goes(c), sub = [c.name ? c.name + (c.who ? ' (' + (c.who === 'agent' ? 'listing agent' : 'seller') + ')' : '') : '', c.address && c.phone ? phone(c.phone) : ''].filter(Boolean).join(', ');
     var y = $('.cl-t') ? $('.cl-t').scrollTop : 0;
-    el.innerHTML = '<button class="btn sm cl-b" id="clBack">Back to calls</button><div class="cl-h"><div><h3>' + esc(c.address || title(c)) + '</h3><p class="city">' + esc((sub ? sub + '. ' : '') + day(c.at) + ', ' + time(c.at) + '. ' + ({ agreed: 'Agreed to be recorded.', told: 'Told about the recording.', yourside: 'Only your side was recorded.' }[c.consent] || (c.status === 'recording' ? '' : 'Not marked as told about the recording.'))) + '</p></div><div class="cl-a">' + acts(c, g) + '</div></div>' +
+    el.innerHTML = '<button class="btn sm cl-b" id="clBack">Back to calls</button><div class="cl-h"><div><h3>' + esc(c.address || title(c)) + '</h3><p class="city">' + esc((sub ? sub + '. ' : '') + day(c.at) + ', ' + time(c.at) + '. ' + ({ agreed: 'Agreed to be recorded.', told: 'Told about the recording.', yourside: v ? '' : 'Only your side was recorded.' }[c.consent] || '')) + '</p></div><div class="cl-a">' + acts(c, g) + '</div></div>' +
       (c.wholePc ? '<p class="note">The sound of the whole computer was recorded, not only the call.</p>' : '') +
-      (c.status === 'error' || c.error ? '<p class="note">' + esc(c.error) + '</p>' : '') +
-      (c.pc && c.status !== 'recording' ? '<div class="cl-p"><button id="clPlay" aria-label="Play"></button><div class="cl-w"><span>You</span><canvas data-k="you"></canvas><span>' + who(c) + '</span><canvas data-k="them"></canvas></div><div class="cl-c"><span id="clT">0:00</span><span>' + clock(c.seconds) + '</span></div></div>' : '') +
-      '<div class="cl-g' + (c.pc ? '' : ' solo') + '"><div class="cl-t">' + (f.lines && f.lines.length ? f.lines.map(function (l, i) { return '<button data-t="' + l.t + '" data-e="' + l.end + '"><time>' + clock(l.t) + '</time><b>' + (l.who === 'you' ? 'You' : who(c)) + '</b><span>' + esc(l.text) + '</span></button>'; }).join('') : '<p class="note">' + esc(working(c) || 'No transcript.') + '</p>') + '</div>' +
-      '<div class="cl-s">' + (C.edit ? form(c) : sum(c, g)) + (c.pc ? '' : '<p class="city">The recording and the transcript are on the computer that recorded this call.</p>') + '</div></div>';
-    $('.cl-t').scrollTop = y; wire(el, c, g); waves();
+      facts(c) +
+      (!(v && v.bad && v.why === c.error) && (c.status === 'error' || c.error) ? '<p class="note">' + esc(c.error) + '</p>' : '') +
+      (has ? '<div class="cl-p"><button id="clPlay" aria-label="Play"></button><div class="cl-w"><span>You</span><canvas data-k="you"></canvas><span>' + who(c) + '</span><canvas data-k="them"></canvas></div><div class="cl-c"><span id="clT">0:00</span><span>' + clock(c.seconds) + '</span></div></div>' : '') +
+      (c.pc && !has && c.status !== 'recording' && !c.summary ? '' : '<div class="cl-g' + (c.pc ? '' : ' solo') + '"><div class="cl-t">' + (f.lines && f.lines.length ? f.lines.map(function (l, i) { return '<button data-t="' + l.t + '" data-e="' + l.end + '"><time>' + clock(l.t) + '</time><b>' + (l.who === 'you' ? 'You' : who(c)) + '</b><span>' + esc(l.text) + '</span></button>'; }).join('') : '<p class="note">' + esc(working(c) || 'No transcript.') + '</p>') + '</div>' +
+      '<div class="cl-s">' + (C.edit ? form(c) : sum(c, g)) + (c.pc ? '' : '<p class="city">The recording and the transcript are on the computer that recorded this call.</p>') + '</div></div>');
+    if ($('.cl-t')) $('.cl-t').scrollTop = y; wire(el, c, g); waves();
   }
   function acts(c, g) {
     if (C.edit) return '';
+    var v = cover(c); if (v && (v.k === 'none' || v.k === 'failure' || v.k === 'deleted' && !c.summary || v.k === 'noanswer' && !c.file)) return '';
     var done = c.crm === 'added', can = c.summary && !done;
     return (can ? '<button class="btn pri" data-a="add"' + (g.lead ? '' : ' disabled title="' + esc(g.why) + '"') + '>Add to timeline</button>' : done && g.lead ? '<button class="btn" data-a="open">Open lead</button>' : '') +
       (!done && c.status !== 'recording' ? '<button class="btn" data-a="edit">Edit</button>' : '') + (c.status !== 'recording' ? '<span class="cl-m"><button class="btn" data-a="more" aria-expanded="' + C.menu + '">More</button>' + (C.menu ? '<span class="cl-mm">' + (c.pc ? '<button data-a="again">' + (c.status === 'error' ? 'Try again' : 'Write summary again') + '</button><button data-a="show">Show recording file</button>' : '') + (can && g.lead ? '<button data-a="open">Open lead</button>' : '') + '<button data-a="del">' + (c.pc ? 'Delete call and recording' : 'Delete summary') + '</button></span>' : '') + '</span>' : '');

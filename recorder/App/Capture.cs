@@ -186,6 +186,9 @@ sealed class Recording : IDisposable
         if (Warning == "") Warning = Normal;
     }
 
+    /// <summary>They said no. What was recorded while they agreed stays.</summary>
+    public void DropThem() => both = them.Keep = false;
+
     string Normal => WholePc && both ? "Everything you hear on this computer is being recorded. Close music and videos." : "";
 
     /// <summary>Called a few times a second. Opens a side again when it dropped or when the app moved to another microphone.</summary>
