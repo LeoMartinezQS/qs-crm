@@ -609,7 +609,7 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
 <div class="shade" id="shade"></div>
 <aside class="drawer" id="drawer"></aside><aside class="rail" id="rail"></aside>
 <script src="rent-rates.js?v=1"></script>
-<script src="rents.js?v=2"></script>
+<script src="rents.js?v=3"></script>
 <div class="toast" id="toast"></div>
 
 <script src="cost-rates.js?v=32"></script>
@@ -623,7 +623,7 @@ var KEY = (function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{l
 var REC = (function(){var m=location.hash.match(/rec=(\d{4,5}-[a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_rec',m[1])}catch(e){}history.replaceState(null,'',location.pathname+'#/calls');return m[1]}try{return localStorage.getItem('qs_rec')||''}catch(e){return ''}})();
 var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'__score',asc:false},
           f:null, cur:null };
-var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,rob:false,royall:'',sf:false,ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
+var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,rob:false,royall:'',sf:false,coc:'',ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
 /* Property type groups (Leo, Dec 15 2026). Realtor types are grouped; manufactured is also caught from the description. */
 var PT={sfh:'Single family',condo:'Condo',town:'Townhouse',multi:'Multi family (2-4)',apt:'Apartments (5+)',mfg:'Manufactured / mobile',land:'Land / farm',other:'Other'};
 function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Description||'');
@@ -647,8 +647,23 @@ function fitsSF(l){return l.Tier==='S'||!!SF_LEADS[l['Lead ID']]||/\bSeller offe
 /* The lead list does not carry the reason, so the leads of other types whose listing offers terms are named in sf-leads.json,
    written by the bot's `python seller_finance_hand.py publish`. Read once a day; the box counts them once it has arrived. */
 var SF_LEADS={};
-try{fetch('sf-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){SF_LEADS[i]=1});
+/* When the bot's lists were published after the last sync, the page pulls the feed in by itself instead of waiting for the Sync button
+   (at most once in 6 hours on a device). `at` in sf-leads.json and rental-leads.json is when each list was last changed. */
+var FEED_AT=0;
+function feedAt(j){var t=j&&Date.parse(j.at||'');if(t>FEED_AT)FEED_AT=t;autoSync()}
+function autoSync(){try{var m=typeof S!=='undefined'&&S.meta||{},last=Date.parse(m.lastSync||''),b=$('#syncBtn');if(!FEED_AT||!last||FEED_AT<=last||!b||b.disabled)return;
+  var t=+localStorage.getItem('qs_autosync')||0;if(Date.now()-t<216e5)return;localStorage.setItem('qs_autosync',Date.now());b.onclick()}catch(e){}}
+try{fetch('sf-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){SF_LEADS[i]=1});feedAt(j);
   if(typeof S!=='undefined'&&S.view==='leads'&&$('#fsf'))render()}).catch(function(){})}catch(e){}
+/* Rentals that pay at the asking price. rental-leads.json (qs-crm tools/rentals/build.js, from the bot's full report) names how many
+   units each multi-family lead has, and for the leads near 8% or better the repairs and HOA the lead list does not carry.
+   The cash on cash is worked out here, the DSCR cash tab's way at the asking price, with the taxes this device has looked up. */
+var RL={units:{},leads:{}};
+try{fetch('rental-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){RL.units=j.units||{};RL.leads=j.leads||{};feedAt(j);
+  if(typeof RYC!=='undefined')RYC=new WeakMap();if(typeof S!=='undefined'&&S.view==='leads'&&$('#fcoc'))render()}).catch(function(){})}catch(e){}
+function cocAsk(l){var e=RL.leads[l['Lead ID']];if(!e||priceOff(l)||(l['Listing Status']||'Active')!=='Active')return null;
+  var v=calcDefaults(l);v.repairs=+e.r||0;v.hoa=+e.h||0;if(e.l&&e.l<v.rent)v.rent=+e.l;if(!(v.asking>0)||!(v.rent>0))return null;return cCashAt(v,v.asking).coc*100}
+function fitsCoc(l,min){var c=cocAsk(l);return c!=null&&c>=min-1e-9}
 function robFocus(l){return !!ROB.focus[String(l.ZIP||'').slice(0,5)]}
 function fitsRob(l){if(l.Tier==='R')return true;
   var st=String(l.State||'').toUpperCase(),c=String(l.City||'').toLowerCase(),p=numv(l['List Price']),bd=numv(l.Beds),g=ptGroup(l);
@@ -939,6 +954,7 @@ function filtered(){
     if(f.fsbo&&l.FSBO!=='Yes')return false;
     if(f.rob&&!fitsRob(l))return false;
     if(f.sf&&!fitsSF(l))return false;
+    if(f.coc&&!fitsCoc(l,+f.coc))return false;
     if(f.royall){var ry=fitsRoyall(l);if(!ry||(f.royall==='fit'&&ry!=='fit'))return false}
     if(f.newOnly&&l['First Seen']!==S.today)return false;
     if(f.minScore!==''&&scoreOf(l)<+f.minScore)return false;
@@ -959,7 +975,7 @@ function table(rows,compact){
      return '<tr data-id="'+esc(l['Lead ID'])+'">'+
       '<td class="c-prop"><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">New</span>':'')+(ls&&ls!=='Active'?'<span class="tag off">'+esc(ls)+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+'</div></td>'+
       '<td class="c-home">'+home+'<div class="city">'+esc(String(l.Type||'').replace(/_/g,' '))+'</div></td>'+
-      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(l.Tier!=='S'&&fitsSF(l)?'<div class="city">Seller offers terms</div>':'')+(priceOff(l)?'<div class="city due"><span class="tag bad" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span></div>':'')+'</td>'+
+      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(l.Tier!=='S'&&fitsSF(l)?'<div class="city">Seller offers terms</div>':'')+(fitsCoc(l,8)?'<div class="city" title="Cash on cash at the asking price, DSCR cash tab">'+cocAsk(l).toFixed(1)+'% cash on cash</div>':'')+(priceOff(l)?'<div class="city due"><span class="tag bad" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span></div>':'')+'</td>'+
       '<td class="num c-price"><b>'+money(l['List Price'])+'</b>'+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
       '<td class="num c-val">'+money(l['Value Est'])+(disc!==null?'<div class="city">'+(disc>=20&&!priceOff(l)?'<span class="tag good" title="List price against the value estimate">'+disc+'% under</span>':disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
       '<td class="num c-days">'+esc(l['Days on Market'])+'</td>'+
@@ -978,13 +994,13 @@ function activeFilters(f){var o=[],m=function(x){return '$'+(+x).toLocaleString(
   function range(name,a,b,fmt){fmt=fmt||String;if(f[a]===''&&f[b]==='')return;one(name+' '+(f[a]!==''&&f[b]!==''?fmt(f[a])+' to '+fmt(f[b]):f[a]!==''?fmt(f[a])+' or more':'up to '+fmt(f[b])),[a,b])}
   if(f.q)one('Search: '+f.q,['q']);if(f.state)one(f.state,['state']);if(f.tier)one(TIERS[f.tier],['tier']);
   if(f.ls&&f.ls!=='Active')one(f.ls==='Off Market'?'Went off market':f.ls,['ls']);range('Price','priceMin','priceMax',m);
-  if(f.rob)one("Rob's buy box",['rob']);if(f.royall)one("Royall's buy box"+(f.royall==='all'?', plus close':''),['royall']);if(f.sf)one('Seller finance / creative',['sf']);if(f.newOnly)one('New today',['newOnly']);
+  if(f.rob)one("Rob's buy box",['rob']);if(f.royall)one("Royall's buy box"+(f.royall==='all'?', plus close':''),['royall']);if(f.sf)one('Seller finance / creative',['sf']);if(f.coc)one('Cash on cash '+f.coc+'%+ at asking',['coc']);if(f.newOnly)one('New today',['newOnly']);
   (f.ptypes||[]).forEach(function(k){o.push([PT[k]||k,['ptypes'],k])});if(f.ptype)one(String(f.ptype).replace(/_/g,' '),['ptype']);
   if(f.bedsMin!=='')one(f.bedsMin+'+ beds',['bedsMin']);if(f.bathsMin!=='')one(f.bathsMin+'+ baths',['bathsMin']);range('Sq ft','sqftMin','sqftMax',function(x){return (+x).toLocaleString()});range('Built','yearMin','yearMax');if(f.noHoa)one('No HOA',['noHoa']);
   if(f.zip)one('ZIP '+f.zip,['zip']);range('Days listed','domMin','domMax');if(f.cutOnly)one('Price cut',['cutOnly']);if(f.cutMin!=='')one('Cut of '+m(f.cutMin)+' or more',['cutMin']);
   if(f.maxDisc!=='')one('MAO within '+f.maxDisc+'% of list',['maxDisc']);if(f.minScore!=='')one('Score '+f.minScore+' or more',['minScore']);if(f.kw)one('Words: '+f.kw,['kw']);if(f.fsbo)one('FSBO',['fsbo']);if(f.status)one('Status: '+f.status,['status']);
   return o}
-var F_BAR=['q','state','tier','ls','priceMin','priceMax','rob','royall','sf','newOnly'];
+var F_BAR=['q','state','tier','ls','priceMin','priceMax','rob','royall','sf','coc','newOnly'];
 function renderLeads(el){
   var uniq=function(k){return Object.keys(S.leads.reduce(function(a,l){if(l[k])a[l[k]]=1;return a},{})).sort()};
   var f=S.f,rows=filtered(),cnt=function(fn){return S.leads.filter(fn).length.toLocaleString()};
@@ -1004,6 +1020,8 @@ function renderLeads(el){
      chk('fry',f.royall,"Royall's buy box ("+cnt(function(l){return fitsRoyall(l)==='fit'})+' fit)',"Royall Estates (Morby / Stack method): houses and small multifamily, 3+ beds, over 1,500 sqft, $200K and up, seller owes half or less, DSCR above 1.1 on long-term rent.")+
      '<span id="fryw">'+chk('fryc',f.royall==='all','Include close, one miss ('+cnt(function(l){return fitsRoyall(l)==='close'})+')','Also show homes that miss exactly one rule')+'</span>'+
      chk('fsf',f.sf,'Seller finance / creative ('+cnt(function(l){return fitsSF(l)&&(l['Listing Status']||'Active')==='Active'})+')',"The seller's own listing offers seller financing, a land contract, a lease option, an assumable loan or other terms. Listings that say no seller financing are left out. The lead's first lines quote what the seller offers.")+
+     chk('fcoc',f.coc,'Cash on cash 10%+ ('+cnt(function(l){return fitsCoc(l,10)})+')',"Rentals that pay 10% or more on your cash at the asking price: DSCR cash tab, safe rent, every unit of a multi-family counted, 20% down, $10,000 fee, repairs included. Open the lead to check the units and the rent before you offer.")+
+     '<span id="fcocw">'+chk('fcoc8',f.coc==='8','Include 8% to 10% ('+cnt(function(l){return fitsCoc(l,8)&&!fitsCoc(l,10)})+')','Also show rentals that pay 8% to 10% at the asking price')+'</span>'+
      chk('fn',f.newOnly,'New today')+
      '<label class="rank">Rank by '+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+'</label></div>'+
    '<div class="fon" id="fon"></div>'+
@@ -1019,7 +1037,7 @@ function renderLeads(el){
   /* Only the results are redrawn while filtering, so the boxes keep their focus and the panel its place. */
   function draw(){rows=filtered();f=S.f;var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;var on=activeFilters(f),n=rows.length.toLocaleString();
     var more=on.filter(function(x){return F_BAR.indexOf(x[1][0])<0}).length;
-    $('#fcount').textContent=n+(rows.length===1?' lead':' leads');$('#fmore').textContent=more?'More filters ('+more+')':'More filters';$('#fpok').textContent='Show '+n+(rows.length===1?' lead':' leads');$('#fryw').style.display=f.royall?'':'none';
+    $('#fcount').textContent=n+(rows.length===1?' lead':' leads');$('#fmore').textContent=more?'More filters ('+more+')':'More filters';$('#fpok').textContent='Show '+n+(rows.length===1?' lead':' leads');$('#fryw').style.display=f.royall?'':'none';$('#fcocw').style.display=f.coc?'':'none';
     $('#fon').innerHTML=on.length?on.map(function(x,i){return '<button data-x="'+i+'" title="Remove this filter">'+esc(x[0])+'<span aria-hidden="true">&times;</span></button>'}).join('')+'<button class="all" data-x="all">Clear all</button>':'';
     $$('[data-x]',$('#fon')).forEach(function(b){b.onclick=function(){if(b.dataset.x==='all'){clearAll();return}var x=on[+b.dataset.x];if(x[2])S.f.ptypes=S.f.ptypes.filter(function(k){return k!==x[2]});else x[1].forEach(function(k){S.f[k]=FDEF[k]});if(x[1][0]==='ls')S.f.ls='Active';saveF();S.page=0;renderLeads(el)}});
     var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);$('#ftab').innerHTML=slice.length?table(slice):'<div class="empty">No leads match these filters.'+(on.length?' Take one off above, or clear them all.':'')+'</div>';
@@ -1036,6 +1054,8 @@ function renderLeads(el){
   $('#frk').onchange=function(e){S.f.rank=e.target.value;S.sort={k:'__score',asc:false};apply()};
   $('#frob').onchange=function(e){S.f.rob=e.target.checked;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
   $('#fsf').onchange=function(e){S.f.sf=e.target.checked;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
+  $('#fcoc').onchange=function(e){S.f.coc=e.target.checked?'10':'';$('#fcoc8').checked=false;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
+  $('#fcoc8').onchange=function(e){S.f.coc=e.target.checked?'8':'10';apply()};
   $('#fry').onchange=function(e){S.f.royall=e.target.checked?'fit':'';$('#fryc').checked=false;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
   $('#fryc').onchange=function(e){S.f.royall=e.target.checked?'all':'fit';apply()};
   $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}saveF();S.page=0;renderLeads(el)};
@@ -1316,7 +1336,7 @@ function setDscrRate(x){x=Math.round(+x*1000)/1000;if(!(x>0&&x<30))return;if(S.m
 /* Monthly taxes and insurance for a lead: what Leo typed in the calculator wins over what was worked out. */
 function costNow(L){var v=calcDefaults(L),e={};try{e=JSON.parse(localStorage.getItem('qs_calc_'+L['Lead ID'])||'{}')||{}}catch(x){}return [e.tax!=null?+e.tax:v.tax,e.ins!=null?+e.ins:v.ins]}
 /* Rent for a lead: rents.js works out a careful figure. Rents the Royall scan checked against nearby rentals or a rent roll are kept. */
-function rentOf(L){if(!window.RENTS||!L)return null;if(ryTier(L)||L['Rent Source']&&!/^(zillow (zip|county|state)|safe rent|no rent)/i.test(L['Rent Source']))return null;return RENTS.of(L)}
+function rentOf(L){if(!window.RENTS||!L)return null;if(ryTier(L)||L['Rent Source']&&!/^(zillow (zip|county|state)|safe rent|no rent)/i.test(L['Rent Source']))return null;return RENTS.of(L,RL.units[L['Lead ID']])}
 function rentUse(L){var o=rentOf(L);return o?o.use:+L['Zillow Rent']||+L['Rent Est']||0}
 function rentNow(L){try{var e=JSON.parse(localStorage.getItem('qs_calc_'+L['Lead ID'])||'{}')||{};if(e.rent!=null)return +e.rent}catch(x){}return rentUse(L)}
 function leadDscr(L){var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}var r=dscrRate(),loan=+m.dscr_loan;
@@ -1385,7 +1405,7 @@ function rentAcc(){var L=CK.L,o=L&&rentOf(L),u=L&&rentUse(L),m=function(x){retur
   var how='The likely rent is '+m(o.likely)+(o.bedsKnown?' for '+o.beds+(o.beds>4?' or more':'')+' bed'+(o.beds>1?'s':'')+(o.near?' in the ZIPs around it':' in this ZIP'):' (beds not listed, 3 assumed)')+', from Census and Zillow rents'+(o.cut?', lowered because the price is low for the area':'')+'. ',z=o.zillow?'Zillow said '+m(o.zillow)+'. ':'',last='Only a signed lease or an appraiser\'s rent report proves it.';
   if(o.from==='lease')return ['Lease','ok',o.lease.v>o.use?'Listing says '+money(o.lease.v)+', area pays less':'From the lease in the listing','The listing says: "'+o.lease.s.slice(0,160)+'". '+how+'The lower of the two is used, as most DSCR lenders do. '+z+'Ask for the signed lease before you offer.'];
   if(o.from==='zillow')return ['Zillow','md','Zillow is lower, so it is used',how+z+'The lowest figure is used. '+last];
-  if(o.multi)return ['Estimate','es','One unit only, add the others','This is a careful rent for one home of this size, not the whole building. Type in the total rent of all units. '+last];
+  if(o.multi)return o.units?['Estimate','es',o.units+' units at '+money(o.unitSafe)+' each','The listing reads as '+o.units+' units, so this is '+o.units+' times the safe rent of one '+o.unitBeds+' bed unit in this ZIP ('+m(o.unitSafe)+'). The likely total is '+m(o.likely)+'. Check the number of units and type in the real rents when you have them. '+last]:['Estimate','es','One unit only, add the others','This is a careful rent for one home of this size, not the whole building. Type in the total rent of all units. '+last];
   if(o.tested)return ['90%','md','Sure of this or more, likely '+money(o.likely),how+'The box holds the safe figure: in a test on '+RENTS.rates.fit.n+' homes with a known rent, 9 in 10 rented for the safe figure or more. '+z+last];
   return ['Estimate','es','Safe side, likely '+money(o.likely),how+'The box holds a lower, safe figure. '+(o.cheap?'Few homes under $50,000 had a known rent to test on':o.near?'This ZIP has no rent figures of its own':'Few homes in this state had a known rent to test on')+', so it is less certain here. '+z+last]}
 /* Shown when the estimate was under Leo's minimum and was raised to it (costs.js) */
@@ -2211,7 +2231,7 @@ function analysis(L){
    '<div class="kv" style="margin-top:12px">'+
     kv('Value estimate',money(L['Value Est'])+(L['Value Low']?' ('+money(L['Value Low'])+' to '+money(L['Value High'])+')':''))+
     kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
-    (ro?kv(ro.from==='safe'?'Safe rent':ro.from==='lease'?'Rent (lease or area, lower one)':'Rent (Zillow, lowest)',money(ro.use)+'/mo')+kv('Likely rent',money(ro.likely)+'/mo'+(ro.multi?' for one unit':'')):kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':''))+
+    (ro?kv(ro.from==='safe'?'Safe rent':ro.from==='lease'?'Rent (lease or area, lower one)':'Rent (Zillow, lowest)',money(ro.use)+'/mo')+kv('Likely rent',money(ro.likely)+'/mo'+(ro.multi?(ro.units?' for all '+ro.units+' units':' for one unit'):'')):kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':''))+
     '<div>Zillow rent<b>'+(L['Zillow Rent']?money(L['Zillow Rent'])+'/mo':(L['Zillow Rent Source']?'None available':'Not checked yet'))+'</b>'+(L['Zillow Rent']||L['Zillow Rent Source']?'<span class="city" style="display:block">'+esc(L['Zillow Rent Range']||'')+(L['Zillow Rent Range']?'. ':'')+esc(L['Zillow Rent Source']||'')+'</span>':'')+'</div>'+
     '<span id="anDscr" style="display:contents">'+dscrKv(L)+'</span>'+    kv('Repairs est.',L['Repair Est']?money(L['Repair Est']):'')+
     kv('Wholesale MAO',L.MAO?money(L.MAO):'')+
@@ -2232,7 +2252,7 @@ $('#syncBtn').onclick=function(){var b=this;b.disabled=true;b.textContent='Synci
   call('syncNow').then(function(r){toast(r);return load()}).finally(function(){b.disabled=false;b.textContent='Sync'})};
 /* Reads the county records of the homes on the market in the background, so the lists and the calculator have them before a lead is opened. */
 function taxAhead(){if(!window.COSTS||!COSTS.ahead)return;COSTS.ahead(S.leads.filter(function(l){return (l['Listing Status']||'Active')==='Active'}),function(){RYC=new WeakMap()})}
-function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.length&&n<2)boot(n+1)},60000);load().then(function(){done=true;setTimeout(taxAhead,15000)},function(e){done=true;if(/Access denied/.test(String(e&&e.message)))return;if(n<2){setTimeout(function(){boot(n+1)},2000);return}
+function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.length&&n<2)boot(n+1)},60000);load().then(function(){done=true;setTimeout(taxAhead,15000);autoSync()},function(e){done=true;if(/Access denied/.test(String(e&&e.message)))return;if(n<2){setTimeout(function(){boot(n+1)},2000);return}
   if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
 if(KEY)boot();else askKey();
 </script>

@@ -2,6 +2,7 @@
    likely = the middle figure for this ZIP and number of beds (Census + Zillow), lowered when the asking price is low for that rent.
    safe   = likely cut so that 9 in 10 of the real rents it was tested on came out at or above it (tests/rents.json).
    When the listing states the home's own lease, the lower of that lease and the likely rent is used, as most DSCR lenders do.
+   A multi-family home counts every unit: one unit's safe rent times the number of units.
    A Zillow rent on the lead can only bring the figure down. The numbers live in rent-rates.js (tools/rent). */
 (function (root) {
   'use strict';
@@ -34,7 +35,16 @@
     return found[0];
   }
 
-  function of(L) {
+  /* ---------- how many units a multi-family home has, from the listing's own words (2 when it does not say) ---------- */
+  function units(text) {
+    var T = String(text || '').toLowerCase(), m;
+    if (/\b(four[\s-]?plex|quad[\s-]?plex|quad\b|4[\s-]?plex|four[\s-]units?|4[\s-]units?|four[\s-]family|4[\s-]family)/.test(T)) return 4;
+    if (/\b(tri[\s-]?plex|3[\s-]?plex|three[\s-]units?|3[\s-]units?|three[\s-]family|3[\s-]family)/.test(T)) return 3;
+    if ((m = T.match(/\b(\d{1,2})[\s-]units?\b/)) && +m[1] >= 2 && +m[1] <= 12) return +m[1];
+    return 2;
+  }
+
+  function one(L) {
     if (!R || !L) return null;
     var zip = String(L.ZIP == null ? '' : L.ZIP).replace(/-.*/, '').trim(); if (!/^\d{3,5}$/.test(zip)) return null; while (zip.length < 5) zip = '0' + zip;
     var a = area(zip.slice(0, 3)), lv = a.m[zip.slice(3)], near = !lv; if (near) lv = a.low; if (!lv) return null;
@@ -48,6 +58,18 @@
     if (o.zillow && !multi && o.zillow < o.use) { o.use = o.zillow; o.from = 'zillow'; }
     return o;
   }
-  root.RENTS = { of: of, lease: lease, rates: R };
+
+  /* A multi-family home is rented by the unit: the safe rent of one unit (its share of the beds and of the price) times the units.
+     n = the number of units when the caller knows it (rental-leads.json), else it is read from the listing text. */
+  function of(L, n) {
+    var o = one(L); if (!o || !o.multi) return o;
+    n = Math.round(num(n)) || units(L.Description); if (!(n >= 2 && n <= 12)) n = 2;
+    var beds = Math.round(num(L.Beds)), price = num(L['List Price']) || num(L['Value Est']);
+    var u = one({ ZIP: L.ZIP, State: L.State, Type: 'single_family', Beds: Math.max(1, Math.round((beds || n * 2) / n)), 'List Price': price / n });
+    if (!u) return o;
+    o.units = n; o.unitBeds = u.beds; o.unitSafe = u.safe; o.likely = u.likely * n; o.safe = u.safe * n; o.cut = u.cut; o.cheap = u.cheap; o.use = o.safe; o.from = 'safe';
+    return o;
+  }
+  root.RENTS = { of: of, lease: lease, units: units, rates: R };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.RENTS;
 })(typeof window !== 'undefined' ? window : globalThis);
