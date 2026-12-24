@@ -28,6 +28,8 @@ public sealed class Settings
     public Dictionary<string, DateTimeOffset> Agreed { get; set; } = new();
     /// <summary>The call log is complete from here on.</summary>
     public DateTimeOffset LogSince { get; set; }
+    /// <summary>The version that ran last time.</summary>
+    public string Version { get; set; } = "";
     public bool Welcomed { get; set; }
 }
 
@@ -40,6 +42,10 @@ public static class Config
     /* Tests use their own folder, so they never touch the user's calls. */
     static readonly string? test = Environment.GetEnvironmentVariable("QS_RECORDER_HOME");
     public static bool Testing => test != null;
+    /* Only a test may look for new versions somewhere else. */
+    static readonly string? testUpdates = Testing ? Environment.GetEnvironmentVariable("QS_RECORDER_UPDATES") : null;
+    public static readonly string UpdatePage = testUpdates != null ? testUpdates + "latest" : Updates.Page;
+    public static readonly string UpdateFiles = testUpdates ?? Updates.Files;
     public static readonly string Folder = test ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickSell Call Recorder");
     /// <summary>Not Documents: Windows often copies Documents to OneDrive, and the recordings must stay on this computer.</summary>
     public static readonly string Calls = test != null ? Path.Combine(test, "calls") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "QuickSell Calls");

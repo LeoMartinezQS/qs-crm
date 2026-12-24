@@ -56,7 +56,7 @@ jobs:
           if (Test-Path model\silero_vad.onnx) { Copy-Item model "$h\model" -Recurse }
           dotnet run --project recorder/Tests -- model "$h\model"
           if (!(Test-Path model)) { Copy-Item "$h\model" model -Recurse }
-          dotnet run --project recorder/Tests -- windows "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe" "$pwd\out\fake\Quo.exe" "$pwd\voices" "$pwd\pictures"
+          dotnet run --project recorder/Tests -- windows "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe" "$pwd\out\fake\Quo.exe" "$pwd\voices" "$pwd\pictures" "$pwd\out\QuickSellCallRecorderSetup.exe"
       - name: Pictures as text
         if: always()
         shell: pwsh

@@ -1,14 +1,14 @@
 // Run: dotnet run --project recorder/Tests            rules, files, web part (no internet, no models)
 //      dotnet run --project recorder/Tests -- speech <model folder> <folder with you.wav and them.wav>   transcript and echo on spoken test calls
 //      dotnet run --project recorder/Tests -- summary <ollama model>                 summary checks (needs Ollama)
-//      dotnet run --project recorder/Tests -- windows <QuickSellRecorder.exe> <Quo.exe> <folder with voices> <folder for pictures>   (in the build)
+//      dotnet run --project recorder/Tests -- windows <QuickSellRecorder.exe> <Quo.exe> <folder with voices> <folder for pictures> <installer>   (in the build)
 using QuickSell.Recorder.Tests;
 var failed = args.FirstOrDefault() switch
 {
     "model" => await Model(args[1]),
     "speech" => Speech.Run(args[1], args[2]),
     "summary" => await Summaries.Run(args[1]),
-    "windows" => await OnWindows.Run(args[1], args[2], args[3], args[4]),
+    "windows" => await OnWindows.Run(args[1], args[2], args[3], args[4], args[5]),
     _ => await Rules.Run(),
 };
 Console.WriteLine(failed == 0 ? "All passed" : $"{failed} FAILED");

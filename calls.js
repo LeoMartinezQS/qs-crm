@@ -70,7 +70,7 @@
   function there() { return !!C.st; }
   function mix() {
     C.list = join(C.pc, C.crm);
-    var s = JSON.stringify([C.list, C.st && [C.st.summaries, C.st.transcripts, C.st.setup, C.st.phase, C.st.callId, C.st.warning], C.err]); if (s === C.seen) return; C.seen = s;
+    var s = JSON.stringify([C.list, C.st && [C.st.summaries, C.st.transcripts, C.st.setup, C.st.phase, C.st.callId, C.st.warning, C.st.update, C.st.updating], C.err]); if (s === C.seen) return; C.seen = s;
     draw();
   }
   function crmLoad() { if (!root.KEY && !KEY) return Promise.resolve(); return callQ('callSummaries').then(function (r) { C.crm = r || []; C.off = false; mix(); }, function (e) { C.off = /unknown action/i.test(e.message); }); }
@@ -278,7 +278,8 @@
   function settings() {
     var el = $('#recSet'); if (!el) return; var s = C.st;
     el.innerHTML = '<h3>Call recorder</h3><p class="city" style="font-size:13px;line-height:1.5">' + (s ? 'Connected on this computer. ' + (s.transcripts ? 'Transcripts are ready. ' : 'The transcript model is still being downloaded. ') + (s.setup ? esc(s.setup) + '.' : s.summaries === 'ready' ? 'Summaries are ready.' : 'Summaries still have to be set up.') : rec() ? 'The recorder is installed but not open. Open it from the Start menu.' : 'Not connected on this computer. Install the recorder, open it and press <b>Open CRM</b> in its settings.') +
-      '</p><p class="city" style="font-size:13px;line-height:1.5">Recordings and transcripts stay on that computer. Only the short summary comes here, and nothing goes on a lead until you press <b>Add to timeline</b>.</p>' + (s && s.summaries !== 'ready' && !s.setup ? '<p><button class="btn pri" id="recSum">Set up summaries</button></p>' : '');
+      '</p><p class="city" style="font-size:13px;line-height:1.5">Recordings and transcripts stay on that computer. Only the short summary comes here, and nothing goes on a lead until you press <b>Add to timeline</b>.</p>' + (s && s.summaries !== 'ready' && !s.setup ? '<p><button class="btn pri" id="recSum">Set up summaries</button></p>' : '') + (s && s.update ? '<p>' + (s.updating ? esc(s.updating) + '.' : '<button class="btn pri" id="recUp">Update the recorder to ' + esc(s.update) + '</button>') + '</p>' : '');
+    if ($('#recUp')) $('#recUp').onclick = function () { this.disabled = true; pc('update', {}).then(function (x) { C.st = x; C.seen = ''; mix(); }, function (e) { toast(e.message, 5000); }); };
     if ($('#recSum')) $('#recSum').onclick = setUp;
   }
   /* Call agent was pressed: the recorder learns who it is before Quo even rings. */

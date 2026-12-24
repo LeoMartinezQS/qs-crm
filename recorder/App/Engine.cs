@@ -54,6 +54,7 @@ sealed class Engine : Api.IHost, IDisposable
         _ = Task.Run(AskCrm);
         _ = Task.Run(WatchSummaries);
         _ = Task.Run(KeepLog);
+        _ = Task.Run(WatchUpdates);
         thread.Start();
     }
 
@@ -234,6 +235,81 @@ sealed class Engine : Api.IHost, IDisposable
         }
     }
 
+    public static readonly Version Mine = Version.Parse(typeof(Engine).Assembly.GetName().Version!.ToString(3));
+    /// <summary>The new version, or null.</summary>
+    public NewVersion? Newer { get; private set; }
+    /// <summary>What the update is doing now. Empty when nothing.</summary>
+    public string UpdateText { get; private set; } = "";
+    /// <summary>The installer waits for this program to close.</summary>
+    public event Action? CloseNow;
+
+    async Task WatchUpdates()
+    {
+        while (!quit.IsCancellationRequested)
+        {
+            await LookForUpdate();
+            try { await Task.Delay(TimeSpan.FromHours(6), quit.Token); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <returns>False when GitHub could not be asked.</returns>
+    public async Task<bool> LookForUpdate()
+    {
+        try
+        {
+            var n = await Updates.Look(Mine, Config.UpdatePage, Config.UpdateFiles, quit.Token);
+            if (n != null && n.Version != Newer?.Version) { Log.Write($"Version {n.Version} is out"); Tell?.Invoke($"A new version of the call recorder is ready ({n.Version}). Press Update in its settings."); }
+            Newer = n;
+            return true;
+        }
+        catch (OperationCanceledException) when (quit.IsCancellationRequested) { return true; }
+        catch (Exception e) { Log.Write("Could not look for a new version: " + e.Message); return false; }
+    }
+
+    int updating;
+    public void Update()
+    {
+        if (Newer is not { } n || Interlocked.Exchange(ref updating, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                UpdateText = "Downloading the new version";
+                var file = await Updates.Get(n, Path.Combine(Config.Folder, "update"), p => UpdateText = $"Downloading the new version, {p}%", quit.Token);
+                UpdateText = "The new version is installed right after this call";
+                for (var gone = false; !gone; )
+                {
+                    var asked = new TaskCompletionSource<bool>();
+                    /* On the call thread, so no call can start in between. */
+                    Do(() =>
+                    {
+                        var free = session.Phase == Phase.Idle && call == null;
+                        if (free) Install(file, n);
+                        asked.SetResult(free);
+                    });
+                    gone = await asked.Task;
+                    if (!gone) await Task.Delay(2000, quit.Token);
+                }
+                UpdateText = "Installing the new version. The recorder opens again by itself";
+                CloseNow?.Invoke();
+            }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { }
+            catch (Exception e)
+            {
+                UpdateText = "";
+                updating = 0;
+                Log.Error("The update did not work. The version you have goes on working. Try again later", e);
+            }
+        });
+    }
+
+    /// <summary>A hidden helper runs the installer after this program closed and opens the program again, also when the installer failed.</summary>
+    static void Install(string file, NewVersion n)
+    {
+        Log.Write($"Updating from {Mine} to {n.Version}");
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"ping -n 4 127.0.0.1 >nul & \"{file}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART & start \"\" \"{Environment.ProcessPath}\" --started-by-windows --again\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Config.Folder })!.Dispose();
+    }
+
     static void Forget(string phone) { if (Config.S.Agreed.Remove(Consent.Digits(phone))) Config.Save(); }
 
     async Task WatchSummaries()
@@ -295,7 +371,7 @@ sealed class Engine : Api.IHost, IDisposable
     public object Status() => new
     {
         app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
-        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop,
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText,
     };
 
     public void Dispose()
