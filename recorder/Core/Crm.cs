@@ -7,17 +7,19 @@ namespace QuickSell.Recorder;
 /// <summary>Talks to the CRM's own Google Apps Script. Only the short summary is ever sent, never sound or a transcript.</summary>
 public sealed class Crm(Func<(string Api, string Key)> link)
 {
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) }, Slow = new() { Timeout = TimeSpan.FromMinutes(5) };
     public bool Linked => link() is { Api: not "", Key: not "" };
 
     public static bool GoodApi(string api) =>
         Uri.TryCreate(api, UriKind.Absolute, out var u) && u is { Scheme: "https", Host: "script.google.com" } && u.AbsolutePath.StartsWith("/macros/s/") && u.AbsolutePath.EndsWith("/exec");
 
-    async Task<JsonNode?> Call(string fn, params object?[] args)
+    Task<JsonNode?> Call(string fn, params object?[] args) => Ask(Http, fn, args);
+
+    async Task<JsonNode?> Ask(HttpClient http, string fn, params object?[] args)
     {
         var (api, key) = link();
         if (api == "" || key == "") throw new InvalidOperationException("The CRM is not connected yet");
-        using var res = await Http.PostAsync(api, new StringContent(JsonSerializer.Serialize(new { k = key, fn, args }, Json.Options), Encoding.UTF8, "text/plain"));
+        using var res = await http.PostAsync(api, new StringContent(JsonSerializer.Serialize(new { k = key, fn, args }, Json.Options), Encoding.UTF8, "text/plain"));
         res.EnsureSuccessStatusCode();
         var j = JsonNode.Parse(await res.Content.ReadAsStringAsync());
         if (j?["ok"]?.GetValue<bool>() != true) throw new InvalidOperationException("The CRM said: " + (j?["error"]?.ToString() ?? "no answer"));
@@ -27,8 +29,8 @@ public sealed class Crm(Func<(string Api, string Key)> link)
     /// <summary>The Quo call that is going on now, or the last one.</summary>
     public async Task<CrmCall?> Now() => Read(await Call("callNow"));
 
-    /// <summary>Every number on an open lead, ten digits, with its homes.</summary>
-    public async Task<Dictionary<string, List<Lead>>> Book() => (await Call("callBook"))?.Deserialize<Dictionary<string, List<Lead>>>(Json.Options) ?? new();
+    /// <summary>Every number on an open lead, ten digits, with its homes. Google needs most of a minute for it.</summary>
+    public async Task<Dictionary<string, List<Lead>>> Book() => (await Ask(Slow, "callBook"))?.Deserialize<Dictionary<string, List<Lead>>>(Json.Options) ?? new();
 
     /// <summary>Quo's own list of calls since then.</summary>
     public async Task<List<QuoCall>> Log(DateTimeOffset since) => (await Call("callLog", since.ToUnixTimeMilliseconds()))?.Deserialize<List<QuoCall>>(Json.Options) ?? new();
