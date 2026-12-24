@@ -2,7 +2,7 @@
  * Call recorder (Dec 23, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
  * 1. Paste everything in this file into the backend.
- * 2. doPost fns: add  callNow: callNow, callBook: callBook, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
+ * 2. doPost fns: add  callNow: callNow, callBook: callBook, callNames: callNames, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
  * 3. quoHook_: right after the line that puts CALL_STATE in the cache, add
  *      try { callNote_(ev, map[type]); } catch (err2) {}
  * 4. quoHook_: answer with HtmlService.createHtmlOutput('ok') instead of ContentService.createTextOutput('ok'). ContentService
@@ -65,6 +65,28 @@ function callBook(k) {
       var l = out[p] = out[p] || [];
       if (l.length < 12) l.push({ id: normId_(ids[i][0]), address: String(c.Address[i][0] || ''), city: String(c.City[i][0] || ''), state: String(c.State[i][0] || ''), name: String(c['Agent Name'][i][0] || '') });
     });
+  }
+  return out;
+}
+/** Read only. Every contact in Quo that has a name, with its numbers: {'QS 123 Sample Ave': ['3305550142']}. Quo's call card shows the name and not the number.
+ *  Quo's search gives the newest 50 and has no next page, so every round asks for contacts made up to the oldest one so far. */
+function callNames(k) {
+  checkKey_(k);
+  var out = {}, before = '', seen = {};
+  for (var page = 0; page < 100; page++) {
+    var a = quoApi_('get', '/contacts/search?limit=50&include=properties&createdAt%5B' + (before ? 'lte%5D=' + encodeURIComponent(before) : 'gte%5D=2015-01-01T00%3A00%3A00.000Z')).data || [], fresh = 0;
+    a.forEach(function (c) {
+      if (seen[c.id]) return;
+      seen[c.id] = 1; fresh++;
+      if (!before || c.createdAt < before) before = c.createdAt;
+      var name = [c.firstName, c.lastName].filter(function (x) { return x; }).join(' ').trim(); if (!name) return;
+      (c.properties || []).forEach(function (p) {
+        if (p.type !== 'phone-number' || !p.value) return;
+        var us = usPhone_(p.value), n = us && !/^\s*\+(?!1)/.test(p.value) ? us.slice(2) : String(p.value), l = out[name] = out[name] || [];
+        if (l.indexOf(n) < 0) l.push(n);
+      });
+    });
+    if (a.length < 50 || !fresh) break;
   }
   return out;
 }

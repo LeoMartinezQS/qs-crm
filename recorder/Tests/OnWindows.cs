@@ -49,7 +49,7 @@ static class OnWindows
 
         async Task Open()
         {
-            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app, ["QS_RECORDER_BOOK"] = """{"3305550177":[{"id":"8","address":"9 Test Rd","city":"Test City","state":"PA","name":"Sam Example"}]}""" } })!;
+            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app, ["QS_RECORDER_BOOK"] = """{"3305550177":[{"id":"8","address":"9 Test Rd","city":"Test City","state":"PA","name":"Sam Example"}]}""", ["QS_RECORDER_NAMES"] = """{"🔵 QS 12 Sample Ave":["3305550144"],"⭐ QS 9 Test Rd / 10 Test Rd":["3305550177"]}""" } })!;
             for (var i = 0; i < 100; i++)
             {
                 await Task.Delay(300);
@@ -166,9 +166,10 @@ static class OnWindows
             }
 
             Console.WriteLine("\nCalls dialed in Quo itself");
-            foreach (var (number, both, what) in new[] { ("3305550143", true, "both sides are recorded at once, the number is on Quo's card"), ("3305550177", false, "only your side when the home of that number is in Pennsylvania") })
+            foreach (var (number, name, both, what) in new[] { ("3305550143", "", true, "both sides are recorded at once, the number is on Quo's card"), ("3305550177", "", false, "only your side when the home of that number is in Pennsylvania"),
+                ("3305550144", "🔵 QS 12 Sample Ave", true, "both sides are recorded at once, a contact's name is on Quo's card"), ("3305550177", "⭐ QS 9 Test Rd / 10 Test Rd", false, "only your side when that contact's home is in Pennsylvania") })
             {
-                using var dialed = Go(quo, "link", them, "14", $"openphone://dial?number=%2B1{number}&action=call", "now");
+                using var dialed = Go(quo, "link", them, "14", $"openphone://dial?number=%2B1{number}&action=call", "now", name);
                 T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["phone"]!.ToString().EndsWith(number), 12), "the number is read");
                 await Task.Delay(1000);
                 var s = await Status();

@@ -54,6 +54,14 @@ var stuck = JSON.parse(cache.CALL_NOW); stuck.at -= 60000; cache.CALL_NOW = JSON
 box.quoLines_ = function () { return [{ id: 'PN1', number: '+15705550100' }]; };
 box.quoApi_ = function (m, u) { assert(/limit=50/.test(u)); return /after=N2/.test(u) ? { data: [{ id: 'L2', phoneNumberId: 'PN1', direction: 'incoming', participants: [{ phoneNumber: '+12165550100' }, { phoneNumber: '+15705550100' }], createdAt: began, duration: 0 }], nextCursor: null } : { data: [{ id: 'L1', phoneNumberId: 'PN1', direction: 'outgoing', participants: ['+15705550100', '+13305550142'], createdAt: began, answeredAt: began, completedAt: began, duration: 7 }], nextCursor: 'N2' }; };
 var lg = box.callLog('good', 1); assert.strictEqual(lg.map(function (x) { return [x.id, x.mine, x.phone, x.answered > 0, x.seconds].join(); }).join(' '), 'L1,+15705550100,+13305550142,true,7 L2,+15705550100,+12165550100,false,0'); assert.throws(function () { box.callLog('bad'); }, /Access denied/);
+/* The names on Quo's call card. */
+box.usPhone_ = box.usPhone_ || function (p) { var d = String(p).replace(/\D/g, ''); if (d.length === 10) d = '1' + d; return /^1[2-9]\d{9}$/.test(d) ? '+' + d : ''; };
+var pn = function (v) { return { type: 'phone-number', value: v }; };
+var people = [{ id: '3', firstName: 'Pat', properties: [pn('+13305550199')] }, { id: '4', firstName: 'Lee', properties: [pn('+6512345678')] }, { id: '1', firstName: 'QS 1 Test St', lastName: null, properties: [pn('+13305550142'), { type: 'email', value: 'a@example.com' }] }, { id: '2', firstName: 'Pat', properties: [pn('+13305550143')] }, { id: '5', properties: [pn('+13305550144')] }];
+for (var i = 6; i < 130; i++) people.splice(1, 0, { id: String(i), firstName: 'P' + i, properties: [] });
+people.forEach(function (p, n) { p.createdAt = new Date(17e11 - Math.floor(n / 2) * 1000).toISOString(); }); // two in the same moment
+box.quoApi_ = function (m, u) { var q = /^\/contacts\/search\?limit=50&include=properties&createdAt%5B(gte|lte)%5D=(.+)$/.exec(u); assert(m === 'get' && q, u); var d = decodeURIComponent(q[2]); return { data: people.filter(function (p) { return q[1] === 'gte' ? p.createdAt >= d : p.createdAt <= d; }).slice(0, 50), nextCursor: null }; };
+assert.deepStrictEqual(JSON.parse(JSON.stringify(box.callNames('good'))), { 'QS 1 Test St': ['3305550142'], Pat: ['3305550199', '3305550143'], Lee: ['+6512345678'] }); assert.throws(function () { box.callNames('bad'); }, /Access denied/);
 /* Somebody joins a call that is going on. */
 box.quoLines_ = function () { return [{ number: '+15705550100' }]; }; cache = {}; quo = { id: 'Q9', status: 'in-progress', participants: ['+15705550100', '+13305550142'], createdAt: began }; box.quoApi_ = function () { return { data: [quo] }; };
 assert.strictEqual(look().others.length, 1); quo.participants = quo.participants.concat('+12135550100'); assert.strictEqual(look().others.join(), '+13305550142,+12135550100');
