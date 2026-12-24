@@ -4,7 +4,7 @@
 // Quo.exe mic <seconds>             only opens the microphone
 // Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
 // Quo.exe page <seconds>            another program on the whole screen, half white and half dark
-// Quo.exe link <wav> <seconds> <openphone link> [now]   a window like Quo's: the link only fills in the number, its Call button calls
+// Quo.exe link <wav> <seconds> <openphone link> [now] [contact's name]   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -54,7 +54,7 @@ switch (args[0])
     }
     case "link":
     {
-        var ui = new Thread(() => Window(args[1], N(2, 10), args[3], args.Length > 4));
+        var ui = new Thread(() => Window(args[1], N(2, 10), args[3], args.Length > 4, args.Length > 5 ? args[5] : ""));
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         ui.Join();
@@ -64,7 +64,7 @@ switch (args[0])
     case "mic": using (Mic()) Thread.Sleep(TimeSpan.FromSeconds(N(1, 10))); break;
 }
 
-static void Window(string wav, double seconds, string link, bool now)
+static void Window(string wav, double seconds, string link, bool now, string name)
 {
     Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
     var ten = Uri.UnescapeDataString(link.Split("number=")[1].Split('&')[0])[2..];
@@ -86,7 +86,8 @@ static void Window(string wav, double seconds, string link, bool now)
             b.Enabled = false;
             var card = new Form { TopLevel = false, Text = "Call in progress", FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(560, 60, 305, 150), BackColor = Color.FromArgb(0x1A, 0x1A, 0x21) };
             var end = new Button { Text = "End call", Bounds = new Rectangle(190, 100, 100, 32), BackColor = Color.FromArgb(0xFA, 0x32, 0x0A), ForeColor = Color.White };
-            card.Controls.AddRange([new Label { Text = "Operations  0:05\n\n" + pretty, ForeColor = Color.White, AutoSize = true, Location = new Point(12, 12) }, end]);
+            card.Controls.AddRange([new Label { Text = "Operations  0:05\n\n" + (name == "" ? pretty : ""), ForeColor = Color.White, AutoSize = true, Location = new Point(12, 12) }, end]);
+            if (name != "") { var who = new Label { Text = name, ForeColor = Color.White, AutoSize = true, Location = new Point(12, 60) }; card.Controls.Add(who); who.BringToFront(); }
             /* Like the real one: the card is in a second see-through window over the first, and it can be moved. */
             var over = new Form { Text = "OpenPhone", FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, StartPosition = FormStartPosition.Manual, Bounds = main.Bounds, BackColor = Color.Fuchsia, TransparencyKey = Color.Fuchsia };
             over.Controls.Add(card);

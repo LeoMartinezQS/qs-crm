@@ -59,6 +59,7 @@ sealed class Engine : Api.IHost, IDisposable
         catch (System.Net.Sockets.SocketException e) { Log.Error("The CRM cannot read the recordings because another program is in the way. Restart the computer", e); }
         _ = Task.Run(AskCrm);
         _ = Task.Run(KeepBook);
+        _ = Task.Run(KeepNames);
         _ = Task.Run(ReadNumber);
         _ = Task.Run(WatchSummaries);
         _ = Task.Run(KeepLog);
@@ -266,6 +267,8 @@ sealed class Engine : Api.IHost, IDisposable
 
     /* Which numbers are on which homes. In memory only. */
     volatile Dictionary<string, List<Lead>>? book;
+    volatile Dictionary<string, string> names = new();
+    readonly SemaphoreSlim namesSoon = new(0);
 
     async Task KeepBook()
     {
@@ -284,25 +287,59 @@ sealed class Engine : Api.IHost, IDisposable
         }
     }
 
+    /// <summary>The contacts in Quo, only in memory. Read again every 20 minutes, and after a call whose name was not in it.</summary>
+    async Task KeepNames()
+    {
+        var told = false;
+        while (!quit.IsCancellationRequested)
+        {
+            var wait = TimeSpan.FromMinutes(20);
+            try
+            {
+                if (Config.TestNames is { } t) names = CardName.Index(Json.From<Dictionary<string, List<string>>>(t)!);
+                else if (crm.Linked)
+                {
+                    var all = CardName.Index(await crm.Names());
+                    if (all.Count != names.Count) Log.Write($"{all.Count} contact names from Quo, {all.Values.Count(p => p != "")} with one US number");
+                    names = all;
+                    told = false;
+                }
+                else wait = TimeSpan.FromSeconds(10);
+            }
+            catch (Exception e) when (!quit.IsCancellationRequested) { if (!told) Log.Write("Quo's contact names could not be read, trying again every 20 minutes: " + e.Message); told = true; }
+            try { await namesSoon.WaitAsync(wait, quit.Token); } catch (OperationCanceledException) { return; }
+        }
+    }
+
     /// <summary>
-    /// The CRM needs 7 to 9 seconds to hear from Quo who a call is with. Quo's call card shows the number right away, and the homes on that
+    /// The CRM needs 7 to 9 seconds to hear from Quo who a call is with. Quo's call card shows the number or the contact's name right away, and the homes on that
     /// number are already here, so it is known in about a second whether the other side may be recorded too. Without the homes the CRM decides.
     /// </summary>
     async Task ReadNumber()
     {
+        var missed = "";
         try
         {
             for (; ; await Task.Delay(300, quit.Token))
             {
                 if (session.Phase != Phase.Recording || session.Phone != "" || call?.App?.Name != "Quo" || book is not { } b || DateTimeOffset.Now - session.StartedAt > TimeSpan.FromSeconds(30)) continue;
                 var id = Now.Id;
-                var phone = QuoWindow.Number(Config.S.MyNumbers.Select(Consent.Digits).ToHashSet());
-                if (phone == "") continue;
+                var (phone, named, card) = QuoWindow.Number(Config.S.MyNumbers.Select(Consent.Digits).ToHashSet(), names);
+                if (phone == "")
+                {
+                    if (card && missed != id && DateTimeOffset.Now - session.StartedAt > TimeSpan.FromSeconds(3))
+                    {
+                        missed = id;
+                        Log.Write(named ? "Quo's call card has a name that is not known yet. Waiting for the CRM" : "Quo's call card has more than one number. Waiting for the CRM");
+                        if (named && namesSoon.CurrentCount == 0) namesSoon.Release();
+                    }
+                    continue;
+                }
                 Do(() =>
                 {
                     if (session.Phase != Phase.Recording || session.Phone != "" || Now.Id != id) return;
-                    Log.Write("The number was read from Quo's call card");
-                    session.Know("+1" + phone, b.GetValueOrDefault(phone) ?? new());
+                    Log.Write(named ? "The number was found by the name on Quo's call card" : "The number was read from Quo's call card");
+                    session.Know("+1" + phone, b.GetValueOrDefault(phone) ?? new(), card: true);
                 });
             }
         }

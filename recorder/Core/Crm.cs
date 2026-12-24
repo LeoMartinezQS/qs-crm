@@ -32,6 +32,9 @@ public sealed class Crm(Func<(string Api, string Key)> link)
     /// <summary>Every number on an open lead, ten digits, with its homes. Google needs most of a minute for it.</summary>
     public async Task<Dictionary<string, List<Lead>>> Book() => (await Ask(Slow, "callBook"))?.Deserialize<Dictionary<string, List<Lead>>>(Json.Options) ?? new();
 
+    /// <summary>The names of the contacts in Quo, each with its numbers.</summary>
+    public async Task<Dictionary<string, List<string>>> Names() => (await Ask(Slow, "callNames"))?.Deserialize<Dictionary<string, List<string>>>(Json.Options) ?? new();
+
     /// <summary>Quo's own list of calls since then.</summary>
     public async Task<List<QuoCall>> Log(DateTimeOffset since) => (await Call("callLog", since.ToUnixTimeMilliseconds()))?.Deserialize<List<QuoCall>>(Json.Options) ?? new();
 

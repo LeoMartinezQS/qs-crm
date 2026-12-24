@@ -103,18 +103,23 @@ sealed class QuoWindow : IDisposable
         return null;
     }
 
-    /// <summary>The number on Quo's call card, ten digits. Empty when there is a name on it, or more than one number.</summary>
-    public static string Number(ICollection<string> mine)
+    /// <summary>
+    /// The number on Quo's call card, ten digits, or the one that goes with the contact's name on it. Empty when there is
+    /// more than one, or a name that is not known. Card says whether the card was there at all.
+    /// </summary>
+    public static (string Phone, bool Named, bool Card) Number(ICollection<string> mine, Dictionary<string, string> names)
     {
         try
         {
-            if (Card() is not { } card) return "";
+            if (Card() is not { } card) return ("", false, false);
             var on = new HashSet<string>();
             foreach (AutomationElement e in card.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))) on.UnionWith(Consent.Numbers(e.Current.Name));
             on.ExceptWith(mine);
-            return on.Count == 1 ? on.First() : "";
+            if (on.Count > 0) return (on.Count == 1 ? on.First() : "", false, true);
+            var named = CardName.Find(names, card.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Select(e => e.Current.Name ?? ""));
+            return (mine.Contains(named) ? "" : named, true, true);
         }
-        catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { return ""; }
+        catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { return ("", false, false); }
     }
 
     static bool InCall() => All().Any(w => AutomationElement.FromHandle(w).FindFirst(TreeScope.Descendants, End) != null);

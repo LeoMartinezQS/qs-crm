@@ -53,13 +53,15 @@ public sealed class Session
 
     /* The number and its homes are known on this computer, so the CRM's slower answer is not waited for. */
     bool known;
+    /* It was read from Quo's call card. When Quo itself says it is somebody else, Quo is right. */
+    bool fromCard;
 
     /// <summary>The lead whose Call agent button was pressed in the CRM just before this call, or the number on Quo's call card.</summary>
-    public void Know(string phone, List<Lead> leads)
+    public void Know(string phone, List<Lead> leads, bool card = false)
     {
         if (Phase is Phase.Idle) return;
         known = true;
-        if (Phone == "") Phone = phone;
+        if (Phone == "") (Phone, fromCard) = (phone, card);
         if (Leads.Count != 1) Leads = leads;
         Changed?.Invoke();
     }
@@ -79,6 +81,8 @@ public sealed class Session
             return;
         }
         Crm = call;
+        if (fromCard && call.Phone != "" && Consent.Digits(call.Phone) != Consent.Digits(Phone) && call.Others?.Any(p => Consent.Digits(p) == Consent.Digits(Phone)) != true)
+            (Phone, Leads, known, fromCard) = (call.Phone, call.Leads, false, false);
         if (Leads.Count == 0 && Phone != "" && Consent.Digits(Phone) == Consent.Digits(call.Phone)) Leads = call.Leads;
         if (Phase == Phase.Recording && !OnlyYou && ConsentGiven == "" && Phone != "" && Ask() is { } joined)
         {
@@ -192,7 +196,7 @@ public sealed class Session
     {
         StartedAt = now;
         lastBusy = now;
-        ByButton = refused = known = false;
+        ByButton = refused = known = fromCard = false;
         Why = Looking;
         Phone = "";
         ConsentGiven = YourSide;

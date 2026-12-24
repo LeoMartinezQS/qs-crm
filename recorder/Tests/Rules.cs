@@ -81,6 +81,10 @@ static class Rules
         s.S.Know(new CrmCall("AC1", true, false, s.Now, "3305550142", new(), true)); T.Eq(s.Run(3, true).Did, "start them", "and goes on while the CRM looks up the homes");
         T.Eq((s.Crm("live", "3305550142", "PA").Run(3, true).Did, s.S.OnlyYou), ("start them drop", true), "a new home in Pennsylvania takes their side off again");
         s = new Sim().Run(1, true); s.S.Know("+13305550142", [new Lead { Id = "8", State = "PA" }]); T.Eq(s.Run(9, true).Did, "start", "the number from Quo's card with a home in Pennsylvania: only your side");
+        s = new Sim().Run(1, true); s.S.Know("+13305550142", [], true); s.Run(1, true); s.S.Know(new CrmCall("AC1", true, false, s.Now, "9415550117", new(), true, ["+19415550117"])); T.Eq((s.S.Phone, s.S.OnlyYou), ("9415550117", true), "Quo says it is somebody else, in Florida: their side stops");
+        var book = CardName.Index(new() { ["🔵 QS 12 Sample Ave"] = ["3305550144"], ["Pat"] = ["3305550145"], ["Pat Two"] = ["3305550146", "3305550147"], ["Lee Abroad"] = ["+6512345678"], ["Same Name"] = ["3305550148"], ["same  name!"] = ["3305550149"] });
+        T.Eq(CardName.Find(book, ["Operations", "0:05", "QS 12 Sample Ave", "Mute"]), "3305550144", "a contact's name gives the number, also when its sign is a picture");
+        foreach (var no in new[] { "Pat", "Pat Two", "Lee Abroad", "Same Name", "QS 12 Sample" }) T.Eq(CardName.Find(book, [no]), "", "not clear who it is: " + no);
         foreach (var (text, want) in new[] { ("(303) 499-7111", "3034997111"), ("Operations  0:05\n\n(330) 555-0142", "3305550142"), ("+1 330 555 0142", "3305550142"), ("+44 207 946 0958", ""), ("+52 330 555 0142", ""), ("+13305550142", "3305550142"), ("Leo Martinez", ""), ("813 Beardsley St", ""), ("0:05", "") })
             T.Eq(string.Join(",", Consent.Numbers(text)), want, "number in \"" + text.Replace("\n", " ") + "\"");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Did, "start them", "a muted call goes on while the CRM says it is open");

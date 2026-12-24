@@ -2,7 +2,7 @@
  * Call recorder (Dec 23, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
  * 1. Paste everything in this file into the backend.
- * 2. doPost fns: add  callNow: callNow, callBook: callBook, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
+ * 2. doPost fns: add  callNow: callNow, callBook: callBook, callNames: callNames, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
  * 3. quoHook_: right after the line that puts CALL_STATE in the cache, add
  *      try { callNote_(ev, map[type]); } catch (err2) {}
  * 4. quoHook_: answer with HtmlService.createHtmlOutput('ok') instead of ContentService.createTextOutput('ok'). ContentService
@@ -65,6 +65,26 @@ function callBook(k) {
       var l = out[p] = out[p] || [];
       if (l.length < 12) l.push({ id: normId_(ids[i][0]), address: String(c.Address[i][0] || ''), city: String(c.City[i][0] || ''), state: String(c.State[i][0] || ''), name: String(c['Agent Name'][i][0] || '') });
     });
+  }
+  return out;
+}
+/** Read only. Every contact in Quo that has a name, with its numbers: {'QS 123 Sample Ave': ['3305550142']}. Quo's call card shows the name and not the number. */
+function callNames(k) {
+  checkKey_(k);
+  var out = {}, after = '', seen = {};
+  for (var page = 0; page < 100; page++) {
+    var r = quoApi_('get', '/contacts/search?limit=50&include=properties' + (after ? '&after=' + encodeURIComponent(after) : '')), fresh = 0;
+    (r.data || []).forEach(function (c) {
+      if (seen[c.id]) return;
+      seen[c.id] = 1; fresh++;
+      var name = [c.firstName, c.lastName].filter(function (x) { return x; }).join(' ').trim(); if (!name) return;
+      (c.properties || []).forEach(function (p) {
+        if (p.type !== 'phone-number' || !p.value) return;
+        var us = usPhone_(p.value), n = us && !/^\s*\+(?!1)/.test(p.value) ? us.slice(2) : String(p.value), l = out[name] = out[name] || [];
+        if (l.indexOf(n) < 0) l.push(n);
+      });
+    });
+    after = r.nextCursor; if (!after || !fresh) break;
   }
   return out;
 }

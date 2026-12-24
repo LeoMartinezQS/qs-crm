@@ -53,6 +53,7 @@ public static class Config
     public static readonly string UpdatePage = testUpdates != null ? testUpdates + "latest" : Updates.Page;
     public static readonly string UpdateFiles = testUpdates ?? Updates.Files;
     public static string? TestBook => Testing ? Environment.GetEnvironmentVariable("QS_RECORDER_BOOK") : null;
+    public static string? TestNames => Testing ? Environment.GetEnvironmentVariable("QS_RECORDER_NAMES") : null;
     /// <summary>How long no call may have been going on before the recorder updates by itself. Calls often follow each other.</summary>
     public static readonly TimeSpan UpdateQuiet = Testing ? TimeSpan.FromSeconds(10) : TimeSpan.FromMinutes(5);
     public static readonly string Folder = test ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickSell Call Recorder");
