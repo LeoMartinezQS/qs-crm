@@ -11,6 +11,10 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
     public string SetupText => setupText;
     public bool ModelReady => Setup.HasModel(modelFolder);
 
+    volatile bool working;
+    /// <summary>A transcript or a summary is being made, or waits for its turn.</summary>
+    public bool Working => working || queue.Reader.Count > 0;
+
     public void Add(string id, bool summaryOnly = false) => queue.Writer.TryWrite((id, summaryOnly));
 
     /// <summary>Finishes what a restart or a crash left open.</summary>
@@ -29,6 +33,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         var telling = Tell(stop);
         await foreach (var (id, summaryOnly) in queue.Reader.ReadAllAsync(stop))
         {
+            working = true;
             try
             {
                 if (store.Get(id) == null) continue;
@@ -41,6 +46,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                 store.Update(id, c => { c.Status = "error"; c.Error = "The transcript could not be written. The recording is safe. Press Try again."; });
                 Log.Error($"The transcript of call {id} could not be written. The recording is safe", e);
             }
+            finally { working = false; }
         }
         await telling;
     }

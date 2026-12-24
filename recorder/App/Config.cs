@@ -30,6 +30,8 @@ public sealed class Settings
     public DateTimeOffset LogSince { get; set; }
     /// <summary>The version that ran last time.</summary>
     public string Version { get; set; } = "";
+    /// <summary>The last new version that was tried. It is not tried again by itself, only with the Update button.</summary>
+    public string Tried { get; set; } = "";
     public bool Welcomed { get; set; }
 }
 
@@ -46,6 +48,8 @@ public static class Config
     static readonly string? testUpdates = Testing ? Environment.GetEnvironmentVariable("QS_RECORDER_UPDATES") : null;
     public static readonly string UpdatePage = testUpdates != null ? testUpdates + "latest" : Updates.Page;
     public static readonly string UpdateFiles = testUpdates ?? Updates.Files;
+    /// <summary>How long no call may have been going on before the recorder updates by itself. Calls often follow each other.</summary>
+    public static readonly TimeSpan UpdateQuiet = Testing ? TimeSpan.FromSeconds(10) : TimeSpan.FromMinutes(5);
     public static readonly string Folder = test ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickSell Call Recorder");
     /// <summary>Not Documents: Windows often copies Documents to OneDrive, and the recordings must stay on this computer.</summary>
     public static readonly string Calls = test != null ? Path.Combine(test, "calls") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "QuickSell Calls");

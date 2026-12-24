@@ -95,7 +95,7 @@ sealed class SettingsWindow : Form
     {
         var busy = engine.SetupText;
         var n = engine.Newer;
-        Put(version, engine.UpdateText != "" ? engine.UpdateText + "." : n != null ? $"You have {Engine.Mine}. Version {n.Version} is ready. It is never installed during a call." : $"You have {Engine.Mine}.{looked}");
+        Put(version, engine.UpdateText != "" ? engine.UpdateText + "." : n != null ? $"You have {Engine.Mine}. Version {n.Version} is ready. {(Config.S.Tried == n.Version.ToString() ? "It did not work last time, press Update to try again." : "It installs by itself when you have not been on a call for a few minutes.")}" : $"You have {Engine.Mine}.{looked}");
         update.Visible = n != null;
         update.Enabled = engine.UpdateText == "";
         if (n != null && update.Text != $"Update to {n.Version}") update.Text = $"Update to {n.Version}";

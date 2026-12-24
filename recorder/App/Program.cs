@@ -10,6 +10,12 @@ static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.FirstOrDefault() == Updater.Command)
+        {
+            Log.Open(Config.LogFile);
+            Updater.Install(args[1], int.Parse(args[2]), args[3]);
+            return;
+        }
         using var only = new Mutex(true, @"Local\QuickSellCallRecorder" + (Config.Testing ? "Test" : ""), out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\QuickSellCallRecorderShow" + (Config.Testing ? "Test" : ""));
         if (!first && args.Contains("--again")) try { first = only.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
@@ -61,8 +67,10 @@ sealed class Tray : ApplicationContext
         engine.Tell += Say;
         engine.CloseNow += () => window.BeginInvoke(Leave);
         var t = new System.Windows.Forms.Timer { Interval = 300 };
+        var ticks = 0;
         t.Tick += (_, _) =>
         {
+            if (++ticks == 15) Updater.Started();
             if (wake.WaitOne(0)) Settings();
             var on = engine.IsRecording;
             record.Enabled = !on || engine.MayStop;

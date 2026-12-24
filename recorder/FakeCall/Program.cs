@@ -2,6 +2,7 @@
 //   starts a helper like the real app does; the helper opens the microphone and plays the other person
 // Quo.exe play <wav> <seconds>      only plays
 // Quo.exe mic <seconds>             only opens the microphone
+// Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
 // Quo.exe link <wav> <seconds> <openphone link>   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
@@ -24,6 +25,9 @@ WasapiPlayer Play(string wav)
 }
 switch (args[0])
 {
+    case "/VERYSILENT":
+        File.WriteAllText(Environment.GetEnvironmentVariable("QS_BREAK")!, "not a program");
+        break;
     case "call":
         using (var helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", .. args[1..]]))!) helper.WaitForExit();
         break;

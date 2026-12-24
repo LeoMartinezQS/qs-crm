@@ -300,7 +300,8 @@ sealed class Engine : Api.IHost, IDisposable
         while (!quit.IsCancellationRequested)
         {
             await LookForUpdate();
-            try { await Task.Delay(TimeSpan.FromHours(6), quit.Token); } catch (OperationCanceledException) { return; }
+            if (Newer is { } n && Config.S.Tried != n.Version.ToString()) Update(true);
+            try { await Task.Delay(TimeSpan.FromHours(1), quit.Token); } catch (OperationCanceledException) { return; }
         }
     }
 
@@ -310,7 +311,7 @@ sealed class Engine : Api.IHost, IDisposable
         try
         {
             var n = await Updates.Look(Mine, Config.UpdatePage, Config.UpdateFiles, quit.Token);
-            if (n != null && n.Version != Newer?.Version) { Log.Write($"Version {n.Version} is out"); Tell?.Invoke($"A new version of the call recorder is ready ({n.Version}). Press Update in its settings."); }
+            if (n != null && n.Version != Newer?.Version) { Log.Write($"Version {n.Version} is out"); if (Config.S.Tried == n.Version.ToString()) Tell?.Invoke($"A new version of the call recorder is ready ({n.Version}). Press Update in its settings."); }
             Newer = n;
             return true;
         }
@@ -319,25 +320,45 @@ sealed class Engine : Api.IHost, IDisposable
     }
 
     int updating;
-    public void Update()
+    /// <summary>The Update button was pressed: do not wait for a quiet moment, only for the end of a call.</summary>
+    volatile bool hurry;
+    public void Update() => Update(false);
+
+    /// <summary>By itself it says nothing until it starts, so the button keeps working.</summary>
+    void Update(bool byItself)
     {
-        if (Newer is not { } n || Interlocked.Exchange(ref updating, 1) == 1) return;
+        if (Newer is not { } n) return;
+        if (!byItself) { hurry = true; if (UpdateText == "") UpdateText = "Getting the new version ready"; }
+        if (Interlocked.Exchange(ref updating, 1) == 1) return;
         _ = Task.Run(async () =>
         {
             try
             {
-                UpdateText = "Downloading the new version";
-                var file = await Updates.Get(n, Path.Combine(Config.Folder, "update"), p => UpdateText = $"Downloading the new version, {p}%", quit.Token);
-                UpdateText = "The new version is installed right after this call";
+                var file = await Updates.Get(n, Path.Combine(Config.Folder, "update"), p => { if (hurry) UpdateText = $"Downloading the new version, {p}%"; }, quit.Token);
+                Updater.Keep();
+                var quiet = System.Diagnostics.Stopwatch.StartNew();
                 for (var gone = false; !gone; )
                 {
+                    if (hurry) UpdateText = "The new version is installed right after this call";
                     var asked = new TaskCompletionSource<bool>();
                     /* On the call thread, so no call can start in between. */
                     Do(() =>
                     {
-                        var free = session.Phase == Phase.Idle && call == null;
-                        if (free) Install(file, n);
-                        asked.SetResult(free);
+                        try
+                        {
+                            var free = session.Phase == Phase.Idle && call == null && dialing == 0;
+                            if (!free || Pipeline.Working) quiet.Restart();
+                            free = free && (hurry || quiet.Elapsed > Config.UpdateQuiet);
+                            if (free)
+                            {
+                                Config.S.Tried = n.Version.ToString();
+                                Config.Save();
+                                Log.Write($"Updating from {Mine} to {n.Version}{(hurry ? "" : ", by itself")}");
+                                Updater.HandOver(file);
+                            }
+                            asked.SetResult(free);
+                        }
+                        catch (Exception e) { asked.SetException(e); }
                     });
                     gone = await asked.Task;
                     if (!gone) await Task.Delay(2000, quit.Token);
@@ -348,18 +369,12 @@ sealed class Engine : Api.IHost, IDisposable
             catch (OperationCanceledException) when (quit.IsCancellationRequested) { }
             catch (Exception e)
             {
-                UpdateText = "";
-                updating = 0;
-                Log.Error("The update did not work. The version you have goes on working. Try again later", e);
+                var asked = hurry;
+                (hurry, UpdateText, updating) = (false, "", 0);
+                if (asked) Log.Error("The update did not work. The version you have goes on working. Try again later", e);
+                else Log.Write("The update did not work, the next try is in an hour: " + e.Message);
             }
         });
-    }
-
-    /// <summary>A hidden helper runs the installer after this program closed and opens the program again, also when the installer failed.</summary>
-    static void Install(string file, NewVersion n)
-    {
-        Log.Write($"Updating from {Mine} to {n.Version}");
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"ping -n 4 127.0.0.1 >nul & \"{file}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART & start \"\" \"{Environment.ProcessPath}\" --started-by-windows --again\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Config.Folder })!.Dispose();
     }
 
     static void Forget(string phone) { if (Config.S.Agreed.Remove(Consent.Digits(phone))) Config.Save(); }
