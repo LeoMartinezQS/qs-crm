@@ -25,6 +25,8 @@ public sealed class Live : IDisposable
     readonly Task work;
     /// <summary>Goes up with every new word.</summary>
     public int Version { get; private set; }
+    /// <summary>How many sentences are finished.</summary>
+    public int Sentences { get { lock (gate) return done.Count; } }
 
     public Live(string folder, Func<double> clock)
     {

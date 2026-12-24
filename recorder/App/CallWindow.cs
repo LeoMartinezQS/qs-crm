@@ -21,7 +21,7 @@ sealed class CallWindow : Form
     readonly System.Windows.Forms.Timer timer = new() { Interval = 40 };
     bool filling, folded, saved;
     nint attached;
-    int beat, version = -1;
+    int beat, version = -1, sentences = -1;
     string call = "";
     DateTime hideAt = DateTime.MaxValue;
 
@@ -78,13 +78,15 @@ sealed class CallWindow : Form
             you.Show(engine.YouWave(n));
             them.Show(engine.ThemWave(n));
             if (Visible && ++beat % 5 != 0) return;
-            if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; captions.Clear(); seller.Show([]); filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
+            if (v.Id != "" && v.Id != call) { call = v.Id; version = sentences = -1; captions.Clear(); seller.Show([]); filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
             Put(status, v.Seconds == 0 && v.Id == "" ? "Not recording yet" : v.OnlyYou ? "Recording your side" : "Recording both sides");
             Put(why, v.OnlyYou ? v.Why : "");
             Put(warning, v.Warning);
             if (engine.Live is { } live)
             {
-                if (live.Version != version) { version = live.Version; var lines = live.Lines(); captions.Show(lines); seller.Show(Seller.Read(lines)); }
+                if (live.Version != version) { version = live.Version; var lines = live.Lines(); captions.Show(lines); }
+                /* Only whole sentences count, so this is read again when one ends, not on every word. */
+                if (live.Sentences != sentences) { sentences = live.Sentences; seller.Show(Seller.Read(live.Lines())); }
                 captions.Note = v.OnlyYou ? "The seller's words show after they said yes." : "Listening";
             }
             else captions.Note = engine.LiveText;
@@ -120,7 +122,8 @@ sealed class CallWindow : Form
         }
         else
         {
-            if (attached != 0 && QuoWindow.Find() != 0 && v.App == "Quo") { if (Visible) Hide(); return; } /* Quo is minimized, so this is too. */
+            /* Quo is minimized, so this is too. Or its window was not looked at yet. */
+            if (v.App == "Quo" && QuoWindow.Find() != 0) { if (Visible) Hide(); return; }
             if (attached != 0) { QuoWindow.Attach(Handle, attached = 0); }
             if (!TopMost) TopMost = true;
             var a = Screen.PrimaryScreen!.WorkingArea;
@@ -194,7 +197,10 @@ sealed class CallWindow : Form
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Note { get => note; set { if (note == value) return; note = value; Invalidate(); } }
         public Captions() { DoubleBuffered = true; BackColor = Back; Font = Text9; SetStyle(ControlStyles.Selectable, false); }
-        public void Clear() { lines = []; scroll = 0; follow = true; Invalidate(); }
+        /* How high each text is at this width. Measuring a long call again on every word would be slow. */
+        readonly Dictionary<string, int> highs = new();
+        int highsWide;
+        public void Clear() { lines = []; highs.Clear(); scroll = 0; follow = true; Invalidate(); }
         public void Show(List<Line> l) { lines = l; Invalidate(); }
         protected override void OnMouseWheel(MouseEventArgs e)
         {
@@ -210,7 +216,15 @@ sealed class CallWindow : Form
             const TextFormatFlags F = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
             if (lines.Count == 0) { TextRenderer.DrawText(g, note, Font, new Rectangle(0, 4, Width, Height), Soft, F); return; }
             int gap = LogicalToDeviceUnits(7), row = TextRenderer.MeasureText("A", Bold9).Height, wide = Width - LogicalToDeviceUnits(8);
-            var high = lines.Select(l => row + TextRenderer.MeasureText(g, l.Text, Font, new Size(wide, 0), F).Height + gap).ToList();
+            if (highsWide != wide) { highs.Clear(); highsWide = wide; }
+            int High(Line l)
+            {
+                if (highs.TryGetValue(l.Text, out var h)) return h;
+                h = row + TextRenderer.MeasureText(g, l.Text, Font, new Size(wide, 0), F).Height + gap;
+                if (!l.Open) highs[l.Text] = h;
+                return h;
+            }
+            var high = lines.Select(High).ToList();
             height = high.Sum();
             var max = Math.Max(0, height - Height);
             scroll = follow ? max : Math.Min(scroll, max);

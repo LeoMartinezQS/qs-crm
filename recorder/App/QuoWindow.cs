@@ -28,17 +28,21 @@ sealed class QuoWindow : IDisposable
         AutomationElement? card = null;
         var seen = Rectangle.Empty; var frameThen = Rectangle.Empty;
         DateTime lookAt = default;
+        nint w = 0;
         while (!quit.IsCancellationRequested)
         {
             try { on.Wait(quit.Token); } catch (OperationCanceledException) { return; }
             try
             {
-                var w = Find();
+                /* Going through all programs is slow, so the window that was found is kept. */
+                if (w == 0 || !IsWindowVisible(w)) w = Find();
                 if (w == 0 || IsIconic(w)) { Now = null; card = null; }
                 else
                 {
                     var frame = Frame(w);
                     if (frame != frameThen) { if (frame.Size != frameThen.Size) seen = Rectangle.Empty; else if (!seen.IsEmpty) seen.Offset(frame.X - frameThen.X, frame.Y - frameThen.Y); frameThen = frame; }
+                    /* The first look into Quo can take a second. The window is known already. */
+                    Now = new Spot(w, frame, seen);
                     if (card == null && DateTime.UtcNow > lookAt) { card = Card(w); lookAt = DateTime.UtcNow.AddSeconds(1.5); }
                     if (card != null)
                         try

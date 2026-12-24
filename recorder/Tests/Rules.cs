@@ -345,6 +345,8 @@ static class Rules
         string[] dana = ["Y: Would you think about selling it?", "S: Maybe. I would want at least a hundred and twenty five thousand for it.", "Y: Does it need any work?", "S: The kitchen is old.", "Y: When would you like to sell?", "S: Not before summer. Call me back in May."];
         T.Eq((R("maybe", "The kitchen is old.", dana).Outcome, R("maybe", "The kitchen is old.", dana).Level), ("Qualified Lead", "Medium"), "a price, a time to sell and the condition make a qualified lead");
         T.Eq(R("no", "The kitchen is old.", dana).Outcome, "Not Interested", "but not when they refused");
+        var many = Enumerable.Range(0, 50).SelectMany(n => Speech.Call.Select((x, i) => new Line { T = n * 100 + i, Who = x.Who, Text = x.Text })).ToList();
+        var took = System.Diagnostics.Stopwatch.StartNew(); Seller.Read(many); Console.WriteLine($"      seller facts of a {many.Count} line call: {took.ElapsedMilliseconds} ms");
         var held = Path.GetTempFileName();
         File.WriteAllText(held, "kept");
         var hold = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
