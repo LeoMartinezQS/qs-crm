@@ -238,6 +238,7 @@ static class Rules
         c = new CallRecord { Lines = promise, Name = "Pat Example" }; Summarizer.Apply(c, new Summarizer.Raw { Next = "Send the contract to Pat tonight." }); T.Eq(c.Next, "I'll email you a cash offer today.", "a next step nobody talked about makes way for what you promised");
         Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         List<Line> work = [new() { T = 1, Who = "you", Text = "Does it need any work?" }, new() { T = 5, Who = "them", Text = "The kitchen is old. I want 125,000." }];
+        SellerCalls();
         c = new CallRecord(); Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error != ""), ("done", false, true), "a blank summary is not sent to the CRM");
         c = new CallRecord { Summary = "The roof is new." }; Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error), ("done", true, ""), "a summary with words is");
         c = new CallRecord { Lines = work }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Seller wants $125k; no work needed yet" }); T.Eq(c.Main, "Seller wants $125k", "a no that nobody said is dropped");
@@ -308,5 +309,25 @@ static class Rules
         stop.Cancel();
         T.Is(Crm.Read(JsonNode.Parse("""{"id":"AC1","state":"ended","at":1798000000000,"phone":"+13305550142","leads":[{"id":"7","address":"1 A St","city":"Akron","state":"OH","name":"Pat"}]}""")) is { Ended: true, Leads: [{ State: "OH" }] }, "the CRM's answer about a call is understood");
         T.Is(Crm.Read(JsonNode.Parse("""{"state":"idle","at":0}""")) == null, "no call is no call");
+    }
+
+    static void SellerCalls()
+    {
+        static List<Line> L(params string[] c) => c.Select((x, i) => new Line { T = i * 5, Who = x.StartsWith("Y: ") ? "you" : "them", Text = x[3..] }).ToList();
+        static string Get(List<SellerFact> f, string name) => f.FirstOrDefault(x => x.Name == name)?.Value ?? "";
+        T.Eq(Seller.Read(L("Y: Hi, how are you?", "S: Good, thanks.")).Count, 0, "small talk gives nothing");
+        var f = Seller.Read(L("Y: Hey, I was calling about your property.", "S: Yeah, I'm actually thinking about selling it. We are behind on the payments.", "Y: What price do you want for it?", "S: One hundred and eighty five thousand dollars.", "Y: And how old is the roof?", "S: It is about twenty years old and it leaks.",
+            "Y: Is anybody living there?", "S: No, it is empty now.", "Y: When would you like to close?", "S: In thirty days would be great.", "Y: Do you still owe anything?", "S: About forty thousand."));
+        Console.WriteLine(string.Join("\n", f.Select(x => $"      {x.Name}: {x.Value}{(x.Said ? "" : " (guess)")}")));
+        T.Eq(Get(f, "Asking price"), "$185,000", "asking price in words"); T.Eq(Get(f, "Motivation"), "High", "behind on payments"); T.Eq(Get(f, "Owed on it"), "$40,000", "what they owe is not the price");
+        T.Is(Get(f, "Roof").Contains("twenty years"), "an answer without the word roof"); T.Eq(Get(f, "Who lives there"), "Vacant", "empty"); T.Is(Get(f, "When").Contains("thirty days"), "when"); T.Is(f.Where(x => !x.Said).Select(x => x.Name).SequenceEqual(["Motivation", "Next"]), "only two guesses, and they are marked");
+        f = Seller.Read(L("Y: Would you sell the house?", "S: Not really, I'm just curious what it's worth."));
+        T.Eq((Get(f, "Motivation"), Get(f, "Asking price")), ("Just curious", ""), "curious is not motivated");
+        f = Seller.Read(L("Y: Has he had other offers?", "S: Just one. It was seventy thousand dollars, and he said no.", "S: The furnace is not working. He got a quote for eight thousand."));
+        T.Eq((Get(f, "Asking price"), Get(f, "Other offers")), ("", "$70,000, they said no"), "a refused offer is not the asking price"); T.Is(Get(f, "Heating and air").Contains("not working"), "furnace");
+        f = Seller.Read(Speech.Call.Select((x, i) => new Line { T = i, Who = x.Who, Text = x.Text }).ToList());
+        Console.WriteLine(string.Join("\n", f.Select(x => $"      {x.Name}: {x.Value}{(x.Said ? "" : " (guess)")}")));
+        T.Is(Get(f, "Roof").Contains("2021") && Get(f, "Motivation") == "Not clear yet", "the listing agent call");
+        T.Is(Seller.Read(L("S: It is not vacant.", "S: I don't have to sell.")).All(x => x.Value is not ("Vacant" or "High")), "a no stays a no");
     }
 }

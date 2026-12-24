@@ -15,9 +15,38 @@ static class Speech
         return o;
     }
 
-    public static int Run(string model, string folder)
+    /// <summary>The same call, fed in small pieces as if it happens now, five times faster.</summary>
+    static async Task Captions(string model, float[] you, float[] them)
+    {
+        await Setup.GetLive(model, _ => { });
+        T.Is(Setup.HasLive(model), "the model for live captions is there");
+        var now = 0.0;
+        using var live = new Live(Setup.Live(model), () => now);
+        var early = 0;
+        for (var i = 0; i < Math.Max(you.Length, them.Length); i += 1600)
+        {
+            now = i / 16000.0 + 0.1;
+            /* The microphone sends nothing for a while, like on mute. */
+            if (now is < 3 or > 6) live.Feed("you", Array.ConvertAll(you[Math.Min(i, you.Length)..Math.Min(i + 1600, you.Length)], x => (short)(x * 32767)), now);
+            live.Feed("them", Array.ConvertAll(them[Math.Min(i, them.Length)..Math.Min(i + 1600, them.Length)], x => (short)(x * 32767)), now);
+            await Task.Delay(20);
+            if (live.Lines().Any(l => l.Open)) early++;
+        }
+        live.Dispose();
+        var lines = live.Lines();
+        Console.WriteLine("Live captions:\n" + string.Join("\n", lines.Select(l => $"{l.T,5:0.0} {l.Who}: {l.Text}")));
+        var t = string.Join(" ", lines.Where(l => l.Who == "them").Select(l => l.Text));
+        T.Is(early > 50, "words show while they are spoken");
+        T.Is(t.Contains("furnace") && t.Contains("January") && !t.Contains("how old"), "live: their words on their side");
+        T.Is(lines.Any(l => l.Who == "you" && l.Text.Contains("roof")) && lines.All(l => !l.Open), "live: your words on yours, every line is finished");
+        T.Is(lines.Zip(lines.Skip(1)).All(p => p.First.T <= p.Second.T), "live: in order");
+        T.Is(Seller.Read(lines).Any(f => f.Name == "Heating and air") && Seller.Read(lines).Any(f => f.Name == "Other offers" && f.Value.StartsWith("$70,000")), "live: furnace and offer are picked up");
+    }
+
+    public static async Task<int> Run(string model, string folder)
     {
         float[] you = Wav.Read(Path.Combine(folder, "you.wav")), them = Wav.Read(Path.Combine(folder, "them.wav"));
+        await Captions(model, you, them);
         using var t = new Transcriber(model);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var lines = Transcriber.Merge(t.Side(you, "you"), t.Side(them, "them"));

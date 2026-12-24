@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace QuickSell.Recorder;
 
-/// <summary>Downloads the transcript model once.</summary>
+/// <summary>Downloads the transcript models once.</summary>
 public static class Setup
 {
     public const string VadFile = "silero_vad.onnx";
@@ -11,6 +11,26 @@ public static class Setup
     const string Pack = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
     const string PackHash = "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", VadHash = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6";
     static readonly string[] Files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", VadFile];
+
+    /* The small one for live captions. Community model by Banafo (Kroko ASR). */
+    const string LivePack = "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", LiveHash = "c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834";
+    static readonly string[] LiveFiles = ["encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"];
+    public static string Live(string folder) => Path.Combine(folder, "live");
+    public static bool HasLive(string folder) => LiveFiles.All(f => File.Exists(Path.Combine(Live(folder), f)));
+
+    public static async Task GetLive(string folder, Action<int> progress, CancellationToken stop = default)
+    {
+        if (HasLive(folder)) return;
+        var tmp = Path.Combine(Live(folder), "download");
+        Directory.CreateDirectory(tmp);
+        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var pack = Path.Combine(tmp, "live.tar.bz2");
+        await Get(http, Base + LivePack + ".tar.bz2", pack, LiveHash, p => progress(Math.Min(95, p * 95 / 100)), stop);
+        await Unpack(pack, tmp, stop);
+        foreach (var f in LiveFiles) File.Move(Path.Combine(tmp, LivePack, f), Path.Combine(Live(folder), f), true);
+        Directory.Delete(tmp, true);
+        Log.Write("The model for live captions is ready");
+    }
 
     public static bool HasModel(string folder) => Files.All(f => File.Exists(Path.Combine(folder, f)));
 
@@ -25,18 +45,21 @@ public static class Setup
         var pack = Path.Combine(tmp, "model.tar.bz2");
         await Get(http, Base + Pack + ".tar.bz2", pack, PackHash, p => progress(Math.Min(95, p * 95 / 100)), stop);
         Log.Write("Unpacking the transcript model");
-        /* Windows 10 and 11 come with tar. */
-        var tar = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "tar.exe") : "tar";
-        using (var p = Process.Start(new ProcessStartInfo(tar, ["-xjf", pack, "-C", tmp]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!)
-        {
-            var err = await p.StandardError.ReadToEndAsync(stop);
-            await p.WaitForExitAsync(stop);
-            if (p.ExitCode != 0) throw new InvalidOperationException("Unpacking failed: " + err);
-        }
+        await Unpack(pack, tmp, stop);
         foreach (var f in Files) File.Move(Path.Combine(tmp, f == VadFile ? "" : Pack, f), Path.Combine(folder, f), true);
         Directory.Delete(tmp, true);
         progress(100);
         Log.Write("Transcript model is ready");
+    }
+
+    /// <summary>Windows 10 and 11 come with tar.</summary>
+    static async Task Unpack(string pack, string to, CancellationToken stop)
+    {
+        var tar = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "tar.exe") : "tar";
+        using var p = Process.Start(new ProcessStartInfo(tar, ["-xjf", pack, "-C", to]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!;
+        var err = await p.StandardError.ReadToEndAsync(stop);
+        await p.WaitForExitAsync(stop);
+        if (p.ExitCode != 0) throw new InvalidOperationException("Unpacking failed: " + err);
     }
 
     /// <summary>Goes on where it stopped when the internet drops.</summary>

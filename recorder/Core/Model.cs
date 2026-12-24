@@ -10,6 +10,11 @@ public sealed class Line
     /// <summary>"you" or "them".</summary>
     public string Who { get; set; } = "";
     public string Text { get; set; } = "";
+    /// <summary>Two listeners heard something different here, so the words may be wrong.</summary>
+    public bool Unsure { get; set; }
+    /// <summary>Still being spoken.</summary>
+    [JsonIgnore] public bool Open { get; set; }
+    public Line Copy() => (Line)MemberwiseClone();
 }
 
 public sealed class Fact
