@@ -183,6 +183,11 @@ public static partial class Grounding
         return you >= 0.3 && you > Best("them");
     }
 
+    /// <summary>True when this is what the other person said they would do themselves.</summary>
+    public static bool TheirPromise(string text, List<Line> lines) =>
+        Source(text, lines.Where(l => l.Who == "them").SelectMany(l => SentenceEnd().Split(l.Text).Select(t => new Line { Text = t })).Where(l => Regex.IsMatch(l.Text, @"\bI(?:'ll| will|'m going to| am going to)\b", RegexOptions.IgnoreCase)).ToList(), -1, 0.8) != null
+        && Source(text, lines.Where(l => l.Who == "you").ToList(), -1, 0.8) == null;
+
     /// <summary>A name counts only if it was said on the call.</summary>
     public static bool NameSaid(string name, string transcript)
     {

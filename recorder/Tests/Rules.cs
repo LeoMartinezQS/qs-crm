@@ -44,6 +44,7 @@ static class Rules
     {
         Sessions();
         Consents();
+        Steps();
         Files();
         Numbers();
         Sources();
@@ -115,6 +116,15 @@ static class Rules
         T.Eq(store.All().Count(c => c.QuoId == "J" && c.Coverage == "noanswer"), 1, "a call nobody answered is not a missing one");
         store.Delete(full.Id); CallLog.Match(store, quo, t0, DateTimeOffset.Now); T.Eq(store.All().Count(c => c.QuoId == "A"), 1, "a deleted one does not come back as missing");
         T.Eq(store.Update(store.New("Quo").Id, x => (x.Status, x.Error) = ("failed", "x"))!.Coverage, "failure", "a failed one stays in the log");
+    }
+
+    static void Steps()
+    {
+        List<Line> l = [new() { Who = "you", Text = "Alright. I'll email you a cash offer today." }, new() { Who = "them", Text = "Sounds good. I will take it to him tonight. Call me back in May." }];
+        string Next(string said) { var c = new CallRecord { Lines = l }; Summarizer.Apply(c, new Summarizer.Raw { Next = said }); return c.Next; }
+        T.Eq(Next("I will take it to him tonight."), "I'll email you a cash offer today.", "what they will do is not your next step");
+        T.Eq(Next("Call back in May."), "Call back in May.", "what they asked you to do is");
+        T.Eq(Next("Email a cash offer today."), "Email a cash offer today.", "and so is what you promised");
     }
 
     static void Consents()
