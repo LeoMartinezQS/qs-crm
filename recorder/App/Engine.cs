@@ -271,14 +271,15 @@ sealed class Engine : Api.IHost, IDisposable
     {
         while (!quit.IsCancellationRequested)
         {
-            var wait = TimeSpan.FromMinutes(30);
+            /* A lead that is newer than this list is still caught: the CRM's own answer comes a few seconds into the call. */
+            var wait = TimeSpan.FromHours(3);
             try
             {
                 if (Config.TestBook is { } t) book = Json.From<Dictionary<string, List<Lead>>>(t);
-                else if (crm.Linked) book = await crm.Book();
+                else if (crm.Linked) { if (book == null) Log.Write("Reading the CRM's phone numbers"); book = await crm.Book(); Log.Write($"{book.Count} phone numbers from the CRM"); }
                 else wait = TimeSpan.FromSeconds(10);
             }
-            catch (Exception e) when (!quit.IsCancellationRequested) { wait = TimeSpan.FromMinutes(5); if (book == null) Log.Write("The CRM's phone numbers could not be read, trying again in 5 minutes: " + e.Message); }
+            catch (Exception e) when (!quit.IsCancellationRequested) { wait = TimeSpan.FromMinutes(20); if (book == null) Log.Write("The CRM's phone numbers could not be read, trying again in 20 minutes: " + e.Message); }
             try { await Task.Delay(wait, quit.Token); } catch (OperationCanceledException) { return; }
         }
     }
