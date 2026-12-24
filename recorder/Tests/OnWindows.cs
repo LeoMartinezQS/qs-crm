@@ -10,7 +10,7 @@ namespace QuickSell.Recorder.Tests;
 /// </summary>
 static class OnWindows
 {
-    public static async Task<int> Run(string app, string quo, string voices, string pictures)
+    public static async Task<int> Run(string app, string quo, string voices, string pictures, string installer)
     {
         var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qs-recorder-test")).FullName;
         Directory.CreateDirectory(pictures);
@@ -18,12 +18,28 @@ static class OnWindows
         /* The same pretend app under another name: a program that is not for calls. */
         var other = Path.Combine(Path.GetDirectoryName(quo)!, "Discord.exe");
         File.Copy(quo, other, true);
+        /* A pretend Releases page with the real installer under a higher number. */
+        const string shop = "http://127.0.0.1:47999/";
+        var setup = await File.ReadAllBytesAsync(installer);
+        var (offer, served) = (false, setup);
+        using var releases = new System.Net.HttpListener { Prefixes = { shop } };
+        releases.Start();
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var x = await releases.GetContextAsync();
+                var latest = x.Request.Url!.AbsolutePath == "/latest";
+                var bytes = !latest ? served : System.Text.Encoding.UTF8.GetBytes(offer ? Json.To(new { tag_name = "recorder-9.9.9", assets = new[] { new { name = "QuickSellCallRecorderSetup.exe", browser_download_url = shop + "recorder-9.9.9/QuickSellCallRecorderSetup.exe", digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(setup)) } } }) : "{}");
+                try { x.Response.ContentLength64 = bytes.Length; await x.Response.OutputStream.WriteAsync(bytes); x.Response.Close(); } catch (System.Net.HttpListenerException) { }
+            }
+        });
         Process? p = null;
         HttpClient? http = null;
 
         async Task Open()
         {
-            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home } })!;
+            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop } })!;
             for (var i = 0; i < 100; i++)
             {
                 await Task.Delay(300);
@@ -155,7 +171,36 @@ static class OnWindows
                 T.Is(Side(c, "them").Contains("January"), "and its transcript is written after the restart");
             }
 
-            var n = (await Calls()).Count;
+            Console.WriteLine("\nAn update, pressed during a call");
+            offer = true;
+            p!.Kill(true);
+            p.WaitForExit();
+            await Open();
+            T.Is(await Until(s => s["update"]!.ToString() == "9.9.9", 20), "the new version is found");
+            var had = (await Calls()).Count;
+            await Expect("3305550142", "OH");
+            string during;
+            using (var call = Go(quo, "call", them, "25"))
+            {
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 5), "a call is going on");
+                during = (await Status())["callId"]!.ToString();
+                await http!.PostAsync("update", null);
+                T.Is(await Until(s => s["updating"]!.ToString().Contains("after this call"), 15), "it is downloaded and waits for the end of the call");
+                await Task.Delay(8000);
+                T.Is(!p!.HasExited && (await Status())["phase"]!.ToString() == "recording", "the call goes on being recorded");
+                call.WaitForExit();
+            }
+            T.Is(p.WaitForExit(30000), "then the program closes");
+            var back = false;
+            for (var t = Stopwatch.StartNew(); !back && t.Elapsed.TotalSeconds < 90; await Task.Delay(1000)) try { back = (await http!.GetAsync("status")).IsSuccessStatusCode; } catch (HttpRequestException) { }
+            T.Is(back, "and opens again by itself");
+            var kept = back ? await Finished(during, 120) : null;
+            T.Is(kept != null && (double)kept["seconds"]! > 20 && Side(kept, "them").Contains("January"), $"the call is whole, with its transcript ({kept?["seconds"]} seconds)");
+            T.Eq((await Calls()).Count, had + 1, "no call is lost");
+            T.Is(File.ReadAllText(Path.Combine(home, "log.txt")).Contains("to 9.9.9"), "it is in the log");
+            foreach (var x in Process.GetProcessesByName("QuickSellRecorder")) x.Kill(true);
+
+            var n = had + 1;
             T.Is(n >= 4, $"{n} calls in the list");
             Console.WriteLine("\nLog:\n" + File.ReadAllText(Path.Combine(home, "log.txt")));
         }

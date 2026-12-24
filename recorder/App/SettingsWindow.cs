@@ -8,7 +8,9 @@ sealed class SettingsWindow : Form
     readonly int w;
     readonly FlowLayoutPanel body = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.White };
     readonly Label crm, transcripts, summaries;
-    readonly Button setUp, get;
+    readonly Label version;
+    readonly Button setUp, get, update, look;
+    string looked = "";
     readonly ListBox apps = new() { Font = Look.Font, IntegralHeight = false, Margin = new Padding(0, 0, 0, 8) };
 
     public SettingsWindow(Engine engine, Action openCrm)
@@ -25,6 +27,17 @@ sealed class SettingsWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         body.Padding = new Padding(LogicalToDeviceUnits(20));
         Controls.Add(body);
+
+        Head("Version");
+        version = Add(Look.Words("", w));
+        update = Look.Button("Update", engine.Update, true);
+        look = Look.Button("Look for a new version", async () =>
+        {
+            look!.Enabled = false;
+            looked = await engine.LookForUpdate() ? " This is the newest version." : " GitHub could not be reached. Check the internet.";
+            look.Enabled = true;
+        });
+        Row(update, look);
 
         Head("CRM");
         crm = Add(Look.Words("", w));
@@ -81,6 +94,12 @@ sealed class SettingsWindow : Form
     void Draw()
     {
         var busy = engine.SetupText;
+        var n = engine.Newer;
+        Put(version, engine.UpdateText != "" ? engine.UpdateText + "." : n != null ? $"You have {Engine.Mine}. Version {n.Version} is ready. It is never installed during a call." : $"You have {Engine.Mine}.{looked}");
+        update.Visible = n != null;
+        update.Enabled = engine.UpdateText == "";
+        if (n != null && update.Text != $"Update to {n.Version}") update.Text = $"Update to {n.Version}";
+        look.Visible = n == null;
         Put(crm, engine.Linked ? "Connected." : "Not connected yet. Press Open CRM once on this computer.");
         Put(transcripts, engine.Pipeline.ModelReady ? "Transcripts are ready." : busy != "" ? busy + "." : "The transcript model is not here yet. It is one download of about 480 MB.");
         Put(summaries, engine.Summaries switch

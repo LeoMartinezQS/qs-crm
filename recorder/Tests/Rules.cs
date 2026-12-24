@@ -45,6 +45,7 @@ static class Rules
         Sessions();
         Consents();
         Steps();
+        NewVersions();
         Files();
         Numbers();
         Sources();
@@ -116,6 +117,21 @@ static class Rules
         T.Eq(store.All().Count(c => c.QuoId == "J" && c.Coverage == "noanswer"), 1, "a call nobody answered is not a missing one");
         store.Delete(full.Id); CallLog.Match(store, quo, t0, DateTimeOffset.Now); T.Eq(store.All().Count(c => c.QuoId == "A"), 1, "a deleted one does not come back as missing");
         T.Eq(store.Update(store.New("Quo").Id, x => (x.Status, x.Error) = ("failed", "x"))!.Coverage, "failure", "a failed one stays in the log");
+    }
+
+    static void NewVersions()
+    {
+        static string J(string tag, string url, string digest) => Json.To(new { tag_name = tag, assets = new[] { new { name = "QuickSellCallRecorderSetup.exe", browser_download_url = url, digest } } });
+        const string own = "https://github.com/LeoMartinezQS/qs-crm/releases/download/recorder-1.0.20/QuickSellCallRecorderSetup.exe";
+        var hash = new string('a', 64);
+        bool Refused(string j) { try { Updates.Read(j, new(1, 0, 13)); return false; } catch (InvalidOperationException) { return true; } }
+        T.Eq(Updates.Read(J("recorder-1.0.20", own, "sha256:" + hash), new(1, 0, 13)), new NewVersion(new(1, 0, 20), own, hash), "a newer version is found");
+        T.Eq(Updates.Read(J("recorder-1.0.20", own, "sha256:" + hash), new(1, 0, 20)), null, "the same version is not");
+        T.Eq(Updates.Read(J("recorder-1.0.9", own, "sha256:" + hash), new(1, 0, 13)), null, "nor an older one");
+        T.Eq(Updates.Read(J("site-9.9.9", own, "sha256:" + hash), new(1, 0, 13)), null, "nor another kind of release");
+        T.Is(Refused(J("recorder-1.0.20", "https://example.com/QuickSellCallRecorderSetup.exe", "sha256:" + hash)), "a file from somewhere else is refused");
+        T.Is(Refused(J("recorder-1.0.20", own.Replace("LeoMartinezQS", "Other"), "sha256:" + hash)), "also from another GitHub account");
+        T.Is(Refused(J("recorder-1.0.20", own, "")), "and one without a fingerprint");
     }
 
     static void Steps()
@@ -222,6 +238,8 @@ static class Rules
         c = new CallRecord { Lines = promise, Name = "Pat Example" }; Summarizer.Apply(c, new Summarizer.Raw { Next = "Send the contract to Pat tonight." }); T.Eq(c.Next, "I'll email you a cash offer today.", "a next step nobody talked about makes way for what you promised");
         Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         List<Line> work = [new() { T = 1, Who = "you", Text = "Does it need any work?" }, new() { T = 5, Who = "them", Text = "The kitchen is old. I want 125,000." }];
+        c = new CallRecord(); Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error != ""), ("done", false, true), "a blank summary is not sent to the CRM");
+        c = new CallRecord { Summary = "The roof is new." }; Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error), ("done", true, ""), "a summary with words is");
         c = new CallRecord { Lines = work }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Seller wants $125k; no work needed yet" }); T.Eq(c.Main, "Seller wants $125k", "a no that nobody said is dropped");
         c = new CallRecord { Lines = [work[0], new() { T = 5, Who = "them", Text = "No, nothing." }] }; Summarizer.Apply(c, new Summarizer.Raw { Main = "No work needed" }); T.Eq(c.Main, "No work needed", "a no that was said stays");
         List<Line> deal = [new() { T = 1, Who = "them", Text = "It is available. The tenant is moving out in January." }, new() { T = 5, Who = "you", Text = "Alright. I'll email you a cash offer today." }, new() { T = 9, Who = "them", Text = "Sounds good." }];
@@ -243,7 +261,7 @@ static class Rules
         public void Expect(string phone, Lead lead) => Did += "expect:" + lead.State + " ";
         public void RecordNow() => Did += "record "; public void StopNow() => Did += "stop "; public void ShowFile(string p) => Did += "show "; public void SetUpSummaries() => Did += "ollama ";
         public bool Busy(string id) => false;
-        public bool MayStop => true;
+        public bool MayStop => true; public void Update() => Did += "update ";
     }
 
     static async Task Web()

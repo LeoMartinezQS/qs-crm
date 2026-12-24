@@ -47,9 +47,11 @@ sealed class Tray : ApplicationContext
     {
         window = new CallWindow(engine, OpenCrm);
         record = new ToolStripMenuItem("Record now", null, (_, _) => { if (engine.IsRecording) engine.StopNow(); else engine.RecordNow(); });
+        var update = new ToolStripMenuItem("Update", null, (_, _) => engine.Update()) { Visible = false };
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([record, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()),
+        menu.Items.AddRange([record, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()), update,
             new ToolStripMenuItem("Open log", null, (_, _) => Process.Start(new ProcessStartInfo(Config.LogFile) { UseShellExecute = true })), new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit())]);
+        menu.Opening += (_, _) => { update.Visible = engine.Newer != null; update.Enabled = engine.UpdateText == ""; update.Text = engine.UpdateText != "" ? engine.UpdateText : $"Update to {engine.Newer?.Version}"; };
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Settings(); };
         icon.Icon = idle;
@@ -57,6 +59,7 @@ sealed class Tray : ApplicationContext
         icon.Visible = true;
         Log.Problem += Say;
         engine.Tell += Say;
+        engine.CloseNow += () => window.BeginInvoke(Leave);
         var t = new System.Windows.Forms.Timer { Interval = 300 };
         t.Tick += (_, _) =>
         {
@@ -70,6 +73,13 @@ sealed class Tray : ApplicationContext
         t.Start();
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => engine.Dispose();
         engine.Start();
+        var version = Engine.Mine.ToString();
+        if (Config.S.Version != version)
+        {
+            if (Config.S.Version != "") { Log.Write($"Updated from {Config.S.Version} to {version}"); Say($"The call recorder is updated to version {version}."); }
+            Config.S.Version = version;
+            Config.Save();
+        }
         if (!engine.Pipeline.ModelReady && !Config.Testing) _ = Task.Run(async () =>
         {
             try { await engine.Pipeline.DownloadModel(default); }
@@ -106,6 +116,11 @@ sealed class Tray : ApplicationContext
     void Quit()
     {
         if (engine.IsRecording && MessageBox.Show("A call is being recorded. Stop it, save it and quit?", "QuickSell Call Recorder", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        Leave();
+    }
+
+    void Leave()
+    {
         icon.Visible = false;
         engine.Dispose();
         ExitThread();

@@ -19,6 +19,8 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
         bool MayStop { get; }
         void ShowFile(string path);
         void SetUpSummaries();
+        /// <summary>Installs the new version as soon as no call is going on.</summary>
+        void Update();
         /// <summary>True while this call is being recorded.</summary>
         bool Busy(string id);
     }
@@ -48,6 +50,7 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
             case ("POST", "stop", 1):
                 if (!host.MayStop) return Reply.Bad(409, "A call records until it ends");
                 host.StopNow(); return Reply.Ok(host.Status());
+            case ("POST", "update", 1): host.Update(); return Reply.Ok(host.Status());
             case ("POST", "summaries", 1): host.SetUpSummaries(); return Reply.Ok(host.Status());
         }
         if (p[0] != "calls" || p.Length is < 2 or > 3 || store.Get(p[1]) is not { } c) return Reply.Bad(404, "That call is not on this computer");

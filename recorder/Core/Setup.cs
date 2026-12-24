@@ -40,7 +40,7 @@ public static class Setup
     }
 
     /// <summary>Goes on where it stopped when the internet drops.</summary>
-    static async Task Get(HttpClient http, string url, string path, string hash, Action<int> progress, CancellationToken stop)
+    internal static async Task Get(HttpClient http, string url, string path, string hash, Action<int> progress, CancellationToken stop)
     {
         for (var attempt = 1; ; attempt++)
         {

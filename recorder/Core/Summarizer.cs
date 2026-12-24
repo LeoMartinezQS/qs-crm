@@ -137,6 +137,15 @@ public sealed partial class Summarizer(string model, string server = "http://127
         return Json.From<Raw>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
     }
 
+    /// <summary>A call with nothing to sum up (a recorded message, small talk) says so. No blank summary goes to the CRM.</summary>
+    public static void Finish(CallRecord c)
+    {
+        c.Status = "done";
+        c.Error = c.Summary == "" ? "Nothing to sum up on this call." : "";
+        /* One that is already there is updated, also when it became blank. */
+        c.CrmPending = c.Crm == "waiting" || c.Crm == "" && c.Summary != "";
+    }
+
     /// <summary>Puts the checked answer on the call. What the CRM lead already says about the person and the home wins.</summary>
     public static void Apply(CallRecord c, Raw r)
     {
