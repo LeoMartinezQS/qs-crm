@@ -8,6 +8,11 @@ namespace QuickSell.Recorder.App;
 /// <summary>Records one side to its own file while the call runs, and opens the sound again if it drops.</summary>
 sealed class Side : IDisposable
 {
+    /// <summary>
+    /// Milliseconds of sound Windows keeps while this computer is too busy to take it. A longer pause cuts words out of the recording.
+    /// Not more, because closing a silent side can take three times as long.
+    /// </summary>
+    const int Keeps = 500;
     static readonly WaveFormat Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
     readonly SideWriter file;
     readonly Func<Task<WasapiRecorder>> open;
@@ -39,6 +44,8 @@ sealed class Side : IDisposable
     /// <summary>True when somebody spoke on this side in the last second.</summary>
     public bool Talking => Stopwatch.GetElapsedTime(Interlocked.Read(ref talkedAt)).TotalSeconds < 1;
     long talkedAt;
+    double last, lost;
+    int gaps;
 
     /// <summary>Gets every kept piece of sound and the second at which it ends, for the live captions.</summary>
     public Action<short[], double>? Hear { get; set; }
@@ -104,7 +111,10 @@ sealed class Side : IDisposable
         var heard = (qpc - zero * (10_000_000.0 / Stopwatch.Frequency)) / 1e7 + n / 48000.0;
         if (hush?.Invoke() == true) Array.Clear(mono, 0, n);
         var pcm = d.Process(mono.AsSpan(0, n));
-        var end = Math.Abs(heard - now) < 1 ? heard : now;
+        var end = Math.Abs(heard - now) < Keeps / 1000.0 + 1 ? heard : now;
+        /* Windows marks sound that came after a piece was thrown away. */
+        if ((flags & AudioClientBufferFlags.DataDiscontinuity) != 0 && last > 0 && end - n / 48000.0 - last is > 0.02 and var hole) { gaps++; lost += hole; }
+        last = end;
         Mark(end, peak);
         if (keep) { file.Write(pcm, end); Hear?.Invoke(pcm, end); }
         level = Math.Max(peak, level * 0.7f);
@@ -119,6 +129,8 @@ sealed class Side : IDisposable
     {
         closing = true;
         try { rec?.Dispose(); } catch (COMException) { }
+        if (gaps > 0) Log.Write($"The sound of {name} had {gaps} gaps, {lost:0.0} seconds in all");
+        gaps = 0;
         file.Dispose();
     }
 
@@ -128,12 +140,12 @@ sealed class Side : IDisposable
         MMDevice? d = null;
         try { if (deviceId != "") d = all.GetDevice(deviceId); } catch (COMException) { }
         if (d is not { State: DeviceState.Active }) d = all.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
-        return Task.FromResult(new WasapiRecorderBuilder().WithDevice(d).WithSharedMode().WithFormat(Format).WithBufferLength(200).Build());
+        return Task.FromResult(new WasapiRecorderBuilder().WithDevice(d).WithSharedMode().WithFormat(Format).WithBufferLength(Keeps).WithMmcssThreadPriority("Audio").Build());
     }
 
     /// <summary>Only the sound of this program and its helpers.</summary>
     public static Task<WasapiRecorder> App(uint pid) =>
-        new WasapiRecorderBuilder().WithProcessLoopback(pid, ProcessLoopbackMode.IncludeTargetProcessTree).WithFormat(Format).WithBufferLength(200).BuildAsync();
+        new WasapiRecorderBuilder().WithProcessLoopback(pid, ProcessLoopbackMode.IncludeTargetProcessTree).WithFormat(Format).WithBufferLength(Keeps).WithMmcssThreadPriority("Audio").BuildAsync();
 
     /// <summary>True when both this microphone and the sound go through a headset, so the other person cannot be heard in the microphone.</summary>
     public static bool Headset(string deviceId)
@@ -151,7 +163,7 @@ sealed class Side : IDisposable
     public static Task<WasapiRecorder> WholePc()
     {
         using var all = new MMDeviceEnumerator();
-        return Task.FromResult(new WasapiRecorderBuilder().WithDevice(all.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications)).WithLoopbackCapture().WithFormat(Format).WithBufferLength(200).Build());
+        return Task.FromResult(new WasapiRecorderBuilder().WithDevice(all.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications)).WithLoopbackCapture().WithFormat(Format).WithBufferLength(Keeps).WithMmcssThreadPriority("Audio").Build());
     }
 }
 
