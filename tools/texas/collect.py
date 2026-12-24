@@ -6,7 +6,7 @@ It only reads: nothing in the mailbox changes. Set TX_EMAIL_DAYS = 120 for a fir
   1. The emails say which homes: price, last cut, beds, baths, size, address and the Zillow id inside the link.
   2. Zillow's own search connector (free) says which of them are for sale today, at what price, and gives the ZIP and type.
      A home that is pending, sold or off the market is not in that search, so it is left out.
-  3. The Census geocoder gives the county, which the CRM needs for the tax estimate.
+  3. The Census county map gives the county, which the CRM needs for the tax estimate.
 Writes /mnt/files/tx/out.json: {"summary": {...}, "rows": [...]}. The bot's texas_email.py puts the rows in the CRM feed.
 """
 import collections
@@ -129,24 +129,44 @@ def days_sweep(pool, city):
     return out
 
 
-def county(home):
+COUNTIES = ("https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query?where=STATE%3D%2748%27"
+            "&outFields=BASENAME&returnGeometry=true&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0002&f=geojson")
+
+
+def county_map():
+    """The Census outline of every Texas county, downloaded once: [(name, rings)]."""
+    path = f"{DIR}/counties.json"
+    if not os.path.exists(path) or os.path.getsize(path) < 1e6:
+        with urllib.request.urlopen(COUNTIES, timeout=120) as f, open(path, "wb") as out:
+            out.write(f.read())
+    out = []
+    for f in json.load(open(path))["features"]:
+        g = f["geometry"]
+        parts = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        out.append((f["properties"]["BASENAME"], [ring for part in parts for ring in part]))
+    return out
+
+
+def county(home, shapes):
+    """The county the home's map point is in, or by address from the Census geocoder when it has no point."""
     g, a = (home.get("geoRegion") or {}).get("latLong") or {}, home["formattedAddress"]
-    url = "https://geocoding.geo.census.gov/geocoder/geographies/%s?benchmark=Public_AR_Current&vintage=Current_Current&layers=Counties&format=json&"
     if g.get("longitude"):
-        url = url % "coordinates" + f"x={g['longitude']}&y={g['latitude']}"
-    else:
-        url = url % "onelineaddress" + urllib.parse.urlencode({"address": f"{a['line1']}, {a['city']}, TX {a['postalCode']}"})
-    for wait in (2, 5, 0):
-        try:
-            with urllib.request.urlopen(url, timeout=30) as f:
-                r = json.load(f)["result"]
-            r = r if "geographies" in r else r["addressMatches"][0]
-            return r["geographies"]["Counties"][0]["BASENAME"]
-        except (IndexError, KeyError):  # the address is not in the Census map
-            return ""
-        except Exception:
-            time.sleep(wait)
-    return ""
+        x, y = g["longitude"], g["latitude"]
+        for name, rings in shapes:
+            inside = False
+            for ring in rings:
+                for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+                    if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                        inside = not inside
+            if inside:
+                return name
+    url = ("https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress?benchmark=Public_AR_Current&vintage=Current_Current"
+           "&layers=Counties&format=json&" + urllib.parse.urlencode({"address": f"{a['line1']}, {a['city']}, TX {a['postalCode']}"}))
+    try:
+        with urllib.request.urlopen(url, timeout=30) as f:
+            return json.load(f)["result"]["addressMatches"][0]["geographies"]["Counties"][0]["BASENAME"]
+    except Exception:  # not in the Census map: the CRM then uses the state average for the tax
+        return ""
 
 
 def run():
@@ -192,13 +212,11 @@ def run():
             json.dump(state, open(path, "w"))
         note(done=False, step="counties", seconds=round(time.time() - start))
         mine = [(z, watch[z], live[z]) for z in watch if z in live]
-        todo = [x for x in mine if not x[1].get("county")]
-        for i in range(0, len(todo), 60):
-            part = todo[i:i + 60]
-            for (z, h, home), name in zip(part, pool.map(lambda x: county(x[2]), part)):
-                h["county"] = name
-            json.dump(state, open(path, "w"))
-            note(done=False, step=f"counties, {i + len(part)} of {len(todo)}", seconds=round(time.time() - start))
+        shapes = county_map()
+        for z, h, home in mine:
+            if not h.get("county"):
+                h["county"] = county(home, shapes)
+        json.dump(state, open(path, "w"))
         todo = [x for x in mine if not x[1].get("listed")]
         for city, n in collections.Counter(h["city"] for _, h, _ in todo).items():
             if n > 15:
