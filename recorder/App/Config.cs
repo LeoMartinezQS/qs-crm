@@ -34,6 +34,8 @@ public sealed class Settings
     public string Tried { get; set; } = "";
     /// <summary>Waves and captions above the taskbar, on top of every program.</summary>
     public bool Strip { get; set; } = true;
+    /// <summary>The panel at Quo's call card is open, with the conversation and the seller facts. Else it is one small line.</summary>
+    public bool Details { get; set; }
     public bool Welcomed { get; set; }
 }
 

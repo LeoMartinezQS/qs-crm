@@ -11,7 +11,9 @@ namespace QuickSell.Recorder.App;
 /// </summary>
 sealed class Strip : Form
 {
-    const int Most = 3, Cols = 48, Rows = 14;
+    /* It never takes more than this part of the screen's height, with the space under it. */
+    const double Share = 0.12;
+    const int Most = 2, Cols = 48, Rows = 14;
     static readonly (Color Text, Color Edge, Color You, Color Them) OnLight = (Rgb(0x0B0B10), Rgb(0xFFFFFF), Rgb(0x0B4FE0), Rgb(0x00752F)), OnDark = (Rgb(0xFFFFFF), Rgb(0x000000), Rgb(0x6AA5FF), Rgb(0x3EE083));
     static Color Rgb(int c) => Color.FromArgb(255, Color.FromArgb(c));
 
@@ -51,10 +53,13 @@ sealed class Strip : Form
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return p; } }
     protected override bool ShowWithoutActivation => true;
 
-    int U(int x) => LogicalToDeviceUnits(x);
-    int WaveHigh => U(34);
-    int RowHigh => U(33);
+    /// <summary>Smaller on a small screen.</summary>
+    double fit = 1;
+    int U(int x) => (int)Math.Round(LogicalToDeviceUnits(x * 100) / 100.0 * fit);
+    int WaveHigh => U(26);
+    int RowHigh => U(29);
     int Edge => U(4);
+    int High => WaveHigh + Most * RowHigh + Edge;
 
     void Draw(Engine.View v)
     {
@@ -63,7 +68,9 @@ sealed class Strip : Form
         if (on) hideAt = DateTime.UtcNow.AddSeconds(5);
         if (!on && (!shown || !Config.S.Strip || DateTime.UtcNow > hideAt)) { if (shown) { shown = false; Hide(); } return; }
         var a = Screen.PrimaryScreen!.WorkingArea;
-        var size = new Size(Math.Min(U(960), a.Width * 7 / 10), WaveHigh + Most * RowHigh + 2 * Edge);
+        fit = 1;
+        fit = Math.Min(1, Screen.PrimaryScreen.Bounds.Height * Share / (High + U(6)));
+        var size = new Size(Math.Min(U(960), a.Width * 7 / 10), High);
         var at = new Rectangle(a.X + (a.Width - size.Width) / 2, a.Bottom - size.Height - U(6), size.Width, size.Height);
         if (picture == null || picture.Size != size) { Make(size); fresh = true; }
         if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; rows = 1; words = []; fresh = true; }
@@ -79,7 +86,7 @@ sealed class Strip : Form
 
         using (var g = Graphics.FromImage(picture!))
         {
-            var top = size.Height - rows * RowHigh - WaveHigh;
+            var top = size.Height - Edge / 2 - rows * RowHigh - WaveHigh;
             if (changed) g.Clear(Color.Transparent);
             else { g.CompositingMode = CompositingMode.SourceCopy; using var none = new SolidBrush(Color.Transparent); g.FillRectangle(none, 0, top, size.Width, WaveHigh); g.CompositingMode = CompositingMode.SourceOver; }
             Wave(g, 0, top, "You", you, false);
@@ -97,7 +104,7 @@ sealed class Strip : Form
         if (Config.Testing && beat % 25 == 0) Keep(at);
     }
 
-    /// <summary>The newest two captions. A long one shows its last two rows, the one before it its last row.</summary>
+    /// <summary>The newest words, at most two rows: the last two captions, or the end of a long one.</summary>
     List<Word> Place(List<Line> lines)
     {
         var all = new List<List<Word>>();
@@ -118,10 +125,11 @@ sealed class Strip : Form
                 r[^1].Add(new(t, x, 0, w, 0));
                 x += w + gap;
             }
-            r = r.TakeLast(i == last.Count - 1 ? 2 : 1).ToList();
+            r = r.TakeLast(i == last.Count - 1 ? Most : 1).ToList();
             r[0].Insert(0, new(name, 0, 0, Wide(name), mine ? 1 : 2));
             all.AddRange(r);
         }
+        all = all.TakeLast(Most).ToList();
         /* It grows with the words and does not jump back during the call. */
         rows = Math.Clamp(Math.Max(rows, all.Count), 1, Most);
         return all.SelectMany((r, i) => r.Select(w => w with { X = w.X + Edge, Row = i })).ToList();
@@ -197,8 +205,8 @@ sealed class Strip : Form
     void Make(Size s)
     {
         Free();
-        big = new Font("Segoe UI Semibold", U(23), GraphicsUnit.Pixel);
-        small = new Font("Segoe UI Semibold", U(14), GraphicsUnit.Pixel);
+        big = new Font("Segoe UI Semibold", U(20), GraphicsUnit.Pixel);
+        small = new Font("Segoe UI Semibold", U(13), GraphicsUnit.Pixel);
         version = -1;
         var screen = GetDC(0);
         dc = CreateCompatibleDC(screen);
