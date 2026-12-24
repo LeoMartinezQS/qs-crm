@@ -155,6 +155,8 @@ public sealed partial class Summarizer(string model, string server = "http://127
         c.Next = Clean(r.Next);
         /* A next step with words nobody used ("send the contract") was made up. */
         if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
+        /* "I will take it to him tonight" when they said it: that is their step, not yours. */
+        if (c.Next != "" && Grounding.TheirPromise(c.Next, c.Lines)) c.Next = "";
         if (c.Next == "") c.Next = Promise(c.Lines);
         /* "Seller wants $125k; no work needed" keeps only the part somebody said. */
         var main = string.Join("; ", Clean(r.Main).Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(m => Grounding.Denied(m, c.Lines))).TrimEnd('.');
