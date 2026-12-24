@@ -81,7 +81,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - run: curl -fsSL https://ollama.com/install.sh | sh
-      - run: until curl -sf http://127.0.0.1:11434/api/tags; do sleep 1; done; dotnet run --project recorder/Tests -- summary qwen3.5:4b && ollama list
+      # On some of GitHub's machines the installer finds no systemd and starts nothing, so it is started here.
+      - run: |
+          curl -sf http://127.0.0.1:11434/api/tags || { ollama serve > /tmp/ollama.log 2>&1 & }
+          timeout 60 sh -c 'until curl -sf http://127.0.0.1:11434/api/tags; do sleep 1; done'
+          dotnet run --project recorder/Tests -- summary qwen3.5:4b
+          ollama list
 
   # The installer is offered for download from the Releases page once everything passed on main.
   release:
