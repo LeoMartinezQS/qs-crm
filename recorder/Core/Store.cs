@@ -80,7 +80,7 @@ public sealed class Store
             {
                 c.Id, c.StartedAt, c.Seconds, c.App, c.Phone, c.LeadId, c.Address, c.City, c.State, c.Name, c.Who, c.Consent, c.Status, c.Progress, c.Error, c.WholePc, c.Leads, c.Note, c.QuoId, c.Mine, c.Direction, c.Coverage, c.Checked,
                 File = File.Exists(Both(c.Id)) ? Both(c.Id) : "",
-                c.Main, c.Summary, c.Next, c.Label, c.Facts, c.Crm,
+                c.Main, c.Summary, c.Next, c.Label, c.Facts, c.Crm, c.Sections,
             }).ToList());
     }
 

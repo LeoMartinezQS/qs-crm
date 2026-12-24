@@ -239,6 +239,11 @@ static class Rules
         Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         List<Line> work = [new() { T = 1, Who = "you", Text = "Does it need any work?" }, new() { T = 5, Who = "them", Text = "The kitchen is old. I want 125,000." }];
         SellerCalls();
+        foreach (var (lead, house, sure) in new[] { ("7", "", true), ("7", "123 Sample Ave", true), ("7", "45 Maple Drive", false), ("", "", false) })
+        {
+            c = new CallRecord { LeadId = lead, Address = "123 Sample Ave", Lines = [new() { Who = "them", Text = "It is 45 Maple Drive, and I also have 123 Sample Avenue." }] };
+            Summarizer.Apply(c, new Summarizer.Raw { Address = house }); T.Eq(c.SureLead, sure, $"lead \"{lead}\", house \"{house}\": {(sure ? "goes on the lead by itself" : "waits")}");
+        }
         c = new CallRecord(); Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error != ""), ("done", false, true), "a blank summary is not sent to the CRM");
         c = new CallRecord { Summary = "The roof is new." }; Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error), ("done", true, ""), "a summary with words is");
         c = new CallRecord { Lines = work }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Seller wants $125k; no work needed yet" }); T.Eq(c.Main, "Seller wants $125k", "a no that nobody said is dropped");

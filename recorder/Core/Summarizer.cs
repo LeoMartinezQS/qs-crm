@@ -164,6 +164,9 @@ public sealed partial class Summarizer(string model, string server = "http://127
             .Select(f => new Fact { Text = f.Text, T = f.From!.T }).OrderBy(f => f.T).ToList();
         c.Summary = Clean(r.Summary);
         c.Next = Clean(r.Next);
+        /* An agent can start about one house and go on about another. Then a person has to look. */
+        string House(string a) => Grounding.Meaning(a).FirstOrDefault(w => w.All(char.IsAsciiDigit)) ?? "";
+        c.SureLead = c.LeadId != "" && (House(r.Address ?? "") is not { Length: > 0 } h || !Grounding.Said(h, said) || h == House(c.Address));
         /* A next step with words nobody used ("send the contract") was made up. */
         if (c.Next != "" && Grounding.Source(c.Next, c.Lines, -1, 0.6, c.Name) == null) c.Next = "";
         /* "I will take it to him tonight" when they said it: that is their step, not yours. */

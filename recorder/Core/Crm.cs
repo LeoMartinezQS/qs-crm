@@ -46,6 +46,7 @@ public sealed class Crm(Func<(string Api, string Key)> link)
             id = c.Id, at = c.StartedAt.ToUnixTimeMilliseconds(), seconds = Math.Round(c.Seconds), phone = c.Phone, leadId = c.LeadId,
             address = string.Join(", ", new[] { c.Address, c.City, c.State }.Where(x => x != "")), name = c.Name, who = c.Who, consent = c.Consent,
             main = c.Main, summary = c.Summary, next = c.Next, label = c.Label, facts = c.Facts.Select(f => f.Text).ToArray(),
+            sections = c.Sections, follow = c.Report?.FollowUp ?? "", auto = c.SureLead,
         });
         return d?["status"]?.ToString() ?? "waiting";
     }

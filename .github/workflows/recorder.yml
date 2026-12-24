@@ -63,7 +63,7 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Drawing
           Get-ChildItem pictures\*.png | ForEach-Object {
-            $i = [System.Drawing.Image]::FromFile($_.FullName); $w = [Math]::Min(560, $i.Width); $h = [Math]::Min(480, $i.Height)
+            $i = [System.Drawing.Image]::FromFile($_.FullName); $w = [Math]::Min(1024, $i.Width); $h = [Math]::Min(768, $i.Height)
             $c = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($c)
             $g.DrawImage($i, (New-Object System.Drawing.Rectangle 0, 0, $w, $h), ($i.Width - $w), ($i.Height - $h), $w, $h, [System.Drawing.GraphicsUnit]::Pixel)
             $m = New-Object System.IO.MemoryStream; $c.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)

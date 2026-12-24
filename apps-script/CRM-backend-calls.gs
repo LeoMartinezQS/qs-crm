@@ -12,10 +12,12 @@
  * 5. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
  * The recorder on the computer asks callNow who a Quo call is with, and sends the short summary with saveCallSummary.
- * Sound and transcripts never come here. A summary waits in the "Call Summaries" tab until Add to timeline is pressed.
- * It is added once, and nothing that is already on a lead is ever changed.
+ * Sound and transcripts never come here. A summary goes on the timeline by itself when the recorder is sure which lead it is
+ * (auto: true). Any other one waits in the "Call Summaries" tab until Add to timeline is pressed. It is added once. Nothing that
+ * is already on a lead is changed: a follow-up date is only filled in when there is none, or when the old one has passed.
  */
-var CALL_COLS = ['When', 'Call ID', 'Status', 'Lead ID', 'Address', 'Phone', 'Name', 'Who', 'Seconds', 'Recording OK', 'Main point', 'Summary', 'Next step', 'Label', 'Facts', 'Decided'];
+var CALL_COLS = ['When', 'Call ID', 'Status', 'Lead ID', 'Address', 'Phone', 'Name', 'Who', 'Seconds', 'Recording OK', 'Main point', 'Summary', 'Next step', 'Label', 'Facts', 'Decided', 'Full summary', 'Follow up'];
+var CALL_DECIDED = CALL_COLS.indexOf('Decided') + 1;
 
 /** Remembers who the Quo call going on now is with, and which leads have that number. at = when it started, if known. */
 function callNote_(ev, state, at) {
@@ -95,7 +97,11 @@ function callLog(k, since) {
   return out;
 }
 
-function callSheet_(ss) { return sheetOf_(ss, 'Call Summaries', CALL_COLS); }
+function callSheet_(ss) {
+  var sh = sheetOf_(ss, 'Call Summaries', CALL_COLS), last = CALL_COLS.length;
+  if (sh.getRange(1, last).getValue() !== CALL_COLS[last - 1]) sh.getRange(1, 1, 1, last).setValues([CALL_COLS]); // a sheet from before the full summary
+  return sh;
+}
 function callRow_(sh, id) {
   id = String(id || '');
   if (!/^\d{8}-\d{6}(-\d+)?$/.test(id)) throw new Error('Not a call');
@@ -112,28 +118,36 @@ function callLock_(f) {
 }
 function callRead_(v) {
   var o = {}; ['when', 'id', 'status', 'leadId', 'address', 'phone', 'name', 'who', 'seconds', 'consent', 'main', 'summary', 'next', 'label', 'facts'].forEach(function (c, i) { o[c] = c === 'when' ? new Date(v[i]).getTime() : c === 'seconds' ? Number(v[i]) || 0 : String(v[i]); });
+  o.sections = callSections_(v[16]); o.follow = v[17] instanceof Date ? Utilities.formatDate(v[17], TZ, 'yyyy-MM-dd') : String(v[17] || '');
   o.facts = o.facts ? o.facts.split('\n') : []; o.leadId = o.leadId ? normId_(o.leadId) : '';
   return o;
 }
 
+/* The full summary: [[heading, text], ...]. */
+function callSections_(t) { try { var a = JSON.parse(String(t || '[]')); return Array.isArray(a) ? a.filter(function (x) { return Array.isArray(x) && x[1]; }).map(function (x) { return [String(x[0]), String(x[1])]; }) : []; } catch (e) { return []; } }
+function callFollow_(t) { t = String(t || ''); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : ''; }
+
 /** From the recorder. The same call again only updates a summary that still waits; it never makes a second one. */
 function saveCallSummary(k, o) {
   checkKey_(k);
-  return callLock_(function (ss) {
+  var saved = callLock_(function (ss) {
     var sh = callSheet_(ss), r = callRow_(sh, o && o.id), status = r > 0 ? String(sh.getRange(r, 3).getValue()) : 'waiting';
     if (status !== 'waiting') return { status: status };
     var v = [new Date(Number(o.at) || Date.now()), "'" + o.id, 'waiting', callCell_(o.leadId, 60), callCell_(o.address, 250), callCell_(o.phone, 30), callCell_(o.name, 100), callCell_(o.who, 10), Math.round(Number(o.seconds) || 0), callCell_(o.consent, 10),
-      callCell_(o.main, 200), callCell_(o.summary, 3000), callCell_(o.next, 500), callCell_(o.label, 10), callCell_((o.facts || []).slice(0, 6).join('\n'), 1500), ''];
+      callCell_(o.main, 200), callCell_(o.summary, 3000), callCell_(o.next, 500), callCell_(o.label, 10), callCell_((o.facts || []).slice(0, 6).join('\n'), 1500), '',
+      JSON.stringify((o.sections || []).slice(0, 12).map(function (x) { return [String(x[0]).slice(0, 40), String(x[1]).slice(0, 1200)]; })), callFollow_(o.follow)];
     sh.getRange(r > 0 ? r : sh.getLastRow() + 1, 1, 1, v.length).setValues([v]);
     return { status: 'waiting' };
   });
+  if (saved.status !== 'waiting' || !o.auto || !o.leadId) return saved;
+  try { decideCallSummary(k, o.id, 'add', o.leadId); return { status: 'added' }; } catch (e) { return { status: 'waiting', why: String(e.message || e) }; } // it waits for the button
 }
 /** Read only. The newest 300 summaries, without deleted ones. */
 function callSummaries(k) {
   checkKey_(k);
   var sh = getSpreadsheet_(false).getSheetByName('Call Summaries'); if (!sh) return [];
   var n = Math.min(300, sh.getLastRow() - 1); if (n < 1) return [];
-  return sh.getRange(sh.getLastRow() - n + 1, 1, n, CALL_COLS.length).getValues().map(callRead_).filter(function (c) { return c.status !== 'deleted'; }).reverse();
+  return sh.getRange(sh.getLastRow() - n + 1, 1, n, CALL_COLS.length).getValues().map(function (v) { return callRead_(v); }).filter(function (c) { return c.status !== 'deleted'; }).reverse();
 }
 /** Changes a summary that still waits. */
 function editCallSummary(k, id, o) {
@@ -153,8 +167,8 @@ function decideCallSummary(k, id, what, leadId) {
     var sh = callSheet_(ss), r = callRow_(sh, id); if (r < 0) throw new Error('That summary is not in the CRM yet');
     var c = callRead_(sh.getRange(r, 1, 1, CALL_COLS.length).getValues()[0]);
     if (what === 'delete') {
-      if (c.status === 'waiting') sh.getRange(r, 5, 1, CALL_COLS.length - 5).setValues([['', '', '', '', '', '', '', '', '', '', '']]);
-      sh.getRange(r, 3).setValue(c.status === 'added' ? 'added' : 'deleted'); sh.getRange(r, CALL_COLS.length).setValue(new Date());
+      if (c.status === 'waiting') { sh.getRange(r, 5, 1, CALL_DECIDED - 5).setValues([['', '', '', '', '', '', '', '', '', '', '']]); sh.getRange(r, CALL_DECIDED + 1, 1, 2).setValues([['', '']]); }
+      sh.getRange(r, 3).setValue(c.status === 'added' ? 'added' : 'deleted'); sh.getRange(r, CALL_DECIDED).setValue(new Date());
       return null;
     }
     if (what !== 'add') throw new Error('Unknown action');
@@ -167,9 +181,15 @@ function decideCallSummary(k, id, what, leadId) {
     var there = n > 0 && acts.getRange(acts.getLastRow() - n + 1, 5, n, 1).getValues().some(function (x) { return String(x[0]).indexOf(mark) >= 0; });
     if (!there) {
       var when = Utilities.formatDate(new Date(c.when), TZ, 'MMM d, h:mm a');
-      activity_(ss, leads, lr, real, 'Note', 'Call summary, ' + when + (c.name ? ', ' + c.name : '') + ': ' + c.summary + (c.next ? ' Next: ' + c.next : '') + (c.facts.length ? ' Facts: ' + c.facts.join('; ') + '.' : '') + ' ' + mark);
+      if (c.follow) {
+        var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), cell = leads.getRange(lr, col_('Follow Up')), had = cell.getValue();
+        had = had instanceof Date ? Utilities.formatDate(had, TZ, 'yyyy-MM-dd') : String(had || '');
+        if (c.follow >= today && (!had || had < today)) cell.setValue(c.follow);
+      }
+      if (c.sections.length) activity_(ss, leads, lr, real, 'Note', 'Call summary, ' + when + (c.name ? ', ' + c.name : '') + '\n' + c.summary + '\n' + c.sections.map(function (x) { return x[0] + ': ' + x[1].replace(/\n/g, ' '); }).join('\n') + '\n' + mark);
+      else activity_(ss, leads, lr, real, 'Note', 'Call summary, ' + when + (c.name ? ', ' + c.name : '') + ': ' + c.summary + (c.next ? ' Next: ' + c.next : '') + (c.facts.length ? ' Facts: ' + c.facts.join('; ') + '.' : '') + ' ' + mark);
     }
-    sh.getRange(r, 3, 1, 2).setValues([['added', real]]); sh.getRange(r, CALL_COLS.length).setValue(new Date());
+    sh.getRange(r, 3, 1, 2).setValues([['added', real]]); sh.getRange(r, CALL_DECIDED).setValue(new Date());
     return real;
   });
   return lead ? getLead_(lead) : null;
