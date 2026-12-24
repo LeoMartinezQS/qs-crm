@@ -58,6 +58,8 @@ sealed class Engine : Api.IHost, IDisposable
         try { server.Start(quit.Token); }
         catch (System.Net.Sockets.SocketException e) { Log.Error("The CRM cannot read the recordings because another program is in the way. Restart the computer", e); }
         _ = Task.Run(AskCrm);
+        _ = Task.Run(KeepBook);
+        _ = Task.Run(ReadNumber);
         _ = Task.Run(WatchSummaries);
         _ = Task.Run(KeepLog);
         _ = Task.Run(WatchUpdates);
@@ -260,6 +262,50 @@ sealed class Engine : Api.IHost, IDisposable
                 said = true;
             }
         }
+    }
+
+    /* Which numbers are on which homes. In memory only. */
+    volatile Dictionary<string, List<Lead>>? book;
+
+    async Task KeepBook()
+    {
+        while (!quit.IsCancellationRequested)
+        {
+            var wait = TimeSpan.FromMinutes(30);
+            try
+            {
+                if (Config.TestBook is { } t) book = Json.From<Dictionary<string, List<Lead>>>(t);
+                else if (crm.Linked) book = await crm.Book();
+                else wait = TimeSpan.FromSeconds(10);
+            }
+            catch (Exception e) when (!quit.IsCancellationRequested) { wait = TimeSpan.FromMinutes(5); if (book == null) Log.Write("The CRM's phone numbers could not be read, trying again in 5 minutes: " + e.Message); }
+            try { await Task.Delay(wait, quit.Token); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>
+    /// The CRM needs 7 to 9 seconds to hear from Quo who a call is with. Quo's call card shows the number right away, and the homes on that
+    /// number are already here, so it is known in about a second whether the other side may be recorded too. Without the homes the CRM decides.
+    /// </summary>
+    async Task ReadNumber()
+    {
+        try
+        {
+            for (; ; await Task.Delay(300, quit.Token))
+            {
+                if (session.Phase != Phase.Recording || session.Phone != "" || call?.App?.Name != "Quo" || book is not { } b || DateTimeOffset.Now - session.StartedAt > TimeSpan.FromSeconds(30)) continue;
+                var id = Now.Id;
+                var phone = QuoWindow.Number(Config.S.MyNumbers.Select(Consent.Digits).ToHashSet());
+                if (phone == "") continue;
+                Do(() =>
+                {
+                    if (session.Phase != Phase.Recording || session.Phone != "" || Now.Id != id) return;
+                    Log.Write("The number was read from Quo's call card");
+                    session.Know("+1" + phone, b.GetValueOrDefault(phone) ?? new());
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     /// <summary>Compares with Quo's own call list after every call and every 10 minutes.</summary>

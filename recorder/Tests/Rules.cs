@@ -77,6 +77,12 @@ static class Rules
         T.Eq(s.Crm("live", "3305550142", "OH").Run(5, true).Did, "start them", "a number that comes in late adds their side when nobody has to be asked");
         T.Eq(new Sim().Run(12, true).Crm("ended", "3305550142", "OH").Run(1, true).S.OnlyYou, true, "but not once the call is over");
         s = new Sim().Run(2, true); s.S.Know(new CrmCall("AC1", true, false, s.Now, "3305550142", new(), true)); T.Eq(s.Run(3, true).S.OnlyYou, true, "it waits while the homes are looked up");
+        s = new Sim().Run(1, true); s.S.Know("+13305550142", []); T.Eq(s.Run(0.6, true).Did, "start them", "the number from Quo's card: their side starts at once");
+        s.S.Know(new CrmCall("AC1", true, false, s.Now, "3305550142", new(), true)); T.Eq(s.Run(3, true).Did, "start them", "and goes on while the CRM looks up the homes");
+        T.Eq((s.Crm("live", "3305550142", "PA").Run(3, true).Did, s.S.OnlyYou), ("start them drop", true), "a new home in Pennsylvania takes their side off again");
+        s = new Sim().Run(1, true); s.S.Know("+13305550142", [new Lead { Id = "8", State = "PA" }]); T.Eq(s.Run(9, true).Did, "start", "the number from Quo's card with a home in Pennsylvania: only your side");
+        foreach (var (text, want) in new[] { ("(303) 499-7111", "3034997111"), ("Operations  0:05\n\n(330) 555-0142", "3305550142"), ("+1 330 555 0142", "3305550142"), ("+44 207 946 0958", ""), ("+52 330 555 0142", ""), ("+13305550142", "3305550142"), ("Leo Martinez", ""), ("813 Beardsley St", ""), ("0:05", "") })
+            T.Eq(string.Join(",", Consent.Numbers(text)), want, "number in \"" + text.Replace("\n", " ") + "\"");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Did, "start them", "a muted call goes on while the CRM says it is open");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Run(20, true).Crm("ended", "3305550142", "OH").Run(2, false).Did, "start them stop", "and stops when the CRM says it ended");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(1900, false).Did, "start them stop", "but not for ever");

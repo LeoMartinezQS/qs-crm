@@ -103,6 +103,20 @@ sealed class QuoWindow : IDisposable
         return null;
     }
 
+    /// <summary>The number on Quo's call card, ten digits. Empty when there is a name on it, or more than one number.</summary>
+    public static string Number(ICollection<string> mine)
+    {
+        try
+        {
+            if (Card() is not { } card) return "";
+            var on = new HashSet<string>();
+            foreach (AutomationElement e in card.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))) on.UnionWith(Consent.Numbers(e.Current.Name));
+            on.ExceptWith(mine);
+            return on.Count == 1 ? on.First() : "";
+        }
+        catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { return ""; }
+    }
+
     static bool InCall() => All().Any(w => AutomationElement.FromHandle(w).FindFirst(TreeScope.Descendants, End) != null);
 
     /// <summary>

@@ -2,7 +2,7 @@
  * Call recorder (Dec 23, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
  * 1. Paste everything in this file into the backend.
- * 2. doPost fns: add  callNow: callNow, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
+ * 2. doPost fns: add  callNow: callNow, callBook: callBook, callLog: callLog, saveCallSummary: saveCallSummary, callSummaries: callSummaries, editCallSummary: editCallSummary, decideCallSummary: decideCallSummary
  * 3. quoHook_: right after the line that puts CALL_STATE in the cache, add
  *      try { callNote_(ev, map[type]); } catch (err2) {}
  * 4. quoHook_: answer with HtmlService.createHtmlOutput('ok') instead of ContentService.createTextOutput('ok'). ContentService
@@ -43,7 +43,7 @@ function leadsByPhone_(sh, phone) {
   if (want.length < 10 || n < 1) return out;
   var a = sh.getRange(2, col_('Agent Phone'), n, 1).getValues(), b = sh.getRange(2, col_('Extra Phones'), n, 1).getValues();
   for (var i = 0; i < n && out.length < 12; i++) {
-    var has = (a[i][0] + ',' + b[i][0]).split(/[,;\/]| or /).some(function (p) { return p.replace(/\s*(?:ext|x)\.?\s*\d+\s*$/i, '').replace(/\D/g, '').slice(-10) === want; });
+    var has = phonesIn_(a[i][0] + ',' + b[i][0]).indexOf(want) >= 0;
     if (!has) continue;
     var v = function (c) { return String(sh.getRange(i + 2, col_(c)).getValue() || ''); };
     if (['Dead', 'Closed'].indexOf(v('Status')) >= 0) continue;
@@ -51,6 +51,24 @@ function leadsByPhone_(sh, phone) {
   }
   return out;
 }
+/** Read only. Every number on an open lead with its homes, so the recorder knows at once who a call is with: {'3305550142': [{id, address, city, state, name}]}. */
+function callBook(k) {
+  checkKey_(k);
+  var sh = getSpreadsheet_(false).getSheetByName('Leads'), n = sh.getLastRow() - 1, out = {};
+  if (n < 1) return out;
+  var c = {}; ['Agent Phone', 'Extra Phones', 'Status', 'Address', 'City', 'State', 'Agent Name'].forEach(function (x) { c[x] = sh.getRange(2, col_(x), n, 1).getValues(); });
+  var ids = sh.getRange(2, 1, n, 1).getValues();
+  for (var i = 0; i < n; i++) {
+    if (['Dead', 'Closed'].indexOf(String(c.Status[i][0])) >= 0) continue;
+    phonesIn_(c['Agent Phone'][i][0] + ',' + c['Extra Phones'][i][0]).forEach(function (p, j, all) {
+      if (p.length !== 10 || all.indexOf(p) !== j) return;
+      var l = out[p] = out[p] || [];
+      if (l.length < 12) l.push({ id: normId_(ids[i][0]), address: String(c.Address[i][0] || ''), city: String(c.City[i][0] || ''), state: String(c.State[i][0] || ''), name: String(c['Agent Name'][i][0] || '') });
+    });
+  }
+  return out;
+}
+function phonesIn_(t) { return String(t).split(/[,;\/]| or /).map(function (p) { return p.replace(/\s*(?:ext|x)\.?\s*\d+\s*$/i, '').replace(/\D/g, '').slice(-10); }); }
 /** Read only. The Quo call going on now, or the last one. leads is null while they are being looked up. */
 function callNow(k) {
   checkKey_(k);

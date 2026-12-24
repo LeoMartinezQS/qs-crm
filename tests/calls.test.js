@@ -32,6 +32,8 @@ tabs = { Leads: sheet('Leads', [COLS, ['101', '123 Sample Ave', 'Akron', 'OH', '
 var ev = function (id, p) { return { data: { resource: { id: id, direction: 'outgoing' }, context: { participants: { external: [p || '+13305550142'] } } } }; };
 box.callNote_(ev('AC1'), 'ringing'); var n = box.callNow('good');
 assert.strictEqual(n.state, 'ringing'); assert.deepStrictEqual(JSON.parse(JSON.stringify(n.leads.map(function (l) { return l.id; }))), ['101', '102'], 'every open lead with this number');
+assert.deepStrictEqual(JSON.parse(JSON.stringify(box.callBook('good'))), { 3305550142: [{ id: '101', address: '123 Sample Ave', city: 'Akron', state: 'OH', name: 'Pat' }, { id: '102', address: '9 Elm St', city: 'Akron', state: 'OH', name: 'Pat' }], 2165550100: [{ id: '102', address: '9 Elm St', city: 'Akron', state: 'OH', name: 'Pat' }] }, 'the phone book has open leads only');
+assert.throws(function () { box.callBook('bad'); }, /Access denied/);
 var at = n.at; box.callNote_(ev('AC1'), 'live'); assert.strictEqual(box.callNow('good').state, 'live'); assert.strictEqual(box.callNow('good').at, at);
 box.callNote_(ev('AC0'), 'ended'); assert.strictEqual(box.callNow('good').id, 'AC1', 'an older call ending hides nothing');
 box.callNote_(ev('AC1'), 'ended'); box.callNote_(ev('AC1'), 'live'); assert.strictEqual(box.callNow('good').state, 'ended', 'wrong order is ignored');

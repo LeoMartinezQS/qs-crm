@@ -27,6 +27,9 @@ public sealed class Crm(Func<(string Api, string Key)> link)
     /// <summary>The Quo call that is going on now, or the last one.</summary>
     public async Task<CrmCall?> Now() => Read(await Call("callNow"));
 
+    /// <summary>Every number on an open lead, ten digits, with its homes.</summary>
+    public async Task<Dictionary<string, List<Lead>>> Book() => (await Call("callBook"))?.Deserialize<Dictionary<string, List<Lead>>>(Json.Options) ?? new();
+
     /// <summary>Quo's own list of calls since then.</summary>
     public async Task<List<QuoCall>> Log(DateTimeOffset since) => (await Call("callLog", since.ToUnixTimeMilliseconds()))?.Deserialize<List<QuoCall>>(Json.Options) ?? new();
 
