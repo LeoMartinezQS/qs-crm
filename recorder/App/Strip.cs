@@ -149,7 +149,7 @@ sealed class Strip : Form
         var c = Colors(x, y, wide, high);
         using var p = new GraphicsPath();
         p.AddString(text, f.FontFamily, (int)f.Style, f.SizeInPoints * g.DpiY / 72, new PointF(x, y + (high - f.GetHeight(g)) / 2), StringFormat.GenericTypographic);
-        using var edge = new Pen(c.Edge, Edge) { LineJoin = LineJoin.Round };
+        using var edge = new Pen(c.Edge, U(6)) { LineJoin = LineJoin.Round };
         g.DrawPath(edge, p);
         using var b = new SolidBrush(kind switch { 1 => c.You, 2 => c.Them, _ => c.Text });
         g.FillPath(b, p);
