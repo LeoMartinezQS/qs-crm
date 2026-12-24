@@ -13,6 +13,7 @@ import collections
 import json
 import os
 import re
+import threading
 import time
 import traceback
 import urllib.parse
@@ -28,6 +29,10 @@ BLOCK = re.compile(r"\n(For sale[^\n]*|New construction[^\n]*|Coming soon[^\n]*|
                    r"([^\n]*\bbd\b[^\n]*)\n\s*([^\n]+, [A-Z]{2})\b[^\n]*\n(.*?)View (?:this listing|home details) -\s*\n(\S+)", re.S)
 TYPES = {"singleFamily": "single_family", "townhome": "townhomes", "multiFamily": "multi_family", "condo": "condos",
          "apartment": "apartment", "manufactured": "mobile", "land": "land"}
+
+
+def note(**fields):
+    json.dump({**fields, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}, open(f"{DIR}/status.json", "w"))
 
 
 def parse(message):
@@ -125,7 +130,7 @@ def county(home):
     return ""
 
 
-def run(budget=165):
+def run():
     if not ACCOUNT:
         raise RuntimeError("set TX_ACCOUNT first")
     start, today = time.time(), datetime.now(timezone.utc).date()
@@ -153,17 +158,18 @@ def run(budget=165):
     for h in watch.values():
         cities[h["city"]].append(h["price"])
     live = {}
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(12) as pool:
         for city, prices in cities.items():
+            note(done=False, step=f"for sale now: {city}", seconds=round(time.time() - start))
             live.update(everything(pool, city, int(min(prices) * .75), int(max(prices) * 1.1)))
+        note(done=False, step="counties", seconds=round(time.time() - start))
         mine = [(z, watch[z], live[z]) for z in watch if z in live]
         for (z, h, home), name in zip([x for x in mine if not x[1].get("county")], pool.map(lambda x: county(x[2]), [x for x in mine if not x[1].get("county")])):
             h["county"] = name
         json.dump(state, open(path, "w"))
         todo = [x for x in mine if not x[1].get("listed")]
         for i in range(0, len(todo), 16):
-            if time.time() - start > budget - 25:
-                break
+            note(done=False, step=f"days listed, {i} of {len(todo)}")
             part = todo[i:i + 16]
             for (z, h, home), n in zip(part, pool.map(lambda x: days_listed(x[1]["city"], x[2]), part)):
                 if n is not None:
@@ -184,8 +190,18 @@ def run(budget=165):
     return summary
 
 
-if "run_composio_tool" in globals():
+def background():
+    """A workbench call is cut off after a minute, so the work runs on its own and status.json says how it went."""
     try:
-        output = json.dumps(run())
+        note(done=True, summary=run())
     except Exception:
-        output = traceback.format_exc()[-1500:]
+        note(done=True, error=traceback.format_exc()[-1500:])
+
+
+if "run_composio_tool" in globals():
+    os.makedirs(DIR, exist_ok=True)
+    if os.path.exists(f"{DIR}/out.json"):
+        os.remove(f"{DIR}/out.json")
+    note(done=False, step="started")
+    threading.Thread(target=background, daemon=True).start()
+    output = "started, read /mnt/files/tx/status.json until done is true"
