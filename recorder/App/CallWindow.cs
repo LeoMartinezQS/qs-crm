@@ -19,7 +19,7 @@ sealed class CallWindow : Form
     readonly ComboBox address = new() { DropDownStyle = ComboBoxStyle.DropDown, Font = Text9, FlatStyle = FlatStyle.Flat, BackColor = Raised, ForeColor = White };
     readonly Button stop, yes, no, open, small;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 40 };
-    bool filling, folded, saved;
+    bool filling, saved, folded = !Config.S.Details;
     nint attached;
     int beat, version = -1, sentences = -1;
     string call = "";
@@ -49,7 +49,7 @@ sealed class CallWindow : Form
         yes = Press("They said yes", engine.Agreed);
         no = Press("They said no", engine.Refused);
         open = Press("Open in CRM", () => { hideAt = DateTime.MinValue; openCrm(); });
-        small = Press("Hide captions", () => { folded = !folded; small!.Text = folded ? "Show captions" : "Hide captions"; });
+        small = Press(folded ? "Seller facts" : "Make small", () => { folded = !folded; small!.Text = folded ? "Seller facts" : "Make small"; Config.S.Details = !folded; Config.Save(); });
         Controls.AddRange([status, small, you, them, warning, why, yes, address, captions, seller, no, stop, open]);
         address.TextChanged += (_, _) => { if (!filling) engine.SetAddress(address.Text.Trim()); };
         engine.Saved += (_, s) => { if (IsHandleCreated) BeginInvoke(() => Done(s)); };
@@ -140,12 +140,13 @@ sealed class CallWindow : Form
         small.Visible = on;
         small.Bounds = new Rectangle(box.Width - pad - bw, y - U(1), bw, U(24));
         y += line + U(6);
-        Set(you, on, U(34), U(2));
-        Set(them, on, U(34), U(6));
+        /* The waves are above the taskbar. Here only when that is switched off. */
+        Set(you, on && !Config.S.Strip, U(34), U(2));
+        Set(them, on && !Config.S.Strip, U(34), U(6));
         Set(warning, on && warning.Text != "", High(warning), U(4));
         Set(why, on && why.Text != "", High(why), U(4));
         Set(yes, on && v.OnlyYou, U(28), U(6));
-        Set(address, on && full && (v.Leads.Count != 1), address.PreferredHeight, U(6));
+        Set(address, on && full && v.Leads.Count != 1, address.PreferredHeight, U(6));
         var foot = (on && v.Agreed ? U(34) : 0) + (v.ByButton && on ? U(34) : 0) + U(8);
         var left = Math.Min(box.Height, U(640)) - y - foot;
         var facts = full && seller.Count > 0 ? Math.Min(seller.Need(w), Math.Max(U(90), left * 45 / 100)) : 0;

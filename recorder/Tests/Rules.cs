@@ -386,6 +386,7 @@ static class Rules
         string[] dana = ["Y: Would you think about selling it?", "S: Maybe. I would want at least a hundred and twenty five thousand for it.", "Y: Does it need any work?", "S: The kitchen is old.", "Y: When would you like to sell?", "S: Not before summer. Call me back in May."];
         T.Eq((R("maybe", "The kitchen is old.", dana).Outcome, R("maybe", "The kitchen is old.", dana).Level), ("Qualified Lead", "Medium"), "a price, a time to sell and the condition make a qualified lead");
         T.Eq(R("no", "The kitchen is old.", dana).Outcome, "Not Interested", "but not when they refused");
+        T.Eq((Contrast.Light(255, 255, 255, false), Contrast.Light(16, 16, 24, true), Contrast.Light(120, 120, 120, true), Contrast.Light(120, 120, 120, false)), (true, false, true, false), "dark letters on light, light on dark, no flicker on grey");
         foreach (var (label, yes) in new[] { ("Call (330) 555-0142 (330) 555-0142", true), ("Call 1104 Sample Ave (330) 555-0142", true), ("Call 6716 3rd Ave S +1 330-555-0142", true), ("Call 3305550142", true), ("Call", false), ("Call 1104 Sample Ave", false), ("Call 3305 Sample Ave (330) 555-0199", false), ("Call (330) 555-0142 (330) 555-0199", false), ("Call back (330) 555-01425", false), ("End call (330) 555-0142", false) })
             T.Eq(Consent.IsCallButton(label, "3305550142"), yes, "button \"" + label + "\"");
         var many = Enumerable.Range(0, 50).SelectMany(n => Speech.Call.Select((x, i) => new Line { T = n * 100 + i, Who = x.Who, Text = x.Text })).ToList();

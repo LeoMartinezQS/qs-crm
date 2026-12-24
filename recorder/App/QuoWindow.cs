@@ -43,7 +43,7 @@ sealed class QuoWindow : IDisposable
                     if (frame != frameThen) { if (frame.Size != frameThen.Size) seen = Rectangle.Empty; else if (!seen.IsEmpty) seen.Offset(frame.X - frameThen.X, frame.Y - frameThen.Y); frameThen = frame; }
                     /* The first look into Quo can take a second. The window is known already. */
                     Now = new Spot(w, frame, seen);
-                    if (card == null && DateTime.UtcNow > lookAt) { card = Card(w); lookAt = DateTime.UtcNow.AddSeconds(1.5); }
+                    if (card == null && DateTime.UtcNow > lookAt) { card = Card(); lookAt = DateTime.UtcNow.AddSeconds(1.5); }
                     if (card != null)
                         try
                         {
@@ -62,31 +62,48 @@ sealed class QuoWindow : IDisposable
 
     static string[] Names => Config.S.Apps.FirstOrDefault(a => a.Name == "Quo")?.Exe.ToArray() ?? ["Quo"];
 
-    /// <summary>The big window of the Quo program.</summary>
-    public static nint Find()
+    /// <summary>
+    /// All windows of the Quo program that are on, its big one first. Quo keeps the call card in a second window, see-through
+    /// and without a frame, that lies over everything. Which of the two Windows calls the main one changes from moment to moment.
+    /// </summary>
+    static List<nint> All()
     {
-        foreach (var n in Names)
-            foreach (var p in Process.GetProcessesByName(n))
-                using (p) if (p.MainWindowHandle != 0 && IsWindowVisible(p.MainWindowHandle)) return p.MainWindowHandle;
-        return 0;
+        var ids = new HashSet<uint>();
+        foreach (var n in Names) foreach (var p in Process.GetProcessesByName(n)) using (p) ids.Add((uint)p.Id);
+        var found = new List<(nint W, bool Framed, long Size)>();
+        if (ids.Count > 0)
+            EnumWindows((w, _) =>
+            {
+                GetWindowThreadProcessId(w, out var id);
+                if (!ids.Contains(id) || !IsWindowVisible(w) || !GetWindowRect(w, out var r)) return true;
+                /* A minimized window is tiny, and still the one that is looked for. */
+                var size = (long)(r.R - r.L) * (r.B - r.T);
+                if (size > 10000 || IsIconic(w)) found.Add((w, (GetWindowLong(w, -16) & 0x40000) != 0, size));
+                return true;
+            }, 0);
+        return found.OrderByDescending(f => f.Framed).ThenByDescending(f => f.Size).Select(f => f.W).ToList();
     }
+
+    /// <summary>The big window of the Quo program.</summary>
+    public static nint Find() => All().FirstOrDefault();
 
     static readonly Condition End = new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new OrCondition(new PropertyCondition(AutomationElement.NameProperty, "End call"), new PropertyCondition(AutomationElement.NameProperty, "Hang up")));
 
     /// <summary>The box in Quo that has the End call button. Null when no call is on screen.</summary>
-    static AutomationElement? Card(nint w)
+    static AutomationElement? Card()
     {
-        var top = AutomationElement.FromHandle(w);
-        var e = top.FindFirst(TreeScope.Descendants, End);
-        for (; e != null; e = TreeWalker.ControlViewWalker.GetParent(e))
-        {
-            if (Automation.Compare(e, top)) return null;
-            if (e.Current.ControlType == ControlType.Window) return e;
-        }
+        foreach (var w in All())
+            try
+            {
+                var top = AutomationElement.FromHandle(w);
+                for (var e = top.FindFirst(TreeScope.Descendants, End); e != null && !Automation.Compare(e, top); e = TreeWalker.ControlViewWalker.GetParent(e))
+                    if (e.Current.ControlType == ControlType.Window) return e;
+            }
+            catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { }
         return null;
     }
 
-    public static bool InCall() { var w = Find(); return w != 0 && AutomationElement.FromHandle(w).FindFirst(TreeScope.Descendants, End) != null; }
+    static bool InCall() => All().Any(w => AutomationElement.FromHandle(w).FindFirst(TreeScope.Descendants, End) != null);
 
     /// <summary>
     /// Calls a number with one click. Quo's own link fills in the number, and Quo then waits for its Call button
@@ -97,20 +114,20 @@ sealed class QuoWindow : IDisposable
     {
         var ten = Consent.Digits(phone);
         if (ten.Length != 10) return "That is not a full US phone number.";
-        if (InCall()) return "Quo is already on a call.";
+        try { if (InCall()) return "Quo is already on a call."; }
+        catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { }
         try { Process.Start(new ProcessStartInfo($"openphone://dial?number=%2B1{ten}&action=call") { UseShellExecute = true })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception) { return "Quo is not installed on this computer."; }
         var pressed = false;
         for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 15; Thread.Sleep(120))
         {
-            var w = Find();
-            if (w == 0) continue;
             try
             {
-                var top = AutomationElement.FromHandle(w);
-                if (top.FindFirst(TreeScope.Descendants, End) != null) return "";
+                var w = Find();
+                if (w == 0) continue;
+                if (InCall()) return "";
                 if (pressed) continue;
-                foreach (AutomationElement b in top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
+                foreach (AutomationElement b in AutomationElement.FromHandle(w).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
                 {
                     if (!Consent.IsCallButton(b.Current.Name, ten) || !b.Current.IsEnabled || !b.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) continue;
                     pressed = true;
@@ -132,6 +149,10 @@ sealed class QuoWindow : IDisposable
     public void Dispose() { quit.Cancel(); on.Set(); }
 
     struct Rect { public int L, T, R, B; }
+    delegate bool Each(nint w, nint x);
+    [DllImport("user32")] static extern bool EnumWindows(Each each, nint x);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint w, out uint id);
+    [DllImport("user32")] static extern int GetWindowLong(nint w, int what);
     [DllImport("user32")] static extern bool IsIconic(nint w);
     [DllImport("user32")] static extern bool IsWindowVisible(nint w);
     [DllImport("user32")] static extern bool GetWindowRect(nint w, out Rect r);

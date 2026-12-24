@@ -11,6 +11,15 @@ namespace QuickSell.Recorder.Tests;
 /// </summary>
 static class OnWindows
 {
+    [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint FindWindow(string? kind, string title);
+    [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string? kind, string title);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool IsWindowVisible(nint w);
+    [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(nint w, int what);
+
+    struct Box { public int L, T, R, B; }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool GetWindowRect(nint w, out Box b);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern int GetSystemMetrics(int what);
+
     public static async Task<int> Run(string app, string quo, string voices, string pictures, string installer)
     {
         var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qs-recorder-test")).FullName;
@@ -133,7 +142,20 @@ static class OnWindows
             {
                 await Task.Delay(9000);
                 Picture("captions-early");
-                await Task.Delay(13000);
+                T.Is(GetWindowRect(FindWindowEx(FindWindow(null, "OpenPhone"), 0, null, "Call in progress"), out var card) & GetWindowRect(FindWindow(null, "Call captions"), out var panel), "the call card and the panel are there");
+                T.Is(Math.Abs(panel.R - card.L) < 20 && Math.Abs(panel.T - card.T) < 20, $"the panel went along when the call card was moved ({panel.R},{panel.T} at {card.L},{card.T})");
+                using (Go(quo, "page", "8"))
+                {
+                    await Task.Delay(5000);
+                    var strip = FindWindow(null, "Call captions above the taskbar");
+                    T.Is(strip != 0 && IsWindowVisible(strip) && (GetWindowLong(strip, -20) & 0x28) == 0x28, "the captions stay on top of another program, and the mouse goes through them");
+                    GetWindowRect(strip, out var at);
+                    var screen = GetSystemMetrics(1);
+                    T.Is(at.B > screen / 2 && at.B - at.T is var high && high > 40 && high <= screen * 0.12, $"it is small and low: {at.B - at.T} of {screen} points");
+                    T.Is(!Busy.Wait(() => File.ReadAllText(Path.Combine(home, "log.txt"))).Contains("above the taskbar"), "they are drawn, and hidden on a shared screen");
+                    Busy.Wait(() => File.Copy(Path.Combine(home, "strip.png"), Path.Combine(pictures, "strip.png"), true));
+                }
+                await Task.Delay(8000);
                 var live = await http!.GetFromJsonAsync<JsonNode>("live");
                 Console.WriteLine(live!.ToJsonString());
                 var said = string.Join(" ", live["lines"]!.AsArray().Where(l => l!["who"]!.ToString() == "them").Select(l => l!["text"]!.ToString()));

@@ -179,7 +179,8 @@ sealed class Recording : IDisposable
     public float[] YouWave(int n) => you.Wave(n);
     public float[] ThemWave(int n) => them.Wave(n);
     /// <summary>What is being said, while it is said. Null when the model for it is not there yet.</summary>
-    public Live? Live { get; }
+    public Live? Live { get; private set; }
+    DateTime liveAt;
 
     Recording(Store store, string id, uint pid, string deviceId)
     {
@@ -190,13 +191,17 @@ sealed class Recording : IDisposable
         wholePc = () => new Side(store.Them(id), "the other person", zero, Side.WholePc, both);
         WholePc = pid == 0;
         them = WholePc ? wholePc() : new Side(store.Them(id), "the other person", zero, () => Side.App(pid), false);
-        if (!Setup.HasLive(Config.Models)) return;
-        Live = new Live(Setup.Live(Config.Models), () => Seconds);
-        /* Without a headset your microphone hears them too. Their words must not show up as yours. */
-        you.Hear = (pcm, end) => Live.Feed("you", !headset && them!.Loud ? new short[pcm.Length] : pcm, end);
     }
 
-    void Listen() => them.Hear = Live == null ? null : (pcm, end) => Live.Feed("them", pcm, end);
+    /// <summary>Starts the live captions. When their model is still downloading, that is as soon as it is there, also in the middle of a call.</summary>
+    void Listen()
+    {
+        if (Live != null || !Setup.HasLive(Config.Models)) return;
+        var live = Live = new Live(Setup.Live(Config.Models), () => Seconds);
+        /* Without a headset your microphone hears them too. Their words must not show up as yours. */
+        you.Hear = (pcm, end) => live.Feed("you", !headset && them.Loud ? new short[pcm.Length] : pcm, end);
+        them.Hear = (pcm, end) => live.Feed("them", pcm, end);
+    }
 
     /// <param name="pid">The calling app. 0 = no app known, so the sound of the whole computer is used.</param>
     public static async Task<Recording> Start(Store store, string id, uint pid, string deviceId)
@@ -234,6 +239,7 @@ sealed class Recording : IDisposable
     {
         var moved = !string.IsNullOrEmpty(deviceId) && deviceId != mic;
         if (moved) { mic = deviceId!; youRetry = default; Log.Write("The call moved to another microphone. Following it"); }
+        if (Live == null && DateTime.UtcNow > liveAt) { liveAt = DateTime.UtcNow.AddSeconds(2); Listen(); }
         if ((!both || Live != null) && (moved || DateTime.UtcNow > headsetAt)) { headset = Side.Headset(mic); headsetAt = DateTime.UtcNow.AddSeconds(2); }
         if ((you.Broken || moved) && DateTime.UtcNow > youRetry) youRetry = await Again(you, "Your microphone stopped. Trying to open it again.");
         if (them.Broken && DateTime.UtcNow > themRetry) themRetry = await Again(them, "The other person's sound stopped. Trying to open it again.");
