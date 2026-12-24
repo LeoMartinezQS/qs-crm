@@ -46,7 +46,7 @@ static class OnWindows
                 await Task.Delay(300);
                 var f = Path.Combine(home, "settings.json");
                 if (!File.Exists(f)) continue;
-                var s = JsonNode.Parse(File.ReadAllText(f))!;
+                var s = JsonNode.Parse(Busy.Wait(() => File.ReadAllText(f)))!;
                 http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{s["port"]}/"), Timeout = TimeSpan.FromSeconds(20) };
                 http.DefaultRequestHeaders.Add("X-Token", s["token"]!.ToString());
                 http.DefaultRequestHeaders.Add("Origin", "https://leomartinezqs.github.io");

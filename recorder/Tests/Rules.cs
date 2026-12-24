@@ -339,6 +339,12 @@ static class Rules
         T.Eq(Day("Call me back in May.").Item1, new DateOnly(2027, 5, 3), "back in May"); T.Eq(Day("Can you call me tomorrow?").Item1, new DateOnly(2026, 12, 25), "tomorrow"); T.Eq(Day("Try me again on Tuesday.").Item1, new DateOnly(2026, 12, 29), "Tuesday"); T.Eq(Day("The tenant moves out in January.").Item1, null, "a month that is not about calling");
         List<Line> a = [new() { T = 1, End = 4, Who = "them", Text = "The furnace is not working at the moment" }], b = [new() { T = 1, End = 4, Who = "them", Text = "Let her in his nut working it the mermaid" }];
         Summarizer.MarkUnsure(a, a.Select(x => x.Copy()).ToList()); T.Eq(a[0].Unsure, false, "heard the same twice"); Summarizer.MarkUnsure(a, b); T.Eq(a[0].Unsure, true, "heard differently: marked as unsure");
+        var held = Path.GetTempFileName();
+        File.WriteAllText(held, "kept");
+        var hold = new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        _ = Task.Run(async () => { await Task.Delay(400); hold.Dispose(); });
+        T.Eq(Busy.Wait(() => File.ReadAllText(held)), "kept", "a file another program holds for a moment is read a little later");
+        File.Delete(held);
         T.Is(Seller.Read(L("S: It is not vacant.", "S: I don't have to sell.")).All(x => x.Value is not ("Vacant" or "High")), "a no stays a no");
     }
 }

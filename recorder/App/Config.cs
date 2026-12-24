@@ -61,8 +61,8 @@ public static class Config
     public static void Load()
     {
         Directory.CreateDirectory(Folder);
-        try { if (File.Exists(file)) S = Json.From<Settings>(File.ReadAllText(file)) ?? new(); }
-        catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { Log.Error("The settings could not be read, so the normal ones are used", e); }
+        try { if (File.Exists(file)) S = Json.From<Settings>(Busy.Wait(() => File.ReadAllText(file))) ?? new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Log.Error("The settings could not be read, so the normal ones are used", e); }
         if (S.LockedKey != "")
         {
             try { key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(S.LockedKey), null, DataProtectionScope.CurrentUser)); }
@@ -76,7 +76,7 @@ public static class Config
         lock (gate)
         {
             File.WriteAllText(file + ".new", Json.To(S));
-            File.Move(file + ".new", file, true);
+            Busy.Wait(() => File.Move(file + ".new", file, true));
         }
     }
 

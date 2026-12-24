@@ -67,7 +67,7 @@ public sealed class Store
     {
         var f = Path.Combine(Folder, c.Id, "call.json");
         File.WriteAllText(f + ".new", Json.To(c));
-        File.Move(f + ".new", f, true);
+        Busy.Wait(() => File.Move(f + ".new", f, true));
     }
 
     /// <summary>Text of a call as it is right now, safe to send while other threads change it.</summary>
