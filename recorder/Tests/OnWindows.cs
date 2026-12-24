@@ -1,3 +1,4 @@
+#pragma warning disable CA1416 // this file only runs on Windows
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -111,6 +112,35 @@ static class OnWindows
                 T.Eq(c["address"]!.ToString(), "123 Sample Ave", "the lead from the CRM is on it");
                 var a = await http!.GetAsync($"calls/{id}/audio");
                 T.Is(a.IsSuccessStatusCode && a.Content.Headers.ContentLength > length * 60000, "the recording plays");
+            }
+
+            Console.WriteLine("\nCall agent in the CRM: one click, captions under the call card");
+            using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\openphone"))
+            {
+                k.SetValue("URL Protocol", "");
+                using var c = k.CreateSubKey(@"shell\open\command");
+                c.SetValue("", $"\"{quo}\" link \"{them}\" {length + 1:0} \"%1\"");
+            }
+            T.Is(await Until(s => (bool)s["captions"]!, 90), "the model for live captions is there");
+            Task<HttpResponseMessage> Dial(string phone) => http!.PostAsync("dial", new StringContent(Json.To(new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state = "OH", name = "Pat Example" })));
+            T.Eq((await Dial("555-0142")).StatusCode, System.Net.HttpStatusCode.BadRequest, "half a number is not called");
+            var clicked = Stopwatch.StartNew();
+            T.Is((await Dial("(330) 555-0142")).IsSuccessStatusCode, "the call button is accepted");
+            T.Eq((await Dial("(330) 555-0142")).StatusCode, System.Net.HttpStatusCode.Conflict, "a double click makes one call");
+            T.Is(await Until(s => s["phase"]!.ToString() == "recording" && !(bool)s["onlyYou"]!, 20), $"Quo calls by itself and both sides are recorded ({clicked.Elapsed.TotalSeconds:0.0} s)");
+            T.Is(!File.Exists(Path.Combine(Path.GetDirectoryName(quo)!, "wrong.txt")), "no other call button was pressed");
+            using (var me = Go(other, "play", you, length.ToString("0")))
+            {
+                await Task.Delay(9000);
+                Picture("captions-early");
+                await Task.Delay(13000);
+                var live = await http!.GetFromJsonAsync<JsonNode>("live");
+                Console.WriteLine(live!.ToJsonString());
+                var said = string.Join(" ", live["lines"]!.AsArray().Where(l => l!["who"]!.ToString() == "them").Select(l => l!["text"]!.ToString()));
+                T.Is(said.Contains("January"), "their words show during the call");
+                T.Is(live["seller"]!.AsArray().Any(f => f!["name"]!.ToString() == "Roof"), "the roof is picked up during the call");
+                Picture("captions");
+                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "it ends with the call");
             }
 
             Console.WriteLine("\nA muted call");

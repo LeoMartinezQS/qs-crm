@@ -28,6 +28,12 @@ sealed class Engine : Api.IHost, IDisposable
     /// <summary>What the small window shows.</summary>
     public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, bool OnlyYou, bool ByButton, bool Agreed, double Seconds, float You, float Them, string Warning, string Id);
     public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, false, false, false, 0, 0, 0, "", "");
+    public Live? Live => rec?.Live;
+    public float[] YouWave(int n) => rec?.YouWave(n) ?? new float[n];
+    public float[] ThemWave(int n) => rec?.ThemWave(n) ?? new float[n];
+    volatile string liveText = "Captions start with the next call. The small speech model is still being downloaded.";
+    /// <summary>Why there are no captions.</summary>
+    public string LiveText => liveText;
     /// <summary>The id and length of a call that was just saved.</summary>
     public event Action<string, double>? Saved;
     /// <summary>Something the person should read, not an error.</summary>
@@ -55,6 +61,7 @@ sealed class Engine : Api.IHost, IDisposable
         _ = Task.Run(WatchSummaries);
         _ = Task.Run(KeepLog);
         _ = Task.Run(WatchUpdates);
+        _ = Task.Run(GetLive);
         thread.Start();
     }
 
@@ -159,6 +166,7 @@ sealed class Engine : Api.IHost, IDisposable
         if (id == "") return;
         var seconds = r?.Seconds ?? (DateTimeOffset.Now - session.StartedAt).TotalSeconds;
         r?.Dispose();
+        if (r?.Live is { } live) try { File.WriteAllText(Store.PathOf(id, "live.json"), Json.To(live.Lines())); } catch (IOException e) { Log.Write("The live captions were not kept: " + e.Message); }
         var mine = Config.S.MyNumbers.Select(Consent.Digits).ToHashSet();
         var phone = mine.Contains(Consent.Digits(session.Phone)) ? "" : session.Phone;
         var c = Store.Update(id, x =>
@@ -184,6 +192,50 @@ sealed class Engine : Api.IHost, IDisposable
         Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}");
         Pipeline.Add(c.Id);
         Saved?.Invoke(c.Id, c.Seconds);
+    }
+
+    /// <summary>The small model for live captions, about 57 MB, once.</summary>
+    async Task GetLive()
+    {
+        while (!quit.IsCancellationRequested && !Setup.HasLive(Config.Models))
+            try { await Setup.GetLive(Config.Models, _ => { }, quit.Token); }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                Log.Write("The model for live captions could not be downloaded, trying again in 5 minutes: " + e.Message);
+                try { await Task.Delay(TimeSpan.FromMinutes(5), quit.Token); } catch (OperationCanceledException) { return; }
+            }
+    }
+
+    public object Captions()
+    {
+        var lines = Live?.Lines() ?? [];
+        return new { lines, seller = Seller.Read(lines) };
+    }
+
+    int dialing;
+    /// <summary>What the call button did: "" (nothing yet), "dialing", "calling" or what went wrong.</summary>
+    volatile string dial = "";
+
+    /// <summary>Call agent was pressed in the CRM. One press is one call.</summary>
+    public string Dial(string phone, Lead lead)
+    {
+        if (Now.Phase == Phase.Recording) return "You are already on a call.";
+        if (Interlocked.Exchange(ref dialing, 1) == 1) return "Quo is already calling.";
+        dial = "dialing";
+        Expect(phone, lead);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var wrong = QuoWindow.Dial(phone);
+                dial = wrong == "" ? "calling" : wrong;
+                Log.Write(wrong == "" ? "Called from the CRM" : "Call from the CRM: " + wrong);
+            }
+            catch (Exception e) { dial = "Quo could not be opened. Call from Quo itself."; Log.Error("Quo could not be told to call", e); }
+            finally { await Task.Delay(3000); dialing = 0; }
+        });
+        return "";
     }
 
     /// <summary>While a call is open, asks the CRM who it is with.</summary>
@@ -371,7 +423,7 @@ sealed class Engine : Api.IHost, IDisposable
     public object Status() => new
     {
         app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
-        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText,
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText, dial, canDial = true, captions = Setup.HasLive(Config.Models),
     };
 
     public void Dispose()

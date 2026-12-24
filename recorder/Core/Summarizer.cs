@@ -52,7 +52,7 @@ public sealed partial class Summarizer(string model, string server = "http://127
         """;
 
     /// <summary>Only your side was recorded.</summary>
-    static bool Alone(List<Line> lines) => lines.TrueForAll(l => l.Who == "you");
+    internal static bool Alone(List<Line> lines) => lines.TrueForAll(l => l.Who == "you");
 
     static JsonNode Schema()
     {
@@ -119,22 +119,24 @@ public sealed partial class Summarizer(string model, string server = "http://127
     }
 
     /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
-    public async Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default)
+    public Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default) => Chat<Raw>(Alone(lines) ? OneSide : Rules, Schema(), lines, known, stop);
+
+    async Task<R> Chat<R>(string rules, JsonNode schema, List<Line> lines, string known, CancellationToken stop)
     {
         var script = (known == "" ? "" : known + "\n\n") + Script(lines);
         /* About 4 letters a token, plus room for the rules and the answer. */
         var ctx = Math.Clamp((script.Length / 3 + 2500) / 2048 * 2048 + 2048, 4096, 32768);
         var body = new
         {
-            model, stream = false, think = false, format = Schema(), keep_alive = "2m",
+            model, stream = false, think = false, format = schema, keep_alive = "2m",
             options = new { temperature = 0, num_ctx = ctx, num_predict = 900, seed = 1 },
-            messages = new[] { new { role = "system", content = Alone(lines) ? OneSide : Rules }, new { role = "user", content = "Transcript:\n" + script } },
+            messages = new[] { new { role = "system", content = rules }, new { role = "user", content = "Transcript:\n" + script } },
         };
         using var res = await Http.PostAsJsonAsync(server + "/api/chat", body, stop);
         var text = await res.Content.ReadAsStringAsync(stop);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException("Ollama said: " + text[..Math.Min(200, text.Length)]);
         var answer = JsonNode.Parse(text)?["message"]?["content"]?.ToString() ?? "";
-        return Json.From<Raw>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
+        return Json.From<R>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
     }
 
     /// <summary>A call with nothing to sum up (a recorded message, small talk) says so. No blank summary goes to the CRM.</summary>

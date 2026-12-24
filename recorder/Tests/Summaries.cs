@@ -15,6 +15,12 @@ static class Summaries
             var raw = await s.Ask(c.Lines, Summarizer.Known(c));
             Summarizer.Apply(c, raw);
             Console.WriteLine($"\n--- {what} ({clock.Elapsed.TotalSeconds:0} s)\nraw: {Json.To(raw)}\nkept: name={c.Name} who={c.Who} address={c.Address} city={c.City} label={c.Label}\nmain: {c.Main}\nsummary: {c.Summary}\nnext: {c.Next}\nfacts: {string.Join("; ", c.Facts.Select(f => $"{f.Text} @{f.T}"))}");
+            if (c.Lines.Any(l => l.Who == "them"))
+            {
+                clock.Restart();
+                c.Report = Summarizer.Build(c, await s.AskReport(c.Lines, Summarizer.Known(c)), new DateOnly(2026, 12, 24));
+                Console.WriteLine($"report ({clock.Elapsed.TotalSeconds:0} s)\n" + string.Join("\n", c.Report.Parts().Select(p => $"  {p.Name}: {p.Text}")));
+            }
             return c;
         }
         var a = await Do("agent, wants an offer", Speech.Call, "agent", "Pat Example");
@@ -27,6 +33,11 @@ static class Summaries
         var o = await Do("owner, price in words", [("you", "Hi, are you the owner of 45 Maple Drive in Akron?"), ("them", "Yes, I own it. My name is Dana."), ("you", "Would you think about selling it?"), ("them", "Maybe. I would want at least a hundred and twenty five thousand for it. I still owe about forty thousand to the bank."), ("you", "Does it need any work?"), ("them", "The kitchen is old, and the basement gets wet when it rains."), ("you", "When would you like to sell?"), ("them", "Not before summer. Call me back in May."), ("you", "I will. Thanks, Dana.")]);
         T.Eq((o.Name, o.Who), ("Dana", "seller"), "owner"); T.Is(o.Address.Contains("45 Maple"), "address said on the call"); T.Is(o.Next.Contains("May"), "next step"); T.Eq(o.Label, "followup", "follow up");
         T.Is((o.Main + ". " + o.Summary + ". " + string.Join(". ", o.Facts.Select(f => f.Text))).Split('.').Where(x => x.Contains("before summer", StringComparison.OrdinalIgnoreCase)).All(x => x.Contains("not", StringComparison.OrdinalIgnoreCase) || x.Contains("n't")), "\"not before summer\" keeps its meaning");
+        T.Eq((a.Report!.Outcome is "Follow-Up Required" or "Interested", b.Report!.Outcome, o.Report!.Outcome), (true, "Not Interested", "Qualified Lead"), "outcomes");
+        T.Is(o.Report.Price.Contains("125,000") && o.Report.Condition.Contains("kitchen", StringComparison.OrdinalIgnoreCase) && o.Report.FollowUp.StartsWith("2027-05") && o.Report.Motivation == "", "report: price, condition and follow-up in May, and no made-up reason");
+        T.Is(b.Report.Price == "" && b.Report.Condition == "", "report: nothing invented on a short call");
+        var u = await Do("just curious", [("you", "Hi, I buy houses in the area. Would you think about selling 12 Elm Street?"), ("them", "Not really. I'm just curious what it's worth."), ("you", "Is there a price that would make you sell?"), ("them", "I don't know. We just put on a new roof and we like it here."), ("you", "Okay, thank you for your time."), ("them", "Sure, bye.")]);
+        T.Is(u.Report!.Outcome is "Not Qualified" or "Not Interested" && u.Report.Level == "Low" && u.Report.Price == "", "curious about the value is not a qualified lead");
         var y = await Do("only your side", Speech.Call.Where(l => l.Item1 == "you").ToArray(), "agent", "Pat Example");
         T.Is(y.Summary != "" && !new[] { "furnace", "2021", "January", "89" }.Any(w => (y.Summary + y.Main + y.Next + string.Join(" ", y.Facts.Select(f => f.Text))).Contains(w)), "only your side: a summary with nothing about their answers");
         return T.Failed;

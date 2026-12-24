@@ -259,6 +259,8 @@ static class Rules
         public string Did = "";
         public object Status() => new { app = "test" };
         public void Pair(string api, string key) => Did += "pair ";
+        public string Dial(string phone, Lead lead) { Did += "dial:" + Consent.Digits(phone) + " "; return phone.EndsWith('9') ? "You are already on a call." : ""; }
+        public object Captions() => new { lines = Array.Empty<Line>() };
         public void Expect(string phone, Lead lead) => Did += "expect:" + lead.State + " ";
         public void RecordNow() => Did += "record "; public void StopNow() => Did += "stop "; public void ShowFile(string p) => Did += "show "; public void SetUpSummaries() => Did += "ollama ";
         public bool Busy(string id) => false;
@@ -328,6 +330,10 @@ static class Rules
         f = Seller.Read(Speech.Call.Select((x, i) => new Line { T = i, Who = x.Who, Text = x.Text }).ToList());
         Console.WriteLine(string.Join("\n", f.Select(x => $"      {x.Name}: {x.Value}{(x.Said ? "" : " (guess)")}")));
         T.Is(Get(f, "Roof").Contains("2021") && Get(f, "Motivation") == "Not clear yet", "the listing agent call");
+        (DateOnly?, string) Day(string t) => Summarizer.FollowDay(L("S: " + t), new DateOnly(2026, 12, 24));
+        T.Eq(Day("Call me back in May.").Item1, new DateOnly(2027, 5, 3), "back in May"); T.Eq(Day("Can you call me tomorrow?").Item1, new DateOnly(2026, 12, 25), "tomorrow"); T.Eq(Day("Try me again on Tuesday.").Item1, new DateOnly(2026, 12, 29), "Tuesday"); T.Eq(Day("The tenant moves out in January.").Item1, null, "a month that is not about calling");
+        List<Line> a = [new() { T = 1, End = 4, Who = "them", Text = "The furnace is not working at the moment" }], b = [new() { T = 1, End = 4, Who = "them", Text = "Let her in his nut working it the mermaid" }];
+        Summarizer.MarkUnsure(a, a.Select(x => x.Copy()).ToList()); T.Eq(a[0].Unsure, false, "heard the same twice"); Summarizer.MarkUnsure(a, b); T.Eq(a[0].Unsure, true, "heard differently: marked as unsure");
         T.Is(Seller.Read(L("S: It is not vacant.", "S: I don't have to sell.")).All(x => x.Value is not ("Vacant" or "High")), "a no stays a no");
     }
 }

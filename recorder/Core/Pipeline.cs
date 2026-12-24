@@ -84,6 +84,8 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             var h = t.Side(b, "them", p => Show(0.5 + p / 2), stop);
             return Transcriber.Merge(y, h);
         }, stop);
+        var heard = store.PathOf(id, "live.json");
+        if (File.Exists(heard)) try { Summarizer.MarkUnsure(lines, Json.From<List<Line>>(File.ReadAllText(heard)) ?? []); } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { }
         store.Update(id, c => { c.Lines = lines; c.Progress = 100; c.Status = lines.Count == 0 ? "nospeech" : "summary"; });
         Log.Write($"Call {id}: transcript written, {lines.Count} lines");
     }
@@ -108,10 +110,16 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         try
         {
             Summarizer.Raw raw;
+            Summarizer.RawReport? more = null;
             for (var again = 0; ; again++)
             {
                 /* When memory is full Ollama can fail once and work a minute later. */
-                try { raw = await s.Ask(c.Lines, Summarizer.Known(c), stop); break; }
+                try
+                {
+                    raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
+                    if (!Summarizer.Alone(c.Lines)) more = await s.AskReport(c.Lines, Summarizer.Known(c), stop);
+                    break;
+                }
                 catch (Exception e) when (again < 2 && e is (HttpRequestException or InvalidOperationException))
                 {
                     Log.Write($"Call {id}: the summary did not work, trying again in a minute ({e.Message})");
@@ -120,7 +128,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             }
             store.Update(id, x =>
             {
-                if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Edited = false; }
+                if (!x.Edited || byHand) { Summarizer.Apply(x, raw); x.Report = more == null ? null : Summarizer.Build(x, more, DateOnly.FromDateTime(x.StartedAt.LocalDateTime)); x.Edited = false; }
                 Summarizer.Finish(x);
             });
             Log.Write(store.Get(id)?.Summary == "" ? $"Call {id}: nothing to sum up" : $"Call {id}: summary written");

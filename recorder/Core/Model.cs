@@ -87,6 +87,8 @@ public sealed class CallRecord
     /// <summary>"hot", "followup" or "".</summary>
     public string Label { get; set; } = "";
     public List<Fact> Facts { get; set; } = new();
+    /// <summary>The full summary under fixed headings. Null for calls from before it existed and for calls with only your side.</summary>
+    public Report? Report { get; set; }
     /// <summary>Summary was changed by hand, so it is never written over by itself.</summary>
     public bool Edited { get; set; }
     /// <summary>"" = not in the CRM yet, "waiting", "added" or "deleted".</summary>

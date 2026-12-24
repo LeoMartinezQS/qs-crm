@@ -8,6 +8,7 @@
     <SelfContained>false</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Quo</AssemblyName>
   </PropertyGroup>
   <ItemGroup><PackageReference Include="NAudio.Wasapi" Version="3.4.0" /></ItemGroup>

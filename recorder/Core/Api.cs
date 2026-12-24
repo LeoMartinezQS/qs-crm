@@ -13,6 +13,10 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
         void Pair(string api, string key);
         /// <summary>Call agent was pressed on a lead.</summary>
         void Expect(string phone, Lead lead);
+        /// <summary>Makes Quo call this number now. Empty when it is on its way, else what is wrong.</summary>
+        string Dial(string phone, Lead lead);
+        /// <summary>The captions and seller facts of the call going on now.</summary>
+        object Captions();
         void RecordNow();
         void StopNow();
         /// <summary>False during a call that was noticed: it records until it ends.</summary>
@@ -39,6 +43,7 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
         {
             case ("GET", "status", 1): return Reply.Ok(host.Status());
             case ("GET", "calls", 1): return Reply.Ok(store.ListJson());
+            case ("GET", "live", 1): return Reply.Ok(host.Captions());
             case ("POST", "pair", 1):
                 if (!Crm.GoodApi(S("api")) || S("key") == "") return Reply.Bad(400, "That is not the CRM's address");
                 host.Pair(S("api"), S("key"));
@@ -46,6 +51,9 @@ public sealed class Api(Store store, Pipeline pipeline, Api.IHost host)
             case ("POST", "expect", 1):
                 host.Expect(S("phone"), new Lead { Id = S("leadId"), Address = S("address"), City = S("city"), State = S("state"), Name = S("name") });
                 return Reply.Ok(new { ok = true });
+            case ("POST", "dial", 1):
+                if (Consent.Digits(S("phone")).Length != 10) return Reply.Bad(400, "That is not a full US phone number.");
+                return host.Dial(S("phone"), new Lead { Id = S("leadId"), Address = S("address"), City = S("city"), State = S("state"), Name = S("name") }) is { Length: > 0 } wrong ? Reply.Bad(409, wrong) : Reply.Ok(host.Status());
             case ("POST", "record", 1): host.RecordNow(); return Reply.Ok(host.Status());
             case ("POST", "stop", 1):
                 if (!host.MayStop) return Reply.Bad(409, "A call records until it ends");
