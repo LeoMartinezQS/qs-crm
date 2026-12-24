@@ -44,6 +44,9 @@ public static class Consent
         var known = states.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim().ToUpperInvariant()).ToList();
         foreach (var s in known) if (AskFirst.TryGetValue(s, out var x)) return x.Name + " needs a yes first.";
         var d = Digits(phone);
+        var raw = (phone ?? "").Trim();
+        if (known.Count == 0 && raw.StartsWith('+') && !raw.StartsWith("+1")) return "This number is outside the US. Ask first.";
+        if (known.Count == 0 && d.Length == 10 && d[..3] is ("800" or "822" or "833" or "844" or "855" or "866" or "877" or "888")) return "A toll-free number can be in any state. Ask first.";
         if (d.Length == 10 && ByArea.TryGetValue(d[..3], out var st)) return $"This is a {AskFirst[st].Name} number. Ask first.";
         if (known.Count == 0 && d.Length < 10) return "The number is not known yet. Ask first.";
         return null;

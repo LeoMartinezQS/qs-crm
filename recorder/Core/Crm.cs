@@ -32,7 +32,7 @@ public sealed class Crm(Func<(string Api, string Key)> link)
         if (d?["id"]?.ToString() is not { Length: > 0 } id) return null;
         var state = d["state"]?.ToString();
         return new CrmCall(id, state == "live", state == "ended", DateTimeOffset.FromUnixTimeMilliseconds((long)(double)d["at"]!),
-            d["phone"]?.ToString() ?? "", d["leads"]?.Deserialize<List<Lead>>(Json.Options) ?? new());
+            d["phone"]?.ToString() ?? "", d["leads"]?.Deserialize<List<Lead>>(Json.Options) ?? new(), d["leads"] == null);
     }
 
     /// <summary>Puts the summary in the CRM, waiting for approval. Sending it again updates it and never makes a second one.</summary>

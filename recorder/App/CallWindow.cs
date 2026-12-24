@@ -63,6 +63,22 @@ sealed class CallWindow : Form
     }
 
     protected override bool ShowWithoutActivation => true;
+
+    /* F9 = They said yes. Taken from other programs only while the question is on the screen. */
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool UnregisterHotKey(nint window, int id);
+    bool f9;
+    void Key(bool on)
+    {
+        if (on == f9) return;
+        if (on) f9 = RegisterHotKey(Handle, 1, 0x4000, (uint)Keys.F9); else { UnregisterHotKey(Handle, 1); f9 = false; }
+        yes.Text = f9 ? "They said yes (F9)" : "They said yes";
+    }
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x312 && shown == Phase.Asking) engine.Agreed();
+        base.WndProc(ref m);
+    }
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x8 | 0x80; return p; } }
 
     void Draw(Engine.View v)
@@ -73,12 +89,13 @@ sealed class CallWindow : Form
             else if (DateTime.UtcNow > hideAt) { hideAt = DateTime.MaxValue; Hide(); }
             else return;
         }
-        if (v.Phase is not (Phase.Asking or Phase.Recording)) { if (Visible) Hide(); shown = v.Phase; return; }
+        if (v.Phase is not (Phase.Asking or Phase.Recording)) { if (Visible) Hide(); shown = v.Phase; Key(false); return; }
         var asking = v.Phase == Phase.Asking;
         if (v.Phase != shown || !Visible)
         {
             if (shown is not (Phase.Asking or Phase.Recording)) { filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
             shown = v.Phase;
+            Key(asking);
             Parts(asking ? [title, line, address, ask] : [title, time, levels, address, told, line, stop]);
             line.ForeColor = asking ? Look.Text : Look.Soft;
         }
@@ -111,6 +128,7 @@ sealed class CallWindow : Form
         Put(title, $"Saved, {(int)t.TotalMinutes}:{t.Seconds:00}. The transcript is being written.");
         Parts([title, open]);
         shown = Phase.Idle;
+        Key(false);
         hideAt = DateTime.UtcNow.AddSeconds(8);
         if (!Visible) Show();
         Place();

@@ -13,8 +13,8 @@ public enum Phase
     Finished,
 }
 
-/// <summary>What the CRM knows about the call from Quo.</summary>
-public sealed record CrmCall(string QuoId, bool Live, bool Ended, DateTimeOffset At, string Phone, List<Lead> Leads);
+/// <summary>What the CRM knows about the call from Quo. Searching = the number is there and its homes are still being looked up.</summary>
+public sealed record CrmCall(string QuoId, bool Live, bool Ended, DateTimeOffset At, string Phone, List<Lead> Leads, bool Searching = false);
 
 /// <summary>
 /// Decides when a recording starts and stops. No Windows code in here, so every rule can be tested.
@@ -91,15 +91,19 @@ public sealed class Session
 
             case Phase.Looking:
                 if (!mic) { Drop("The microphone closed before the call was matched"); return; }
-                var known = Phone != "" || Leads.Count > 0;
+                var known = (Phone != "" || Leads.Count > 0) && Crm is not { Searching: true };
                 if (!known && now - StartedAt < LookFor) return;
-                Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? "";
+                Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? (Crm is { Searching: true } ? "Still looking up the home. Ask first." : "");
                 if (Why == "") Record(""); else Set(Phase.Asking);
                 return;
 
             case Phase.Asking:
-                /* The number can arrive late. It can only make the reason clearer, never start a recording by itself. */
-                if (Crm != null || Phone != "") Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? "Ask first.";
+                /* The number can arrive late. When it shows that nobody has to be asked, the recording starts by itself. */
+                if (Crm is not ({ Ended: true } or { Searching: true }) && (Phone != "" || Leads.Count > 0))
+                {
+                    Why = Consent.Why(Leads.Select(l => l.State), Phone) ?? "";
+                    if (Why == "") { Record(""); return; }
+                }
                 if (CallOver(now, mic)) Drop("The call ended before they agreed");
                 return;
 

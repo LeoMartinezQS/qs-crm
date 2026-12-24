@@ -63,7 +63,10 @@ static class Rules
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "FL").Run(9, true).S.Phase, Phase.Asking, "an Ohio number with a Florida home waits");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "9415550117", "OH").Run(9, true).S.Phase, Phase.Asking, "a Florida number with an Ohio home waits");
         T.Eq(new Sim().Run(12, true).S.Phase, Phase.Asking, "nobody knows who is calling: it waits");
-        T.Eq(new Sim().Run(12, true).Crm("live", "3305550142", "OH").Run(20, true).Did, "", "a number that comes in late never starts a recording by itself");
+        T.Eq(new Sim().Run(12, true).Crm("live", "3305550142", "OH").Run(20, true).Did, "start", "a number that comes in late starts the recording when nobody has to be asked");
+        T.Eq(new Sim().Run(12, true).Crm("live", "3135550142", "OH").Run(20, true).Did, "", "a late Michigan number still waits");
+        T.Eq(new Sim().Run(12, true).Crm("ended", "3305550142", "OH").Run(1, true).Did, "", "a call that is already over is not recorded");
+        T.Is(Consent.Why([], "+442071234567") != null, "outside the US: ask"); T.Is(Consent.Why([], "8005550100") != null, "toll-free: ask"); T.Eq(Consent.Why(["OH"], "8005550100"), null, "toll-free with an Ohio home may start"); T.Eq(Consent.Why([], "+13034997111"), null, "Colorado may start");
         T.Eq(new Sim().Run(12, true).Run(8, false).Did, "none", "a call that ends unanswered leaves nothing");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Did, "start", "a muted call goes on while the CRM says it is open");
         T.Eq(new Sim().Run(2, true).Crm("ringing", "3305550142", "OH").Run(20, true).Crm("live", "3305550142", "OH").Run(90, false).Run(20, true).Crm("ended", "3305550142", "OH").Run(2, false).Did, "start stop", "and stops when the CRM says it ended");
