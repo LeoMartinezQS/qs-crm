@@ -37,9 +37,14 @@ public static class Consent
     public static bool IsCallButton(string name, string ten)
     {
         if (!name.StartsWith("Call ", StringComparison.OrdinalIgnoreCase)) return false;
-        var on = System.Text.RegularExpressions.Regex.Matches(name, @"(?<![\d-])(?:\+?1[\s.-]*)?(?:\(\d{3}\)|\d{3})[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)");
-        return ten.Length == 10 && on.Count > 0 && on.All(m => Digits(m.Value) == ten);
+        var on = Numbers(name);
+        return ten.Length == 10 && on.Count > 0 && on.All(n => n == ten);
     }
+
+    /// <summary>The US numbers in a text, ten digits each. None when it has a number from another country.</summary>
+    public static List<string> Numbers(string text) =>
+        System.Text.RegularExpressions.Regex.IsMatch(text, @"\+\s*(?!1[\s.(-]*\d)\d") ? [] :
+        System.Text.RegularExpressions.Regex.Matches(text, @"(?<![\d-])(?:\+?1[\s.-]*)?(?:\(\d{3}\)|\d{3})[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)").Select(m => Digits(m.Value)).Distinct().ToList();
 
     public static string Digits(string? phone)
     {

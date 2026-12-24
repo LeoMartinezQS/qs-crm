@@ -49,7 +49,7 @@ static class OnWindows
 
         async Task Open()
         {
-            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app } })!;
+            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app, ["QS_RECORDER_BOOK"] = """{"3305550177":[{"id":"8","address":"9 Test Rd","city":"Test City","state":"PA","name":"Sam Example"}]}""" } })!;
             for (var i = 0; i < 100; i++)
             {
                 await Task.Delay(300);
@@ -163,6 +163,17 @@ static class OnWindows
                 T.Is(live["seller"]!.AsArray().Any(f => f!["name"]!.ToString() == "Roof"), "the roof is picked up during the call");
                 Picture("captions");
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "it ends with the call");
+            }
+
+            Console.WriteLine("\nCalls dialed in Quo itself");
+            foreach (var (number, both, what) in new[] { ("3305550143", true, "both sides are recorded at once, the number is on Quo's card"), ("3305550177", false, "only your side when the home of that number is in Pennsylvania") })
+            {
+                using var dialed = Go(quo, "link", them, "14", $"openphone://dial?number=%2B1{number}&action=call", "now");
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["phone"]!.ToString().EndsWith(number), 12), "the number is read");
+                await Task.Delay(1000);
+                var s = await Status();
+                T.Is((bool)s["onlyYou"]! != both && (int)s["seconds"]! < 6, $"{what} ({s["seconds"]} s)");
+                T.Is(await Until(x => x["phase"]!.ToString() == "idle", 40), "it ends");
             }
 
             Console.WriteLine("\nA muted call");

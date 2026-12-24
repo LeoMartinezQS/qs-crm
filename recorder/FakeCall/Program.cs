@@ -4,7 +4,7 @@
 // Quo.exe mic <seconds>             only opens the microphone
 // Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
 // Quo.exe page <seconds>            another program on the whole screen, half white and half dark
-// Quo.exe link <wav> <seconds> <openphone link>   a window like Quo's: the link only fills in the number, its Call button calls
+// Quo.exe link <wav> <seconds> <openphone link> [now]   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -54,7 +54,7 @@ switch (args[0])
     }
     case "link":
     {
-        var ui = new Thread(() => Window(args[1], N(2, 10), args[3]));
+        var ui = new Thread(() => Window(args[1], N(2, 10), args[3], args.Length > 4));
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         ui.Join();
@@ -64,7 +64,7 @@ switch (args[0])
     case "mic": using (Mic()) Thread.Sleep(TimeSpan.FromSeconds(N(1, 10))); break;
 }
 
-static void Window(string wav, double seconds, string link)
+static void Window(string wav, double seconds, string link, bool now)
 {
     Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
     var ten = Uri.UnescapeDataString(link.Split("number=")[1].Split('&')[0])[2..];
@@ -101,6 +101,8 @@ static void Window(string wav, double seconds, string link)
             p.Exited += (_, _) => main.BeginInvoke(main.Close);
         };
         main.Controls.Add(b);
+        /* Somebody presses Call in Quo itself. */
+        if (now) b.PerformClick();
     };
     soon.Start();
     Application.Run(main);

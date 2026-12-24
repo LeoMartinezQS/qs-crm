@@ -51,10 +51,14 @@ public sealed class Session
     /* endedSeen is this computer's own clock, so a small difference with the CRM's clock does not matter. */
     DateTimeOffset? micSince, lastBusy, endedSeen, tickedAt;
 
-    /// <summary>The lead whose Call agent button was pressed in the CRM just before this call.</summary>
+    /* The number and its homes are known on this computer, so the CRM's slower answer is not waited for. */
+    bool known;
+
+    /// <summary>The lead whose Call agent button was pressed in the CRM just before this call, or the number on Quo's call card.</summary>
     public void Know(string phone, List<Lead> leads)
     {
         if (Phase is Phase.Idle) return;
+        known = true;
         if (Phone == "") Phone = phone;
         if (Leads.Count != 1) Leads = leads;
         Changed?.Invoke();
@@ -75,9 +79,10 @@ public sealed class Session
             return;
         }
         Crm = call;
+        if (Leads.Count == 0 && Phone != "" && Consent.Digits(Phone) == Consent.Digits(call.Phone)) Leads = call.Leads;
         if (Phase == Phase.Recording && !OnlyYou && ConsentGiven == "" && Phone != "" && Ask() is { } joined)
         {
-            /* Somebody joined who has to be asked. */
+            /* Somebody joined who has to be asked, or the CRM knows a home in such a state. */
             (ConsentGiven, Why) = (YourSide, joined);
             DropThem?.Invoke();
         }
@@ -137,7 +142,7 @@ public sealed class Session
     {
         if (refused || Crm is { Ended: true }) return;
         if (Phone != "" && AgreedBefore(Phone)) { Add("agreed"); return; }
-        if (Crm is { Searching: true } || Phone == "" && Leads.Count == 0) { Why = now - StartedAt < LookFor ? Looking : "The number is not known."; return; }
+        if (Crm is { Searching: true } && !known || Phone == "" && Leads.Count == 0) { Why = now - StartedAt < LookFor ? Looking : "The number is not known."; return; }
         Why = Ask() ?? "";
         if (Why == "") Add("");
     }
@@ -187,7 +192,7 @@ public sealed class Session
     {
         StartedAt = now;
         lastBusy = now;
-        ByButton = refused = false;
+        ByButton = refused = known = false;
         Why = Looking;
         Phone = "";
         ConsentGiven = YourSide;
