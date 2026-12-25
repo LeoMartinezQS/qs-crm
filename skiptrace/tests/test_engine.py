@@ -181,3 +181,22 @@ def test_very_long_and_odd_text_is_kept(tmp_path, db_url):
     r = e.research({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999"}, "t")
     assert r["outcome"] == "owner found", r
     e.eng.dispose()
+
+
+def test_two_lists_of_one_tax_roll_count_once(e, ask):
+    from world import COUNTIES, LAYER, SOURCES
+    copy = {**LAYER, "key": "gis-copy", "name": "OH parcels", "url": LAYER["url"].replace("/P/", "/COPY/"), "origin": "OH county assessors", "reliability": 78}
+    e.reg.seed(SOURCES, [LAYER, copy], [{**COUNTIES[0], "sources": ["gis-sample", "gis-copy"]}])
+    with e.db() as s:
+        s.scalar(select(Source).where(Source.key == "deeds")).enabled = 0                 # no recorder here: only the tax roll speaks
+        s.commit()
+    p, sc, ev = look(e, e.research(ask("101 Maple Street")))
+    own = sc[("owner", p.owner)]
+    said = [x for x in ev if x.field == "owner"]
+    assert len({x.raw_id for x in said}) == 2 and {x.stance for x in said} == {"agrees", "repeat"}
+    assert own.band == "probable" and any("only one office" in w["text"] for w in own.why) and not any("separate offices" in w["text"] for w in own.why)
+
+
+def test_owner_name_without_the_commas_of_empty_columns():
+    from skiptrace.sources.arcgis import tidy
+    assert [tidy(x) for x in ("DOE, JOHN &, JANE DOE, ,", "DOE, JOHN Q", " , ,", "ACME CO., INC.", "SMITH & SONS LLC", None)] == ["DOE, JOHN & JANE DOE", "DOE, JOHN Q", "", "ACME CO., INC.", "SMITH & SONS LLC", ""]

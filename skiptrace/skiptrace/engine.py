@@ -416,12 +416,13 @@ class Engine:
             return []
         first, out = records[0], []
         for r in records:
+            r["origin"] = first["origin"]                      # every parcel list, the county's own or a statewide copy, goes back to the one tax roll of that county
             q = parse_owner(r["name"].split(";")[0], True)
             same, why = (True, r["how_words"]) if r is first else self._same_owner(party, q)
             newer = (r["as_of"] or "") >= (first["as_of"] or "")
             r["stance"] = "agrees" if same else "conflicts" if newer or not r["as_of"] else "outdated"
-            repeat = same and r is not first and r["origin"] == first["origin"]
-            self._evidence(s, p.id, r["raw"], "owner", r["name"], "repeat" if repeat else r["stance"], why + (", from the same office, so it does not count twice" if repeat else ""))
+            repeat = same and r is not first
+            self._evidence(s, p.id, r["raw"], "owner", r["name"], "repeat" if repeat else r["stance"], why + (", from the same tax roll, so it does not count twice" if repeat else ""))
             out.append(r)
         named = sorted((x for x in deeds if x[0].f.data["buyer"]), key=lambda x: x[0].f.data["date"], reverse=True)
         for i, (g, raw) in enumerate(named):
