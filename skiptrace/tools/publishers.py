@@ -60,8 +60,11 @@ for spec in json.load(open(HERE.parent / "data" / "sources.json")):
                             hit += any(f.data["name"] == name for f in got)
                     tries(spec["key"] + " company by name", n, hit)
                 elif part == "contacts":
+                    types = {c["fieldName"]: c["dataTypeName"] for c in http.json(re.sub(r"/resource/(\w{4}-\w{4})\.json", r"/api/views/\1.json", spec["url"]), {})["columns"]}
                     for m in spec["contacts"]:
                         n = hit = forms = 0
+                        rows = http.json(spec["url"], {"$where": f"{m['phone']} is not null", "$limit": 12, "$offset": 300})
+                        print(spec["key"], m["phone"], types.get(m["phone"]), len(rows), flush=True)
                         shapes = set()
                         for r in rows:
                             name, tel = c.g(r, m["name"]), c.g(r, m["phone"])
@@ -75,7 +78,7 @@ for spec in json.load(open(HERE.parent / "data" / "sources.json")):
                             n += 1
                             hit += any(f.data["phone"] == tel for f in c.contacts(a))
                             forms += any(f.data["phone"] == tel for f in c.by_phone(re.sub(r"\D", "", tel)[-10:]))
-                        tries(f"{spec['key']} contact by {m['by']}", n, hit, f"phone written as {sorted(shapes)[:4]}, found by number {forms} of {n}, names with comma {sum(',' in c.g(r, m['name']) for r in rows)} of {len(rows)}")
+                        tries(f"{spec['key']} contact by {m['by']}", n, hit, f"{types.get(m['phone'])}, phone written as {sorted(shapes)[:4]}, found by number {forms} of {n}, names with comma {sum(',' in c.g(r, m['name']) for r in rows)} of {len(rows)}")
                 elif part == "transfers" and spec["transfers"].get("steps") == "acris":
                     legal = http.json(spec["url"].replace(spec["transfers"]["master"], spec["transfers"]["legals"]), {"$limit": 5, "$offset": 100000})
                     for r in legal:

@@ -208,7 +208,7 @@
      "org": "entity_of_record_name",
      "title_col": "associated_name_type",
      "addr": [
-      "address_",
+      "address",
       "city",
       "state",
       "zip"
@@ -311,7 +311,7 @@
   "url": "https://data.wa.gov/resource/m8qx-ubtq.json",
   "origin": "WA Labor & Industries",
   "reliability": 72,
-  "license": "public",
+  "license": "open",
   "terms": "https://data.wa.gov/d/m8qx-ubtq",
   "states": [
    "WA"

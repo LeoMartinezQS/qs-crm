@@ -188,6 +188,8 @@ class Table(Connector):
             return []
         a, b, c = digits[:3], digits[3:6], digits[6:]
         where = f"{m['phone']} in ('{digits}','{a}-{b}-{c}','({a}) {b}-{c}','({a}){b}-{c}','{a}.{b}.{c}','1{digits}','+1{digits}')"
+        if m.get("number"):                                          # the source keeps it as a number, not as text
+            where = f"{m['phone']} = {digits}"
         return [f for f in (self._contact(r, m, where, Ask()) for r in self.rows(where, limit=15)) if f]
 
     # ---------------------------------------------------------- deeds and taxes

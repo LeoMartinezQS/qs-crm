@@ -92,7 +92,7 @@ def main(names):
             out.update(status="tested" if s["verdict"] == "tested" and a.get("government") else "partial", gis=1, parcels=1, api=1, share=min(100, round(100 * pr.get("share", 0))), owner=round(100 * pr.get("owner", 0)), mailing=round(100 * pr.get("mail", 0)), license=a["license"])
             out["bulk"] = 1
             if not a.get("government"):
-                out["note"] = f"The layer is a copy put online by {a['publisher']}, not by the county. Compare it with the assessor's page."
+                out["note"] = ("The publisher of this layer gives no name" if a["publisher"].startswith("ArcGIS user") else f"This layer was put online by {a['publisher']}, not by a government office") + ". Compare it with the assessor's page."
             elif s["verdict"] == "partial":
                 out["note"] = f"The layer holds about {out['share']}% of the homes in the county, or its owner names are not complete."
         else:
