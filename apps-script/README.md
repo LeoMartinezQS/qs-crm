@@ -125,7 +125,7 @@ The daily scan does not know about homes added by hand, so the sync never marks 
 **CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-contracts.gs`, make the small edits listed at its top, then deploy a new version (same /exec link). Until then the page says contracts are not switched on. Do this before merging.
 
 - **Signing:** you sign first, then the seller or end buyer gets a private link to `sign.html`. Nothing is emailed until **Send email** is pressed. The words are frozen when signing starts, and any change after that needs **Cancel signing** and a new link.
-- **Ohio:** the notice from R.C. 5301.95 is added by itself and is signed before the contract.
+- **Owner notice:** added by itself in Ohio (the form in R.C. 5301.95), Alabama, Arizona, Maryland, North Dakota, Tennessee, Texas and Wisconsin, and signed before the contract. The list is in contract-docs.js (NOTICE) and in the backend (CT_NOTICE); keep them the same.
 - **Other states:** the warnings in `contract-docs.js` (`LAWS`) come from one published list and are not legal advice. The contract wording has not been read by an attorney.
 - **Dates:** inspection, deposit and closing dates start when everyone has signed. A daily check at 9 AM Eastern emails only the CRM's own mailbox about dates that are close or late, and papers still unsigned after 3 and 7 days. It is set up by itself the first time something is sent for signature.
 - **Templates:** edit the four standard ones (purchase, assignment, extension, cancellation), copy them, or write your own. An extra paper is put on a contract with **Add a document** and is signed the same way. A signed extension moves the closing date, a signed cancellation closes the contract as cancelled.
