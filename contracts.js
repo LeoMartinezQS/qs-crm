@@ -51,7 +51,7 @@
 
   /* ---------- a new contract from a lead ---------- */
   function fresh(L) {
-    var d = { pay: 'cash', occupied: 'vacant', closeDate: D.addDays(today(), +set('closeDays') || 30) };
+    var d = { pay: 'cash', occupied: 'vacant', closeDate: D.bizDays(D.addDays(today(), (+set('closeDays') || 30) - 1), 1) };
     ['buyer', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'escrow', 'emd', 'emdDays', 'emdAfter', 'inspDays', 'fee', 'aDeposit', 'aDepositDays', 'costs'].forEach(function (k) { if (set(k)) d[k] = set(k); });
     if (!L) return d;
     Object.assign(d, { address: L.Address || '', city: L.City || '', state: L.State || '', zip: L.ZIP || '', county: L.County || '', year: L['Year Built'] || '' });
