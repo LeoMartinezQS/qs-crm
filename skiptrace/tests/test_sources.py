@@ -127,7 +127,7 @@ def test_shipped_results(tmp_path, db_url):
             n = s.scalar(select(func.count()).select_from(Benchmark)), s.scalar(select(func.count()).select_from(Defect))
         t = x.calibration("phone")
         x.eng.dispose()
-    assert n[0] == 3 and n[1] >= 10 and t["ranges"] and x.calibration("email") is None
+    assert n[0] == 4 and n[1] >= 10 and t["ranges"] and x.calibration("email") is None
 
 
 def parcels(spec, fn):
