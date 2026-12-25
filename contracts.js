@@ -42,7 +42,7 @@
   function ofLead(L) { var id = String(L['Lead ID']); return T.list.filter(function (c) { return c.leadId === id; }); }
   function stag(c) { return '<span class="tag ' + (TONE[c.stage] || 'off') + '">' + esc(c.stage) + '</span>'; }
   /* The words of a paper: the template picked on this contract, else your version of the standard one, else the standard one. */
-  function tplOf(doc, d) { if (doc === 'notice') return D.DOCS.notice.text; var id = String(doc).split(':')[0], own = d && T.tpl[doc === 'purchase' ? d.tplP : doc === 'assignment' ? d.tplA : '']; return (own || T.tpl[id] || D.DOCS[id]).text; }
+  function tplOf(doc, d) { if (doc === 'notice') return D.noticeText(d || {}); var id = String(doc).split(':')[0], own = d && T.tpl[doc === 'purchase' ? d.tplP : doc === 'assignment' ? d.tplA : '']; return (own || T.tpl[id] || D.DOCS[id]).text; }
   function nameOf(doc) { var n = String(doc).split(':')[1], x = D.docOf(doc); return (x ? x.name : 'Document') + (n ? ' ' + n : ''); }
   function extras(d) { return String(d.docs || '').split(',').filter(function (x) { return x && D.docOf(x); }); }
   function filesOf(c) { return c ? T.files.filter(function (f) { return f.contract === c.id; }) : []; }
@@ -199,7 +199,7 @@
     }
     var m = missing(), r = k === 'purchase' || k === 'assignment' ? D.rules(dealNow()).filter(function (x) { return x.stop; }) : [];
     el.innerHTML = '<div class="ct-n">' + (m.length ? '<p class="txer">Still missing: ' + esc(m.join(', ')) + '.</p>' :
-      '<p>This signs ' + (D.docsFor(k, dealNow()).length > 1 ? 'the Ohio notice and the purchase contract' : k === 'purchase' || k === 'assignment' ? 'the contract' : 'the ' + esc(lower(nameOf(k)))) + ' for ' + esc(E.deal.buyer) + ' and makes a private signing link for ' + esc(D.signers(k, dealNow()).filter(function (s) { return s.role !== 'buyer'; }).map(function (s) { return s.name; }).join(' and ')) + '. Nothing is emailed until you press Email link.</p>' +
+      '<p>This signs ' + (D.docsFor(k, dealNow()).length > 1 ? 'the owner notice and the purchase contract' : k === 'purchase' || k === 'assignment' ? 'the contract' : 'the ' + esc(lower(nameOf(k)))) + ' for ' + esc(E.deal.buyer) + ' and makes a private signing link for ' + esc(D.signers(k, dealNow()).filter(function (s) { return s.role !== 'buyer'; }).map(function (s) { return s.name; }).join(' and ')) + '. Nothing is emailed until you press Email link.</p>' +
       (k === 'cancel' ? '<p>Once everyone has signed, the contract is marked cancelled here.' + (c && c.deal.assignee ? ' ' + esc(c.deal.assignee) + ' is on this deal as the end buyer, so settle it with them first.' : '') + '</p>' : /^extension/.test(k) ? '<p>Once everyone has signed, the closing date here changes by itself.</p>' : '') +
       (r.length ? '<label class="chk"><input type="checkbox" id="ctOk"> I checked the ' + esc(ST_NAMES[String(E.deal.state).toUpperCase()]) + ' rule above and may do this deal</label>' : '') +
       '<div class="ofld"><label>Type your full legal name to sign<input id="ctSig" autocomplete="off" placeholder="' + esc(E.deal.signer) + '"></label></div><button class="btn pri" id="ctGo">Sign and make the link</button>') + '</div>';
@@ -254,7 +254,7 @@
     var a = [], first = !N.on; N.on = 1;
     T.list.forEach(function (c) {
       Object.keys(c.sign).forEach(function (k) { var p = c.sign[k], nm = k === 'purchase' ? 'purchase contract' : k === 'assignment' ? 'assignment' : lower(p.name || nameOf(k));
-        p.who.forEach(function (w) { if (w.role === 'buyer') return; if (w.seen) a.push({ at: w.seen, c: c, t: w.name + ' opened the ' + nm }); p.docs.forEach(function (d) { if (w.signs[d]) a.push({ at: w.signs[d].at, c: c, t: w.name + ' signed the ' + (d === 'notice' ? 'Ohio notice' : nm) }); }); });
+        p.who.forEach(function (w) { if (w.role === 'buyer') return; if (w.seen) a.push({ at: w.seen, c: c, t: w.name + ' opened the ' + nm }); p.docs.forEach(function (d) { if (w.signs[d]) a.push({ at: w.signs[d].at, c: c, t: w.name + ' signed the ' + (d === 'notice' ? 'owner notice' : nm) }); }); });
         if (open(c) && !allIn(p) && Date.now() - p.at > 3 * 864e5) a.push({ at: p.at + 3 * 864e5, c: c, t: 'The ' + nm + ' is out for 3 days and not signed by everyone' }); });
       soon(c, 1).forEach(function (x) { a.push({ at: Date.parse(D.addDays(x.on, -1) + 'T13:00:00Z'), c: c, t: due(x) }); });
     });
@@ -322,7 +322,7 @@
     if (T.edit) { wording(el); return; }
     var own = Object.keys(T.tpl).filter(function (id) { return D.STD.indexOf(id) < 0; }).sort(function (a, b) { return T.tpl[a].name.localeCompare(T.tpl[b].name); }), row = function (id) { var std = D.STD.indexOf(id) >= 0, x = T.tpl[id] || D.DOCS[id];
       return '<div class="row ct-i ct-l"><div><div class="addr">' + esc(x.name) + '</div><div class="city">' + FOR[x.for] + '</div></div><div><span class="tag ' + (std && !T.tpl[id] ? 'off' : 'new') + '">' + (std ? T.tpl[id] ? 'Changed by you' : 'Standard' : 'Your own') + '</span></div><div class="ct-b2"><button class="btn sm" data-te="' + id + '">Edit</button><button class="btn sm" data-tc="' + id + '">Make a copy</button>' + (std ? '' : '<button class="btn sm" data-td="' + id + '">Delete</button>') + '</div></div>'; };
-    el.innerHTML = '<div class="ct-q"><button class="btn pri" id="tN">New template</button></div><p class="note">The standard wording is new and no attorney has read it yet. Have one look at it before you use it on a deal. The Ohio notice is not here because the law sets its words.</p><div class="fu-list">' + D.STD.concat(own).map(row).join('') + '</div>';
+    el.innerHTML = '<div class="ct-q"><button class="btn pri" id="tN">New template</button></div><p class="note">The standard wording is new and no attorney has read it yet. Have one look at it before you use it on a deal. The owner notice is not here because state law sets what it says.</p><div class="fu-list">' + D.STD.concat(own).map(row).join('') + '</div>';
     $('#tN').onclick = function () { T.edit = { id: '', name: '', for: 'purchase', text: tplOf('purchase'), was: '' }; wording(el); };
     $$('[data-te]', el).forEach(function (b) { b.onclick = function () { var id = b.dataset.te, x = T.tpl[id] || D.DOCS[id]; T.edit = { id: id, name: x.name, for: x.for, text: x.text }; wording(el); }; });
     $$('[data-tc]', el).forEach(function (b) { b.onclick = function () { var x = T.tpl[b.dataset.tc] || D.DOCS[b.dataset.tc]; T.edit = { id: '', name: x.name + ' copy', for: x.for, text: x.text }; wording(el); }; });
