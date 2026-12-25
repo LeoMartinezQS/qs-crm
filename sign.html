@@ -65,7 +65,7 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
 /* The page a seller or an end buyer signs on: agree to sign electronically, see the real pages, press the yellow Sign tags, make a signature, press Finish. */
 (function () {
   'use strict';
-  var net = null, real = false; // on a phone: the paper pages instead of the easy to read text
+  var net = null, real = true; // on a phone: the paper pages, or the easy to read text
   var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
   var LOGO = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#3F5FBF"/><path d="M10.5 18 20 10.2 29.5 18V29.5h-19Z" fill="none" stroke="#fff" stroke-width="3.2"/><path d="M24.6 24.6 32 32" stroke="#9CC0FF" stroke-width="3.2" stroke-linecap="square"/></svg>';
   var token = location.hash.replace(/^#/, ''), C = null, J = null, D = window.CDOCS, ready = false, mine = null, placed = {}, busy = false, small = matchMedia('(max-width:700px)');
@@ -95,7 +95,7 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
       '<div class="more"><button id="mo" aria-expanded="false" aria-haspopup="true" aria-label="Other actions">' + (small.matches ? '<svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><circle cx="4" cy="11" r="2"/><circle cx="11" cy="11" r="2"/><circle cx="18" cy="11" r="2"/></svg>' : 'Other actions') + '</button><div class="menu" id="mn" hidden><button id="p">Download PDF</button><button id="pr">Print</button>' + (closed ? '' : '<button id="la">Finish later</button><button id="no">Decline to sign</button>') + '</div></div>' + (closed ? '' : '<button class="pri" id="fi"' + (ready ? '' : ' hidden') + '>Finish</button>') + '</div>' +
       (ready || closed ? '' : '<div class="agree"><div class="bar"><label><input type="checkbox" id="a"><span>I am ' + esc(C.name) + ', and I agree to use electronic records and signatures. <a href="#" id="di">Read what that means</a></span></label><button class="pri" id="co">Continue</button></div></div>') + '<p class="err" id="e" role="alert"></p>';
     var all1 = D.pages(J, P1(), C.id, C.cert), pg = small.matches && !real ? null : all1, at = 0;
-    m.innerHTML = (small.matches ? '<div class="view"><button id="v0" aria-pressed="' + !real + '">Easy to read</button><button id="v1" aria-pressed="' + real + '">Paper pages</button></div>' : '') + C.docs.map(function (d, i) {
+    m.innerHTML = (small.matches ? '<div class="view"><button id="v1" aria-pressed="' + real + '">Paper pages</button><button id="v0" aria-pressed="' + !real + '">Easy to read</button></div>' : '') + C.docs.map(function (d, i) {
       var x = PP[i], n = pg ? x.to - x.from + 1 : 1, h = '<p class="name">' + esc(called(d)) + (C.docs.length > 1 ? ' <span>' + (i + 1) + ' of ' + C.docs.length + '</span>' : '') + '</p>';
       if (!closed && w.length && d.doc === 'purchase') h += '<p class="wait">' + esc(w.join(' and ')) + ' has to sign the owner notice before you can sign this contract. Open the same link again after that.</p>';
       if (pg) for (var k = 0; k < n; k++, at++) h += '<div class="sheet pgs" data-d="' + i + '" data-p="' + k + '">' + pg[at] + '</div>'; else h += '<div class="sheet" data-d="' + i + '">' + D.html(d.doc, d.text, d.signs) + '</div>'; return h;
