@@ -126,6 +126,7 @@ public sealed partial class Summarizer(string model, string server = "http://127
     const string WhoSpoke = """
         You read what was heard on the other end of a phone call, marked THEM. Decide if a live person talked there.
         "machine": everything from THEM is a phone menu, an automated listing line, a voicemail greeting or another recorded message. It says things like "press 1", "enter the house number" or "leave a message", and it does not really answer what YOU say.
+        A voicemail greeting is a "machine" too, although it is a person's own voice, with a name and "I" in it: "Hi, this is Sam, I can't come to the phone, leave me a message and I'll call you back." What YOU say after it is the message YOU leave, not a conversation.
         "person": at any moment a live person talked, answered YOU or asked YOU something in conversation. Also when a menu or a recording came first.
         If you are not sure, "person".
         """;
@@ -136,11 +137,23 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /// <summary>Their side has words a phone menu or a voicemail uses. People use them too, so this only decides if the model is asked.</summary>
     public static bool MaybeMachine(List<Line> lines) => lines.Any(l => l.Who == "them" && MachineWords().IsMatch(l.Text));
 
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:after|at) the (?:tone|beep)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Tone();
+
+    /// <summary>A greeting that ends in "after the tone", and nothing from their side once you started to talk: a voicemail for certain.</summary>
+    public static bool Voicemail(List<Line> lines)
+    {
+        var tone = lines.FindLastIndex(l => l.Who == "them" && Tone().IsMatch(l.Text));
+        var you = tone < 0 ? -1 : lines.FindIndex(tone, l => l.Who == "you");
+        return tone >= 0 && (you < 0 || !lines.Skip(you).Any(l => l.Who == "them"));
+    }
+
     public sealed class RawSpoke { public string Them { get; set; } = ""; }
 
     /// <summary>True when nobody was reached: a phone menu, a voicemail or another recorded message. It has no outcome and no motivation, so nothing may be written about it.</summary>
     public async Task<bool> NoPerson(List<Line> lines, CancellationToken stop = default)
     {
+        if (Voicemail(lines)) return true;
         if (!MaybeMachine(lines)) return false;
         var schema = new JsonObject
         {
