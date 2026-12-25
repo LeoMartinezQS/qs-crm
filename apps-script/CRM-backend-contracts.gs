@@ -8,6 +8,7 @@
  * signOpen and signDoc are the only two without the CRM key: the person who signs has a link with a secret of 64 letters that opens
  * that one contract and nothing else. Every other function checks the key, or a team member's own key and what it allows (ctAuth_).
  * A team key only works for the functions in this file. All others use checkKey_, which refuses it, so a team member never sees leads.
+ * Uses only Google permissions the CRM already has (mail goes through GmailApp, not MailApp). A new one would stop the whole CRM.
  * Tabs: "Contracts" (one row each), "Contract Texts" (the exact words that went out, with their fingerprint), "Contract Log"
  * (everything that happened), "Contract Templates", "Contract Files" (the list; the files themselves are in their own spreadsheet,
  * "QuickSell Contract Files", because that needs no new Google permission) and "Contract Team" (only fingerprints of the keys). An email goes out when Send is pressed in the CRM. The only ones that go by
@@ -99,7 +100,7 @@ function saveContracts(k, list) {
 }
 function deleteContract(k, id) {
   ctAuth_(k, 2);
-  return ctLock_(function (ss) { var sh = ctSheet_(ss), c = ctFind_(sh, id); if (c.stage !== 'Draft' || c.sign.purchase || c.sign.assignment) throw new Error('Only a draft can be deleted. Cancel this one instead'); ctLog_(ss, c, 'Deleted'); sh.deleteRow(c.row); return true; });
+  return ctLock_(function (ss) { var sh = ctSheet_(ss), c = ctFind_(sh, id); if (c.stage !== 'Draft' || Object.keys(c.sign).length) throw new Error('Only a draft can be deleted. Cancel this one instead'); ctLog_(ss, c, 'Deleted'); sh.deleteRow(c.row); return true; });
 }
 
 /* ------------------------------------------------------------------ signing */
@@ -196,6 +197,7 @@ function signDoc(k, token, o) {
   var out = ctLock_(function (ss) {
     var sh = ctSheet_(ss), f = ctOpen_(sh, token), c = f.c, sig = String(o.sig || '').replace(/\s+/g, ' ').trim().slice(0, 100);
     if (c.stage === 'Cancelled') throw new Error('This contract was cancelled');
+    if (c.stage === 'Closed' && !f.s.signs[o.doc]) throw new Error('This deal is already closed');
     if (f.p.docs.indexOf(o.doc) < 0) throw new Error('That document is not part of this contract');
     if (f.s.signs[o.doc]) return ctPublic_(ss, f); // pressed twice
     if (o.agree !== true) throw new Error('Tick the box to sign electronically');
@@ -222,7 +224,7 @@ function signDoc(k, token, o) {
 function ctAfter_(c, kind, name) {
   name = name.charAt(0).toLowerCase() + name.slice(1);
   try { ctLead_(kind === 'purchase' ? c : { leadId: c.leadId }, 'Everyone signed the ' + name + ' ' + c.id); } catch (e) {}
-  try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Signed: ' + name + ', ' + c.deal.address, 'Everyone signed the ' + name + ' for ' + c.deal.address + ', ' + c.deal.city + '.\n\nThe signed PDF and the dates are in the CRM under Contracts.'); } catch (e) {}
+  try { GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Signed: ' + name + ', ' + c.deal.address, 'Everyone signed the ' + name + ' for ' + c.deal.address + ', ' + c.deal.city + '.\n\nThe signed PDF and the dates are in the CRM under Contracts.'); } catch (e) {}
 }
 /** Writes on the lead's timeline, and moves an open lead to Under Contract. */
 function ctLead_(c, text) {
@@ -244,8 +246,8 @@ function contractStage(k, id, stage, on) {
   on = String(on || ctToday_()); if (!/^\d{4}-\d{2}-\d{2}$/.test(on) || on > ctToday_()) throw new Error('Pick the day it was signed');
   var note = '', c = ctChange_(id, function (c, ss) {
     var was = c.stage; if (['Closed', 'Cancelled'].indexOf(was) >= 0) throw new Error('This contract is already ' + was.toLowerCase());
-    if (stage === 'Signed') { if (c.signed) throw new Error('It is already signed'); delete c.sign.purchase; c.signed = on; }
-    if (stage === 'Assigned') { if (!c.signed) throw new Error('The seller has to sign the purchase contract first'); if (c.assigned) throw new Error('It is already assigned'); delete c.sign.assignment; c.assigned = on; }
+    if (stage === 'Signed') { if (c.signed) throw new Error('It is already signed'); if (c.sign.purchase) throw new Error('It is out for signature. Cancel the signing first'); c.signed = on; }
+    if (stage === 'Assigned') { if (!c.signed) throw new Error('The seller has to sign the purchase contract first'); if (c.assigned) throw new Error('It is already assigned'); if (c.sign.assignment) throw new Error('It is out for signature. Cancel the signing first'); c.assigned = on; }
     if (stage === 'Closed' && !c.signed) throw new Error('A contract nobody signed cannot be closed');
     c.stage = stage; note = 'Contract ' + c.id + ': ' + stage.toLowerCase() + (stage === 'Signed' || stage === 'Assigned' ? ' on ' + on + ' (outside the CRM)' : '');
     ctLog_(ss, c, stage, 'from ' + was + (stage === 'Signed' || stage === 'Assigned' ? ', outside the CRM, on ' + on : ''));
@@ -403,5 +405,5 @@ function contractReminders() {
   /* Out for 3 or 7 days and somebody has not signed. Nothing goes to them by itself. */
   ctRows_(sh).forEach(function (c) { if (['Closed', 'Cancelled'].indexOf(c.stage) >= 0) return; for (var x in c.sign) { var p = c.sign[x], left = p.who.filter(function (w) { return !p.docs.every(function (y) { return w.signs[y]; }); }), sent = Utilities.formatDate(new Date(p.at), CT_TZ, 'yyyy-MM-dd'); if (left.length && (sent === ctAdd_(today, -3) || sent === ctAdd_(today, -7))) lines.push(c.deal.address + ', ' + c.deal.city + ': ' + left.map(function (w) { return w.name; }).join(' and ') + ' has not signed the ' + (p.name || x).toLowerCase() + ' yet (made ' + sent + ')'); } });
   ctRows_(sh).forEach(function (c) { if (c.stage !== 'Signed' && c.stage !== 'Assigned') return; ctDates_(c).forEach(function (x) { if (!c.done[x[0]] && say[x[2]]) lines.push(c.deal.address + ', ' + c.deal.city + ': ' + x[1] + ' ' + say[x[2]] + ' (' + x[2] + ')'); }); });
-  if (lines.length) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Contracts: ' + lines.length + (lines.length === 1 ? ' thing' : ' things') + ' to look at', lines.join('\n') + '\n\nEverything is in the CRM under Contracts.');
+  if (lines.length) GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Contracts: ' + lines.length + (lines.length === 1 ? ' thing' : ' things') + ' to look at', lines.join('\n') + '\n\nEverything is in the CRM under Contracts.');
 }
