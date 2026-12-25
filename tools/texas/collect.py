@@ -113,7 +113,10 @@ FIELDS = ("formattedAddress", "geoRegion", "homeDetailsPageUrl", "homeType", "be
 def everything(pool, city, low, high, wanted):
     """The wanted homes that are for sale in the city between two prices: a search shows 100, so a full band is cut in two."""
     found, bands = {}, [(low, high)]
+    prices = {z: h["price"] for z, h in wanted.items() if h["city"] == city}
     while bands:
+        left = [p for z, p in prices.items() if z not in found]  # no use searching where no home still missing could be
+        bands = [b for b in bands if any(.6 * p <= b[1] and b[0] <= 1.15 * p for p in left)]
         again = []
         for band, (n, homes) in zip(bands, pool.map(lambda b: search(city, b), bands)):
             found.update((zpid_of(h), {k: h.get(k) for k in FIELDS}) for h in homes if zpid_of(h) in wanted)
