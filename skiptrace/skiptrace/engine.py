@@ -24,6 +24,8 @@ INHERIT = re.compile(r"EXECUT|ADMINISTRAT|\bHEIR|PROBATE|INHERIT|PERSONAL REP|\b
 FORCED = re.compile(r"SHERIFF|FORECLOS|TRUSTEE'?S? DEED|TAX DEED|REFEREE|\bREFD\b|\bREF\b|LIS PENDENS|NOTICE OF DEFAULT|MARSHAL|IN LIEU", re.I)
 FLAGS = {"absentee": "Absentee owner", "out_of_state": "Out-of-state owner", "llc": "Company-owned", "inherited": "Inherited (documented)", "recent": "Recently transferred", "multi": "Owns several properties", "mailing_differs": "Mailing address differs", "estate": "Estate-related", "distressed": "Possible distress"}
 
+PROPOSE = 50                                      # a phone or email below this is shown with the research and never proposed for the CRM: the name fits, and nothing else does
+
 
 @dataclass
 class Got:
@@ -708,9 +710,9 @@ class Engine:
                 want.append(("parcel", squash(crm.get("parcel")), p.apn, own))
         have = {k: {(contacts.phone(x) if k == "phone" else contacts.email(x))["norm"] for x in crm.get(k + "s") or []} for k in ("phone", "email")}
         dead = {(x.kind, x.norm) for x in s.scalars(select(Suppressed))}
-        for x in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind.in_(("phone", "email")), Score.value >= 35)):
+        for x in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind.in_(("phone", "email")), Score.value >= PROPOSE)):
             if x.subject not in have[x.kind] and (x.kind, x.subject) not in dead:
-                want.append((x.kind, ", ".join(sorted(have[x.kind])), x.subject, x))
+                want.append((x.kind, ", ".join(squash(v) for v in crm.get(x.kind + "s") or []), x.subject, x))
         keep = set()
         for field_, old, new, sc in want:
             if upper(old) == upper(new):

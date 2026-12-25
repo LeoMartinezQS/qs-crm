@@ -73,11 +73,13 @@
   function best(d, kind) { return (d.scores || []).filter(function (s) { return s.kind === kind; }); }
   function contactRows(d, kind) {
     var rows = best(d, kind); if (!rows.length) return empty(kind === 'phone' ? 'No public record ties a phone number to this owner.' : 'No public record ties an email address to this owner.');
-    return rows.map(function (s) { var c = d.contacts[s.subject] || { checks: {}, claims: [] }, k = c.checks || {}, facts = [];
+    var weak = rows.filter(function (s) { return s.value < 50; }), good = rows.filter(function (s) { return s.value >= 50; });
+    return (good.map(one).join('') || '<p>Nothing that is tied to this owner by more than a name.</p>') + (weak.length ? '<details class="sk-d"><summary>Weak finds (' + weak.length + '), not proposed for the CRM</summary>' + weak.map(one).join('') + '</details>' : '');
+    function one(s) { var c = d.contacts[s.subject] || { checks: {}, claims: [] }, k = c.checks || {}, facts = [];
       if (kind === 'phone') { facts.push(k.line_type ? 'Line type: ' + String(k.line_type).replace(/_/g, ' ') : 'Line type not known'); if (k.place) facts.push('number from ' + k.place); if (k.ext) facts.push('extension ' + k.ext); }
       else facts.push(!k.ok ? k.why || 'not a usable address' : k.mx === 'yes' ? 'The domain takes mail. The mailbox itself is not checked' : k.mx === 'none' ? 'The domain takes no mail' : 'The domain did not answer');
       return '<div class="sk-c"><div class="sk-ch"><b>' + esc(s.shown) + '</b><span>' + score(s) + (kind === 'phone' ? ' ' + dnc(c.dnc) : '') + '</span></div><p class="city">' + esc(facts.join(', ')) + '. ' + c.claims.map(function (m) { return esc(m.named || 'No name') + ' in ' + src(m) + (m.verdict ? ', your team: ' + esc(m.verdict) : ''); }).join('. ') + '</p><details><summary>Why ' + s.value + '</summary>' + why(s.why) + '<p class="city">' + esc(s.measured) + '</p></details>' +
-        (can(3) ? '<button class="btn sm" data-block="' + esc(s.subject) + '" data-kind="' + kind + '">Do not contact</button>' : '') + '</div>'; }).join('');
+        (can(3) ? '<button class="btn sm" data-block="' + esc(s.subject) + '" data-kind="' + kind + '">Do not contact</button>' : '') + '</div>'; }
   }
   function dnc(v) { return v === 'on' ? '<span class="tag bad">On Do Not Call</span>' : v === 'off' ? '<span class="tag good">Not on Do Not Call</span>' : '<span class="tag off">Do Not Call not checked</span>'; }
   function detail(d, small) {
@@ -399,6 +401,6 @@
     (T.me ? Promise.resolve() : ask('/me').then(function (m) { T.me = m; })).then(function () { return ask(url('/properties', { q: L.Address, state: L.State, n: 20 })); }).then(function (r) { var p = r.rows.filter(function (x) { return x.lead_id === id; })[0]; return p ? ask('/properties/' + p.id).then(put) : none(); }).catch(function (e) { el = mine(); if (el) el.innerHTML = '<h4>Owner research</h4><p class="city">' + esc(e.message) + '</p>'; });
   }
 
-  window.SKIP = { render: draw, mount: mount, go: function (t) { T.tab = t; show('skip'); } };
+  window.SKIP = { render: draw, mount: mount, go: function (t) { S.view === 'skip' ? go(t) : (T.tab = t, show('skip')); } };
   if (LINK && !TEAM) setTimeout(function () { ask('/me').then(function (m) { T.me = m; badge(); if (S.view === 'skip') draw(); }).catch(function () { }); }, 1500);
 })();
