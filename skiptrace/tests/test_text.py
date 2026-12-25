@@ -118,3 +118,13 @@ def test_csv_and_excel(tmp_path):
     for bad, name in ((b"", "a.csv"), (b"only,heads", "a.csv"), (b"PK\x03\x04junk", "a.xlsx"), (b"\x00\x01\x02,\n\x00", "a.csv")):
         with pytest.raises(ValueError):
             tables.read(bad, name)
+
+
+def test_two_word_last_name_on_a_roll():
+    from skiptrace.resolve import same_person
+    home = [make_addr("5 Test St", "Sampleton", "OH", "44999")]
+    roll = parse_owner("MARTINEZ LOPEZ ANA M", True).people[0]
+    assert same_person(roll, Name("ANA", "MARIA", "MARTINEZ LOPEZ"), home, home).decision == "same"
+    assert same_person(roll, Name("ANA", "MARIA", "MARTINEZ-LOPEZ"), home, home).decision == "same"
+    assert same_person(roll, Name("ANA", "MARIA", "MARTINEZ PEREZ"), home, home).decision != "same"
+    assert parse_owner("TEMPLE JOHN A", True).kind == "person" and parse_owner("TEMPLE BETH EL", True).kind == "church" and parse_owner("CHURCH OF CHRIST", True).kind == "church"

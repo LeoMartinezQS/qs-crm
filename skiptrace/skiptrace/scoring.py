@@ -85,6 +85,12 @@ def owner(records: list[dict], ruling: str = "") -> dict:
     return {"value": v, "band": band, "why": s.why}
 
 
+# How long a number stays right, from 13,706 North Carolinians who moved between January 2023 and December 2026 and filled in a new form (tools/benchmark.py): the number on a form under
+# two years old was still theirs in 88 of 100 cases, two to eight years old in 80, older in 75. So age counts, but far less than one would think.
+CONTACT_AGE = [(1.5, 14), (5, 10), (9, 7), (99, 3)]
+WEAK = 45                                         # the most a contact can get when only the name fits, or the name does not fit fully
+
+
 def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (), verdict: str = "") -> dict:
     """claims: records that tie it to this owner, {source, origin, reliability, as_of, match: same|review, match_score}. others: records that give the same number or
     email to somebody else, {source, origin, name, as_of}. check: what contacts.py found. verdict: owner | wrong | disconnected, what the team learned."""
@@ -103,7 +109,7 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
         origins = {r["origin"] for r in same}
         if len(origins) > 1:
             s.add(min(24, 13 * (len(origins) - 1)), f"{len(origins)} separate sources give it for this owner: {', '.join(sorted(origins))}")
-        _fresh(s, max((r["as_of"] for r in claims if r["as_of"]), default=""), "the newest record", [(1.5, 10), (4, 5), (8, 0), (99, -10)])
+        _fresh(s, max((r["as_of"] for r in claims if r["as_of"]), default=""), "the newest record", CONTACT_AGE)
     if kind == "email":
         mx = check.get("mx", "not checked")
         if mx in ("none", "no domain"):
@@ -129,7 +135,7 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
         band = "conflicting"
     else:
         band = "probable" if v >= 60 and same else "uncertain"
-    return {"value": v if same else min(v, 55), "band": band, "why": s.why}
+    return {"value": v if same else min(v, WEAK), "band": band, "why": s.why}
 
 
 def measured(kind: str, value: int, table: dict | None) -> str:

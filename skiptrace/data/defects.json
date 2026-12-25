@@ -1,0 +1,79 @@
+[
+ {
+  "severity": "high",
+  "what": "One result that could not be saved left its line on \"running\" for ever, so the list never finished.",
+  "cause": "A result word longer than its database column. PostgreSQL refuses it, SQLite does not.",
+  "fix": "Wider column, long text is cut before saving, and a line that cannot be saved is set to failed with the reason.",
+  "retest": "A test saves a result that is refused on purpose. The list finishes and says why. Passed on SQLite and PostgreSQL."
+ },
+ {
+  "severity": "high",
+  "what": "Phone numbers of another person with the owner's name in another town were offered for the CRM.",
+  "cause": "Anything scoring 35 or more was offered, also when only the name fitted.",
+  "fix": "A contact tied by name alone can score 45 at most, and nothing under 50 is offered. It is shown apart as a weak find.",
+  "retest": "Browser test 4. On 1,395 real cases, numbers under 50 were right 12% of the time and numbers over 50 about 79%, so the line is in the right place."
+ },
+ {
+  "severity": "high",
+  "what": "Good phone numbers were scored too low, so most were not offered.",
+  "cause": "The age of the form was punished with up to 10 points on a guess.",
+  "fix": "The points for age now follow what 13,706 real cases show: a number on a form over 16 years old was still in use 75 times in 100.",
+  "retest": "Measured again on 4,259 real cases. The score rises with the share that is right."
+ },
+ {
+  "severity": "high",
+  "what": "The score in the review queue said \"undefined\".",
+  "cause": "The page read a field by the wrong name.",
+  "fix": "The right field is read.",
+  "retest": "The browser test now looks for \"undefined\", \"NaN\" and \"[object\" on all 14 pages in three sizes. Passed."
+ },
+ {
+  "severity": "medium",
+  "what": "Owners with a last name of two words were missed (1.6% of the test cases).",
+  "cause": "A roll writes MARTINEZ LOPEZ ANA, and the program took LOPEZ for the first name.",
+  "fix": "When the other record says the last name is two words, the roll is read that way too.",
+  "retest": "Found people rose from 96.5% to 99.7% on real records. Unit test added."
+ },
+ {
+  "severity": "medium",
+  "what": "The LLC page failed on PostgreSQL.",
+  "cause": "PostgreSQL cannot compare rows that hold a JSON column.",
+  "fix": "The question to the database was rewritten.",
+  "retest": "Passed on both databases."
+ },
+ {
+  "severity": "medium",
+  "what": "Some open-data sources had the wrong column names or were gone: Oregon businesses, Iowa businesses, New York City building permits, Philadelphia taxes.",
+  "cause": "The sites changed since they were written down.",
+  "fix": "Oregon corrected. Iowa, the permits and the Philadelphia taxes removed, because they no longer give what is needed.",
+  "retest": "Every remaining table was asked for a company or person it is known to hold, from GitHub's machines."
+ },
+ {
+  "severity": "medium",
+  "what": "On a desktop the page picker for phones showed as a large empty box.",
+  "cause": "A general style for lists overruled the rule that hides it.",
+  "fix": "Rule made specific.",
+  "retest": "Looked at in pictures of all pages."
+ },
+ {
+  "severity": "low",
+  "what": "The file buttons were drawn twice, a checkbox stood above its text, and the number in the menu lagged behind the queue.",
+  "cause": "The same general style, and a count that was only read every few minutes.",
+  "fix": "Styles corrected. The queue updates the number itself.",
+  "retest": "The browser test compares the two numbers. Passed."
+ },
+ {
+  "severity": "low",
+  "what": "A person called Temple or Church was read as a church.",
+  "cause": "The word alone decided it.",
+  "fix": "When a known first name follows it is a person.",
+  "retest": "Unit test added."
+ },
+ {
+  "severity": "medium",
+  "what": "A damaged download would have replaced a county's voter list with an empty one.",
+  "cause": "Lines that could not be read were skipped, also when that was all of them.",
+  "fix": "A file with nobody usable in it is refused and the old list stays.",
+  "retest": "Test with a damaged file. Passed."
+ }
+]

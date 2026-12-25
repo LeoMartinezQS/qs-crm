@@ -4,6 +4,7 @@ Fixed rules first. Where they cannot settle it, a measured fuzzy step gives poin
 person: nothing here ever merges two people because their names look alike."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz
@@ -88,6 +89,11 @@ def name_strength(a: Name, b: Name) -> tuple[float, list[str], bool]:
                 why.append(f"{(x.gen or y.gen).title()} on one side only")
         return max(0.0, min(1.0, s)), why, clash
     best = once(a, b)
+    for x, y in ((_two(a, b), b), (a, _two(b, a))):
+        if x and y:
+            r = once(x, y)
+            if r[0] > best[0]:
+                best = r
     if best[0] < 0.6 and not (a.order_known and b.order_known):         # the roll may write First Last or Last First
         for x in ([a] if a.order_known else [a, _swap(a)]):
             for y in ([b] if b.order_known else [b, _swap(b)]):
@@ -95,6 +101,15 @@ def name_strength(a: Name, b: Name) -> tuple[float, list[str], bool]:
                 if r[0] > best[0]:
                     best = (r[0], r[1] + ["name order was read the other way round"], r[2])
     return best
+
+
+def _two(n: Name, other: Name) -> Name | None:
+    """A roll writes MARTINEZ LOPEZ ANA and nothing says where the last name ends. When the other record says it is two words, the roll is read that way too."""
+    k = len(re.split(r"[ -]", other.last))
+    w = re.split(r"[ -]", n.last) + n.first.split() + n.middle.split()
+    if k < 2 or len(re.split(r"[ -]", n.last)) >= k or len(w) <= k or w[:k] != re.split(r"[ -]", other.last):
+        return None
+    return Name(w[k], " ".join(w[k + 1:]), other.last, n.gen, n.order_known)
 
 
 def _swap(n: Name) -> Name:

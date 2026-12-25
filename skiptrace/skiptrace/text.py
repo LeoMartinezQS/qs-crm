@@ -243,7 +243,7 @@ def owner_kind(raw: str) -> str:
         return "government"
     if re.search(_BIZ, t) and not re.search(r"\b(ESTATE OF|EST OF)\b", t):
         return "trust" if re.search(r"\bTRUST\b", t) and not re.search(r"\b(LLC|INC|CORP|BANK|NATIONAL)\b", t) else "business"
-    if re.search(_CHURCH, t):
+    if re.search(_CHURCH, t) and not (re.match(r"(CHURCH|TEMPLE)\b[, ]+([A-Z]+)( [A-Z]+){0,2}$", t) and t.replace(",", " ").split()[1] in set(NICK) - {"BETH"}):      # Temple John A is a man
         return "church"
     if re.search(_ESTATE, t):
         return "estate"

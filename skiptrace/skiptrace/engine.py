@@ -4,6 +4,7 @@ First every source is asked, with nothing written. Then all of it is stored in o
 and running it again changes nothing that did not change at the source."""
 from __future__ import annotations
 
+import json
 import re
 import threading
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from datetime import date, timedelta
 from sqlalchemy import delete, func, or_, select
 
 from . import audit, contacts, scoring
-from .db import (Address, Benchmark, Business, Claim, Contact, Evidence, Link, Match, Person, Property, RawRecord, Review, Score, Setting, Source, Suppressed, Transfer, connect, now, sha)
+from .db import (Address, Benchmark, Business, Claim, Contact, Defect, Evidence, Link, Match, Person, Property, RawRecord, Review, Score, Setting, Source, Suppressed, Transfer, connect, now, sha)
 from .net import Client, SourceError
 from .registry import Registry
 from .resolve import name_strength, same_business, same_person
@@ -65,8 +66,21 @@ class Engine:
         self._write = threading.Lock()
         if seed:
             self.reg.seed()
+            self._shipped()
         for host, gap in {"geocoding.geo.census.gov": 0.3, "npiregistry.cms.hhs.gov": 0.6, "www.sec.gov": 0.2}.items():
             self.http.set_gap(host, gap)
+
+    def _shipped(self):
+        """The accuracy measured and the problems found while building it, so that the QA page shows them on every computer."""
+        from .registry import data_file
+        load = lambda f: json.loads(data_file(f).read_text(encoding="utf-8")) if data_file(f).exists() else []
+        with self.db() as s:
+            for b in load("benchmarks.json"):
+                if not s.scalar(select(Benchmark).where(Benchmark.name == b["name"], Benchmark.at == b["at"], Benchmark.n == b["n"])):
+                    s.add(Benchmark(**b))
+            known = {d.what for d in s.scalars(select(Defect).where(Defect.origin == "build"))}
+            s.add_all(Defect(**d, at="2026-12-25", state="fixed", origin="build") for d in load("defects.json") if d["what"] not in known)
+            s.commit()
 
     # ================================================================ asking
     def _try(self, case: Case, src, fn, *a, default=None):

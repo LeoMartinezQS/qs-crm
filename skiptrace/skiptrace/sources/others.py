@@ -213,6 +213,8 @@ class FileList(Connector):
             if batch:
                 s.execute(Listed.__table__.insert(), batch)
                 total += len(batch)
+            if not total:
+                raise SourceError("The file holds nobody that can be used. What was loaded before is kept")
             s.commit()
         return total
 
@@ -224,17 +226,16 @@ class FileList(Connector):
     def contacts(self, a: Ask):
         if not self.db:
             return []
-        n, q = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != ""))
+        n, q, asks = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != "")), []
         if n and n.last:
-            q = q.where(Listed.last == n.last.replace("'", ""))
-            if n.first:
-                q = q.where(Listed.first.like(n.first[:1] + "%"))
+            last, first = n.last.replace("'", ""), n.first.replace("'", "")
+            asks.append(q.where(Listed.last == last, Listed.first.like(first[:1] + "%")) if first else q.where(Listed.last == last))
+            if first and n.middle:                                              # MARTINEZ LOPEZ ANA on a roll may be Ana, with a last name of two words
+                asks += [q.where(Listed.last == last + x + first) for x in (" ", "-")]      # one question each: put together, SQLite reads the whole list
         elif a.business and biz_core(a.business):
-            q = q.where(Listed.org == biz_core(a.business))
-        else:
-            return []
+            asks.append(q.where(Listed.org == biz_core(a.business)))
         with self.db() as s:
-            rows = s.scalars(q.limit(400)).all()
+            rows = [v for x in asks for v in s.scalars(x.limit(400))]
         out = []
         for v in rows:
             raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
