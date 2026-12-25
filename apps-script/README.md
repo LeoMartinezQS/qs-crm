@@ -94,6 +94,8 @@ On a lead, **Text agent** opens a list of templates with the address already fil
 1. The CRM must be connected to Quo (Settings > Connect Quo). It uses the same key.
 2. **CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-texting.gs`, make the small edits listed at its top, then deploy a new version (same /exec link).
 
+**Schedule** in the same window sends it later. The day and time are in Egypt time and start at the next day, 4:00 PM (before 7 AM counts as the evening before). Scheduled texts show in the same window and under the clock button at the top, where the time can be changed or the text cancelled. They go out within about 5 minutes of the time picked. A text that fails, or that would go out more than 3 hours late, is not sent again by itself: it shows there in red. This part needs the extra steps listed under "Scheduled texts" at the top of the file.
+
 Until then the window says texting is not switched on, and nothing can be sent. Quo charges its own small fee for each text sent this way, from the prepaid credits on the Quo account. Texts with a price in them show a reminder that offers go by email.
 
 # Call recorder (CRM-backend-calls.gs)

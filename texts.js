@@ -42,7 +42,14 @@
     var s = String(a.details || ''), dir = /^Quo text received/.test(s) ? 'in' : /^(Quo text|Text) sent to/.test(s) ? 'out' : '';
     return dir ? { dir: dir, when: String(a.when || '').split(',')[0] } : null;
   }
-  var X = { DEF: DEF, days: days, fill: fill, hasPrice: hasPrice, phones: phones, lastText: lastText };
+  /* The standard time for a scheduled text: the next day at 4:00 PM in Egypt. Before 7 AM still counts as the evening before,
+     so a text scheduled at 1 AM goes out that same afternoon. wall/toMs = the page's tzWall/wallToMs. */
+  var EG = 'Africa/Cairo';
+  function standardAt(now, wall, toMs) {
+    var w = wall(now - 7 * 36e5, EG), d = new Date(Date.UTC(w.y, w.m - 1, w.d + 1));
+    return toMs(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 16, 0, EG);
+  }
+  var X = { standardAt: standardAt, DEF: DEF, days: days, fill: fill, hasPrice: hasPrice, phones: phones, lastText: lastText };
   if (typeof module !== 'undefined' && module.exports) { module.exports = X; return; }
   root.TEXTS = X;
 
@@ -51,6 +58,51 @@
   function setup() { return callQ('textSetup').then(function (r) { ST.setup = r; return r; }); }
   function why(e) { var m = String(e && e.message || e); return /unknown (action|function)/i.test(m) ? 'Texting is not switched on in the CRM backend yet.' : m; }
   function line() { var ls = ST.setup ? ST.setup.lines : [], s = ''; try { s = localStorage.getItem('qs_text_line') || ''; } catch (e) {} return ls.filter(function (l) { return l.id === s; })[0] || ls[0]; }
+
+  /* ---- scheduled texts ---- */
+  var Q = { list: [] }, NAMES = { scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', failed: 'Failed', missed: 'Not sent' };
+  X.sched = Q;
+  function eg(ms) { return tzFmt(ms, EG, 1) + ' Egypt time'; }
+  function leadTz(r) { var l = (S.leads || []).filter(function (x) { return String(x['Lead ID']) === r.lead_id; })[0]; return stateTz(l ? l.State : ''); }
+  function open(r) { return r.status === 'scheduled' || r.status === 'failed' || r.status === 'missed'; }
+  Q.load = function () { return callQ('scheduledTexts').then(function (r) { Q.list = r || []; osBadge(); if ($('#osPanel').classList.contains('on')) osDraw(); }); };
+  Q.waiting = function (L) { return Q.list.filter(function (r) { return r.status === 'scheduled' && r.lead_id === String(L['Lead ID']); }).sort(function (a, b) { return a.send_at - b.send_at; })[0]; };
+  function after() { osBadge(); if ($('#osPanel').classList.contains('on')) osDraw(); if (S.cur && $('#nxt')) nextDraw(S.cur); }
+  function put(r) { Q.list = Q.list.filter(function (x) { return x.id !== r.id; }).concat(r.status === 'cancelled' ? [] : [r]); after(); }
+  Q.row = function (r, inLead) {
+    return '<div class="osrow"><div class="bt"><b>' + esc(inLead ? eg(r.send_at) : r.address || 'Lead') + '</b><span class="ost ost-' + esc(r.status) + '">' + esc(NAMES[r.status] || r.status) + '</span></div>' +
+      (inLead ? '' : '<div class="city">' + (r.status === 'sent' ? 'Sent ' + esc(eg(r.done_at)) : esc(eg(r.send_at))) + '</div>') + '<div class="city">' + esc(r.text) + '</div>' + (r.error ? '<div class="txer">' + esc(r.error) + '</div>' : '') +
+      '<div class="ac">' + (inLead ? '' : '<button class="btn sm" data-tso="' + esc(r.lead_id) + '">Open lead</button>') + (open(r) ? '<button class="btn sm" data-tsm="' + esc(r.id) + '">Change time</button><button class="btn sm" data-tsc="' + esc(r.id) + '">' + (r.status === 'scheduled' ? 'Cancel text' : 'Clear') + '</button>' : '') + '</div></div>';
+  };
+  Q.html = function () {
+    var rk = { failed: 0, missed: 0, sending: 1, scheduled: 2, sent: 3 };
+    return Q.list.slice().sort(function (a, b) { return rk[a.status] - rk[b.status] || (a.status === 'sent' ? b.send_at - a.send_at : a.send_at - b.send_at); }).slice(0, 40).map(function (r) { return Q.row(r); }).join('');
+  };
+  Q.wire = function (box, redraw) {
+    $$('[data-tso]', box).forEach(function (b) { b.onclick = function () { $('#osPanel').classList.remove('on'); openLead(b.dataset.tso); }; });
+    $$('[data-tsc]', box).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); b.disabled = true;
+      callQ('cancelText', b.dataset.tsc).then(function (r) { put(r); toast('It will not be sent'); redraw(); }).catch(function (x) { b.disabled = false; toast('Not changed: ' + why(x)); Q.load().then(redraw, function () {}); }); }; });
+    $$('[data-tsm]', box).forEach(function (b) { b.onclick = function (e) { e.stopPropagation();
+      var r = Q.list.filter(function (x) { return x.id === b.dataset.tsm; })[0], row = b.closest('.osrow'), had = $('.osch', row); if (had) { had.remove(); return; }
+      var d = document.createElement('div'); d.className = 'osch txs'; row.appendChild(d); d.onclick = function (ev) { ev.stopPropagation(); };
+      when(d, r.send_at > Date.now() ? r.send_at : standardAt(Date.now(), tzWall, wallToMs), leadTz(r), 'Save time', function (ms, go) {
+        go.disabled = true; callQ('moveText', r.id, ms).then(function (n) { put(n); toast('Moved to ' + eg(n.send_at)); redraw(); }).catch(function (x) { go.disabled = false; toast('Not changed: ' + why(x)); });
+      }); }; });
+  };
+  /* Day and time in Egypt time, with the agent's own time under it. done(ms, button) */
+  function when(box, ms, tz, label, done) {
+    var w = tzWall(ms, EG);
+    box.innerHTML = '<div class="row"><b>Send on</b><input type="date" aria-label="Day" value="' + w.y + '-' + pad2(w.m) + '-' + pad2(w.d) + '"><input type="time" aria-label="Time" step="300" value="' + pad2(w.h) + ':' + pad2(w.mi) + '"><span>Egypt time</span><button class="btn sm pri">' + label + '</button></div><div class="when"></div>';
+    var D = $('input[type=date]', box), T = $('input[type=time]', box), go = $('.btn', box), at = 0;
+    function upd() {
+      var d = D.value.split('-'), t = T.value.split(':'), el = $('.when', box); at = d.length < 3 || t.length < 2 ? 0 : wallToMs(+d[0], +d[1], +d[2], +t[0], +t[1], EG);
+      var bad = !at || at < Date.now() + 60000, a = at && tzWall(at, tz); go.disabled = bad; el.className = 'when' + (bad ? ' bad' : '');
+      el.textContent = !at ? 'Pick a day and time.' : bad ? 'That time has already passed.' : 'It will be ' + tzFmt(at, tz, 1) + ' for the agent' + (a.h < 8 || a.h >= 20 ? ', outside 8 AM to 8 PM.' : '.');
+    }
+    D.oninput = T.oninput = upd; upd(); go.onclick = function () { upd(); if (!go.disabled) done(at, go); };
+    box.recheck = upd;
+  }
+  setTimeout(function () { Q.load().then(after).catch(function () {}); }, 6000); setInterval(function () { Q.load().catch(function () {}); }, 600000);
 
   root.openText = function (L) {
     var ov = $('#ofr'); if (!ov) { ov = document.createElement('div'); ov.id = 'ofr'; document.body.appendChild(ov); }
@@ -70,8 +122,9 @@
         '<div class="ofld"><label>To<select id="txTo">' + to.map(function (p) { return '<option value="' + p.to + '">' + esc(p.label) + '</option>'; }).join('') + '</select></label><label id="txFromL">From<select id="txFrom"><option>Loading...</option></select></label></div>' +
         '<div class="txg"><div class="txl" role="listbox" aria-label="Templates"></div><div><label class="txm">Message<textarea id="txMsg" rows="6" maxlength="1600"></textarea></label><p class="txw" id="txNote"></p>' +
         '<p class="city' + (late ? ' txlate' : '') + '">It is ' + esc(clock) + ' for the agent' + (late ? ', outside 8 AM to 8 PM.' : '.') + '</p>' +
-        (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
-        '<button class="btn" id="txEd">Edit templates</button><span class="city" id="txErr"></span><button class="btn pri" id="txGo" disabled>Send text</button>');
+        '<div id="txQ"></div>' + (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
+        '<button class="btn" id="txEd">Edit templates</button><span class="city" id="txErr"></span><button class="btn" id="txSch" disabled>Schedule</button><button class="btn pri" id="txGo" disabled>Send text</button>');
+      var sb = document.createElement('div'); sb.className = 'osch txs'; sb.style.display = 'none'; $('#txBox .of').before(sb);
       var msg = $('#txMsg');
       function draw() {
         var t = list(); if (ST.pick >= t.length) ST.pick = 0;
@@ -82,7 +135,8 @@
       function check() {
         var v = msg.value.trim(), gap = v.match(/\{\w+\}/), ln = line();
         $('#txNote').textContent = gap ? 'Fill in ' + gap[0] + ' before you send it.' : hasPrice(v) ? 'This text has a price in it. You send offers by email only.' : '';
-        $('#txGo').disabled = sending || !v || !!gap || !to.length || !ln;
+        $('#txGo').disabled = $('#txSch').disabled = sending || !v || !!gap || !to.length || !ln;
+        if (sb.recheck) { sb.recheck(); if ($('#txGo').disabled) $('.btn', sb).disabled = true; }
       }
       function lines() {
         var ls = ST.setup ? ST.setup.lines : [], cur = line(); $('#txFromL').style.display = ls.length ? '' : 'none';
@@ -92,13 +146,28 @@
       $('#txFrom').onchange = function () { try { localStorage.setItem('qs_text_line', this.value); } catch (e) {} };
       msg.oninput = check; msg.value = text == null ? fill(list()[ST.pick] || list()[0], L, S.today) : text; var start = msg.value;
       if (!to.length) $('#txErr').textContent = 'No US phone number on this lead. Add one under Contacts.';
+      function queue() {
+        if (!msg.isConnected) return; var mine = Q.list.filter(function (r) { return r.lead_id === String(L['Lead ID']) && r.status !== 'sent'; }), el = $('#txQ');
+        el.innerHTML = mine.length ? '<div class="txp"><b>Scheduled for this lead</b>' + mine.map(function (r) { return Q.row(r, 1); }).join('') + '</div>' : ''; Q.wire(el, queue);
+      }
+      queue(); Q.load().then(queue).catch(function () {});
       lines(); draw();
       setup().then(function () { if (msg.isConnected) { if (msg.value === start && text == null) msg.value = fill(list()[ST.pick] || list()[0], L, S.today); lines(); draw(); } })
         .catch(function (e) { if (msg.isConnected) { $('#txErr').textContent = why(e); if (!ST.setup) $('#txFromL').style.display = 'none'; } });
       $('#txEd').onclick = function () { edit(msg.value); };
+      $('#txSch').onclick = function () {
+        if (sb.style.display !== 'none') { sb.style.display = 'none'; return; }
+        sb.style.display = ''; when(sb, standardAt(Date.now(), tzWall, wallToMs), stateTz(L.State), 'Schedule text', function (ms, go) {
+          if (sending) return; sending = true; check(); go.textContent = 'Scheduling...'; $('#txErr').textContent = '';
+          callQ('scheduleText', L['Lead ID'], { to: $('#txTo').value, from: line().id, text: msg.value.trim(), at: ms, address: L.Address + ', ' + L.City + ', ' + L.State }).then(function (r) {
+            sending = false; close(); put(r); snd('ok'); toast('Text scheduled for ' + eg(r.send_at));
+          }).catch(function (e) { sending = false; go.textContent = 'Schedule text'; check(); $('#txErr').textContent = /unknown (action|function)/i.test(String(e && e.message)) ? 'Scheduling is not switched on in the CRM backend yet.' : why(e); Q.load().then(queue).catch(function () {}); });
+        });
+        sb.scrollIntoView({ block: 'nearest' });
+      };
       $('#txGo').onclick = function () {
         var b = this, v = msg.value.trim(), num = $('#txTo').value, ln = line(); if (sending || b.disabled) return;
-        sending = true; b.disabled = true; b.textContent = 'Sending...'; $('#txErr').textContent = '';
+        sending = true; check(); b.textContent = 'Sending...'; $('#txErr').textContent = '';
         callQ('sendText', L['Lead ID'], { to: num, from: ln.id, text: v }).then(function (r) {
           sending = false; close(); var n = r.lead, id = String(L['Lead ID']);
           if (n) { syncLocal(n); S.lc[id] = Promise.resolve(n); cset('L' + id, n); if (S.cur && String(S.cur['Lead ID']) === id) { S.step = { id: id, k: 'follow' }; drawLead(n); } } else delete S.lc[id];
