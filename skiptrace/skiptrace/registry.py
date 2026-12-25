@@ -139,6 +139,11 @@ class Registry:
         except SourceError as x:
             e = str(x)
         self.heard(key, e)
+        if not e and c.s.get("edited"):
+            with self.db() as s:
+                x = s.scalar(select(Source).where(Source.key == key))
+                x.config = {**x.config, "edited": c.s["edited"]}
+                s.commit()
         return {"ok": not e, "error": e, "at": now()}
 
     def summary(self) -> dict:

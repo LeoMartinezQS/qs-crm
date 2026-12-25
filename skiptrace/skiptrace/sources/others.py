@@ -26,7 +26,7 @@ class Parcels(Connector):
     def _found(self, row: dict, how: str) -> Found:
         d = self.layer.record(row)
         d["how"] = how
-        return Found("parcel", row, d["apn"], self.s["url"], d["as_of"] or self.s.get("as_of", ""), d)
+        return Found("parcel", row, d["apn"], self.s["url"], d["as_of"] or self.s.get("as_of") or self.s.get("edited", ""), d)
 
     def parcel(self, a: Ask):
         """([the parcel], how it was found). Several parcels at one address come back as several, and nobody picks one by guessing."""
@@ -59,7 +59,11 @@ class Parcels(Connector):
             if isinstance(self.layer, RowsLayer):
                 row = self.layer.query(n=1)
                 return "" if row and self.layer.get(row[0], "apn") else "the table is empty or lost its parcel column"
-            have = {f["name"] for f in self.http.json(self.s["url"], {"f": "json"}).get("fields", [])}
+            meta = self.http.json(self.s["url"], {"f": "json"})
+            t = (meta.get("editingInfo") or {}).get("dataLastEditDate") or (meta.get("editingInfo") or {}).get("lastEditDate")
+            if t:
+                self.s["edited"] = day(t)                            # when the county last changed the data, used where the record itself has no date
+            have = {f["name"] for f in meta.get("fields", [])}
             gone = [c for c in self.layer.c.values() if c not in have]
             if gone:
                 return "columns are missing: " + ", ".join(gone[:6])

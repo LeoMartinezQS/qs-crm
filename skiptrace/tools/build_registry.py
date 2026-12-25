@@ -1,0 +1,118 @@
+"""Turns the results of the county search (tools/found) into the two lists the engine starts with: data/layers.json and data/counties.json.
+
+    python tools/build_registry.py national_county2020.txt
+
+Rules, so that the coverage page never says more than was seen:
+  tested   = a layer published by a government office was read live: at least 40% of the county's homes are in it, 80% of the sampled parcels have an
+             owner, and addresses taken from it were found again by address search.
+  partial  = the same reading worked, but the layer holds fewer homes, or it is a copy put online by a company, not by the government.
+  manual   = no free layer with owner names was found, or its terms don't allow this use. The assessor's own page has to be read by a person."""
+import csv
+import glob
+import hashlib
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from skiptrace.sources.arcgis import license_of                                     # noqa: E402
+
+GOVT = re.compile(r"\b(county|counties|parish|city|cities|town|township|village|borough|state|commonwealth|department|dept|division|bureau|office of|assessors?|appraisers?|auditors?|cadastral|regional|region|council of governments|cog|mpo|metropolitan|planning|commission|district|authority|government|govt|municipal\w*|public works|university|geological|gis ?(council|consortium)|geospatial|survey|national guard|forest|usda|fema|noaa|blm|cadastre|treasurer|clerk|utilit\w+|water|fire|sheriff|emergency|911)\b", re.I)
+FIRM = re.compile(r"\b(inc|llc|llp|ltd|corp|corporation|company|consult\w*|engineer\w*|solutions|technologies|associates|energy|solar|wind|pipeline|realty|real estate|group|partners|architects?|esri|surveying|title|magnasoft|gdit|hdr|bge|university|college|school of|student\w*)\b", re.I)
+HOST = re.compile(r"(\.gov|\.us|\.state\.\w\w\.us|county|\.org|co\.\w+\.\w\w\.us|cityof|parish)", re.I)
+
+
+def main(names):
+    orgs = {}
+    p = HERE / "found" / "publishers.json"
+    pub = json.loads(p.read_text()) if p.exists() else {}
+    orgs = pub.get("orgs", {})
+    found = {}
+    for f in sorted(glob.glob(str(HERE / "found" / "found-*.json"))):
+        for r in json.load(open(f)):
+            found[r["fips"]] = r
+    layers, uses = {}, Counter(s["url"] for r in found.values() for s in r["sources"])
+
+    def who(s):
+        """(name of the publisher, is it a government office)"""
+        m = re.match(r"https://(?:services\d*|utility|tiles)\.arcgis\.com/([A-Za-z0-9]{10,})/", s["url"])
+        if m:
+            o = orgs.get(m.group(1), {})
+            n = o.get("name") or ""
+            return n or f"ArcGIS user {s['owner']}", bool(n and GOVT.search(n) and not FIRM.search(n)) or bool(s.get("statewide") and s.get("official"))
+        h = s["url"].split("/")[2]
+        return h, bool(HOST.search(h)) and not re.search(r"\.com$", h) or bool(s.get("statewide") and s.get("official"))
+
+    def layer(r, s):
+        k = "p-" + hashlib.sha1(s["url"].encode()).hexdigest()[:10]
+        if k not in layers:
+            by, gov = who(s)
+            many = uses[s["url"]] > 1
+            place = r["county"] + ", " + r["state"] if not many else r["state"]
+            kind, words = license_of(s.get("license_text") or "") if s["license"] != "restricted" else ("restricted", s["license_text"])
+            layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
+                         "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "edited": s["edited"] or "",
+                         "statewide": bool(s["statewide"]) or uses[s["url"]] >= 20, "last_first": s["last_first"], "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
+            layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text",)}
+        return layers[k]
+
+    tables = {}
+    for spec in json.loads((HERE / "table_parcels.json").read_text()):
+        got = pub.get("parcels", {}).get(spec["key"], {})
+        layers[spec["key"]] = {**spec, "government": True, "publisher": spec["origin"]}
+        tables[spec["fips"]] = (spec, got)
+
+    counties = []
+    for c in csv.DictReader(open(names, encoding="utf-8"), delimiter="|"):
+        fips = c["STATEFP"] + c["COUNTYFP"]
+        if int(c["STATEFP"]) > 56:
+            continue
+        name = re.sub(r" (County|Parish)$", "", c["COUNTYNAME"])
+        out = {"fips": fips, "state": c["STATE"], "name": name, "status": "manual", "sources": []}
+        r = found.get(fips)
+        if not r:
+            out["note"] = "Not searched yet"
+            counties.append(out)
+            continue
+        out["checked"] = r.get("checked", "")
+        good = [s for s in r["sources"] if s["license"] != "restricted"]
+        ls = sorted(((layer(r, s), s) for s in good), key=lambda x: (x[1]["verdict"] == "tested" and bool(x[0].get("government")), x[1]["verdict"] == "tested", bool(x[0].get("government")), x[1]["probe"].get("mail", 0) >= .5, x[1]["edited"] or ""), reverse=True)
+        out["sources"] = [a["key"] for a, _ in ls]
+        if fips in tables and tables[fips][1].get("verdict") in ("tested", "partial"):
+            spec, got = tables[fips]
+            pr = got["probe"]
+            out["sources"].insert(0, spec["key"])
+            ls.insert(0, (spec | {"government": True}, {"verdict": got["verdict"], "probe": pr, "license": spec["license"], "edited": ""}))
+        if ls:
+            a, s = ls[0]
+            pr = s["probe"]
+            out.update(status="tested" if s["verdict"] == "tested" and a.get("government") else "partial", gis=1, parcels=1, api=1, share=min(100, round(100 * pr.get("share", 0))), owner=round(100 * pr.get("owner", 0)), mailing=round(100 * pr.get("mail", 0)), license=a["license"])
+            out["bulk"] = 1
+            if not a.get("government"):
+                out["note"] = f"The layer is a copy put online by {a['publisher']}, not by the county. Compare it with the assessor's page."
+            elif s["verdict"] == "partial":
+                out["note"] = f"The layer holds about {out['share']}% of the homes in the county, or its owner names are not complete."
+        else:
+            bad = [s for s in r["sources"] if s["license"] == "restricted"]
+            if bad:
+                out["restrictions"] = bad[0]["license_text"][:400]
+                out["note"] = "A parcel layer with owner names exists, but its terms don't allow this use. It is switched off."
+                layer(r, bad[0])
+            elif r.get("with_owner_column"):
+                out["note"] = "A layer with an owner column was found, but the test look-ups in this county failed."
+            else:
+                out["note"] = "No free parcel layer with owner names was found."
+        counties.append(out)
+    layers = [x for x in layers.values()]
+    d = HERE.parent / "data"
+    (d / "layers.json").write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in layers) + "\n]\n", encoding="utf-8")
+    (d / "counties.json").write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in counties) + "\n]\n", encoding="utf-8")
+    print(len(layers), "layers,", len(counties), "counties", Counter(c["status"] for c in counties), "not searched yet:", sum(c.get("note") == "Not searched yet" for c in counties))
+    print("not government:", Counter(x["publisher"] for x in layers if not x.get("government")).most_common(60))
+    print("government:", [x["publisher"] for x in layers if x.get("government")][::12])
+
+
+main(sys.argv[1])
