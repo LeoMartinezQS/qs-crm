@@ -1,0 +1,268 @@
+"""Connectors that need their own way of asking: county parcel layers, the Census geocoder, the NPI registry, SEC EDGAR and the North Carolina voter file."""
+from __future__ import annotations
+
+import csv
+import io
+import re
+import zipfile
+import xml.etree.ElementTree as ET
+
+from sqlalchemy import case, delete, func, or_, select
+
+from ..db import Listed
+from ..net import SourceError
+from ..text import Name, biz_core, make_addr, parse_street, squash, upper, zip5
+from .arcgis import Layer, RowsLayer, day, pick_site
+from .base import Ask, Connector, Found
+
+
+class Parcels(Connector):
+    kind, does = "parcel", ("parcel",)
+
+    def __init__(self, spec, http):
+        super().__init__(spec, http)
+        self.layer = (RowsLayer if spec.get("type") in ("socrata", "carto") else Layer)(spec, http)
+
+    def _found(self, row: dict, how: str) -> Found:
+        d = self.layer.record(row)
+        d["how"] = how
+        return Found("parcel", row, d["apn"], self.s["url"], d["as_of"] or self.s.get("as_of") or self.s.get("edited", ""), d)
+
+    def parcel(self, a: Ask):
+        """([the parcel], how it was found). Several parcels at one address come back as several, and nobody picks one by guessing."""
+        if self.s.get("near"):
+            if not a.lat or not a.addr.number:
+                return [], "the map service does not know this address, and this state's list can only be asked by place"
+            row, why, pool = pick_site(self.layer, self.layer.around(a.lat, a.lon, a.addr), a.addr)
+            return ([self._found(row, why)] if row else [self._found(r, why) for r in pool[:25]] if pool and "share this address" in why else []), why
+        if a.apn and self.layer.c.get("apn"):
+            rows = self.layer.by_apn(a.apn)
+            if rows:
+                return [self._found(r, "parcel number matches") for r in rows[:5]], "parcel number matches"
+        if not a.addr.number:
+            return [], "no house number to search by"
+        rows = self.layer.by_address(a.addr)
+        row, why, pool = pick_site(self.layer, rows, a.addr)
+        if row:
+            return [self._found(row, why)], why
+        if pool and "share this address" in why:
+            return [self._found(r, why) for r in pool[:25]], why
+        if a.lat and not rows:                                       # the roll may spell the street its own way: ask what lies under the map point
+            hits = self.layer.by_point(a.lat, a.lon)
+            near = [r for r in hits if self.layer.site(r).number == a.addr.number]
+            if len(near) == 1:
+                return [self._found(near[0], "found under the map point, house number matches")], "found under the map point, house number matches"
+            if len(hits) == 1 and not self.layer.site(hits[0]).number:
+                return [self._found(hits[0], "found under the map point only, the record has no address")], "found under the map point only, the record has no address"
+        return [], why
+
+    def owned_by(self, name: str, n=100) -> list[Found]:
+        return [self._found(r, "owner name search") for r in self.layer.by_owner(name, n)]
+
+    def check(self) -> str:
+        try:
+            if isinstance(self.layer, RowsLayer):
+                row = self.layer.query(n=1)
+                return "" if row and self.layer.get(row[0], "apn") else "the table is empty or lost its parcel column"
+            meta = self.http.json(self.s["url"], {"f": "json"})
+            t = (meta.get("editingInfo") or {}).get("dataLastEditDate") or (meta.get("editingInfo") or {}).get("lastEditDate")
+            if t:
+                self.s["edited"] = day(t)                            # when the county last changed the data, used where the record itself has no date
+            have = {f["name"] for f in meta.get("fields", [])}
+            gone = [c for c in self.layer.c.values() if c not in have]
+            if gone:
+                return "columns are missing: " + ", ".join(gone[:6])
+            return "" if self.layer.query(n=1) else "the layer is empty"
+        except SourceError as e:
+            return str(e)
+
+
+class Census:
+    """US Census geocoder: address to county, ZIP and map point. Free, no key."""
+    URL = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress"
+
+    def __init__(self, http):
+        self.http = http
+
+    def find(self, line: str) -> dict | None:
+        j = self.http.json(self.URL, {"address": line, "benchmark": "Public_AR_Current", "vintage": "Current_Current", "layers": "Counties", "format": "json"}, timeout=60, tries=2)
+        m = (j.get("result") or {}).get("addressMatches") or []
+        if not m:
+            return None
+        k, c, p = ((m[0].get("geographies") or {}).get("Counties") or [{}])[0], m[0].get("coordinates") or {}, m[0].get("addressComponents") or {}
+        return {"fips": k.get("GEOID", ""), "county": k.get("BASENAME", ""), "lat": c.get("y"), "lon": c.get("x"), "matched": m[0].get("matchedAddress", ""), "zip": p.get("zip", ""), "city": p.get("city", ""), "state": p.get("state", ""), "several": len(m) > 1}
+
+
+class Npi(Connector):
+    """NPI registry (US government): health professionals and clinics, with the phone and address of their practice."""
+    kind, does = "contact", ("contacts",)
+
+    def contacts(self, a: Ask):
+        out, states = [], list(dict.fromkeys([p.state for p in a.places if p.state] + ([a.addr.state] if a.addr.state else [])))[:2]
+        for st in states:
+            p = {"version": "2.1", "state": st, "limit": 50}
+            if a.business:
+                p.update(enumeration_type="NPI-2", organization_name=a.business[:70])
+            elif a.person and a.person.first and a.person.last:
+                p.update(enumeration_type="NPI-1", first_name=a.person.first, last_name=a.person.last)
+            else:
+                return out
+            for r in self.http.json(self.s["url"], p).get("results") or []:
+                b = r.get("basic") or {}
+                org = squash(b.get("organization_name"))
+                name = org or squash(" ".join(b.get(k) or "" for k in ("first_name", "middle_name", "last_name", "name_suffix")))
+                for x in r.get("addresses") or []:
+                    if not x.get("telephone_number"):
+                        continue
+                    where = "office" if x.get("address_purpose") == "LOCATION" else "mailing"
+                    out.append(Found("contact", {"number": r.get("number"), "basic": b, "address": x}, str(r.get("number")), f"https://npiregistry.cms.hhs.gov/provider-view/{r.get('number')}", day(b.get("last_updated")),
+                                     {"named": name, "org": org, "address": make_addr(x.get("address_1"), x.get("city"), x.get("state"), x.get("postal_code")), "phone": x["telephone_number"], "email": "", "title": where + " phone", "line_type": "", "order": "first"}))
+        return out
+
+    def check(self):
+        try:
+            return "" if "results" in self.http.json(self.s["url"], {"version": "2.1", "state": "OH", "organization_name": "clinic", "limit": 1}) else "the answer looks different"
+        except SourceError as e:
+            return str(e)
+
+
+class Hpd(Connector):
+    """New York City's register of rental buildings: which company owns the building and which person stands behind it."""
+    kind, does = "business", ("entity",)
+
+    def entity(self, a: Ask):
+        bbl = re.sub(r"\D", "", a.apn)
+        if len(bbl) != 10:
+            return []
+        base = self.s["url"].rsplit("/", 1)[0]
+        regs = self.http.json(f"{base}/tesw-yqqr.json", {"$where": f"boroid = '{bbl[0]}' AND block = '{int(bbl[1:6])}' AND lot = '{int(bbl[6:])}'", "$order": "lastregistrationdate DESC", "$limit": 1})
+        if not regs:
+            return []
+        rows = self.http.json(self.s["url"], {"registrationid": regs[0]["registrationid"], "$limit": 50})
+        ad = lambda r: make_addr(squash(f"{r.get('businesshousenumber') or ''} {r.get('businessstreetname') or ''}") + (f" # {r['businessapartment']}" if r.get("businessapartment") else ""), r.get("businesscity"), r.get("businessstate"), r.get("businesszip"))
+        firm = next((r for r in rows if r.get("type") == "CorporateOwner" and r.get("corporationname")), None)
+        if not firm:
+            return []
+        words = {"HeadOfficer": "Head officer", "Officer": "Officer", "IndividualOwner": "Owner", "Agent": "Managing agent", "SiteManager": "Site manager agent"}
+        people = [{"name": squash(" ".join(r.get(k) or "" for k in ("firstname", "middleinitial", "lastname"))), "org": "", "title": words[r["type"]], "address": ad(r)} for r in rows if r.get("type") in words and r.get("lastname")]
+        return [Found("entity", {"registration": regs[0], "contacts": rows}, regs[0]["registrationid"], f"https://hpdonline.nyc.gov/hpdonline/building/{regs[0].get('buildingid', '')}", day(regs[0].get("lastregistrationdate")),
+                      {"name": firm["corporationname"], "number": "", "status": "registered rental owner", "formed": "", "type": "", "people": people, "address": ad(firm), "phone": "", "email": "", "state": ""})]
+
+
+class Edgar(Connector):
+    """SEC EDGAR: companies that file with the SEC. The SEC asks every program to say who runs it, so this stays off until Settings has a contact address."""
+    kind, does = "business", ("entity",)
+
+    def entity(self, a: Ask):
+        if not a.business or not self.s.get("contact"):
+            return []
+        r = self.http.request("GET", self.s["url"], params={"action": "getcompany", "company": re.sub(r"\b(LLC|INC|LP|CORP|LTD)\b", "", a.business).strip(), "type": "10-K", "output": "atom", "count": 10}, headers={"User-Agent": "SkipTraceEngine " + self.s["contact"]})
+        out = []
+        try:
+            root = ET.fromstring(r.content)
+        except ET.ParseError:
+            return out
+        for el in root.iter():
+            el.tag = el.tag.rsplit("}", 1)[-1]
+        for c in root.iter("company-info"):
+            t = lambda n: squash(c.findtext(n))
+            ad = next((x for x in c.iter("address") if x.get("type") == "business"), None)
+            g = lambda n: squash(ad.findtext(n)) if ad is not None else ""
+            out.append(Found("entity", {"xml": ET.tostring(c, encoding="unicode")[:4000]}, t("cik"), f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={t('cik')}", "",
+                             {"name": t("conformed-name"), "number": "CIK " + t("cik"), "status": "SEC filer", "formed": "", "type": t("assigned-sic-desc"), "people": [], "address": make_addr(g("street1"), g("city"), g("state"), g("zip")), "phone": g("phone"), "email": "", "state": t("state-of-incorporation")}))
+        return out
+
+
+NC = ("Alamance Alexander Alleghany Anson Ashe Avery Beaufort Bertie Bladen Brunswick Buncombe Burke Cabarrus Caldwell Camden Carteret Caswell Catawba Chatham Cherokee Chowan Clay Cleveland Columbus Craven Cumberland Currituck Dare Davidson Davie "
+      "Duplin Durham Edgecombe Forsyth Franklin Gaston Gates Graham Granville Greene Guilford Halifax Harnett Haywood Henderson Hertford Hoke Hyde Iredell Jackson Johnston Jones Lee Lenoir Lincoln Macon Madison Martin McDowell Mecklenburg Mitchell "
+      "Montgomery Moore Nash New_Hanover Northampton Onslow Orange Pamlico Pasquotank Pender Perquimans Person Pitt Polk Randolph Richmond Robeson Rockingham Rowan Rutherford Sampson Scotland Stanly Stokes Surry Swain Transylvania Tyrrell Union "
+      "Vance Wake Warren Washington Watauga Wayne Wilkes Wilson Yadkin Yancey").replace("_", " ")
+NC_COUNTIES = [x if x != "Hanover" else "New Hanover" for x in NC.replace("New Hanover", "Hanover").split()]
+NC_URL = "https://s3.amazonaws.com/dl.ncsbe.gov/data/ncvoter{n}.zip"
+
+
+def read_nc(stream, county: str):
+    """Only what is needed to tell two people apart and the phone. Party, race, birth year and the rest are never read into the engine."""
+    for r in csv.DictReader(io.TextIOWrapper(stream, encoding="latin-1", newline=""), delimiter="\t"):
+        if r.get("confidential_ind") == "Y" or r.get("status_cd") not in ("A", "I", "S"):
+            continue
+        a = parse_street(r["res_street_address"])
+        ph = re.sub(r"\D", "", r.get("full_phone_number") or "")
+        if not a.number or not squash(r["last_name"]):
+            continue
+        mail = squash(", ".join(x for x in (squash(r.get("mail_addr1")), squash(r.get("mail_city")), squash((r.get("mail_state") or "") + " " + zip5(r.get("mail_zipcode")))) if x))
+        yield dict(source="nc-voters", part=county, state="NC", ref=r["ncid"], first=upper(r["first_name"]).replace("'", ""), middle=upper(r["middle_name"]).replace("'", ""), last=upper(r["last_name"]).replace("'", ""), gen=upper(r["name_suffix_lbl"]).strip("."),
+                   number=a.number, street=a.street[len(a.number) + 1:][:100], city=upper(r["res_city_desc"]), zip=zip5(r["zip_code"]), mail=mail[:200], phone=ph if len(ph) == 10 else "", status=r["status_cd"], as_of=day(r.get("registr_dt")))
+
+
+class FileList(Connector):
+    """People from a file kept in the engine's own database."""
+    kind, does = "contact", ("contacts",)
+
+    def __init__(self, spec, http, db=None):
+        super().__init__(spec, http)
+        self.db = db
+
+    def put(self, rows, part: str, tell=lambda n: None) -> int:
+        """Replaces what was loaded for this part (a county, or the whole file) in one go, so a load that breaks half way changes nothing."""
+        total, batch = 0, []
+        with self.db() as s:
+            s.execute(delete(Listed).where(Listed.source == self.key, Listed.part == part))
+            for v in rows:
+                batch.append(v)
+                if len(batch) == 5000:
+                    s.execute(Listed.__table__.insert(), batch)
+                    total += len(batch)
+                    batch = []
+                    tell(total)
+            if batch:
+                s.execute(Listed.__table__.insert(), batch)
+                total += len(batch)
+            if not total:
+                raise SourceError("The file holds nobody that can be used. What was loaded before is kept")
+            s.commit()
+        return total
+
+    def loaded(self) -> list[dict]:
+        with self.db() as s:
+            q = select(Listed.part, func.count(), func.sum(case((Listed.phone != "", 1), else_=0)), func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)
+            return [{"part": c, "people": n, "phones": int(p or 0), "snapshot": d} for c, n, p, d in s.execute(q)]
+
+    def contacts(self, a: Ask):
+        if not self.db:
+            return []
+        n, q, asks = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != "")), []
+        if n and n.last:
+            last, first = n.last.replace("'", ""), n.first.replace("'", "")
+            asks.append(q.where(Listed.last == last, Listed.first.like(first[:1] + "%")) if first else q.where(Listed.last == last))
+            if first and n.middle:                                              # MARTINEZ LOPEZ ANA on a roll may be Ana, with a last name of two words
+                asks += [q.where(Listed.last == last + x + first) for x in (" ", "-")]      # one question each: put together, SQLite reads the whole list
+        elif a.business and biz_core(a.business):
+            asks.append(q.where(Listed.org == biz_core(a.business)))
+        with self.db() as s:
+            rows = [v for x in asks for v in s.scalars(x.limit(400))]
+        out = []
+        for v in rows:
+            raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
+            nm = Name(v.first, v.middle, v.last, v.gen)
+            out.append(Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "phone": v.phone, "email": v.email,
+                             "title": self.s.get("title", "") + (", registration not active" if v.status in ("I", "S") else ""), "line_type": "", "order": "first"}))
+        return out
+
+
+class NcVoters(FileList):
+    """North Carolina's public voter file, loaded county by county. Voters wrote the phone number down themselves, some of them long ago."""
+
+    def load(self, county: str, tell=lambda n: None) -> int:
+        r = self.http.request("GET", NC_URL.format(n=NC_COUNTIES.index(county) + 1), timeout=600)
+        snap, z = day_of(r.headers.get("last-modified", "")), zipfile.ZipFile(io.BytesIO(r.content))
+        with z.open(next(x for x in z.namelist() if x.endswith(".txt"))) as f:
+            return self.put(({**v, "snapshot": snap} for v in read_nc(f, county)), county, tell)
+
+
+def day_of(http_date: str) -> str:
+    from email.utils import parsedate_to_datetime
+    try:
+        return parsedate_to_datetime(http_date).strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""

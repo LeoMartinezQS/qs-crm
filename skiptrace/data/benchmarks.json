@@ -1,0 +1,75 @@
+[
+ {
+  "name": "Finding the owner on real county sites",
+  "data": "real",
+  "at": "2026-12-25",
+  "n": 600,
+  "note": "600 homes from 305 tested counties in 40 states, in one bulk run of 25 minutes. The homes and owners came from the same county lists, so this shows that the right record is found, not that the county's list is right. It says nothing about counties that are not tested. 10 Florida homes were still running at the end and count as not found.",
+  "result": {
+   "owner found": 0.8816666666666667,
+   "same owner as the county's record": 0.9924385633270322,
+   "with a mailing address": 0.6866666666666666,
+   "with a phone of 50 or more": 0.0016666666666666668
+  }
+ },
+ {
+  "name": "The right person on a list",
+  "data": "real",
+  "at": "2026-12-25",
+  "n": 2864,
+  "note": "NC voter files of 3 counties, January 2023 against December 2026. 574 of the owners were taken off the list on purpose. Owner names and homes came from the same file, so a county roll with an old or misspelled name does worse.",
+  "result": {
+   "precision": 0.9947735191637631,
+   "recall": 0.9973799126637555,
+   "false positive rate": 0.0017421602787456446,
+   "false negative rate": 0.0026200873362445254,
+   "left for a person": 0.0013100436681222707
+  }
+ },
+ {
+  "name": "score:phone",
+  "data": "real",
+  "at": "2026-12-25",
+  "n": 1568,
+  "note": "NC voter files of 3 counties, January 2023 against December 2026, people who moved in between and filled in a new form: was the number still the one they gave",
+  "result": {
+   "ranges": [
+    {
+     "lo": 0,
+     "hi": 49,
+     "n": 214,
+     "right": 26
+    },
+    {
+     "lo": 50,
+     "hi": 59,
+     "n": 257,
+     "right": 199
+    },
+    {
+     "lo": 60,
+     "hi": 69,
+     "n": 1084,
+     "right": 862
+    },
+    {
+     "lo": 70,
+     "hi": 79,
+     "n": 13,
+     "right": 11
+    }
+   ],
+   "right among probable": 0.7958067456700091
+  }
+ },
+ {
+  "name": "Speed of the program itself",
+  "data": "made_up",
+  "at": "2026-12-25",
+  "n": 4259,
+  "note": "Without waiting for county sites, which set the real pace.",
+  "result": {
+   "homes an hour": 137126
+  }
+ }
+]

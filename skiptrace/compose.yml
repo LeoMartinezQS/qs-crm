@@ -1,0 +1,16 @@
+# The engine with PostgreSQL. Only this computer can reach it. Put a password in a file named .env first: ST_DB_PASSWORD=...
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: skiptrace, POSTGRES_DB: skiptrace, POSTGRES_PASSWORD: "${ST_DB_PASSWORD:?put it in .env}" }
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U skiptrace"], interval: 3s, retries: 20 }
+    restart: unless-stopped
+  engine:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    environment: { ST_DB: "postgresql+psycopg://skiptrace:${ST_DB_PASSWORD}@db/skiptrace" }
+    ports: ["127.0.0.1:47831:47831"]
+    volumes: ["home:/data"]
+    restart: unless-stopped
+volumes: { pg: {}, home: {} }

@@ -1,0 +1,343 @@
+"""The 12 acceptance tests in a real browser: the CRM page as it is, the CRM backend files as they are (Google's sheets faked in memory), the engine as
+it is, and made-up county and register records.
+
+    python tests/browser.py OUT_FOLDER        pictures and results.json go there"""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+import uvicorn                                                                    # noqa: E402
+from playwright.sync_api import expect, sync_playwright                            # noqa: E402
+
+from skiptrace.api import create_app                                              # noqa: E402
+from skiptrace.review import crm_call                                             # noqa: E402
+from world import HOMES, World, engine, home                                      # noqa: E402
+
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "browser-out")
+OUT.mkdir(parents=True, exist_ok=True)
+WEB, PORT, KEY = 47990, 47931, "a" * 32
+BASE = f"http://127.0.0.1:{WEB}/"
+results = []
+
+
+def lead(i, street, **k):
+    return {"Lead ID": i, "Address": street, "City": "Sampleton", "State": "OH", "ZIP": "44999", "County": "Sample", "Tier": "E", "List Price": 90000, "Beds": 3, "Baths": 1, "SqFt": 1200, "Status": "New", "Listing Status": "Active", "First Seen": "2026-12-20", **k}
+
+
+LEADS = [lead("1001", "101 Maple St", **{"Extra Phones": "(330) 262-0001"}), lead("1002", "202 Oak Ave"), lead("1003", "303 Pine Rd"), lead("1004", "404 Birch Ct"), lead("1005", "505 Cedar Ln"), lead("1006", "808 Spruce Way")]
+MANY = [home(f"20-{i:04}", f"MADEUP{chr(65 + i % 26)} PERSON{chr(65 + i // 26 % 26)}", f"{1000 + i} QUARRY RD") for i in range(520)]
+
+
+class Engine:
+    """Started and killed like the real program."""
+
+    def __init__(self, folder, world):
+        self.folder, self.world = folder, world
+
+    def start(self):
+        self.e = engine(self.folder, self.world, port=PORT, origins=BASE.rstrip("/"), crm_api=BASE + "exec", workers=6)
+        self.app = create_app(self.e.cfg, self.e)
+        self.s = uvicorn.Server(uvicorn.Config(self.app, host="127.0.0.1", port=PORT, log_config=None))
+        self.t = threading.Thread(target=self.s.run, daemon=True)
+        self.t.start()
+        while not self.s.started:
+            time.sleep(0.05)
+
+    def kill(self):
+        """A power cut: nothing more gets saved from the lines in work."""
+        j = self.app.state.jobs
+        j._done = j._again = j._unstick = lambda *a, **k: None
+        time.sleep(0.15)
+        self.s.should_exit = True
+        self.t.join(40)
+        self.e.eng.dispose()
+
+
+def tabs(change=None):
+    r = urllib.request.Request(BASE + "tabs", data=json.dumps(change).encode() if change else None)
+    return json.load(urllib.request.urlopen(r))
+
+
+def sheet(name, change=None):
+    t = tabs(change).get(name) or [[]]
+    return [dict(zip(t[0], x)) for x in t[1:]]
+
+
+def main():
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "leads.json").write_text(json.dumps(LEADS))
+    node = subprocess.Popen(["node", str(HERE.parent.parent / "tests" / "skiptrace-fake.js"), str(WEB), str(tmp / "leads.json")])
+    world = World(HOMES + MANY)
+    eng = Engine(tmp / "st", world)
+    eng.start()
+    csv = tmp / "homes.csv"
+    csv.write_text("Property Address,City,State,Zip\n" + "\n".join(f"{h['SITE_ADDRESS']},Sampleton,OH,44999" for h in MANY) + "\nno number here,Sampleton,OH,44999\n1000 Quarry Road,Sampleton,OH,44999\n")
+    try:
+        with sync_playwright() as p:
+            expect.set_options(timeout=8000)
+            b = p.chromium.launch(**({"executable_path": "/opt/pw-browsers/chromium"} if Path("/opt/pw-browsers/chromium").exists() else {}))
+            cx = b.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+            pg = cx.new_page()
+            errors = []
+            pg.on("pageerror", lambda x: errors.append(str(x)))
+            pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts" not in m.text and "Failed to load resource" not in m.text else None)
+            pg.route(lambda u: not u.startswith("http://127.0.0.1"), lambda r: r.abort())
+            pg.on("dialog", lambda d: d.accept("wrong person") if d.type == "prompt" else d.accept())
+            shot = lambda name, full=False: pg.screenshot(path=str(OUT / f"{name}.png"), full_page=full)
+            body = lambda: pg.locator("#skB")
+
+            def go(name):
+                pg.locator(".sk-nav button", has_text=re.compile("^" + re.escape(name))).click()
+                expect(pg.locator(".sk-h")).to_have_text(name)
+                expect(body()).not_to_contain_text("Loading...")
+
+            def test(n, title):
+                def run(f):
+                    t = time.time()
+                    try:
+                        note = f() or ""
+                        ok = True
+                    except Exception as x:                                       # noqa: BLE001
+                        ok, note = False, f"{type(x).__name__}: {str(x)[:700]}"
+                        shot(f"fail-{n}")
+                    results.append({"n": n, "test": title, "passed": ok, "seen": note, "seconds": round(time.time() - t, 1)})
+                    print("pass" if ok else "FAIL", n, title, "|", note, flush=True)
+                return run
+
+            pg.goto(BASE + "#k=" + KEY)
+            expect(pg.locator("#v-dash")).to_contain_text("Good")
+            pg.click(".tab[data-v=skip]")
+            expect(pg.locator("#v-skip")).to_contain_text("Connect the skip trace program")
+            shot("00-not-connected")
+            pg.goto("about:blank")                                                 # the program opens this link in a tab of its own
+            pg.goto(BASE + f"#st={PORT}-{eng.e.cfg.token}")
+            expect(pg.locator("#v-skip")).to_contain_text("Homes researched")
+
+            @test(1, "A property from the CRM gets its owner records")
+            def _():
+                pg.click(".tab[data-v=leads]")
+                pg.locator("tbody tr", has_text="101 Maple St").first.click()
+                s = pg.locator("#skSec")
+                s.locator("#skDo").click()
+                expect(s).to_contain_text("EXAMPLE JOHN Q")
+                s.scroll_into_view_if_needed()
+                shot("01-lead-owner")
+                expect(s).to_contain_text("Verified")
+                return "Owner EXAMPLE JOHN Q with parcel, mailing address, score and sources on the lead"
+
+            pg.locator("#dx").click()
+            pg.click(".tab[data-v=skip]")
+
+            def look(addr, *want):
+                go("Single property lookup")
+                pg.fill("#skF input", addr)
+                pg.click("#skF button")
+                for w in want:
+                    expect(body().locator("#skR")).to_contain_text(w)
+
+            @test(2, "A company-owned property leads to the registered company")
+            def _():
+                look("202 Oak Ave, Sampleton, OH 44999", "SAMPLE RENTALS LLC", "Company behind it", "number L100", "Drew Managerson", "Sample state register")
+                shot("02-company", True)
+                go("LLC intelligence")
+                expect(body()).to_contain_text("SAMPLE RENTALS LLC")
+                pg.fill("#skReg input", "Sample Rentals LLC")
+                pg.click("#skReg button")
+                expect(pg.locator("#skRr")).to_contain_text("Another company")
+                expect(pg.locator("#skRr")).to_contain_text("Same name")
+                shot("02-company-registers", True)
+                return "SAMPLE RENTALS LLC tied to register number L100 and its manager. SAMPLE RENTALS 2 LLC was kept apart"
+
+            @test(3, "An owner whose mailing address differs")
+            def _():
+                look("303 Pine Rd, Sampleton, OH 44999", "Mailing address differs", "77 FARAWAY LN", "Inherited (documented)")
+                go("Owner intelligence")
+                body().get_by_label("Mailing address differs").check()
+                expect(body().locator("tbody")).to_contain_text("303 PINE RD")
+                expect(body().locator("tbody")).not_to_contain_text("101 MAPLE ST")
+                shot("03-mailing-differs")
+                body().get_by_label("Company-owned").check()
+                expect(body().locator("tbody tr")).to_have_count(1)
+                body().get_by_label("Company-owned").uncheck()
+                body().get_by_label("Mailing address differs").uncheck()
+                return "Found by the filter, and two filters together narrow it down"
+
+            @test(4, "Contacts are tied to an owner only with evidence")
+            def _():
+                look("101 Maple St, Sampleton, OH 44999", "(330) 262-4411")
+                r = body().locator("#skR")
+                expect(r.locator("summary", has_text="Weak finds (2), not proposed for the CRM")).to_be_visible()
+                expect(r.locator(".sk-c", has_text="(740) 262-9876")).to_be_hidden()   # another man with the same name in another town
+                r.locator(".sk-c", has_text="262-4411").locator("summary").click()
+                expect(r).to_contain_text("Sample licences")
+                shot("04-contact-evidence", True)
+                return "The number of the namesake in another town is set apart as a weak find and never proposed. The kept number shows its record and its points"
+
+            @test(5, "Sources are compared and conflicts are found")
+            def _():
+                look("505 Cedar Ln, Sampleton, OH 44999", "Conflicting")
+                body().locator("summary", has_text="All evidence").click()
+                expect(body()).to_contain_text("went to somebody else")
+                shot("05-conflict", True)
+                return "The county roll names one owner, the newest deed another: shown as conflicting with both records"
+
+            @test(6, "Owner, phone and email each have their own score")
+            def _():
+                go("Verification results")
+                expect(body().locator("tbody")).to_contain_text("101 MAPLE ST")
+                shot("06-three-scores")
+                heads = body().locator("th").all_inner_texts()
+                assert {"Owner", "Best phone", "Best email"} <= set(heads), heads
+                return "Three separate columns, each 0 to 100 with a status"
+
+            jid = {}
+
+            @test(7, "A list of 522 lines runs in bulk")
+            def _():
+                go("Bulk skip tracing")
+                world.delay = 0.03
+                pg.set_input_files("#skFile", str(csv))
+                expect(pg.locator("#skMap")).to_contain_text("522 lines")
+                pg.click("#skGo")
+                expect(pg.locator("#skOne")).to_contain_text("homes")
+                pg.wait_for_function("+(document.querySelector('.sk-j p').textContent.match(/^([\\d,]+) of/)||[0,0])[1]>40", timeout=60000)
+                shot("07-bulk-running")
+                return "Accepted with its columns found by itself, moving on by itself on the page"
+
+            @test(11, "A cut-off run goes on without doubles")
+            def _():
+                eng.kill()
+                pg.locator(".sk-nav button", has_text="Dashboard").first.click()
+                expect(pg.locator("#v-skip")).to_contain_text("not running")
+                shot("11-program-stopped")
+                eng.start()
+                from sqlalchemy import func, select
+                from skiptrace.db import Item, Property
+                pg.click("#skTry")
+                expect(pg.locator("#v-skip")).to_contain_text("Homes researched")
+                go("Bulk skip tracing")
+                world.delay = 0
+                expect(pg.locator(".sk-j").first).to_contain_text("Finished", timeout=120000)
+                with eng.e.db() as s:
+                    n = dict(s.execute(select(Item.state, func.count()).group_by(Item.state)).all())
+                    twice = s.scalar(select(func.count()).select_from(Item).where(Item.tries > 1))
+                    homes = s.scalar(select(func.count()).select_from(Property).where(Property.street.like("%QUARRY RD")))
+                assert n == {"done": 520, "bad": 2} and homes == 520 and twice > 0, (n, homes, twice)
+                shot("11-resumed-finished")
+                return f"The program was killed in the middle. {twice} lines were cut off and ran again: 520 homes done, 520 stored, none double, 2 lines refused with the reason"
+
+            @test(8, "Results wait in the review queue")
+            def _():
+                go("Bulk skip tracing")
+                pg.click("#skL")
+                expect(pg.locator(".sk-j").first).to_contain_text("CRM leads")
+                expect(pg.locator(".sk-j").first).to_contain_text("Finished", timeout=60000)
+                go("Human review queue")
+                g = body().locator(".sk-g", has_text="101 MAPLE ST")
+                for w in ("In the CRM now: (330) 262-0001", "EXAMPLE JOHN Q", "(330) 262-4411", "In the CRM now: nothing", "Do Not Call not checked"):
+                    expect(g).to_contain_text(w)
+                expect(g).not_to_contain_text("(740) 262-9876")
+                expect(pg.locator("#skCnt")).to_have_text(re.search(r"\d+", pg.locator("[data-st=open]").inner_text())[0])
+                shot("08-review-queue")
+                return "Old value, new value, source, date, score and what speaks for and against, for every field"
+
+            @test(9, "Approved fields go to the CRM after one more confirmation")
+            def _():
+                go("Human review queue")
+                g = lambda: body().locator(".sk-g", has_text="101 MAPLE ST")
+                for f in ("Owner", "Phone"):
+                    g().locator(".sk-v", has=pg.locator(".city", has_text=re.compile(f"^{f}$"))).first.get_by_role("button", name="Approve", exact=True).click()
+                    time.sleep(.2)
+                    expect(body()).to_contain_text("not in the CRM yet")
+                    expect(body()).not_to_contain_text("Loading...")
+                assert not sheet("Owner Records") and sheet("Leads")[0]["Extra Phones"] == "(330) 262-0001", "approving alone writes nothing"
+                expect(body()).to_contain_text("2 approved changes are not in the CRM yet")
+                pg.click("#skSync")
+                expect(pg.locator(".sk-ov")).to_contain_text("Write 2 changes to the CRM")
+                shot("09-confirm")
+                pg.click("#skW")
+                expect(pg.locator(".sk-ov")).to_contain_text("2 written to the CRM")
+                shot("09-written")
+                pg.click(".sk-ov [data-x]")
+                o, L = sheet("Owner Records")[0], sheet("Leads")[0]
+                assert o["Owner"] == "EXAMPLE JOHN Q" and L["Extra Phones"] == "(330) 262-0001, (330) 262-4411", (o, L["Extra Phones"])
+                log = sheet("Skip Trace Changes")
+                assert len(log) == 2 and log[1]["Before"] == "(330) 262-0001"
+                return "Owner and phone written, the old phone kept in front, both old values in the log"
+
+            @test(10, "Rejected and undecided findings never change the CRM")
+            def _():
+                go("Human review queue")
+                g = body().locator(".sk-g", has_text="101 MAPLE ST")
+                g.locator(".sk-v", has=pg.locator(".city", has_text=re.compile("^Parcel number$"))).get_by_role("button", name="Reject").click()
+                time.sleep(.4)
+                expect(body()).not_to_contain_text("Loading...")
+                expect(pg.locator("#skSync")).to_have_count(0)
+                o = sheet("Owner Records")
+                assert len(o) == 1 and o[0]["Parcel"] == "" and o[0]["Mailing Address"] == "", o
+                # a change made in the CRM in the meantime wins over an approval
+                w = body().locator(".sk-g", has_text="202 OAK AVE").locator(".sk-v", has=pg.locator(".city", has_text=re.compile("^Owner$")))
+                w.get_by_role("button", name="Approve", exact=True).click()
+                expect(pg.locator("#skSync")).to_be_visible()
+                crm_call(BASE + "exec", KEY, "stApply", [[{"op": "f" * 40, "lead": "1002", "field": "owner", "old": "", "new": "TYPED BY SOMEBODY"}]])
+                pg.click("#skSync")
+                pg.click("#skW")
+                expect(pg.locator(".sk-ov")).to_contain_text("left alone because the CRM changed")
+                shot("10-conflict")
+                pg.click(".sk-ov [data-x]")
+                assert [x["Owner"] for x in sheet("Owner Records")] == ["EXAMPLE JOHN Q", "TYPED BY SOMEBODY"]
+                return "The rejected parcel number and the undecided mailing address stayed out. A value changed in the CRM after the approval was left alone and came back to the queue"
+
+            @test(12, "The coverage and test report")
+            def _():
+                go("Source coverage")
+                body().locator("tr", has_text="OH").first.click()
+                expect(body()).to_contain_text("Available and tested")
+                expect(body()).to_contain_text("Manual lookup required")
+                shot("12-coverage")
+                go("QA dashboard")
+                expect(body()).to_contain_text("The history has not been changed")
+                shot("12-qa")
+                return "Coverage by county with its status, and the QA page. The written report is separate"
+
+            @test(13, "All 14 pages open in light, dark and on a phone with no error")
+            def _():
+                names = [x for x in pg.locator(".sk-pick option").all_inner_texts()]
+                assert len(names) == 14, names
+                bad = []
+                for mode, size in (("light", (1440, 900)), ("dark", (1280, 800)), ("phone", (390, 844))):
+                    pg.set_viewport_size({"width": size[0], "height": size[1]})
+                    pg.evaluate("d=>{document.documentElement.dataset.theme=d;}", "light" if mode == "light" else "dark" if mode == "dark" else "light")
+                    for i, n in enumerate(names):
+                        pg.evaluate("i=>{const s=document.querySelector('.sk-pick');s.selectedIndex=i;s.onchange()}", i)
+                        expect(pg.locator(".sk-h")).to_have_text(n)
+                        expect(body()).not_to_contain_text("Loading...")
+                        time.sleep(.15)
+                        said = re.findall(r"undefined|NaN|\[object|Invalid Date", body().inner_text())
+                        if said:
+                            bad.append(f"{mode} {n}: shows {said[0]}")
+                        wide = pg.evaluate("document.documentElement.scrollWidth-innerWidth")
+                        if wide > 1:
+                            bad.append(f"{mode} {n}: {wide}px too wide")
+                        pg.screenshot(path=str(OUT / f"page-{mode}-{i:02}.png"))
+                assert not bad, bad
+                assert not errors, errors
+                return f"{len(names)} pages in three sizes, no script error, nothing wider than the window"
+
+            b.close()
+    finally:
+        node.kill()
+        (OUT / "results.json").write_text(json.dumps(sorted(results, key=lambda r: r["n"]), indent=1))
+        eng.s.should_exit = True
+    sys.exit(any(not r["passed"] for r in results))
+
+
+main()

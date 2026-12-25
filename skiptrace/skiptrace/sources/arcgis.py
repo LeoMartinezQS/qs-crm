@@ -1,0 +1,339 @@
+"""Parcel layers that counties and states publish as open ArcGIS services.
+
+classify() works out which column is the owner, the mailing address, the parcel number and so on.
+probe()    checks a layer against one county: does it hold most of the county, is the owner filled in, does an address search give the same owner back.
+find()     looks a property up by address, parcel number, owner name or map point.
+Used by the engine and by tools/discover.py, so what was tested is what runs."""
+from __future__ import annotations
+
+import re
+
+from ..net import Client, SourceError
+from ..text import Addr, compare_addr, make_addr, parse_street, squash, upper, zip5
+
+R = lambda p: re.compile(p, re.I)
+BAD_OWNER = R(r"ADD|ADR|CITY|STATE|_ST$|ZIP|TYPE|CODE|CD$|PCT|PERC|DATE|DT$|CARE|C_?O$|NUM|(?<!R)ID$|SHIP|OCC|PHONE|EMAIL|CLASS|FLAG|COUNT|LINK|URL|YEAR|AGENCY|MANAG|INTEREST|PREV|PRIOR|OLD|CNTRY|COUNTRY|STREET|UNIT|STATUS|LAST$|FIRST$|MAIL")
+COLS = {  # what -> (names that fit best first, names that never fit)
+    "owner": (["^OWNER_?NAME_?1?$", "^OWNE?R?_?NA?ME?_?1?$", "^OWNER_?1?$", "^OWN_?1?$", "^OWNER_?FULL", "^(CUR|CURRENT|PRIMARY|DEED|DEEDED|TAX|LEGAL|PARCEL|PROP|PROPERTY|FULL)_?OWNER", "^OWN.*NAME", "OWNER.*LINE_?1", "OWNER", "^OWN", "TAXPAYER.*NAME", "^TAX_?PAYER_?1?$", "DEED_?HOLDER", "^GRANTEE$", "^NAME_?1$"], BAD_OWNER),
+    "owner2": (["^OWNER_?NAME_?2$", "^OWNE?R?_?NA?ME?_?2$", "^OWNER_?2$", "^OWN_?2$", "OWNER.*LINE_?2", "^NAME_?2$", "CO_?OWNER"], R(r"ADD|ADR|CITY|STATE|ZIP|TYPE|CODE|DATE|MAIL")),
+    "apn": (["^PARCEL_?ID$", "^PARCELNO$", "^PARCEL_?(NO|NUM|NUMBER|NBR|NUMB)$", "^APN$", "^PIN$", "^PID$", "^PARID$", "^PARCEL$", "^PIN_?NUM", "^GPIN$", "^PARNO$", "^PCN$", "^FOLIO", "^STRAP$", "^TAX_?ID", "^TAX_?MAP", "^MAP_?ID$", "^ACCOUNT", "^PROP_?ID$", "^GEO_?ID$", "PARCEL.*(ID|NO|NUM)", "^AIN$", "^UPI$", "^REID$", "^SBL$"], R(r"OBJECT|GLOBAL|PARENT|OLD|SHAPE")),
+    "site": (["^SITE_?ADD", "^SITEADRESS$", "^SITUS_?(FULL|ADD)", "^SITUS$", "^SITUS_?1$", "^PHY_?ADD", "^PHYS.*ADD", "^PROP.*(ADD|ADR)", "^PROPERTY_?LOC", "^PROP_?LOC", "^LOC(ATION)?_?(ADD|ADR)", "^LOCATION$", "^PARCEL_?ADD", "^FULL_?(ADD|ADR|SITUS)", "^STREET_?ADD", "^ST_?ADD", "SITUS.*(ADD|ADR|ST)", "SITE.*(ADD|ADR)", "^E911", "^HOUSE_?ADD", "^ADDRESS_?1?$", "^ADDR$", "^PADDR"], R(r"MAIL|OWN|BILL|TAXPAY|POST|PSTL|CITY|ZIP|STATE|NUM$|_NO$|UNIT|CSZ|LINE_?2|ADD.*2$|DIR|SUF|TYPE|CONF|ID$")),
+    "site_city": (["^SITE_?CITY", "^SITUS_?CITY", "^PHY_?CITY", "^PROP_?.*CITY", "^LOC_?CITY", "^SCITY$", "^P_?CITY$"], R(r"MAIL|OWN|PSTL|ZIP|CODE")),
+    "site_zip": (["^SITE_?ZIP", "^SITUS_?ZIP", "^PHY_?ZIP", "^PROP_?.*ZIP", "^LOC_?ZIP", "^SZIP$", "^P_?ZIP$"], R(r"MAIL|OWN|PSTL")),
+    "num": (["^SITUS_?(ST_?)?(NUM|NO|NBR|HOUSE)", "^SITE_?(ST_?)?(NUM|NO|NBR)", "^(ST|STREET|HOUSE|ADDR?|ADDRESS|PROP_?ST|LOC_?ST|PROP_?STREET)_?(NUM|NO|NUMBER|NBR|NUMB)$", "^HSE_?(NO|NUM)", "^STNO$", "^LOC_?NUM", "^SADD_?NO$", "^HOUSENO"], R(r"MAIL|OWN|BILL")),
+    "street": (["^SITUS_?(ST|STREET)(_?NAME|_?NM)?$", "^SITE_?(ST|STREET)(_?NAME)?$", "^(PROP_?|LOC_?)?(ST|STREET|ROAD|RD)_?(NAME|NM)$", "^ST_?NAME", "^STNAME", "^STREET$", "^SSTREET"], R(r"MAIL|OWN|BILL|SUF|TYPE|DIR")),
+    "mail": (["^(OWNER_?)?MAIL(ING)?_?(ADD?R?(ESS)?|ADR)(ESS)?_?(LINE)?_?1?$", "^PSTLADDRESS$", "^PSTLADRESS$", "^MAIL_?ST(REET)?$", "^OWN(ER|R)?_?(ADD?R?(ESS)?|ADR)(ESS)?_?(LINE)?_?1?$", "^MAIL.*(ADD|ADR).*1$", "^OWN.*(ADD|ADR).*1$", "^TAX.*(ADD|ADR).*1?$", "^BILL.*(ADD|ADR)", "MAIL.*(ADD|ADR|STREET)", "OWN.*(ADD|ADR|STREET)", "^MAIL_?1$", "^MAILING$"], R(r"CITY|ZIP|STATE|(_|S)2$|_?3$|CSZ|NAME|DATE|TYPE|UNIT|CNTRY|COUNTRY|ADD?R?E?S?S?2")),
+    "mail2": (["^MAIL.*(ADD|ADR|LINE).*2$", "^OWN.*(ADD|ADR).*2$", "^PSTL.*2$", "^MAIL_?2$"], R(r"CITY|ZIP|STATE|NAME")),
+    "mail_city": (["MAIL.*CITY$", "^PSTLCITY$", "OWN.*CITY$", "TAX.*CITY$", "BILL.*CITY$", "^MCITY$", "^M_?CITY$", "MAIL.*CSZ|CITY_?ST_?ZIP|OWN.*CSZ"], R(r"SITE|SITUS|PROP|LOC|CODE")),
+    "mail_state": (["MAIL.*(STATE|_ST)$", "^PSTLSTATE$", "OWN.*(STATE|_ST)$", "TAX.*STATE$", "BILL.*STATE$", "^MSTATE$", "^M_?STATE$", "^MAILST$"], R(r"SITE|SITUS|PROP|ESTATE|STREET|STATUS")),
+    "mail_zip": (["MAIL.*ZIP(_?CODE|5|_?1)?$", "^PSTLZIP5?$", "OWN.*ZIP(_?CODE|_?CD|5|_?1)?$", "TAX.*ZIP", "BILL.*ZIP", "^MZIP$", "^M_?ZIP$"], R(r"SITE|SITUS|PROP|ZIP_?4|EXT")),
+    "use": (["^(LAND|PROP|PROPERTY|PARCEL)_?USE_?(DESC|DESCR|DESCRIPTION|TYPE)", "^USE_?(DESC|DESCR|TYPE)", "^USEDSCRP$", "^PROP(ERTY)?_?(TYPE|CLASS)", "^LAND_?USE", "^USE_?(CODE|CD)", "^CLASS_?(DESC|DSCRP|CODE|CD)?$", "^LUC", "^PARUSEDESC$", "^USECD$"], None),
+    "assessed": (["^(TOTAL|TOT|CNT|CUR|CURR|CURRENT)?_?(ASSESSED|ASSD|ASD|ASMT|ASSESS|ASSMT|ASMNT)_?(VAL|VALUE|TOTAL|TOT)$", "^CNTASSDVAL$", "ASSE?SS?.*(TOTAL|TOT|VAL)", "^TOTAL_?(ASSD|ASSESS)", "^AV$", "^TOT_?AV"], R(r"LAND|BLD|IMP|YEAR|DATE|PRIOR|PREV|SCHOOL|EXEMPT")),
+    "market": (["^(TOTAL|TOT|CUR|CURR|FULL|EST|JUST|JV|CNT)?_?(MARKET|MKT|APPR|APPRAISED|JUST|FAIR.*)_?(VAL|VALUE|TOTAL|TOT)?$", "MARKET.*VAL|MKT.*VAL|APPR.*VAL|JUST.*VAL", "^JV$"], R(r"LAND|BLD|IMP|YEAR|DATE|PRIOR|PREV|AREA|BY$|ER$")),
+    "sale_date": (["^(LAST_?|LATEST_?|MOST_?RECENT_?)?SALE_?(DATE|DT)_?1?$", "^SALE_?1?_?DATE", "^DEED_?(DATE|DT)$", "^(LAST_?)?TRANS(FER)?_?DATE", "^DATE_?SOLD", "SALE.*DATE|DATE.*SALE", "DEED.*DATE", "^SALEDT"], R(r"PRIOR|PREV|2|3")),
+    "sale_price": (["^(LAST_?|LATEST_?)?SALE_?(PRICE|PRC|AMT|AMOUNT|VAL|VALUE)_?1?$", "SALE.*(PRICE|PRC|AMT|AMOUNT)", "^SALESP", "^CONSIDERATION$"], R(r"PRIOR|PREV|2|3|DATE")),
+    "deed": (["^DEED_?(BOOK|BK|REF|INST|DOC)", "^(INSTRUMENT|INSTR|DOC)_?(NO|NUM|NUMBER)", "^BOOK_?PAGE", "^OR_?BK"], R(r"DATE|DT")),
+    "deed_page": (["^DEED_?(PAGE|PG)", "^OR_?PG"], None),
+    "year_built": (["^(YEAR|YR)_?(BUILT|BLT|BLD)", "^RESYRBLT$", "^ACT_?YR", "^EFF_?YR"], None),
+    "sqft": (["^(BLDG|BUILDING|LIVING|LIV|HEATED|TOTAL_?LIV|GROSS_?LIV|FIN|RES)_?(AREA|SQ_?FT|SF|SQFT)", "^SQ_?(FT|FEET)$", "^RESFLRAREA$", "^TOT_?LVG", "^HEATED"], R(r"LAND|LOT|PRICE")),
+    "acres": (["^(CALC_?|DEED_?|GIS_?|TOTAL_?|TAX_?|LEGAL_?)?ACRE(S|AGE)?$", "ACRE"], R(r"VAL|PRICE")),
+    "legal": (["^LEGAL_?(DESC|DESCR|DESCRIPTION|1)?_?1?$", "^LGL"], R(r"ACRE|DATE")),
+    "county": (["^(COUNTY|CNTY|CO|CNTY)_?(NAME|NM|NAM)$", "^COUNTY$", "^CONAME$", "^CNTYNAME$"], None),
+    "asof": (["^(LAST_?|DATE_?)?(UPDATE|UPDATED|EDIT|EDITED|MODIFIED|REVISED)_?(DATE|DT|ON)?$", "^SOURCE_?DATE", "^SOURCEDATX$", "^TAX_?(YEAR|YR)$", "^ROLL_?(YEAR|YR)$", "^ASMNT_?YR$", "^(ASSESS|ASMT|APPR).*(YEAR|YR)$", "^YEAR$"], None),
+    "delinquent": (["DELINQ", "^TAX_?SALE", "BACK_?TAX", "TAXES_?(DUE|OWED)"], R(r"DATE")),
+    "homestead": (["HOMESTEAD|HMSTD|HX_?FLAG|^OWNER_?OCC"], R(r"VAL|AMT")),
+}
+_COLS = {k: ([R(x) for x in good], bad) for k, (good, bad) in COLS.items()}
+RESTRICTED = R(r"not\s+(?:be\s+)?(?:for|used for|permitted for)\s+(?:any\s+)?commercial|non-?commercial|commercial (?:use|purposes?) (?:is |are )?(?:strictly )?prohibited|may not be (?:re)?distributed|not (?:be )?(?:re)?(?:sold|distributed)|internal use only|"
+               r"no (?:part|portion).{0,80}(?:reproduced|copied)|license agreement|written (?:consent|permission|authorization)|by-nc|solicit")
+OPEN = R(r"creative ?commons|public domain|open ?data|cc0|cc-?by(?!-?nc)|no restrictions?|odbl|freely")
+NO_OWNER = R(r"^(UNAVAILABLE|UNKNOWN|NOT AVAILABLE|CONFIDENTIAL|REDACTED|PRIVATE|WITHHELD|N/?A|NONE|NULL|OWNER|CURRENT OWNER|NAME WITHHELD.*|SEE COUNTY.*|\*+|X+|-+|0)( OWNER)?$")
+
+
+def classify(fields: list[dict]) -> dict[str, str]:
+    """fields = a layer's own field list. Gives {what: column}."""
+    strs = [f["name"] for f in fields if f.get("type") == "esriFieldTypeString"]
+    alls = [f["name"] for f in fields if f.get("type") not in ("esriFieldTypeOID", "esriFieldTypeGeometry", "esriFieldTypeGlobalID")]
+    out, used = {}, set()
+    for what, (good, bad) in _COLS.items():
+        pool = strs if what in ("owner", "owner2", "site", "street", "mail", "mail2", "mail_city", "mail_state", "site_city", "legal", "county") else alls
+        for rx in good:
+            hit = next((n for n in pool if n not in used and rx.search(n.split(".")[-1]) and not (bad and bad.search(n.split(".")[-1]))), None)
+            if hit:
+                out[what] = hit
+                used.add(hit)
+                break
+    return out
+
+
+def license_of(text: str) -> tuple[str, str]:
+    """(open | public | restricted, the words themselves). 'public' = published for everyone with no stated limit on use."""
+    t = squash(re.sub(r"<[^>]+>|&nbsp;", " ", text or ""))
+    m = RESTRICTED.search(t)
+    if m:
+        return "restricted", t[max(0, m.start() - 120):m.end() + 160]
+    return ("open" if OPEN.search(t) else "public"), t[:400]
+
+
+def q(v: str) -> str:
+    return str(v).replace("'", "''")
+
+
+class Layer:
+    """One parcel layer. spec = {url, cols: {what: column}, last_first, where, oid, max}"""
+
+    def __init__(self, spec: dict, client: Client):
+        self.s, self.c = spec, spec["cols"]
+        self.http = client
+        self.url = spec["url"].rstrip("/")
+
+    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None):
+        if self.s.get("where"):
+            where = f"({where}) AND ({self.s['where']})"
+        p = {"f": "json", "where": where, "returnGeometry": "false"}
+        if count:
+            p["returnCountOnly"] = "true"
+        else:
+            p.update(outFields=",".join(dict.fromkeys([*self.c.values(), *(self.s.get("mail_lines") or [])])) if not self.s.get("all_fields") else "*", resultRecordCount=n)
+            if offset is not None:
+                p["resultOffset"] = offset
+            if shape:
+                p["returnCentroid"] = "true"
+                p["outSR"] = "4326"
+        p.update(geom or {})
+        j = self.http.json(self.url + "/query", p, timeout=timeout)
+        return j.get("count", 0) if count else [f.get("attributes") or {} for f in j.get("features", [])]
+
+    def get(self, row: dict, what: str) -> str:
+        col = self.c.get(what)
+        v = row.get(col) if col else None
+        if v is None and col:
+            v = next((x for k, x in row.items() if k.lower() == col.lower()), None)
+        return "" if v is None else squash(v)
+
+    def site(self, row: dict) -> Addr:
+        st = self.s.get("state", "")
+        street = self.get(row, "site")
+        if (not street or not re.match(r"^\s*\d", street)) and self.c.get("street"):
+            num = re.sub(r"\.0+$", "", self.get(row, "num"))
+            street = " ".join(x for x in (num, self.get(row, "dir"), self.get(row, "street"), self.get(row, "type"), ("# " + self.get(row, "unit")) if self.get(row, "unit") else "") if x and x != "0")
+        a = make_addr(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"))
+        if re.search(r"\d{5}", self.get(row, "site_city")):    # one column with city, state and ZIP
+            from ..text import parse_line
+            a = parse_line(f"{street}, {self.get(row, 'site_city')}")
+        if not a.city and not a.zip:                       # "12 OAK ST, AKRON, OH 44306" kept in one column
+            from ..text import parse_line
+            b = parse_line(street)
+            if b.zip or b.city and b.state:
+                a = b
+        return a
+
+    # -------------------------------------------------------------- searches
+    def by_address(self, a: Addr) -> list[dict]:
+        if not a.number or not a.name:
+            return []
+        word = max((w for w in a.name.split() if w not in ("CR", "SR", "US", "HWY")), key=len, default=a.name)
+        word = re.sub(r"^(\d+)(ST|ND|RD|TH)$", r"\1", word)       # some rolls write 5 ST, others 5TH ST
+        rows = []
+        if self.c.get("site"):
+            s = self.c["site"]
+            rows = self.query(f"UPPER({s}) LIKE '{q(a.number)} %{q(word)}%'", n=200)
+            if not rows and self.s.get("padded"):
+                rows = self.query(f"UPPER({s}) LIKE '%{q(a.number)} %{q(word)}%'", n=200)
+        if not rows and self.c.get("street") and self.c.get("num"):
+            quote = self.s.get("num_is_text", True)
+            num = f"'{q(a.number)}'" if quote else (a.number if a.number.isdigit() else "0")
+            rows = self.query(f"{self.c['num']} = {num} AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", n=200)
+        return rows
+
+    def by_apn(self, apn: str) -> list[dict]:
+        col = self.c.get("apn")
+        if not col:
+            return []
+        rows = self.query(f"{col} = '{q(apn)}'", n=10) if not self.s.get("apn_is_number") else self.query(f"{col} = {re.sub(r'[^0-9]', '', apn) or 0}", n=10)
+        bare = re.sub(r"[^A-Za-z0-9]", "", apn)
+        if not rows and bare != apn and not self.s.get("apn_is_number"):
+            rows = self.query(f"{col} = '{q(bare)}'", n=10)
+        return rows
+
+    def by_owner(self, name: str, n: int = 100) -> list[dict]:
+        col = self.c.get("owner")
+        words = [w for w in re.sub(r"[^A-Z0-9 ]", " ", upper(name)).split() if len(w) > 1 and w not in ("LLC", "INC", "THE", "AND", "TRUST")][:4]
+        if not col or not words:
+            return []
+        return self.query(" AND ".join(f"UPPER({col}) LIKE '%{q(w)}%'" for w in words), n=n)
+
+    def by_point(self, lat: float, lon: float) -> list[dict]:
+        return self.query(geom={"geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}, n=10)
+
+    def around(self, lat: float, lon: float, a: Addr) -> list[dict]:
+        """Every parcel within about 140 metres of a map point. For whole-state layers of millions of rows, where a search by address text takes a minute and a search by place a second.
+        Which of them is the home is still decided by its address, never by the point."""
+        d = 0.0013
+        box = {"geometry": f"{lon - d * 1.3:.6f},{lat - d:.6f},{lon + d * 1.3:.6f},{lat + d:.6f}", "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
+        rows = self.query(geom=box, n=500, timeout=60)
+        if len(rows) >= 500 and self.c.get("site") and a.number:      # a tower with hundreds of units: only those with this house number
+            rows = self.query(f"{self.c['site']} LIKE '{q(a.number)} %'", geom=box, n=500, timeout=60)
+        return rows
+
+    def record(self, row: dict) -> dict:
+        """The row in the engine's own words. Nothing is guessed: what the county did not fill in stays empty."""
+        g = lambda k: self.get(row, k)
+        own = [x for x in (g("owner"), g("owner2")) if x and not NO_OWNER.match(x.upper())]
+        mail_street, mail_city = " ".join(x for x in (g("mail"), g("mail2")) if x), g("mail_city")
+        from ..text import parse_line
+        if self.s.get("mail_lines"):                       # loose lines, the last one filled is city, state and ZIP
+            ls = [x for x in (squash(row.get(c)) for c in self.s["mail_lines"]) if x and not re.match(r"C/O|%|ATTN", x, re.I)]
+            mail_street, mail_city = (ls[-2], ls[-1]) if len(ls) > 1 else ("", "")
+        mail = make_addr(mail_street, mail_city, g("mail_state"), g("mail_zip"))
+        if mail_street and not mail.city:
+            b = parse_line(mail_street)
+            if b.city:
+                mail = b
+        elif mail.city and not mail.state:                 # one column with city, state and ZIP
+            b = parse_line(f"{mail_street}, {mail_city} {g('mail_zip')}")
+            if b.state:
+                mail = b
+        return {"owners": own, "site": self.site(row), "site_raw": g("site") or squash(g("num") + " " + g("street")), "mail": mail if mail.street else None, "mail_raw": squash(", ".join(x for x in (mail_street, mail_city, squash(g("mail_state") + " " + g("mail_zip"))) if x)),
+                "apn": g("apn"), "use": g("use"), "assessed": num(g("assessed")), "market": num(g("market")), "sale_date": day(g("sale_date")), "sale_price": num(g("sale_price")),
+                "deed": "/".join(x for x in (g("deed"), g("deed_page")) if x and x != "0"), "year_built": year(g("year_built")), "sqft": num(g("sqft")), "acres": num(g("acres")), "legal": g("legal"),
+                "delinquent": g("delinquent"), "homestead": g("homestead"), "as_of": day(g("asof")) or year(g("asof"))}
+
+
+class RowsLayer(Layer):
+    """A parcel table on an open-data site (Socrata or Carto) read the same way as a map layer. order: newest first, so of several years only the newest counts."""
+
+    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None):
+        if geom:
+            return []
+        if self.s.get("where"):
+            where = f"({where}) AND ({self.s['where']})"
+        by, carto = self.s.get("order", ""), self.s["type"] == "carto"
+        if carto:
+            j = self.http.json(self.url, {"q": f"SELECT {'count(*) AS n' if count else '*'} FROM {self.s['table']} WHERE {where}" + ("" if count else (f" ORDER BY {by}" if by else "") + f" LIMIT {n} OFFSET {offset or 0}")}, timeout=timeout)
+            rows = j.get("rows", [])
+        else:
+            rows = self.http.json(self.url, {"$where": where, **({"$select": "count(*) as n"} if count else {"$limit": n, "$offset": offset or 0, **({"$order": by} if by else {})})}, timeout=timeout)
+        if count:
+            return int(rows[0]["n"]) if rows else 0
+        if by:
+            seen, keep = set(), []
+            for r in rows:
+                if self.get(r, "apn") not in seen:
+                    seen.add(self.get(r, "apn"))
+                    keep.append(r)
+            rows = keep
+        return rows
+
+
+def num(v):
+    try:
+        x = float(re.sub(r"[$,\s]", "", str(v)))
+        return None if x == 0 else (int(x) if x == int(x) else round(x, 2))
+    except (ValueError, OverflowError):
+        return None
+
+
+def year(v):
+    m = re.fullmatch(r"\s*((?:1[789]|20)\d\d)(?:\.0+)?\s*", str(v or ""))
+    return m.group(1) if m else ""
+
+
+def day(v) -> str:
+    """Dates come as milliseconds, 20240131, 1/31/2024 or 2024-01-31."""
+    from datetime import datetime, timedelta, timezone
+    s = str(v or "").strip()
+    if not s:
+        return ""
+    if re.fullmatch(r"-?\d{10,14}", s):
+        d = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=int(s))
+    else:
+        d = None
+        for pat, fmt in ((r"\d{4}-\d\d-\d\d", "%Y-%m-%d"), (r"\d{1,2}/\d{1,2}/\d{4}", "%m/%d/%Y"), (r"\d{8}", "%Y%m%d"), (r"\d{4}/\d\d/\d\d", "%Y/%m/%d"), (r"\d{1,2}-[A-Za-z]{3}-\d{2}(?!\d)", "%d-%b-%y"), (r"\d{1,2}/\d{1,2}/\d{2}(?!\d)", "%m/%d/%y")):
+            m = re.match(pat, s)
+            if m:
+                try:
+                    d = datetime.strptime(m.group(0), fmt)
+                    break
+                except ValueError:
+                    pass
+        if not d:
+            return ""
+    return d.strftime("%Y-%m-%d") if 1800 < d.year <= datetime.now().year + 1 else ""
+
+
+def pick_site(layer: Layer, rows: list[dict], want: Addr) -> tuple[dict | None, str, list[dict]]:
+    """The one row that is this address. Several units, or a street type that does not fit, is never settled by guessing."""
+    exact, close, clash = [], [], []
+    for r in rows:
+        how, why = compare_addr(layer.site(r), want)
+        (exact if how == "exact" else close if how == "close" else clash if how == "conflict" else []).append((r, why))
+    pool = exact or close
+    if not pool:
+        return None, ("only a different " + clash[0][1]) if clash else "no parcel with this address", [r for r, _ in clash]
+    owners = {upper(layer.get(r, "owner")) for r, _ in pool}
+    if len(pool) > 1 and len(owners) > 1:
+        return None, f"{len(pool)} parcels share this address (units or a split lot)", [r for r, _ in pool]
+    return pool[0][0], ("address matches" if exact else "address matches, " + pool[0][1]), [r for r, _ in pool]
+
+
+def probe(layer: Layer, ring: dict | None, housing: int, geo=None) -> dict:
+    """Checks a layer for one county. Returns only rates and counts, never a name or an address.
+    geo(line) gives (lat, lon) or None: layers that are asked by map point are tested with the same map service the engine uses."""
+    out = {"count": 0, "share": 0.0, "sampled": 0}
+    try:
+        count = layer.query(geom=ring, count=True, timeout=60)
+    except SourceError as e:                                  # some states don't let anybody count: then the share of homes stays unknown
+        if e.kind != "bad":
+            raise
+        count, out["uncounted"] = 1, True
+    out["count"], out["share"] = count, round(count / housing, 3) if housing and not out.get("uncounted") else 0
+    if not count:
+        return out
+    rows = []
+    for frac in (0.03, 0.4, 0.8):                 # three places in the table, so one odd corner does not decide
+        try:
+            rows += layer.query(geom=ring, n=40, offset=int(count * frac), timeout=60)
+        except SourceError:
+            if not rows:
+                rows = layer.query(geom=ring, n=100, timeout=60)
+            break
+    recs = [(r, layer.record(r)) for r in rows]
+    n = out["sampled"] = len(recs)
+    if not n:
+        return out
+    rate = lambda f: round(sum(1 for r, x in recs if f(r, x)) / n, 3)
+    out["owner"] = rate(lambda r, x: bool(x["owners"]))
+    out["owners_differ"] = round(len({upper(x["owners"][0]) for _, x in recs if x["owners"]}) / n, 3)
+    out["site"] = rate(lambda r, x: bool(x["site"].number and x["site"].name and x["site"].number != "0"))
+    out["mail"] = rate(lambda r, x: bool(x["mail"] and (x["mail"].number or x["mail"].po_box)))
+    for k in ("apn", "assessed", "market", "sale_date", "sale_price", "year_built", "sqft", "deed", "use"):
+        out[k] = rate(lambda r, x, k=k: bool(x[k]))
+    dates = sorted(x["sale_date"] for _, x in recs if x["sale_date"])
+    out["newest_sale_seen"] = dates[-1] if dates else ""
+    # Look three of them up again by address, the way the engine does it. The same owner has to come back.
+    tried = ok = 0
+    for r, x in recs[:: max(1, n // 8)]:
+        if tried == 3:
+            break
+        if not x["owners"] or not x["site"].number or not x["site"].name or x["site"].number == "0":
+            continue
+        at = geo(x["site"].line()) if layer.s.get("near") and geo else None
+        if layer.s.get("near") and not at:                    # the map service does not know this address: says nothing about the layer
+            out["no_point"] = out.get("no_point", 0) + 1
+            continue
+        tried += 1
+        try:
+            hit, _, pool = pick_site(layer, layer.around(*at, x["site"]) if at else layer.by_address(x["site"]), x["site"])
+            ok += bool(any(upper(layer.get(p, "owner")) == upper(layer.get(r, "owner")) for p in pool))
+        except SourceError:
+            pass
+    out["lookups"], out["lookups_ok"] = tried, ok
+    return out
+
+
+def verdict(p: dict) -> str:
+    """Coverage status from a probe: tested | partial | none"""
+    if p.get("owner", 0) < 0.5 or p.get("owners_differ", 0) < 0.15 or p.get("site", 0) < 0.3 or not p.get("lookups_ok"):
+        return "none"
+    return "tested" if p["share"] >= 0.4 and p["owner"] >= 0.8 and p["lookups_ok"] >= max(1, p["lookups"] - 1) else "partial"

@@ -1,0 +1,263 @@
+{
+ "AK": [
+  {
+   "name": "Alaska statewide parcels",
+   "url": "https://services1.arcgis.com/7HDiw78fcUiM2BWn/arcgis/rest/services/AK_Parcels/FeatureServer/0"
+  }
+ ],
+ "AL": [
+  {
+   "name": "Houston County, AL parcels (county CAMA)",
+   "url": "https://al38portal.kcsgis.com/al38server/rest/services/Houston_Parcels/MapServer/0"
+  }
+ ],
+ "AR": [
+  {
+   "name": "Arkansas parcels (Arkansas GIS Office)",
+   "url": "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6"
+  }
+ ],
+ "AZ": [
+  {
+   "name": "Arizona county parcel copies (ADWR)",
+   "url": "https://services.arcgis.com/C34zQ7veRS0V1t04/arcgis/rest/services/Parcels/FeatureServer"
+  },
+  {
+   "name": "Maricopa County Assessor",
+   "url": "https://gis.maricopa.gov/arcgis/rest/services/IndividualService/Parcel/MapServer/1"
+  }
+ ],
+ "CO": [
+  {
+   "name": "Colorado public parcels (Governor's Office of IT)",
+   "url": "https://gis.colorado.gov/Public/rest/services/Address_and_Parcel/Colorado_Public_Parcels/MapServer/0"
+  }
+ ],
+ "CT": [
+  {
+   "name": "Connecticut parcels and CAMA (State of CT)",
+   "url": "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_State_Parcel_Layer_2023/FeatureServer/0"
+  }
+ ],
+ "DE": [
+  {
+   "name": "Delaware state parcels (FirstMap)",
+   "url": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/PlanningCadastre/DE_StateParcels/FeatureServer/0"
+  }
+ ],
+ "FL": [
+  {
+   "name": "Florida tax roll, state copy (FL DEP)",
+   "url": "https://ca.dep.state.fl.us/arcgis/rest/services/Map_Direct/Boundaries/MapServer/16"
+  },
+  {
+   "name": "Florida statewide cadastral (FL DOR)",
+   "url": "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0"
+  },
+  {
+   "name": "Collier County Property Appraiser",
+   "url": "https://services2.arcgis.com/SlIq32SqARUHIhSx/arcgis/rest/services/Parcel/FeatureServer/2"
+  },
+  {
+   "name": "Escambia County parcels (Property Appraiser data)",
+   "url": "https://services.arcgis.com/qzztv6kfISWsKKW4/arcgis/rest/services/OpenGov_Map_Integration/FeatureServer/9"
+  },
+  {
+   "name": "Leon County / Tallahassee parcels",
+   "url": "https://intervector.leoncountyfl.gov/intervector/rest/services/MapServices/TLC_OverlayParnal_D_WM/MapServer/0"
+  }
+ ],
+ "GA": [
+  {
+   "name": "Fulton County tax parcels (county GIS open data)",
+   "url": "https://gismaps.fultoncountyga.gov/arcgispub/rest/services/OpenData/Tax_Parcels/MapServer/0"
+  },
+  {
+   "name": "DeKalb County GIS tax parcels",
+   "url": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/MapServer/0"
+  },
+  {
+   "name": "Macon-Bibb County tax parcels",
+   "url": "https://services2.arcgis.com/zPFLSOZ5HzUzzTQb/arcgis/rest/services/TaxParcels/FeatureServer/0"
+  }
+ ],
+ "HI": [
+  {
+   "name": "Hawaii TMK parcels",
+   "url": "https://geodata.hawaii.gov/arcgis/rest/services/ParcelsZoning/MapServer"
+  }
+ ],
+ "IA": [
+  {
+   "name": "Iowa parcels",
+   "url": "https://services3.arcgis.com/kd9gaiUExYqUbnoq/arcgis/rest/services/Iowa_Parcels_2017/FeatureServer/0"
+  }
+ ],
+ "ID": [
+  {
+   "name": "Idaho parcels",
+   "url": "https://gis.idwr.idaho.gov/hosting/rest/services/Reference/Parcels/MapServer/0"
+  }
+ ],
+ "IN": [
+  {
+   "name": "Indiana statewide parcels (IGIO)",
+   "url": "https://gisdata.in.gov/server/rest/services/Hosted/Parcel_Boundaries_of_Indiana_Current/FeatureServer/0"
+  },
+  {
+   "name": "Lake County, IN parcels",
+   "url": "https://services5.arcgis.com/8CXRnvSfSpwdf0R6/arcgis/rest/services/Lake_County_Parcels/FeatureServer/0"
+  }
+ ],
+ "MA": [
+  {
+   "name": "MassGIS assessors' parcels",
+   "url": "https://services1.arcgis.com/hGdibHYSPO59RG1h/ArcGIS/rest/services/L3_TAXPAR_POLY_ASSESS_gdb/FeatureServer"
+  }
+ ],
+ "MD": [
+  {
+   "name": "Maryland parcel points (MDP)",
+   "url": "https://geodata.md.gov/imap/rest/services/PlanningCadastre/MD_ParcelBoundaries/MapServer/0"
+  }
+ ],
+ "ME": [
+  {
+   "name": "Maine parcels (organized towns, MEGIS)",
+   "url": "https://gis.maine.gov/arcgis/rest/services/Boundaries/Maine_Parcels_Organized_Towns/MapServer"
+  }
+ ],
+ "MI": [
+  {
+   "name": "City of Detroit parcels (taxpayer)",
+   "url": "https://services2.arcgis.com/PpbvckyUgaYqseNQ/arcgis/rest/services/Detroit_MP_Parcel_Authoritative/FeatureServer/0"
+  }
+ ],
+ "MN": [
+  {
+   "name": "Minnesota opt-in parcels (MnGeo)",
+   "url": "https://pca-gis02.pca.state.mn.us/arcgis/rest/services/base/parcels/MapServer"
+  }
+ ],
+ "MS": [
+  {
+   "name": "Mississippi parcels (MARIS)",
+   "url": "https://gis.mississippi.edu/server/rest/services/Cadastral/MS_Parcels_Aprl2024/MapServer"
+  }
+ ],
+ "MT": [
+  {
+   "name": "Montana cadastral (Montana State Library)",
+   "url": "https://gisservicemt.gov/arcgis/rest/services/MSDI_Framework/Parcels/MapServer/0"
+  }
+ ],
+ "NC": [
+  {
+   "name": "NC OneMap statewide parcels",
+   "url": "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/MapServer/1"
+  }
+ ],
+ "ND": [
+  {
+   "name": "North Dakota parcels (NDGISHUB)",
+   "url": "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUB_Parcels/FeatureServer/0"
+  }
+ ],
+ "NH": [
+  {
+   "name": "New Hampshire parcel mosaic (GRANIT)",
+   "url": "https://nhgeodata.unh.edu/nhgeodata/rest/services/CAD/ParcelMosaic/MapServer"
+  }
+ ],
+ "NJ": [
+  {
+   "name": "New Jersey parcels and MOD-IV (owner names removed by law)",
+   "url": "https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0"
+  }
+ ],
+ "NM": [
+  {
+   "name": "New Mexico parcels (OSE)",
+   "url": "https://gis.ose.nm.gov/server_s/rest/services/Parcels/County_Parcels_2023/MapServer"
+  }
+ ],
+ "NY": [
+  {
+   "name": "New York State tax parcels, public (NYS ITS)",
+   "url": "https://gisservices.its.ny.gov/arcgis/rest/services/NYS_Tax_Parcels_Public/MapServer/1"
+  },
+  {
+   "name": "MapPLUTO (NYC Dept of City Planning)",
+   "url": "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/ArcGIS/rest/services/MapPLUTO/FeatureServer/0"
+  }
+ ],
+ "OH": [
+  {
+   "name": "Ohio statewide parcels (OGRIP)",
+   "url": "https://gis.ohiodnr.gov/arcgis_site2/rest/services/OIT_Services/odnr_landbase_v2/MapServer/4"
+  }
+ ],
+ "TN": [
+  {
+   "name": "Tennessee parcels (Comptroller)",
+   "url": "https://tnmap.tn.gov/arcgis/rest/services/CADASTRAL/STATEWIDE_PARCELS_WEB_MERCATOR/MapServer/0"
+  },
+  {
+   "name": "Metro Nashville parcels (Davidson County Assessor)",
+   "url": "https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Parcels_view/FeatureServer/0"
+  }
+ ],
+ "TX": [
+  {
+   "name": "Texas land parcels (TxGIO)",
+   "url": "https://feature.geographic.texas.gov/arcgis/rest/services/Parcels/stratmap_land_parcels_48_most_recent/MapServer/0"
+  },
+  {
+   "name": "Fort Bend Central Appraisal District",
+   "url": "https://services2.arcgis.com/D4saGHECICkCeoJm/arcgis/rest/services/FBCAD_ATP_GIS_Map/FeatureServer/0"
+  }
+ ],
+ "UT": [
+  {
+   "name": "Utah parcels (UGRC, no owner names)",
+   "url": "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahStatewideParcels/FeatureServer/0"
+  }
+ ],
+ "VA": [
+  {
+   "name": "Virginia parcels (VGIN)",
+   "url": "https://gismaps.vdem.virginia.gov/arcgis/rest/services/VA_Base_Layers/VA_Parcels/FeatureServer/0"
+  }
+ ],
+ "VT": [
+  {
+   "name": "Vermont standardized parcels (VCGI)",
+   "url": "https://services1.arcgis.com/BkFxaEFNwHqX3tAw/arcgis/rest/services/FS_VCGI_OPENDATA_Cadastral_VTPARCELS_poly_standardized_parcels_SP_v1/FeatureServer/0",
+   "set": {
+    "mail": "ADDRGL1",
+    "mail2": "ADDRGL2",
+    "mail_city": "CITYGL",
+    "mail_state": "STGL",
+    "mail_zip": "ZIPGL"
+   }
+  }
+ ],
+ "WI": [
+  {
+   "name": "Wisconsin statewide parcels (State Cartographer's Office)",
+   "url": "https://services3.arcgis.com/n6uYoouQZW75n5WI/ArcGIS/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0"
+  }
+ ],
+ "WV": [
+  {
+   "name": "West Virginia parcels (WV GIS Technical Center)",
+   "url": "https://services.wvgis.wvu.edu/arcgis/rest/services/Planning_Cadastre/WV_Parcels/MapServer/0"
+  }
+ ],
+ "WY": [
+  {
+   "name": "Wyoming statewide parcels (DOR)",
+   "url": "https://gis.wyo.gov/arcgis/rest/services/DOR/Parcels/MapServer"
+  }
+ ]
+}
