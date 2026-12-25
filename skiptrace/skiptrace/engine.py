@@ -86,6 +86,8 @@ class Engine:
     def look(self, inp: dict) -> Case:
         """inp: {address, city, state, zip, county, apn, lead_id, crm: {owner, mailing, parcel, phones, emails, tier, contacts}}. Asks the sources, stores nothing."""
         a = make_addr(inp.get("address"), inp.get("city"), inp.get("state"), inp.get("zip")) if inp.get("city") or inp.get("zip") else parse_line(inp.get("address", ""))
+        if not a.state and state2(inp.get("state")):
+            a = Addr(**{**a.__dict__, "state": state2(inp["state"])})
         ask = Ask(a, squash(inp.get("county")), apn=squash(inp.get("apn")))
         case = Case(ask, a.line() or squash(inp.get("address")), str(inp.get("lead_id") or ""), inp.get("crm") or {})
         ask.fips = str(inp.get("fips") or "") or self.reg.county(ask.county, a.state)
@@ -94,7 +96,7 @@ class Engine:
             geo = self._geo(case)
         sources, case.coverage = self.reg.parcels(ask.fips, a.state)
         self._parcel(case, sources)
-        if not case.parcels and not case.several and geo is None and a.number and sources and not ask.lat:
+        if not case.parcels and not case.several and geo is None and a.number and sources and not ask.lat and not case.errors:
             if self._geo(case):                                             # try once more by map point
                 case.how = ""
                 self._parcel(case, sources)
@@ -770,8 +772,8 @@ class Engine:
             s.delete(p)
             s.flush()
             for b in firms:
-                if not s.scalar(select(func.count()).select_from(Link).where(Link.business_id == b)):
-                    for l in s.scalars(select(Link).where(Link.of_business_id == b)).all():
+                if not s.scalar(select(func.count()).select_from(Link).where(Link.business_id == b, Link.role != "business_address")):
+                    for l in s.scalars(select(Link).where(or_(Link.of_business_id == b, Link.business_id == b))).all():
                         raws.add(l.raw_id)
                         if l.person_id:
                             people.add(l.person_id)

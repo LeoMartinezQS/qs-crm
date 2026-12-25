@@ -117,7 +117,7 @@ class Layer:
         if (not street or not re.match(r"^\s*\d", street)) and self.c.get("street"):
             num = re.sub(r"\.0+$", "", self.get(row, "num"))
             street = " ".join(x for x in (num, self.get(row, "street")) if x and x != "0")
-        a = make_addr(street, self.get(row, "site_city"), st, self.get(row, "site_zip"))
+        a = make_addr(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"))
         if not a.city and not a.zip:                       # "12 OAK ST, AKRON, OH 44306" kept in one column
             from ..text import parse_line
             b = parse_line(street)
@@ -175,13 +175,39 @@ class Layer:
             if b.city:
                 mail = b
         elif mail.city and not mail.state:                 # one column with city, state and ZIP
-            b = parse_line(mail_street + ", " + g("mail_city"))
+            b = parse_line(f"{mail_street}, {g('mail_city')} {g('mail_zip')}")
             if b.state:
                 mail = b
         return {"owners": own, "site": self.site(row), "site_raw": g("site") or squash(g("num") + " " + g("street")), "mail": mail if mail.street else None, "mail_raw": squash(", ".join(x for x in (mail_street, g("mail_city"), squash(g("mail_state") + " " + g("mail_zip"))) if x)),
                 "apn": g("apn"), "use": g("use"), "assessed": num(g("assessed")), "market": num(g("market")), "sale_date": day(g("sale_date")), "sale_price": num(g("sale_price")),
                 "deed": "/".join(x for x in (g("deed"), g("deed_page")) if x and x != "0"), "year_built": year(g("year_built")), "sqft": num(g("sqft")), "acres": num(g("acres")), "legal": g("legal"),
                 "delinquent": g("delinquent"), "homestead": g("homestead"), "as_of": day(g("asof")) or year(g("asof"))}
+
+
+class RowsLayer(Layer):
+    """A parcel table on an open-data site (Socrata or Carto) read the same way as a map layer. order: newest first, so of several years only the newest counts."""
+
+    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None):
+        if geom:
+            return []
+        if self.s.get("where"):
+            where = f"({where}) AND ({self.s['where']})"
+        by, carto = self.s.get("order", ""), self.s["type"] == "carto"
+        if carto:
+            j = self.http.json(self.url, {"q": f"SELECT {'count(*) AS n' if count else '*'} FROM {self.s['table']} WHERE {where}" + ("" if count else (f" ORDER BY {by}" if by else "") + f" LIMIT {n} OFFSET {offset or 0}")}, timeout=timeout)
+            rows = j.get("rows", [])
+        else:
+            rows = self.http.json(self.url, {"$where": where, **({"$select": "count(*) as n"} if count else {"$limit": n, "$offset": offset or 0, **({"$order": by} if by else {})})}, timeout=timeout)
+        if count:
+            return int(rows[0]["n"]) if rows else 0
+        if by:
+            seen, keep = set(), []
+            for r in rows:
+                if self.get(r, "apn") not in seen:
+                    seen.add(self.get(r, "apn"))
+                    keep.append(r)
+            rows = keep
+        return rows
 
 
 def num(v):

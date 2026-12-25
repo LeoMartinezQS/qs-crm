@@ -45,6 +45,16 @@
       "registered_agent_state",
       "registered_agent_zip"
      ]
+    },
+    {
+     "name": "chairman_name",
+     "title": "Chairman or chief executive",
+     "addr": [
+      "chairman_address_1",
+      "chairman_city",
+      "chairman_state",
+      "chairman_zip"
+     ]
     }
    ]
   }
@@ -146,45 +156,18 @@
       "business_state",
       "business_zip_code"
      ]
-    }
-   ]
-  }
- },
- {
-  "key": "ia-sos",
-  "cls": "Table",
-  "type": "socrata",
-  "kind": "business",
-  "does": [
-   "entity"
-  ],
-  "name": "Iowa Secretary of State, active business entities",
-  "url": "https://data.iowa.gov/resource/ez5t-3qay.json",
-  "origin": "IA Secretary of State",
-  "reliability": 85,
-  "license": "open",
-  "terms": "https://data.iowa.gov/d/ez5t-3qay",
-  "states": [
-   "IA"
-  ],
-  "near": 1,
-  "home_state": "IA",
-  "entity": {
-   "name": "legal_name",
-   "fields": {
-    "number": "corp_number",
-    "formed": "effective_date",
-    "type": "corporation_type"
-   },
-   "people": [
+    },
     {
-     "name": "registered_agent",
-     "title": "registered agent",
+     "table": "qh2m-n44y",
+     "key": "id",
+     "on": "business_id",
+     "name": "name__c",
+     "title": "Registered agent",
      "addr": [
-      "ra_address_1",
-      "ra_city",
-      "ra_state",
-      "ra_zip"
+      "business_street_address_1",
+      "business_city",
+      "business_state",
+      "business_zip_code"
      ]
     }
    ]
@@ -282,7 +265,7 @@
   "origin": "TX Dept of Licensing",
   "reliability": 72,
   "license": "public",
-  "terms": "https://data.texas.gov/d/7358-krk7",
+  "terms": "https://data.texas.gov/d/7358-krk7 (no licence stated, published by the state as open data)",
   "states": [
    "TX"
   ],
@@ -370,49 +353,6 @@
   ]
  },
  {
-  "key": "nyc-dob",
-  "cls": "Table",
-  "type": "socrata",
-  "kind": "contact",
-  "does": [
-   "contacts"
-  ],
-  "name": "New York City building permits (owner's phone on the application)",
-  "url": "https://data.cityofnewyork.us/resource/ipu4-2q9a.json",
-  "origin": "NYC Dept of Buildings",
-  "reliability": 74,
-  "license": "open",
-  "terms": "https://opendata.cityofnewyork.us/overview/#termsofuse",
-  "fips": [
-   "36005",
-   "36047",
-   "36061",
-   "36081",
-   "36085"
-  ],
-  "states": [
-   "NY"
-  ],
-  "home_state": "NY",
-  "contacts": [
-   {
-    "by": "address",
-    "num": "house__",
-    "street": "street_name",
-    "site_zip": "zip_code",
-    "first": "owner_s_first_name",
-    "last": "owner_s_last_name",
-    "org": "owner_s_business_name",
-    "phone": "owner_s_phone__",
-    "as_of": "issuance_date",
-    "ref": "job__",
-    "order": "issuance_date DESC",
-    "title": "owner's phone on a building permit",
-    "name_order": "first"
-   }
-  ]
- },
- {
   "key": "nyc-acris",
   "cls": "Table",
   "type": "socrata",
@@ -496,31 +436,6 @@
   }
  },
  {
-  "key": "phl-tax",
-  "cls": "Table",
-  "type": "carto",
-  "kind": "tax",
-  "does": [
-   "tax"
-  ],
-  "name": "Philadelphia property tax balances",
-  "url": "https://phl.carto.com/api/v2/sql",
-  "table": "real_estate_tax_delinquencies",
-  "origin": "Philadelphia Revenue Dept",
-  "reliability": 88,
-  "license": "open",
-  "terms": "https://opendataphilly.org/datasets/property-tax-delinquencies/",
-  "fips": [
-   "42101"
-  ],
-  "tax": {
-   "apn": "opa_number",
-   "owed": "total_due",
-   "years": "num_years_owed",
-   "note": "city list of unpaid property tax"
-  }
- },
- {
   "key": "npi",
   "cls": "Npi",
   "kind": "contact",
@@ -569,5 +484,26 @@
   "home_state": "NC",
   "title": "phone the voter gave",
   "page": "https://www.ncsbe.gov/results-data/voter-registration-data"
+ },
+ {
+  "key": "nyc-hpd",
+  "cls": "Hpd",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "New York City rental building register (HPD)",
+  "url": "https://data.cityofnewyork.us/resource/feu5-w2e2.json",
+  "origin": "NYC Housing Preservation",
+  "reliability": 84,
+  "license": "open",
+  "terms": "https://opendata.cityofnewyork.us/overview/#termsofuse",
+  "fips": [
+   "36005",
+   "36047",
+   "36061",
+   "36081",
+   "36085"
+  ]
  }
 ]

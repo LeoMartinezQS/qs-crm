@@ -12,7 +12,7 @@ from sqlalchemy import case, delete, func, or_, select
 from ..db import Listed
 from ..net import SourceError
 from ..text import Name, biz_core, make_addr, parse_street, squash, upper, zip5
-from .arcgis import Layer, day, pick_site
+from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
 
 
@@ -21,7 +21,7 @@ class Parcels(Connector):
 
     def __init__(self, spec, http):
         super().__init__(spec, http)
-        self.layer = Layer(spec, http)
+        self.layer = (RowsLayer if spec.get("type") in ("socrata", "carto") else Layer)(spec, http)
 
     def _found(self, row: dict, how: str) -> Found:
         d = self.layer.record(row)
@@ -56,6 +56,9 @@ class Parcels(Connector):
 
     def check(self) -> str:
         try:
+            if isinstance(self.layer, RowsLayer):
+                row = self.layer.query(n=1)
+                return "" if row and self.layer.get(row[0], "apn") else "the table is empty or lost its parcel column"
             have = {f["name"] for f in self.http.json(self.s["url"], {"f": "json"}).get("fields", [])}
             gone = [c for c in self.layer.c.values() if c not in have]
             if gone:
@@ -112,6 +115,29 @@ class Npi(Connector):
             return "" if "results" in self.http.json(self.s["url"], {"version": "2.1", "state": "OH", "organization_name": "clinic", "limit": 1}) else "the answer looks different"
         except SourceError as e:
             return str(e)
+
+
+class Hpd(Connector):
+    """New York City's register of rental buildings: which company owns the building and which person stands behind it."""
+    kind, does = "business", ("entity",)
+
+    def entity(self, a: Ask):
+        bbl = re.sub(r"\D", "", a.apn)
+        if len(bbl) != 10:
+            return []
+        base = self.s["url"].rsplit("/", 1)[0]
+        regs = self.http.json(f"{base}/tesw-yqqr.json", {"$where": f"boroid = '{bbl[0]}' AND block = '{int(bbl[1:6])}' AND lot = '{int(bbl[6:])}'", "$order": "lastregistrationdate DESC", "$limit": 1})
+        if not regs:
+            return []
+        rows = self.http.json(self.s["url"], {"registrationid": regs[0]["registrationid"], "$limit": 50})
+        ad = lambda r: make_addr(squash(f"{r.get('businesshousenumber') or ''} {r.get('businessstreetname') or ''}") + (f" # {r['businessapartment']}" if r.get("businessapartment") else ""), r.get("businesscity"), r.get("businessstate"), r.get("businesszip"))
+        firm = next((r for r in rows if r.get("type") == "CorporateOwner" and r.get("corporationname")), None)
+        if not firm:
+            return []
+        words = {"HeadOfficer": "Head officer", "Officer": "Officer", "IndividualOwner": "Owner", "Agent": "Managing agent", "SiteManager": "Site manager agent"}
+        people = [{"name": squash(" ".join(r.get(k) or "" for k in ("firstname", "middleinitial", "lastname"))), "org": "", "title": words[r["type"]], "address": ad(r)} for r in rows if r.get("type") in words and r.get("lastname")]
+        return [Found("entity", {"registration": regs[0], "contacts": rows}, regs[0]["registrationid"], f"https://hpdonline.nyc.gov/hpdonline/building/{regs[0].get('buildingid', '')}", day(regs[0].get("lastregistrationdate")),
+                      {"name": firm["corporationname"], "number": "", "status": "registered rental owner", "formed": "", "type": "", "people": people, "address": ad(firm), "phone": "", "email": "", "state": ""})]
 
 
 class Edgar(Connector):

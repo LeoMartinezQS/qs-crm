@@ -185,20 +185,20 @@ def dedupe(records: list[dict], threshold: float = 0.95) -> list[dict]:
                 if v.decision != "different":
                     out.append({"a": a["id"], "b": b["id"], "score": v.score, "method": "rules", "why": v.why})
         return out
-    import logging
+    import duckdb
     import warnings
-    import pandas as pd
     from splink import DuckDBAPI, Linker, SettingsCreator, block_on
     import splink.comparison_library as cl
-    logging.getLogger("splink").setLevel(logging.ERROR)
-    df = pd.DataFrame([{**{k: (r.get(k) or None) for k in ("first", "middle", "last", "number", "street", "zip")}, "unique_id": r["id"]} for r in records])
-    df["middle"] = df["middle"].map(lambda x: x[0] if x else None)
+    cols, con = ("first", "middle", "last", "number", "street", "zip"), duckdb.connect()
+    con.execute("create table people (unique_id bigint, " + ", ".join(c + " varchar" for c in cols) + ")")
+    con.executemany("insert into people values (?,?,?,?,?,?,?)", [[r["id"]] + [((r.get(c) or "")[:1] if c == "middle" else r.get(c)) or None for c in cols] for r in records])
+    api = DuckDBAPI(con)
     rules = [block_on("last", "first"), block_on("last", "number"), block_on("number", "street"), block_on("first", "zip")]
     st = SettingsCreator(link_type="dedupe_only", unique_id_column_name="unique_id", blocking_rules_to_generate_predictions=rules,
                          comparisons=[cl.JaroWinklerAtThresholds("first", [0.92]), cl.ExactMatch("middle"), cl.JaroWinklerAtThresholds("last", [0.95]), cl.ExactMatch("number"), cl.JaroWinklerAtThresholds("street", [0.92]), cl.ExactMatch("zip")])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        lk = Linker(df, st, DuckDBAPI())
+        lk = Linker(api.register("people"), st, log_level=40)
         lk.training.estimate_probability_two_random_records_match([block_on("last", "first", "number")], recall=0.8)
         lk.training.estimate_u_using_random_sampling(max_pairs=2e5, seed=1) if len(records) > 200 else lk.training.estimate_u_using_random_sampling(max_pairs=2e5)
         for r in (block_on("last", "first"), block_on("number", "street")):
@@ -206,5 +206,5 @@ def dedupe(records: list[dict], threshold: float = 0.95) -> list[dict]:
                 lk.training.estimate_parameters_using_expectation_maximisation(r)
             except Exception:                                            # noqa: BLE001  too few pairs in one block: the other block still trains the model
                 pass
-        p = lk.inference.predict(threshold_match_probability=threshold).as_pandas_dataframe()
-    return [{"a": r.unique_id_l, "b": r.unique_id_r, "score": round(100 * r.match_probability), "method": "splink", "why": [f"Splink match weight {r.match_weight:.1f}"]} for r in p.itertuples()]
+        p = lk.inference.predict(threshold_match_probability=threshold).as_record_list()
+    return [{"a": r["unique_id_l"], "b": r["unique_id_r"], "score": round(100 * r["match_probability"]), "method": "splink", "why": [f"Splink match weight {r['match_weight']:.1f}"]} for r in p]
