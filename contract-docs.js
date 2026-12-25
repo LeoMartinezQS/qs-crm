@@ -329,7 +329,7 @@ PLACE, rows,
     return {
       sellers: [d.seller, d.seller2].filter(Boolean).join(' and '), today: day(d.madeOn || new Date().toLocaleDateString('en-CA', { timeZone: zone(d.state, d.zip) })), state: String(d.state || '').trim().toUpperCase(), street: d.address, cityline: [d.city, [String(d.state || '').trim().toUpperCase(), d.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), countyname: String(d.county || '').replace(/ county$/i, ''),
       buyer: d.buyer, buyerfull: d.buyer, fulladdress: d.address && d.city && d.state ? full(d) : '',
-      county: d.county ? (/county|parish|borough/i.test(d.county) ? d.county : d.county + (stateOf(d) === 'LA' ? ' Parish' : ' County')) : '', parcel: d.parcel, legal: d.legal, includes: d.includes,
+      county: d.county ? (/\b(county|parish|borough)\b/i.test(d.county) ? d.county : d.county + (stateOf(d) === 'LA' ? ' Parish' : ' County')) : '', parcel: d.parcel, legal: d.legal, includes: d.includes,
       price: p > 0 ? usd(p) : '', emd: num(d.emd) === null ? '' : usd(d.emd), emddays: d.emdDays, emdfrom: d.emdAfter === 'sign' ? 'the Effective Date' : 'the inspection period ends', escrow: d.escrow || 'a title company or closing attorney that ' + (d.buyer || 'Buyer') + ' names in writing', inspdays: d.inspDays, closedate: day(d.closeDate),
       sfdown: usd(down), sfcarry: c.amount > 0 ? usd(c.amount) : '', sfrate: num(d.sfRate) === null ? '' : num(d.sfRate) + '%', sfpay: usd(d.sfPay), sfyears: d.sfYears, sfballoon: c.left ? usd(c.left) : '', paidin: c.early ? span(c.months) : '', early: !!c.early,
       bal: bal > 0 ? usd(bal) : '', piti: usd(d.piti), stcash: p > 0 && bal > 0 && p >= bal ? usd(p - bal) : '', lender: d.lender, loanstate: { no: 'up to date', late: 'behind', foreclosure: 'behind, and that a foreclosure has started' }[d.behind], ryloan: rl > 0 ? usd(rl) : '', owes: w === 'ry' && bal > 0, overprice: rl > 0 && c.amount > 0 && rl + c.amount > p,
@@ -396,7 +396,8 @@ PLACE, rows,
   /* The buyer's side is on the left, everybody else on the right. */
   function sides(signs) { return [signs.filter(function (g) { return g.role === 'buyer'; }), signs.filter(function (g) { return g.role !== 'buyer'; })]; }
   function dated(ms, tz) { return new Date(ms).toLocaleDateString('en-US', { timeZone: tz || 'America/New_York' }); }
-  function record(g) { return 'Signed electronically' + (g.email ? ' by ' + g.email : '') + ', ' + stamp(g.at, g.tz); }
+  /* Two lines, so the time never breaks in the middle. */
+  function record(g) { return ['Signed electronically' + (g.email ? ' by ' + g.email : ''), stamp(g.at, g.tz)]; }
   function shout(b) { var t = b.t.toUpperCase(); return b.k === 'head' && !/[.?!:]$/.test(t) ? t + '.' : t; }
 
   /* ---------- how a signature looks ----------
@@ -441,7 +442,7 @@ PLACE, rows,
       if (b.k === 'title') return '<h1>' + see(shout(b)) + '</h1>'; if (b.k === 'head') return '<h2>' + see(shout(b)) + '</h2>'; if (b.k === 'part') return '<h2 class="r">' + see(shout(b)) + '</h2>';
       return b.k === 'check' ? '<p class="k"><i role="img" aria-label="' + (b.on ? 'Ticked' : 'Not ticked') + '">' + (b.on ? 'x' : '') + '</i>' + see(b.t) + '</p>' : '<p>' + see(b.t) + '</p>'; }).join('') +
       '<div class="cd-s">' + sides(signs).map(function (side) { return '<div>' + side.map(function (g) {
-        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b>' + (g.at && mark(g) ? '<div class="l m">Signature: <span data-role="' + g.role + '"><small>' + esc(by(g)) + '</small>' + markSvg(g) + '<small>' + esc(g.sid || '') + '</small></span></div>' : '<div class="l">Signature: <span data-role="' + g.role + '">' + (g.at ? esc(g.sig) : '') + '</span></div>') + 'Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at, g.tz)) : '____________________') + (g.at ? '<br><small>' + esc(record(g)) + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
+        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b>' + (g.at && mark(g) ? '<div class="l m">Signature: <span data-role="' + g.role + '"><small>' + esc(by(g)) + '</small>' + markSvg(g) + '<small>' + esc(g.sid || '') + '</small></span></div>' : '<div class="l">Signature: <span data-role="' + g.role + '">' + (g.at ? esc(g.sig) : '') + '</span></div>') + 'Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at, g.tz)) : '____________________') + (g.at ? '<br><small>' + record(g).map(esc).join('<br>') + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
   }
 
   /* ---------- PDF (vendor/jspdf.umd.min.js, loaded the first time it is needed) ---------- */
@@ -502,7 +503,7 @@ PLACE, rows,
           } else P.setDrawColor(60).setLineWidth(.6).line(X + w, ly, X + CW, ly);
           if (g.at && !mark(g)) { P.setFont('times', 'italic').setFontSize(17); while (P.getTextWidth(plain(g.sig)) > CW - w - 6 && P.getFontSize() > 7) P.setFontSize(P.getFontSize() - 1); P.text(plain(g.sig), X + w + 4, ly - 4); }
           var yy = ly + lh; fields(g, s).forEach(function (l) { font('normal', s); P.text(l, X, yy); yy += lh; }); P.text('Date:', X, yy); if (g.at) P.text(dated(g.at, g.tz), X + P.getTextWidth('Date: ') + 1, yy); else P.line(X + w, yy + 1, X + CW, yy + 1);
-          if (g.at) { font('normal', 6.5); P.setTextColor(90); P.splitTextToSize(plain(record(g)), CW).slice(0, 2).forEach(function (l, k) { P.text(l, X, yy + 9 + k * 7.5); }); P.setTextColor(0); }
+          if (g.at) { font('normal', 6.5); P.setTextColor(90); record(g).map(function (t) { return P.splitTextToSize(plain(t), CW)[0]; }).forEach(function (l, k) { P.text(l, X, yy + 9 + k * 7.5); }); P.setTextColor(0); }
           y += signH(g, s); }); });
     };
     var plan = function (x, D) {
