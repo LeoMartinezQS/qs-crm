@@ -20,7 +20,7 @@ var CT_ASSIGN = ['assignee', 'assigneeSigner', 'assigneeEmail', 'assigneePhone',
 /* Boxes for the extra papers. They stay open after the contract is signed. */
 var CT_FREE = ['docs', 'newClose', 'refund'];
 var CT_KEYS = ['address', 'city', 'state', 'zip', 'county', 'parcel', 'legal', 'year', 'includes', 'seller', 'sellerEmail', 'sellerPhone', 'seller2', 'seller2Email', 'buyer', 'buyerType', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'price', 'pay', 'sfDown', 'sfRate', 'sfPay', 'sfYears', 'emd', 'emdDays', 'emdAfter', 'escrow', 'inspDays', 'closeDate', 'costs', 'occupied', 'extra', 'tplP', 'bal', 'piti', 'lender', 'behind', 'ryLoan', 'agentName', 'agentEmail'].concat(CT_ASSIGN, CT_FREE);
-var CT_TZ = 'America/New_York', CT_PAGE = 'https://leomartinezqs.github.io/qs-crm/sign.html';
+var CT_TZ = 'America/New_York', CT_PAGE = 'https://sign.qscapital.pages.dev/';
 
 var CT_LEVEL = { viewer: 1, maker: 2, manager: 3, owner: 4 }, CT_ME = { name: '', role: 'owner', n: 4 };
 
@@ -156,7 +156,15 @@ function startSigning(k, id, kind, o) {
   try { ctTrigger_(); } catch (e) {}
   return res;
 }
-/** Emails one person their own link. o = {to, subject, message, via: 'agent' when the listing agent passes it on}. The link is added here, so it is always the right one. */
+/** Texts the private link to the person who signs, from the first Quo number (CRM-backend-texting.gs). A seller on a lead can answer: the reply lands on that lead. */
+function ctSms_(c, to, text, link) {
+  to = usPhone_(to); if (!to) throw new Error('That is not a US phone number'); text = String(text || '').trim().slice(0, 600); if (!text) throw new Error('The text is empty');
+  var line = quoLines_()[0]; if (!line) throw new Error('Quo has no number to text from');
+  var m; text += '\n' + link; try { m = quoApi_('post', '/messages', { content: text, from: line.id, to: [to] }).data || {}; } catch (e) { throw e.quoCode && e.quoCode < 500 ? e : new Error('Quo did not confirm it. Check the chat in Quo before you send it again'); }
+  try { if (m.id) CacheService.getScriptCache().put('QSEEN_' + m.id + '_message.delivered', '1', 21600); if (c.leadId) ctLock_(function (ss) { textSave_(ss, c.leadId, to, m.id, 'outgoing', text.replace(link, '(signing link)'), 'CRM'); }); } catch (e) {}
+  return to;
+}
+/** Emails one person their own link. o = {to, subject, message, via: 'agent' when the listing agent passes it on, sms: {to, text} to text it as well}. The link is added here, so it is always the right one. */
 function emailSigning(k, id, kind, role, o) {
   ctAuth_(k, 3); o = o || {};
   var to = String(o.to || '').trim(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) throw new Error('That email address does not look right');
@@ -167,7 +175,9 @@ function emailSigning(k, id, kind, role, o) {
   GmailApp.sendEmail(to, String(o.subject || 'Contract to sign').slice(0, 200), msg + '\n\nReview and sign it here: ' + link + '\n\nThe PDF is attached so you can read it first. ' + foot, { name: String(who[0] || ''), attachments: [pdf],
     htmlBody: ctBox_(e(who.join(', ')) + ' sent you a document to review and sign', '<p style="margin:0 0 4px;text-align:center;font-weight:bold">' + e(nm) + '</p><p style="margin:0 0 20px;text-align:center">' + e([c.deal.address, c.deal.city, c.deal.state].filter(String).join(', ')) + '</p><p style="margin:0 0 24px;text-align:center"><a href="' + link + '" style="display:inline-block;background:#ffd23f;color:#1b2430;padding:14px 30px;border-radius:4px;text-decoration:none;font-weight:bold">Review and sign</a></p>' + e(msg).replace(/\n/g, '<br>') + '<p style="margin:20px 0 0;font-size:13px;line-height:19px;color:#5d6b82">The PDF is attached so you can read it first. ' + e(foot) + '</p>') });
   try { if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'contractBounces'; })) ScriptApp.newTrigger('contractBounces').timeBased().everyMinutes(15).create(); } catch (x) {}
-  return ctChange_(id, function (x, ss) { var p = x.sign[kind], w = p && p.who.filter(function (y) { return y.role === role; })[0]; if (w) { w.sent = Date.now(); w.sentTo = to; delete w.bounced; if (agent) w.via = 'agent'; else { delete w.via; w.email = to; } } ctLog_(ss, x, 'Signing link emailed', s.name + ', ' + (agent ? 'through the agent, ' : '') + to); });
+  var texted = '', smsError = ''; if (o.sms && !agent) try { texted = ctSms_(c, o.sms.to, o.sms.text, link); } catch (x) { smsError = x.message; }
+  var out = ctChange_(id, function (x, ss) { var p = x.sign[kind], w = p && p.who.filter(function (y) { return y.role === role; })[0]; if (w) { w.sent = Date.now(); w.sentTo = to; delete w.bounced; if (agent) w.via = 'agent'; else { delete w.via; w.email = to; } } ctLog_(ss, x, 'Signing link emailed', s.name + ', ' + (agent ? 'through the agent, ' : '') + to); if (texted) { if (w) { w.texted = Date.now(); w.textedTo = texted; } ctLog_(ss, x, 'Signing link texted', s.name + ', ' + texted); } });
+  if (smsError) out.smsError = smsError; return out;
 }
 function ctWho_(c, kind, role) { var p = c.sign[kind], s = p && p.who.filter(function (x) { return x.role === role && x.token; })[0]; if (!s) throw new Error('There is no signing link for that person'); return s; }
 /** The links stop working. Only possible while the other side has not signed everything. */
