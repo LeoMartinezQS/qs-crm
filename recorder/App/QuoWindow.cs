@@ -103,23 +103,51 @@ sealed class QuoWindow : IDisposable
         return null;
     }
 
+    /// <summary>What was found on Quo's call card. Phone is ten digits or empty, Named says it came from a contact's name, Card says whether an End call button was there at all, Why is for the log.</summary>
+    public sealed record Seen(string Phone, bool Named, bool Card, string Why);
+
     /// <summary>
-    /// The number on Quo's call card, ten digits, or the one that goes with the contact's name on it. Empty when there is
-    /// more than one, or a name that is not known. Card says whether the card was there at all.
+    /// The number of the call that is on, or the one that goes with the contact's name. Mostly it is on the call card. When the
+    /// End call button is not on a card, the nearest name or number around it counts.
     /// </summary>
-    public static (string Phone, bool Named, bool Card) Number(ICollection<string> mine, Dictionary<string, string> names)
+    public static Seen Number(ICollection<string> mine, Dictionary<string, string> names)
     {
-        try
+        var why = new List<string>();
+        var all = All();
+        /* The card has its own small tree in the second window. The big window with its list of chats is slower, so it comes last. */
+        for (var n = all.Count - 1; n >= 0; n--)
         {
-            if (Card() is not { } card) return ("", false, false);
-            var on = new HashSet<string>();
-            foreach (AutomationElement e in card.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))) on.UnionWith(Consent.Numbers(e.Current.Name));
-            on.ExceptWith(mine);
-            if (on.Count > 0) return (on.Count == 1 ? on.First() : "", false, true);
-            var named = CardName.Find(names, card.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Select(e => e.Current.Name ?? ""));
-            return (mine.Contains(named) ? "" : named, true, true);
+            var t = Stopwatch.StartNew();
+            var w = (n == 0 ? "main window" : "second window") + (IsIconic(all[n]) ? ", minimized" : "");
+            try
+            {
+                var top = AutomationElement.FromHandle(all[n]);
+                var end = top.FindFirst(TreeScope.Descendants, End);
+                if (end == null) { why.Add($"{w}: no End call button, {t.ElapsedMilliseconds} ms"); continue; }
+                var around = new List<AutomationElement>();
+                AutomationElement? card = null;
+                for (var e = TreeWalker.ControlViewWalker.GetParent(end); e != null && !Automation.Compare(e, top) && around.Count < 12; e = TreeWalker.ControlViewWalker.GetParent(e))
+                {
+                    around.Add(e);
+                    if (e.Current.ControlType == ControlType.Window) { card = e; break; }
+                }
+                foreach (var e in card != null ? [card] : around)
+                {
+                    var parts = e.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToList();
+                    /* So much around it is the whole window, with other people's names in it. */
+                    if (card == null && parts.Count > 80) break;
+                    var on = new HashSet<string>();
+                    foreach (var x in parts) if (x.Current.ControlType == ControlType.Text) on.UnionWith(Consent.Numbers(x.Current.Name ?? ""));
+                    on.ExceptWith(mine);
+                    if (on.Count > 0) return new(on.Count == 1 ? on.First() : "", false, true, $"{w}: {on.Count} numbers");
+                    var named = CardName.Find(names, parts.Select(x => x.Current.Name ?? ""));
+                    if (named != "" && !mine.Contains(named)) return new(named, true, true, w);
+                }
+                return new("", true, true, $"{w}: {(card != null ? "a card" : "no card, only the button")} without a known name or number, {t.ElapsedMilliseconds} ms");
+            }
+            catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { why.Add($"{w}: {e.GetType().Name}, {t.ElapsedMilliseconds} ms"); }
         }
-        catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { return ("", false, false); }
+        return new("", false, false, all.Count == 0 ? "no window of Quo" : string.Join("; ", why));
     }
 
     static bool InCall() => All().Any(w => AutomationElement.FromHandle(w).FindFirst(TreeScope.Descendants, End) != null);

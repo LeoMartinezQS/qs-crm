@@ -318,32 +318,31 @@ sealed class Engine : Api.IHost, IDisposable
     async Task ReadNumber()
     {
         var missed = "";
-        try
-        {
-            for (; ; await Task.Delay(300, quit.Token))
+        while (!quit.IsCancellationRequested)
+            try
             {
+                await Task.Delay(300, quit.Token);
                 if (session.Phase != Phase.Recording || session.Phone != "" || call?.App?.Name != "Quo" || book is not { } b || DateTimeOffset.Now - session.StartedAt > TimeSpan.FromSeconds(30)) continue;
                 var id = Now.Id;
-                var (phone, named, card) = QuoWindow.Number(Config.S.MyNumbers.Select(Consent.Digits).ToHashSet(), names);
-                if (phone == "")
+                var on = QuoWindow.Number(Config.S.MyNumbers.Select(Consent.Digits).ToHashSet(), names);
+                if (on.Phone == "")
                 {
-                    if (card && missed != id && DateTimeOffset.Now - session.StartedAt > TimeSpan.FromSeconds(3))
-                    {
-                        missed = id;
-                        Log.Write(named ? "Quo's call card has a name that is not known yet. Waiting for the CRM" : "Quo's call card has more than one number. Waiting for the CRM");
-                        if (named && namesSoon.CurrentCount == 0) namesSoon.Release();
-                    }
+                    if (missed == id || DateTimeOffset.Now - session.StartedAt < TimeSpan.FromSeconds(3)) continue;
+                    missed = id;
+                    Log.Write($"Quo's call card does not say who this is yet, waiting for the CRM too ({on.Why})");
+                    if (on.Card && on.Named && namesSoon.CurrentCount == 0) namesSoon.Release();
                     continue;
                 }
                 Do(() =>
                 {
                     if (session.Phase != Phase.Recording || session.Phone != "" || Now.Id != id) return;
-                    Log.Write(named ? "The number was found by the name on Quo's call card" : "The number was read from Quo's call card");
-                    session.Know("+1" + phone, b.GetValueOrDefault(phone) ?? new(), card: true);
+                    Log.Write(on.Named ? "The number was found by the name on Quo's call card" : "The number was read from Quo's call card");
+                    session.Know("+1" + on.Phone, b.GetValueOrDefault(on.Phone) ?? new(), card: true);
                 });
             }
-        }
-        catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
+            /* One bad look at Quo must not end this for all later calls. */
+            catch (Exception e) { if (missed != "!") Log.Error("Quo's call card could not be read. The CRM says who it is", e); missed = "!"; }
     }
 
     /// <summary>Compares with Quo's own call list after every call and every 10 minutes.</summary>
