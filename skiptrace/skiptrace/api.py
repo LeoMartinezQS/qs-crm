@@ -203,7 +203,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         ls = s.scalars(select(Link).where(or_(Link.of_business_id == bid, (Link.business_id == bid) & (Link.role == "business_address")))).all()
         who = lambda l: s.get(Person, l.person_id) if l.person_id else s.get(Business, l.business_id)
         return {**row(b), "people": [{"role": l.role, "title": l.title, "name": who(l).display, "address": s.get(Address, l.address_id).line if l.address_id else "", **src(l.raw_id)} for l in ls if l.of_business_id],
-                "addresses": [{"address": s.get(Address, l.address_id).line, **src(l.raw_id)} for l in ls if l.role == "business_address"], "properties": [{"id": p.id, "line": p.line} for p in s.scalars(select(Property).join(Link, Link.property_id == Property.id).where(Link.business_id == bid, Link.role == "owner").distinct().limit(100))]}
+                "addresses": [{"address": s.get(Address, l.address_id).line, **src(l.raw_id)} for l in ls if l.role == "business_address"], "properties": [{"id": p.id, "line": p.line} for p in s.scalars(select(Property).where(Property.id.in_(select(Link.property_id).where(Link.business_id == bid, Link.role == "owner"))).order_by(Property.line).limit(100))]}
 
     @app.get("/raw/{rid}")
     def raw(rid: int, u=see):

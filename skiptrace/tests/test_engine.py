@@ -173,3 +173,11 @@ def test_log_shows_a_change(e):
 def test_owner_name_search(e):
     r = e.owned_by("Sample Rentals", "OH", "39999")
     assert {x["apn"] for x in r["rows"]} == {"10-002", "10-003"} and e.owned_by("Sample Rentals", "OH", "39998")["notes"]
+
+
+def test_very_long_and_odd_text_is_kept(tmp_path, db_url):
+    from world import World, engine, home
+    e = engine(tmp_path, World([home("9" * 90, "LONGNAME " * 60, "101 MAPLE ST", use="ZERO" * 100)]), db_url)
+    r = e.research({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999"}, "t")
+    assert r["outcome"] == "owner found", r
+    e.eng.dispose()

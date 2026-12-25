@@ -146,6 +146,7 @@ class Jobs:
 
     def _run(self):
         while not self._stop.is_set():
+            i = None
             try:
                 i = self._next()
                 if i is None:
@@ -154,9 +155,21 @@ class Jobs:
                     self._wake.clear()
                     continue
                 self.work(i)
-            except Exception:                                        # noqa: BLE001  the database can be away for a moment: keep the worker alive
+            except Exception as x:                                   # noqa: BLE001  the database can be away for a moment: keep the worker alive
                 log.exception("worker")
                 time.sleep(2)
+                if i is not None:
+                    self._unstick(i, x)
+
+    def _unstick(self, item_id, x):
+        """The result could not be saved: the line must not stay 'running' for ever."""
+        try:
+            with self.db() as s:
+                tries = s.get(Item, item_id).tries
+            why = f"the result could not be saved ({type(x).__name__})"
+            self._again(item_id, tries, why, 0) if tries < TRIES else self._done(item_id, "failed", "error", None, why, 0)
+        except Exception:                                            # noqa: BLE001  still away: the next start puts the line back
+            log.exception("line %s stays marked as running until the next start", item_id)
 
     def work(self, item_id: int):
         with self.db() as s:

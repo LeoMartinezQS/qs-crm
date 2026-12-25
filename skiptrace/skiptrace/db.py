@@ -7,7 +7,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, event
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text, TypeDecorator, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
@@ -23,9 +23,18 @@ class Base(DeclarativeBase):
     pass
 
 
+class Clip(TypeDecorator):
+    """Text of at most n letters. A source can send anything: PostgreSQL would refuse a longer text or a zero byte and lose the whole row, SQLite would
+    take it. Both now store the same. The full text is always in raw_record."""
+    impl, cache_ok = String, True
+
+    def process_bind_param(self, v, dialect):
+        return v.replace("\x00", "")[:self.impl.length] if isinstance(v, str) else v
+
+
 ID = lambda: mapped_column(Integer, primary_key=True)
 FK = lambda t, **k: mapped_column(ForeignKey(t + ".id"), index=True, **k)
-S = lambda n=200, **k: mapped_column(String(n), default="", **k)
+S = lambda n=200, **k: mapped_column(Clip(n), default="", **k)
 N = lambda: mapped_column(Integer, default=0)
 J = lambda f: mapped_column(JSON, default=f)
 AT = lambda **k: mapped_column(String(20), default=now, **k)
@@ -296,7 +305,7 @@ class Item(Base):
     retry_at: Mapped[str] = S(20)
     lease: Mapped[str] = S(60)
     property_id: Mapped[int | None] = FK("property", nullable=True)
-    outcome: Mapped[str] = S(20)
+    outcome: Mapped[str] = S(40)
     note: Mapped[str] = S(500)
     ms: Mapped[int] = N()
     ended: Mapped[str] = S(20)
