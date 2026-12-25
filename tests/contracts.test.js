@@ -68,6 +68,8 @@ assert.ok(out.getNumberOfPages() >= 2); if (process.env.PDF) fs.writeFileSync(pr
     const sg = D.signers(k, d), part = s => { const x = { doc: k, text: D.fill(D.DOCS[id].text, d, true).text, signs: s }; D.pdf(J, [x], 'QS-1'); return x; }, x = part(sg), y = part(sg.map(g => Object.assign({ sig: g.name, at }, g))), tag = [pay, k, n].join(' ');
     if (n < 90) assert.strictEqual(x.cut, 0, tag); assert.ok(x.full.every(f => f <= 1.001 && f > .8), tag + ' ' + x.full); assert.deepStrictEqual(x.full, y.full, tag); assert.ok(x.size >= 8.5);
   }))); const o = { doc: 'notice', text: D.fill(D.DOCS.notice.text, deal).text, signs }; D.pdf(J, [o], 'QS-1'); assert.ok(o.size >= 12, 'Ohio: 12 point or larger'); }
+['Co-partner', 'co-partner', 'Co-Partner'].forEach(t => assert.strictEqual(D.signers('purchase', Object.assign({}, deal, { signerTitle: t }))[0].title, 'Co-Partner'));
+assert.strictEqual(D.signers('purchase', Object.assign({}, deal, { signerTitle: 'member of the board' }))[0].title, 'Member of the Board');
 /* only the company's name is written, never what kind of company it is, also on contracts saved with a type */
 Object.keys(D.DOCS).forEach(k => assert.ok(!/a sample company/.test(D.fill(D.DOCS[k].text, deal).text), k));
 assert.strictEqual(D.plain('Jos\u00e9 \u201cJ\u201d \u0141\u2026 \u0160'), 'Jos\u00e9 "J" ?... S');

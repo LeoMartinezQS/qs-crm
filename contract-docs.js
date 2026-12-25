@@ -359,8 +359,10 @@ PLACE, rows,
     return String(text).split(/\n\s*\n/).map(function (p) { p = p.trim(); return !p ? null : /^# /.test(p) ? { k: 'title', t: p.slice(2) } : /^### /.test(p) ? { k: 'part', t: p.slice(4) } : /^\[( |x)\] /i.test(p) ? { k: 'check', on: /^\[x/i.test(p), t: p.slice(4).replace(/\s*\n\s*/g, ' ') } : /^## /.test(p) ? { k: 'head', t: p.slice(3) } : /^\| /.test(p) ? { k: 'rows', r: p.split('\n').filter(function (l) { return /^\| /.test(l); }).map(function (l) { var i = l.indexOf(' | ', 2); return i < 0 ? [l.slice(2).trim(), ''] : [l.slice(2, i).trim(), l.slice(i + 3).trim()]; }) } : { k: 'p', t: p.replace(/\s*\n\s*/g, ' ') }; }).filter(Boolean);
   }
   /* Who signs. One line per person: {role, name, title, email}. */
+  /* titles print with capitals: Co-Partner */
+  function capital(t) { return String(t || '').replace(/(^|[\s-])(?!(?:of|the|and|for|in)\b)([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   function signers(kind, d) {
-    var me = { role: 'buyer', name: d.signer || '', title: d.signerTitle || '', of: d.buyer || '', email: d.buyerEmail || '' };
+    var me = { role: 'buyer', name: d.signer || '', title: capital(d.signerTitle), of: d.buyer || '', email: d.buyerEmail || '' };
     if (/^assign/.test(docOf(kind).for)) return [{ role: 'assignee', name: d.assigneeSigner || d.assignee || '', of: d.assigneeSigner && d.assigneeSigner !== d.assignee ? d.assignee : '', email: d.assigneeEmail || '' }, me];
     return [{ role: 'seller', name: d.seller || '', email: d.sellerEmail || '' }].concat(d.seller2 ? [{ role: 'seller2', name: d.seller2, email: d.seller2Email || '' }] : [], [me]);
   }
