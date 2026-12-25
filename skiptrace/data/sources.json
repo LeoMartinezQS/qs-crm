@@ -566,6 +566,8 @@
    "NC"
   ],
   "near": 1,
-  "home_state": "NC"
+  "home_state": "NC",
+  "title": "phone the voter gave",
+  "page": "https://www.ncsbe.gov/results-data/voter-registration-data"
  }
 ]

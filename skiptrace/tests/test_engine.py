@@ -1,0 +1,175 @@
+from sqlalchemy import func, select
+
+from skiptrace import audit
+from skiptrace.db import (Audit, Business, Claim, Contact, Evidence, Link, Match, Person, Property, RawRecord, Review, Score, Source, Transfer)
+
+
+def look(e, r):
+    with e.db() as s:
+        p = s.get(Property, r["property_id"])
+        return p, {(x.kind, x.subject): x for x in s.scalars(select(Score).where(Score.property_id == p.id))}, s.scalars(select(Evidence).where(Evidence.property_id == p.id)).all()
+
+
+def counts(e):
+    with e.db() as s:
+        return {t.__tablename__: s.scalar(select(func.count()).select_from(t)) for t in (Property, RawRecord, Person, Business, Contact, Claim, Link, Transfer, Evidence, Match, Score, Review)}
+
+
+def test_person_owner(e, ask):
+    p, sc, ev = look(e, e.research(ask("101 Maple Street", lead_id="1001", crm={"phones": ["330-262-0001"]})))
+    assert p.owner == "EXAMPLE JOHN Q" and p.apn == "10-001" and p.assessed == 42000 and p.market == 120000
+    own = sc[("owner", p.owner)]
+    assert own.band == "verified" and sum(x.stance == "agrees" and x.field == "owner" for x in ev) == 2 and any(x.stance == "outdated" for x in ev)
+    assert sc[("phone", "+13302624411")].band == "probable"
+    assert sc[("phone", "+17402629876")].band == "uncertain"                       # another John Example, 60 miles away
+    assert sc[("phone", "+13302627777")].band == "uncertain"                       # John R at John Q's home
+    assert not p.flags["absentee"]["on"] and not p.flags["mailing_differs"]["on"] and "inherited" not in p.flags
+    with e.db() as s:
+        assert {r.field for r in s.scalars(select(Review))} >= {"owner", "mailing", "parcel", "phone"}
+        raw = s.scalar(select(RawRecord))
+        assert raw.url and raw.fetched and raw.body
+
+
+def test_llc_owner(e, ask):
+    p, sc, ev = look(e, e.research(ask("202 Oak Ave")))
+    on = {k for k, v in p.flags.items() if v["on"]}
+    assert on == {"llc", "absentee", "mailing_differs", "out_of_state", "recent", "multi", "distressed"} and all(v["why"] for v in p.flags.values())
+    with e.db() as s:
+        b = s.scalar(select(Business).where(Business.number == "L100"))
+        who = s.scalars(select(Person).join(Link, Link.person_id == Person.id).where(Link.of_business_id == b.id)).all()
+        assert b.status == "ACTIVE" and [x.display for x in who] == ["Drew Managerson"] and not s.scalar(select(Business).where(Business.number == "L200"))
+    assert sc[("phone", "+13052621212")].band == "probable"
+
+
+def test_inherited_needs_a_paper(e, ask):
+    p, _, _ = look(e, e.research(ask("303 Pine Rd")))
+    assert p.flags["inherited"]["on"] and "EXECUTOR" in p.flags["inherited"]["why"]
+    p, _, _ = look(e, e.research(ask("404 Birch Ct")))
+    assert p.flags["estate"]["on"] and "inherited" not in p.flags and "unpaid" in p.flags["distressed"]["why"]
+
+
+def test_number_that_moved_on(e, ask):
+    _, sc, ev = look(e, e.research(ask("303 Pine Rd")))
+    assert sc[("phone", "+13302623030")].band == "conflicting" and any(x.stance == "conflicts" and "STRANGER" in x.why for x in ev)
+
+
+def test_newer_deed_conflicts(e, ask):
+    p, sc, ev = look(e, e.research(ask("505 Cedar Ln")))
+    assert sc[("owner", p.owner)].band == "conflicting" and any(x.stance == "conflicts" and x.value == "NEWBUYER JORDAN" for x in ev)
+
+
+def test_several_units_are_not_guessed(e, ask):
+    r = e.research(ask("606 Elm St"))
+    p, sc, ev = look(e, r)
+    assert r["outcome"] == "several parcels" and p.owner == "" and sum(x.stance == "info" for x in ev) == 2
+    assert look(e, e.research(ask("606 Elm St Unit 2")))[0].owner == "UNIT TWO OWNER"
+
+
+def test_po_box_is_not_absentee(e, ask):
+    p, _, _ = look(e, e.research(ask("707 Ash Dr")))
+    assert p.flags["mailing_differs"]["on"] and not p.flags["absentee"]["on"]
+
+
+def test_not_found_and_no_source(e, ask):
+    assert e.research(ask("999 Nowhere St"))["outcome"] == "not found"
+    r = e.research(ask("1 Any St", county="Nodata"))
+    assert r["outcome"] == "no source here" and "assessor.nodata.test" in r["notes"][0]
+
+
+def test_apn_and_missing_county(e):
+    assert e.research({"apn": "10-006", "county": "Sample", "state": "OH"})["owner"] == "TESTER ROBERT A"
+    assert e.research({"address": "101 Maple St, Sampleton, OH 44999"})["owner"] == "EXAMPLE JOHN Q"                # county comes from the map
+
+
+def test_again_changes_nothing(e, ask):
+    q = ask("101 Maple St", lead_id="1001", crm={})
+    e.research(q)
+    one = counts(e)
+    for _ in range(3):
+        e.research(q)
+    assert counts(e) == one
+
+
+def test_source_history_is_kept(e, ask):
+    e.research(ask("101 Maple St"))
+    e.world.lite.execute("update parcels set OWNER_NAME='SOMEBODY NEW', TAX_YEAR='2027' where PARCEL_ID='10-001'")
+    p, sc, _ = look(e, e.research(ask("101 Maple St")))
+    assert p.owner == "SOMEBODY NEW" and sc[("owner", "SOMEBODY NEW")].band == "conflicting"
+    with e.db() as s:
+        assert len(s.scalars(select(RawRecord).join(Source, RawRecord.source_id == Source.id).where(Source.key == "gis-sample")).all()) == 2
+
+
+def test_source_down(e, ask):
+    e.research(ask("101 Maple St"))
+    e.world.down["gis.sample.test"] = 503
+    import skiptrace.net as net
+    net.time.sleep, keep = (lambda s: None), net.time.sleep
+    try:
+        r = e.research(ask("101 Maple St"))
+        assert r["retry"] and r["errors"] and r["owner"] == "EXAMPLE JOHN Q"                                          # what was known stays when a source is away
+        for _ in range(5):
+            r = e.research(ask("404 Birch Ct"))
+        assert e.reg.summary()["total"]["down"] == 1
+        e.world.down.clear()
+        assert e.reg.check("gis-sample")["ok"] and e.reg.summary()["total"]["tested"] == 1
+    finally:
+        net.time.sleep = keep
+
+
+def test_source_that_changed_its_columns(e, ask):
+    import httpx
+    e.world.down["gis.sample.test"] = lambda: httpx.Response(200, json={"error": {"code": 400, "message": "Invalid field"}})
+    r = e.research(ask("101 Maple St"))
+    assert not r["retry"] and "Invalid field" in " ".join(r["notes"])
+    e.world.down["gis.sample.test"] = lambda: httpx.Response(200, text="<html>maintenance</html>")
+    assert "did not answer with data" in " ".join(e.research(ask("101 Maple St"))["notes"])
+
+
+def test_blocked_source_is_not_retried(e, ask):
+    e.world.down["gis.sample.test"] = 403
+    n = len(e.world.asked)
+    e.research(ask("101 Maple St"))
+    assert sum("gis.sample.test" in x for x in e.world.asked[n:]) == 1
+
+
+def test_crm_contacts_and_team_findings(e, ask):
+    crm = {"contacts": [{"phone": "330-262-8080", "name": "John", "verdict": "owner", "source": "Phone Finder"}, {"phone": "330-262-4411", "name": "", "verdict": "wrong", "source": "Phone Finder"}]}
+    _, sc, _ = look(e, e.research(ask("101 Maple St", lead_id="1001", crm=crm)))
+    assert sc[("phone", "+13302628080")].band == "verified" and sc[("phone", "+13302624411")].value == 0
+
+
+def test_forget_and_suppress(e, ask):
+    e.suppress("phone", "330-262-4411", "asked", "t")
+    r = e.research(ask("101 Maple St", lead_id="1001"))
+    assert ("phone", "+13302624411") not in look(e, r)[1]
+    e.research(ask("202 Oak Ave"))
+    e.research(ask("204 Oak Ave"))
+    with e.db() as s:
+        ids = list(s.scalars(select(Property.id)))
+    e.forget(ids[1], "t")
+    with e.db() as s:
+        assert s.scalar(select(Business).where(Business.number == "L100"))                                      # still used by the other home
+    for i in (ids[0], ids[2]):
+        e.forget(i, "t")
+    left = counts(e)
+    assert not any(left.values()), left
+    assert audit.verify(e.db)["ok"]
+
+
+def test_log_shows_a_change(e):
+    for i in range(5):
+        audit.log(e.db, "t", "x", i)
+    assert audit.verify(e.db) == {"ok": True, "lines": 5}
+    with e.db() as s:
+        s.get(Audit, 3).detail = {"changed": 1}
+        s.commit()
+    assert audit.verify(e.db)["broken_at"] == 3
+    with e.db() as s:
+        s.delete(s.get(Audit, 3))
+        s.commit()
+    assert not audit.verify(e.db)["ok"]
+
+
+def test_owner_name_search(e):
+    r = e.owned_by("Sample Rentals", "OH", "39999")
+    assert {x["apn"] for x in r["rows"]} == {"10-002", "10-003"} and e.owned_by("Sample Rentals", "OH", "39998")["notes"]

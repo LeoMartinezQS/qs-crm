@@ -367,26 +367,29 @@ class DncNumber(Base):
     norm: Mapped[str] = mapped_column(String(10), primary_key=True)
 
 
-class Voter(Base):
-    """A public voter file loaded for one county (North Carolina publishes them, many with a phone number)."""
-    __tablename__ = "voter"
-    __table_args__ = (Index("ix_voter_name", "last", "first"), Index("ix_voter_addr", "zip", "number"), UniqueConstraint("state", "ref"))
+class Listed(Base):
+    """People and their contacts from a file loaded into the engine: a public voter file, or a list the team already has the right to use."""
+    __tablename__ = "listed"
+    __table_args__ = (Index("ix_listed_name", "last", "first"), Index("ix_listed_addr", "zip", "number"), UniqueConstraint("source", "ref"))
     id: Mapped[int] = ID()
+    source: Mapped[str] = S(160)
+    part: Mapped[str] = S(60, index=True)      # county of a voter file
     state: Mapped[str] = S(2)
-    county: Mapped[str] = S(40, index=True)
-    ref: Mapped[str] = S(20)
-    first: Mapped[str] = S(40)
-    middle: Mapped[str] = S(40)
-    last: Mapped[str] = S(50)
+    ref: Mapped[str] = S(64)
+    first: Mapped[str] = S(60)
+    middle: Mapped[str] = S(60)
+    last: Mapped[str] = S(80)
     gen: Mapped[str] = S(6)
-    number: Mapped[str] = S(12)
-    street: Mapped[str] = S(100)
-    city: Mapped[str] = S(40)
+    org: Mapped[str] = S(200, index=True)      # company name in its short form
+    number: Mapped[str] = S(20)
+    street: Mapped[str] = S(120)
+    city: Mapped[str] = S(60)
     zip: Mapped[str] = S(5)
     mail: Mapped[str] = S(200)
-    phone: Mapped[str] = S(10)
+    phone: Mapped[str] = S(20, index=True)
+    email: Mapped[str] = S(200)
     status: Mapped[str] = S(12)
-    registered: Mapped[str] = S(10)
+    as_of: Mapped[str] = S(10)
     snapshot: Mapped[str] = S(10)
 
 
@@ -434,6 +437,9 @@ class Benchmark(Base):
 
 def connect(url: str):
     lite = url.startswith("sqlite")
+    if lite and ":memory:" not in url:
+        from pathlib import Path
+        Path(url[10:]).parent.mkdir(parents=True, exist_ok=True)
     eng = create_engine(url, **({"connect_args": {"check_same_thread": False, "timeout": 30}} if lite else {"pool_pre_ping": True, "pool_size": 12}))
     if lite:
         @event.listens_for(eng, "connect")

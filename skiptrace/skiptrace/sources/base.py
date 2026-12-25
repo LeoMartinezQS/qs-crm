@@ -61,6 +61,7 @@ class Connector:
     def entity(self, a: Ask) -> list[Found]: return []
     def contacts(self, a: Ask) -> list[Found]: return []
     def tax(self, a: Ask) -> list[Found]: return []
+    def by_phone(self, digits: str) -> list[Found]: return []
 
     def check(self) -> str:
         """Asks the source one small question. Returns '' when it answers the way this connector needs."""
@@ -168,16 +169,26 @@ class Table(Connector):
                 continue
             if m.get("where"):
                 where += f" AND ({m['where']})"
-            for r in self.rows(where, limit=m.get("limit", 40), order=m.get("order", "")):
-                name = self.g(r, m.get("org")) or self.g(r, m.get("name")) or squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last")))
-                person = squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last"))) if m.get("last") else self.g(r, m.get("person"))
-                d = {"named": person or name, "org": self.g(r, m.get("org")) or (name if m["by"] == "business" else ""), "address": self.addr(r, m.get("addr")), "title": self.g(r, m.get("title_col")) or m.get("title", ""),
-                     "phone": self.g(r, m.get("phone")), "email": self.g(r, m.get("email")), "line_type": "", "order": m.get("name_order", "")}
-                if m.get("site") or m.get("num"):
-                    d["site"] = make_addr(self.g(r, m.get("site")) or squash(self.g(r, m.get("num")) + " " + self.g(r, m.get("street"))), a.addr.city, a.addr.state, self.g(r, m.get("site_zip")))
-                if d["phone"] or d["email"] or m.get("names_only"):
-                    out.append(Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), d))
+            out += [f for f in (self._contact(r, m, where, a) for r in self.rows(where, limit=m.get("limit", 40), order=m.get("order", ""))) if f]
         return out
+
+    def _contact(self, r: dict, m: dict, where: str, a: Ask) -> Found | None:
+        name = self.g(r, m.get("org")) or self.g(r, m.get("name")) or squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last")))
+        person = squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last"))) if m.get("last") else self.g(r, m.get("person"))
+        d = {"named": person or name, "org": self.g(r, m.get("org")) or (name if m["by"] == "business" else ""), "address": self.addr(r, m.get("addr")), "title": self.g(r, m.get("title_col")) or m.get("title", ""),
+             "phone": self.g(r, m.get("phone")), "email": self.g(r, m.get("email")), "line_type": "", "order": m.get("name_order", "")}
+        if m.get("site") or m.get("num"):
+            d["site"] = make_addr(self.g(r, m.get("site")) or squash(self.g(r, m.get("num")) + " " + self.g(r, m.get("street"))), a.addr.city, a.addr.state, self.g(r, m.get("site_zip")))
+        return Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), d) if d["phone"] or d["email"] else None
+
+    def by_phone(self, digits: str) -> list[Found]:
+        """Who else this source ties to a number: the check that catches a phone that moved on to somebody else."""
+        m = next((x for x in self.s.get("contacts", []) if x.get("phone")), None)
+        if not m or len(digits) != 10:
+            return []
+        a, b, c = digits[:3], digits[3:6], digits[6:]
+        where = f"{m['phone']} in ('{digits}','{a}-{b}-{c}','({a}) {b}-{c}','({a}){b}-{c}','{a}.{b}.{c}','1{digits}','+1{digits}')"
+        return [f for f in (self._contact(r, m, where, Ask()) for r in self.rows(where, limit=15)) if f]
 
     # ---------------------------------------------------------- deeds and taxes
     def _apn(self, apn: str) -> str:

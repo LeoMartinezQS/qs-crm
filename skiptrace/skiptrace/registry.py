@@ -1,0 +1,150 @@
+"""Which sources there are, what may be done with them, how they are doing, and which counties they cover."""
+from __future__ import annotations
+
+import json
+import threading
+
+from sqlalchemy import func, select
+
+from .config import data_file
+from .db import County, Source, now
+from .net import Client, SourceError
+from .sources import others
+from .sources.base import Table
+
+CRM = {"key": "crm", "cls": "FileList", "does": [], "name": "QuickSell CRM", "kind": "crm", "url": "", "origin": "CRM", "reliability": 60, "license": "open", "license_text": "your own records"}
+STATUS = {"tested": "Available and tested", "not_tested": "Available, not tested", "partial": "Partially available", "manual": "Manual lookup required", "down": "Temporarily unavailable", "none": "Not available"}
+RANK = {k: i for i, k in enumerate(("tested", "partial", "not_tested", "down", "manual", "none"))}
+FAILS = 5                                      # this many failures in a row and the source rests until it is checked again
+
+
+class Registry:
+    def __init__(self, db, http: Client, contact: str = ""):
+        self.db, self.http, self.contact = db, http, contact
+        self._made: dict[str, object] = {}
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------- setting up
+    def seed(self, sources: list | None = None, layers: list | None = None, counties: list | None = None):
+        """Reads the packaged lists. What the user changed (on or off, health) is kept."""
+        load = lambda f: json.loads(data_file(f).read_text(encoding="utf-8")) if data_file(f).exists() else []
+        sources, layers, counties = load("sources.json") if sources is None else sources, load("layers.json") if layers is None else layers, load("counties.json") if counties is None else counties
+        with self.db() as s:
+            have = {x.key: x for x in s.scalars(select(Source))}
+            for d in [CRM] + sources + layers:
+                x = have.get(d["key"])
+                if not x:
+                    x = have[d["key"]] = Source(key=d["key"])
+                    x.enabled = 0 if d.get("license") == "restricted" else 1
+                    s.add(x)
+                if d.get("license") == "restricted":
+                    x.enabled = 0
+                x.name, x.kind, x.url, x.origin = d["name"][:300], d.get("kind", "parcel"), d["url"], d.get("origin", "")
+                x.reliability, x.license, x.license_text, x.attribution, x.config = d.get("reliability", 90), d.get("license", "unknown"), d.get("license_text", d.get("terms", "")), d.get("attribution", d["name"])[:300], d
+            seen = {x.fips: x for x in s.scalars(select(County))}
+            for c in counties:
+                x = seen.get(c["fips"])
+                if not x:
+                    x = seen[c["fips"]] = County(fips=c["fips"])
+                    s.add(x)
+                    x.health, x.last_ok = "", c.get("checked", "") if c["status"] in ("tested", "partial") else ""
+                for k in ("state", "name", "assessor_url", "recorder_url", "gis", "parcels", "owner", "mailing", "api", "bulk", "share", "restrictions", "license", "sources", "note"):
+                    if k in c:
+                        setattr(x, k, c[k])
+                x.status, x.last_checked = c["status"], c.get("checked", "")
+            s.commit()
+        self._made.clear()
+
+    def make(self, spec: dict):
+        cls = spec.get("cls", "Parcels")
+        if cls == "Table":
+            c = Table(spec, self.http)
+        elif cls in ("NcVoters", "FileList"):
+            c = getattr(others, cls)(spec, self.http, self.db)
+        else:
+            c = getattr(others, cls)({**spec, "contact": self.contact}, self.http)
+        return c
+
+    def get(self, key: str):
+        with self._lock:
+            if key not in self._made:
+                with self.db() as s:
+                    x = s.scalar(select(Source).where(Source.key == key))
+                if not x:
+                    return None
+                c = self._made[key] = self.make(x.config)
+                c.id, c.name, c.origin, c.reliability, c.license = x.id, x.name, x.origin or x.name, x.reliability, x.license
+            return self._made[key]
+
+    def usable(self, *does: str) -> list:
+        """Every connector that is switched on, not resting, and does one of these things."""
+        with self.db() as s:
+            keys = [x.key for x in s.scalars(select(Source).where(Source.enabled == 1, Source.kind != "parcel", Source.fails < FAILS)) if x.config.get("cls")]
+        return [c for c in map(self.get, keys) if set(c.does) & set(does) and not (c.s.get("needs") == "contact" and not self.contact)]
+
+    def parcels(self, fips: str, state: str) -> tuple[list, dict | None]:
+        """Parcel sources for a county, best first, and its row in the coverage list. With no county known: the statewide layers."""
+        with self.db() as s:
+            c = s.get(County, fips) if fips else None
+            if c:
+                keys = list(c.sources or [])
+            else:
+                keys = [x.key for x in s.scalars(select(Source).where(Source.kind == "parcel", Source.enabled == 1)) if x.config.get("statewide") and x.config.get("state") == state]
+            on = {x.key for x in s.scalars(select(Source).where(Source.key.in_(keys), Source.enabled == 1, Source.fails < FAILS))} if keys else set()
+        return [x for x in (self.get(k) for k in keys if k in on) if x], ({"fips": c.fips, "name": c.name, "state": c.state, "status": c.status, "assessor_url": c.assessor_url} if c else None)
+
+    def county(self, name: str, state: str) -> str:
+        """FIPS code from a county name."""
+        import re
+        k = lambda n: re.sub(r"[^a-z]", "", re.sub(r"\b(county|parish|borough|census area|municipality|municipio)\b", "", n.lower()).replace("saint", "st"))
+        if not name or not state:
+            return ""
+        with self.db() as s:
+            hit = [c.fips for c in s.scalars(select(County).where(County.state == state)) if k(c.name) == k(name)]
+        if len(hit) > 1:                         # Baltimore city and Baltimore County
+            with self.db() as s:
+                full = [c.fips for c in s.scalars(select(County).where(County.fips.in_(hit))) if ("city" in c.name.lower()) == ("city" in name.lower())]
+            hit = full or hit
+        return hit[0] if len(hit) == 1 else ""
+
+    # ------------------------------------------------------------- health
+    def heard(self, key: str, error: str = "", blocked=False):
+        with self.db() as s:
+            x = s.scalar(select(Source).where(Source.key == key))
+            if not x:
+                return
+            if error:
+                x.fails, x.last_error, x.health = x.fails + 1, error[:300], "blocked" if blocked else "failing"
+            elif x.health == "ok" and x.last_ok[:13] == now()[:13]:
+                return
+            else:
+                x.fails, x.health, x.last_ok, x.last_error = 0, "ok", now(), ""
+            if x.fails in (0, FAILS):                       # a county whose only source stopped answering is shown that way, and comes back with it
+                rows = [c for c in s.scalars(select(County).where(County.state == x.config.get("state", ""))) if x.key in (c.sources or [])]
+                for c in rows:
+                    if x.fails and c.status in ("tested", "partial") and c.sources[0] == x.key and len(c.sources) == 1:
+                        c.health, c.status = c.status, "down"
+                    elif not x.fails:
+                        c.last_ok = now()
+                        if c.status == "down":
+                            c.status, c.health = c.health or "partial", ""
+            s.commit()
+
+    def check(self, key: str) -> dict:
+        c = self.get(key)
+        if not c:
+            return {"ok": False, "error": "unknown source"}
+        try:
+            e = c.check()
+        except SourceError as x:
+            e = str(x)
+        self.heard(key, e)
+        return {"ok": not e, "error": e, "at": now()}
+
+    def summary(self) -> dict:
+        with self.db() as s:
+            by = {}
+            for st, status, n in s.execute(select(County.state, County.status, func.count()).group_by(County.state, County.status)):
+                by.setdefault(st, {k: 0 for k in STATUS})[status] = n
+        total = {k: sum(v[k] for v in by.values()) for k in STATUS}
+        return {"states": by, "total": total, "counties": sum(total.values()), "words": STATUS}

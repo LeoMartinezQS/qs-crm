@@ -7,11 +7,11 @@ import re
 import zipfile
 import xml.etree.ElementTree as ET
 
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, func, or_, select
 
-from ..db import Voter
+from ..db import Listed
 from ..net import SourceError
-from ..text import Name, make_addr, parse_street, squash, upper, zip5
+from ..text import Name, biz_core, make_addr, parse_street, squash, upper, zip5
 from .arcgis import Layer, day, pick_site
 from .base import Ask, Connector, Found
 
@@ -156,59 +156,72 @@ def read_nc(stream, county: str):
         if not a.number or not squash(r["last_name"]):
             continue
         mail = squash(", ".join(x for x in (squash(r.get("mail_addr1")), squash(r.get("mail_city")), squash((r.get("mail_state") or "") + " " + zip5(r.get("mail_zipcode")))) if x))
-        yield dict(state="NC", county=county, ref=r["ncid"], first=upper(r["first_name"]).replace("'", ""), middle=upper(r["middle_name"]).replace("'", ""), last=upper(r["last_name"]).replace("'", ""), gen=upper(r["name_suffix_lbl"]).strip("."),
-                   number=a.number, street=a.street[len(a.number) + 1:][:100], city=upper(r["res_city_desc"]), zip=zip5(r["zip_code"]), mail=mail[:200], phone=ph if len(ph) == 10 else "", status=r["status_cd"], registered=day(r.get("registr_dt")))
+        yield dict(source="nc-voters", part=county, state="NC", ref=r["ncid"], first=upper(r["first_name"]).replace("'", ""), middle=upper(r["middle_name"]).replace("'", ""), last=upper(r["last_name"]).replace("'", ""), gen=upper(r["name_suffix_lbl"]).strip("."),
+                   number=a.number, street=a.street[len(a.number) + 1:][:100], city=upper(r["res_city_desc"]), zip=zip5(r["zip_code"]), mail=mail[:200], phone=ph if len(ph) == 10 else "", status=r["status_cd"], as_of=day(r.get("registr_dt")))
 
 
-class NcVoters(Connector):
-    """North Carolina's public voter file, loaded county by county into the engine's own database (Settings). Voters write their phone number down themselves, some of them long ago."""
+class FileList(Connector):
+    """People from a file kept in the engine's own database."""
     kind, does = "contact", ("contacts",)
 
     def __init__(self, spec, http, db=None):
         super().__init__(spec, http)
         self.db = db
 
-    def load(self, county: str, tell=lambda n: None) -> int:
-        n = NC_COUNTIES.index(county) + 1
-        r = self.http.request("GET", NC_URL.format(n=n), timeout=600)
-        snap = day_of(r.headers.get("last-modified", ""))
-        z = zipfile.ZipFile(io.BytesIO(r.content))
+    def put(self, rows, part: str, tell=lambda n: None) -> int:
+        """Replaces what was loaded for this part (a county, or the whole file) in one go, so a load that breaks half way changes nothing."""
         total, batch = 0, []
-        with self.db() as s, z.open(next(x for x in z.namelist() if x.endswith(".txt"))) as f:
-            s.execute(delete(Voter).where(Voter.state == "NC", Voter.county == county))
-            for v in read_nc(f, county):
-                batch.append({**v, "snapshot": snap})
+        with self.db() as s:
+            s.execute(delete(Listed).where(Listed.source == self.key, Listed.part == part))
+            for v in rows:
+                batch.append(v)
                 if len(batch) == 5000:
-                    s.execute(Voter.__table__.insert(), batch)
+                    s.execute(Listed.__table__.insert(), batch)
                     total += len(batch)
                     batch = []
                     tell(total)
             if batch:
-                s.execute(Voter.__table__.insert(), batch)
+                s.execute(Listed.__table__.insert(), batch)
                 total += len(batch)
             s.commit()
         return total
 
-    def loaded(self) -> dict:
-        from sqlalchemy import func
+    def loaded(self) -> list[dict]:
         with self.db() as s:
-            return {c: {"people": n, "phones": p, "snapshot": d} for c, n, p, d in s.execute(select(Voter.county, func.count(), func.sum((Voter.phone != "").cast(__import__("sqlalchemy").Integer)), func.max(Voter.snapshot)).group_by(Voter.county))}
+            q = select(Listed.part, func.count(), func.sum(case((Listed.phone != "", 1), else_=0)), func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)
+            return [{"part": c, "people": n, "phones": int(p or 0), "snapshot": d} for c, n, p, d in s.execute(q)]
 
     def contacts(self, a: Ask):
-        n = a.person
-        if not n or not n.last or not self.db:
+        if not self.db:
+            return []
+        n, q = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != ""))
+        if n and n.last:
+            q = q.where(Listed.last == n.last.replace("'", ""))
+            if n.first:
+                q = q.where(Listed.first.like(n.first[:1] + "%"))
+        elif a.business and biz_core(a.business):
+            q = q.where(Listed.org == biz_core(a.business))
+        else:
             return []
         with self.db() as s:
-            q = select(Voter).where(Voter.last == n.last.replace("'", ""))
-            if n.first:
-                q = q.where(Voter.first.like(n.first[:1] + "%"))
             rows = s.scalars(q.limit(400)).all()
         out = []
         for v in rows:
-            raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "number", "street", "city", "zip", "mail", "phone", "status", "registered", "county")}
-            out.append(Found("contact", raw, v.ref, "https://www.ncsbe.gov/results-data/voter-registration-data", v.registered,
-                             {"named": Name(v.first, v.middle, v.last, v.gen).display(), "name": Name(v.first, v.middle, v.last, v.gen), "org": "", "address": make_addr(v.number + " " + v.street, v.city, "NC", v.zip), "phone": v.phone, "email": "", "title": "phone the voter gave" + (", registration not active" if v.status != "A" else ""), "line_type": "", "order": "first"}))
+            raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
+            nm = Name(v.first, v.middle, v.last, v.gen)
+            out.append(Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "phone": v.phone, "email": v.email,
+                             "title": self.s.get("title", "") + (", registration not active" if v.status in ("I", "S") else ""), "line_type": "", "order": "first"}))
         return out
+
+
+class NcVoters(FileList):
+    """North Carolina's public voter file, loaded county by county. Voters wrote the phone number down themselves, some of them long ago."""
+
+    def load(self, county: str, tell=lambda n: None) -> int:
+        r = self.http.request("GET", NC_URL.format(n=NC_COUNTIES.index(county) + 1), timeout=600)
+        snap, z = day_of(r.headers.get("last-modified", "")), zipfile.ZipFile(io.BytesIO(r.content))
+        with z.open(next(x for x in z.namelist() if x.endswith(".txt"))) as f:
+            return self.put(({**v, "snapshot": snap} for v in read_nc(f, county)), county, tell)
 
 
 def day_of(http_date: str) -> str:
