@@ -75,5 +75,33 @@
   "cause": "Lines that could not be read were skipped, also when that was all of them.",
   "fix": "A file with nobody usable in it is refused and the old list stays.",
   "retest": "Test with a damaged file. Passed."
+ },
+ {
+  "severity": "high",
+  "what": "Whole-state and county lists that exist were reported as missing, among them the counties where most of the CRM's leads are.",
+  "cause": "One short question that failed was taken as \"no list\", and lists of millions of homes are too slow to search by the text of an address.",
+  "fix": "The lists were looked up by hand and tested again. Very large lists are asked by map place, and the address still decides which home it is.",
+  "retest": "Each county tested on its own from GitHub's machines. Three tests added for the new shapes. Passed."
+ },
+ {
+  "severity": "medium",
+  "what": "Washington's contractor register refused a search by phone number.",
+  "cause": "It keeps the phone as a number, the question was asked as text.",
+  "fix": "Asked as a number.",
+  "retest": "Six contractors looked up by number on the live register: all six found."
+ },
+ {
+  "severity": "low",
+  "what": "The live bulk test left out 136 counties whose lists have no city or ZIP column.",
+  "cause": "The test only took homes with a whole address.",
+  "fix": "Those homes are now sent with the county's name, the way the CRM can send them.",
+  "retest": "Live bulk test run again."
+ },
+ {
+  "severity": "high",
+  "what": "A line with a street, a county and a state but no city or ZIP was refused as \"not usable\".",
+  "cause": "The state column was only read when a city or ZIP stood beside it. Found by the live bulk test: 386 of 600 homes.",
+  "fix": "The state is always read. Two homes with the same street in two counties are kept apart by the county.",
+  "retest": "Unit test added. Live bulk test run again."
  }
 ]

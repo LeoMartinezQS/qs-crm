@@ -119,6 +119,18 @@ def test_bulk_list(d):
     assert wb["Results"].max_row == 6
 
 
+def test_street_and_county_only(d):
+    """Many county rolls leave the city out. The state column has to count then, and the county's own record fills in the place."""
+    from skiptrace.jobs import clean
+    j = d("POST", "/jobs", files=csv(["101 Maple St,,OH,,Sample"]))
+    st = until(lambda: (s := d("GET", f"/jobs/{j['id']}"))["state"] == "done" and s)
+    assert st["counts"]["done"] == 1 and st["counts"]["bad"] == 0, st
+    assert "101 MAPLE ST, SAMPLETON, OH 44999" in d("GET", f"/jobs/{j['id']}/export.csv").decode("utf-8-sig").upper()
+    k = [clean({"address": "101 Maple St", "state": "OH", "county": c})[0] for c in ("Sample", "Other")]
+    assert all(k) and k[0] != k[1]
+    assert clean({"address": "101 Maple St", "county": "Sample"})[1] == "no state"
+
+
 def test_excel_in(d):
     from openpyxl import Workbook
     wb = Workbook()

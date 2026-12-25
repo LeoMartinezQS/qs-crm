@@ -123,6 +123,9 @@ class Engine:
         top = case.parcels[0].f.data if case.parcels else {}
         if top.get("apn"):
             ask.apn = ask.apn or top["apn"]
+        if top.get("site") and a.number and not (ask.addr.zip or ask.addr.city) and (top["site"].zip or top["site"].city):      # came with the county only: the county's own record says where it is
+            ask.addr = Addr(**{**ask.addr.__dict__, "zip": top["site"].zip, "city": top["site"].city})
+            case.line = ask.addr.line()
         self._history(case)
         self._owner_side(case, top)
         return case
@@ -307,7 +310,7 @@ class Engine:
 
     def _property(self, s, case: Case) -> Property:
         a = case.ask.addr
-        key = a.key if a.number and a.name else f"{case.ask.fips}|{case.ask.apn}" if case.ask.apn else upper(case.line)
+        key = a.key + ("" if a.zip or a.city else "|" + case.ask.fips) if a.number and a.name else f"{case.ask.fips}|{case.ask.apn}" if case.ask.apn else upper(case.line)
         p = s.scalar(select(Property).where(Property.lead_id == case.lead_id)) if case.lead_id else None
         if not p or p.key != key[:300]:
             p = s.scalar(select(Property).where(Property.key == key[:300])) or Property(key=key[:300])

@@ -8,21 +8,17 @@ permissions:
   contents: write # only this branch
   actions: read
 jobs:
-  collect: # take 5
+  collect: # take 6
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { run-id: '51828454897', github-token: '${{ github.token }}', path: got }
+        with: { run-id: '51837637011', github-token: '${{ github.token }}', path: got }
       - run: |
           mkdir -p skiptrace/tools/found
-          for d in got/*; do cp "$d"/*.json "skiptrace/tools/found/$(basename "$d").json"; done
+          for d in got/hand-*; do cp "$d"/*.json "skiptrace/tools/found/hand-s${d##*-}.json"; done
           rm -rf got
-          pip -q install httpx sqlalchemy rapidfuzz phonenumbers email-validator dnspython usaddress openpyxl
-          pip -q install pyshp
-          timeout 600 python skiptrace/tools/county_layers.py WV skiptrace/tools/found/hand-wv.json || true
-          timeout 600 python skiptrace/tools/publishers.py || echo "publishers did not finish"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add skiptrace/tools/found

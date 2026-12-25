@@ -82,6 +82,7 @@ jobs:
       - working-directory: skiptrace
         run: |
           echo "ST_DB_PASSWORD=$(openssl rand -hex 12)" > .env
+          for i in 1 2 3; do docker compose pull -q --ignore-buildable && break; sleep 15; done # the image store is not always there
           docker compose up -d --build --quiet-pull 2>&1 | tail -5
           timeout 90 sh -c 'until curl -sf http://127.0.0.1:47831/health; do sleep 1; done'
           docker compose exec -T engine python -m skiptrace pair-link | sed 's/-.*/-(hidden)/'

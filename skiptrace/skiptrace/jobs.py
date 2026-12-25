@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select, update
@@ -25,6 +26,8 @@ def later(sec: float) -> str:
 def clean(row: dict) -> tuple[str, str]:
     """(key, what is wrong)"""
     a = make_addr(row.get("address"), row.get("city"), row.get("state"), row.get("zip")) if row.get("city") or row.get("zip") else parse_line(row.get("address", ""))
+    if not a.state and state2(row.get("state")):                    # a street with only the state and county beside it
+        a = replace(a, state=state2(row["state"]))
     if a.number and a.name:
         if not a.state:
             return "", "no state"
