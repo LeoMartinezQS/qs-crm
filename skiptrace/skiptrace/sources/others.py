@@ -30,6 +30,11 @@ class Parcels(Connector):
 
     def parcel(self, a: Ask):
         """([the parcel], how it was found). Several parcels at one address come back as several, and nobody picks one by guessing."""
+        if self.s.get("near"):
+            if not a.lat or not a.addr.number:
+                return [], "the map service does not know this address, and this state's list can only be asked by place"
+            row, why, pool = pick_site(self.layer, self.layer.around(a.lat, a.lon, a.addr), a.addr)
+            return ([self._found(row, why)] if row else [self._found(r, why) for r in pool[:25]] if pool and "share this address" in why else []), why
         if a.apn and self.layer.c.get("apn"):
             rows = self.layer.by_apn(a.apn)
             if rows:

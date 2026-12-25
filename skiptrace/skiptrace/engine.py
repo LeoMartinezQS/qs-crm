@@ -111,6 +111,8 @@ class Engine:
         if not ask.fips and a.number:
             geo = self._geo(case)
         sources, case.coverage = self.reg.parcels(ask.fips, a.state)
+        if geo is None and a.number and not ask.lat and any(s.s.get("near") for s in sources):
+            geo = self._geo(case)
         self._parcel(case, sources)
         if not case.parcels and not case.several and geo is None and a.number and sources and not ask.lat and not case.errors:
             if self._geo(case):                                             # try once more by map point

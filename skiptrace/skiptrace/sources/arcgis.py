@@ -166,6 +166,16 @@ class Layer:
     def by_point(self, lat: float, lon: float) -> list[dict]:
         return self.query(geom={"geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}, n=10)
 
+    def around(self, lat: float, lon: float, a: Addr) -> list[dict]:
+        """Every parcel within about 140 metres of a map point. For whole-state layers of millions of rows, where a search by address text takes a minute and a search by place a second.
+        Which of them is the home is still decided by its address, never by the point."""
+        d = 0.0013
+        box = {"geometry": f"{lon - d * 1.3:.6f},{lat - d:.6f},{lon + d * 1.3:.6f},{lat + d:.6f}", "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
+        rows = self.query(geom=box, n=500, timeout=60)
+        if len(rows) >= 500 and self.c.get("site") and a.number:      # a tower with hundreds of units: only those with this house number
+            rows = self.query(f"{self.c['site']} LIKE '{q(a.number)} %'", geom=box, n=500, timeout=60)
+        return rows
+
     def record(self, row: dict) -> dict:
         """The row in the engine's own words. Nothing is guessed: what the county did not fill in stays empty."""
         g = lambda k: self.get(row, k)
@@ -267,11 +277,17 @@ def pick_site(layer: Layer, rows: list[dict], want: Addr) -> tuple[dict | None, 
     return pool[0][0], ("address matches" if exact else "address matches, " + pool[0][1]), [r for r, _ in pool]
 
 
-def probe(layer: Layer, ring: dict | None, housing: int) -> dict:
-    """Checks a layer for one county. Returns only rates and counts, never a name or an address."""
+def probe(layer: Layer, ring: dict | None, housing: int, geo=None) -> dict:
+    """Checks a layer for one county. Returns only rates and counts, never a name or an address.
+    geo(line) gives (lat, lon) or None: layers that are asked by map point are tested with the same map service the engine uses."""
     out = {"count": 0, "share": 0.0, "sampled": 0}
-    count = layer.query(geom=ring, count=True, timeout=60)
-    out["count"], out["share"] = count, round(count / housing, 3) if housing else 0
+    try:
+        count = layer.query(geom=ring, count=True, timeout=60)
+    except SourceError as e:                                  # some states don't let anybody count: then the share of homes stays unknown
+        if e.kind != "bad":
+            raise
+        count, out["uncounted"] = 1, True
+    out["count"], out["share"] = count, round(count / housing, 3) if housing and not out.get("uncounted") else 0
     if not count:
         return out
     rows = []
@@ -302,9 +318,13 @@ def probe(layer: Layer, ring: dict | None, housing: int) -> dict:
             break
         if not x["owners"] or not x["site"].number or not x["site"].name or x["site"].number == "0":
             continue
+        at = geo(x["site"].line()) if layer.s.get("near") and geo else None
+        if layer.s.get("near") and not at:                    # the map service does not know this address: says nothing about the layer
+            out["no_point"] = out.get("no_point", 0) + 1
+            continue
         tried += 1
         try:
-            hit, _, pool = pick_site(layer, layer.by_address(x["site"]), x["site"])
+            hit, _, pool = pick_site(layer, layer.around(*at, x["site"]) if at else layer.by_address(x["site"]), x["site"])
             ok += bool(any(upper(layer.get(p, "owner")) == upper(layer.get(r, "owner")) for p in pool))
         except SourceError:
             pass
