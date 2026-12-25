@@ -1,0 +1,117 @@
+name: SkipTrace
+on:
+  push:
+    paths: ['skiptrace/**', '!skiptrace/tools/found/**', 'skiptrace.js', 'index.html', 'tests/skiptrace*', 'apps-script/CRM-backend-skiptrace.gs', '.github/workflows/skiptrace.yml']
+permissions:
+  contents: read
+concurrency:
+  group: skiptrace-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: st, POSTGRES_PASSWORD: st, POSTGRES_DB: st }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: skiptrace/requirements.txt }
+      - run: pip install -q -r skiptrace/requirements.txt pytest pytest-xdist playwright && playwright install --with-deps chromium > /dev/null
+      - run: for t in tests/*.test.js; do node "$t" || exit 1; done
+      - run: python -m pytest -q -n 4 tests
+        working-directory: skiptrace
+      - run: ST_TEST_DB=postgresql+psycopg://st:st@127.0.0.1/st python -m pytest -q -n 4 tests
+        working-directory: skiptrace
+      - name: The acceptance tests in a browser
+        run: python tests/browser.py out
+        working-directory: skiptrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: browser, path: skiptrace/out, if-no-files-found: ignore }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: skiptrace/requirements.txt }
+      - run: pip install -q -r skiptrace/requirements.txt pytest pytest-xdist pyinstaller==6.22.3
+      - run: python -m pytest -q -n 4 tests
+        working-directory: skiptrace
+      - name: Build the program
+        working-directory: skiptrace
+        run: pyinstaller --noconfirm --log-level WARN --windowed --name SkipTrace --paths . --add-data "data;data" --collect-submodules skiptrace --collect-submodules uvicorn --collect-all splink --collect-all usaddress --collect-data phonenumbers --collect-all duckdb --hidden-import psycopg --exclude-module tkinter --exclude-module matplotlib installer/start.py
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Select-Object -Last 3
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DApp=$pwd\skiptrace\dist\SkipTrace" /DVersion=1.0.${{ github.run_number }} "/O$pwd\out" skiptrace\installer\setup.iss
+          Get-ChildItem out\*.exe
+          Start-Process out\QuickSellSkipTraceSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run | Select-Object 'QuickSell SkipTrace'
+      - name: The installed program, tried from outside
+        shell: pwsh
+        run: python skiptrace/tests/packaged.py "$env:LOCALAPPDATA\Programs\QuickSell SkipTrace\SkipTrace.exe" run
+      - name: Installed again over a running one, then removed
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\QuickSell SkipTrace"; $home_ = "$env:LOCALAPPDATA\QuickSell SkipTrace"
+          Start-Process "$dir\SkipTrace.exe" run; Start-Sleep 15
+          $token = (Get-Content "$home_\config.json" | ConvertFrom-Json).token
+          Start-Process out\QuickSellSkipTraceSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          if ((Get-Content "$home_\config.json" | ConvertFrom-Json).token -ne $token) { throw 'an update lost the pairing' }
+          Start-Process "$dir\SkipTrace.exe" run; Start-Sleep 15
+          (Invoke-WebRequest http://127.0.0.1:47831/health -UseBasicParsing).Content
+          Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait; Start-Sleep 5
+          if (Test-Path "$dir\SkipTrace.exe") { throw 'the program is still there' }
+          if (!(Test-Path "$home_\skiptrace.db")) { throw 'the research was deleted without asking' }
+      - uses: actions/upload-artifact@v4
+        with: { name: skiptrace-installer, path: out/*.exe }
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: skiptrace
+        run: |
+          echo "ST_DB_PASSWORD=$(openssl rand -hex 12)" > .env
+          docker compose up -d --build --quiet-pull 2>&1 | tail -5
+          timeout 90 sh -c 'until curl -sf http://127.0.0.1:47831/health; do sleep 1; done'
+          docker compose exec -T engine python -m skiptrace pair-link | sed 's/-.*/-(hidden)/'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47831/properties)" != 200
+          docker compose restart engine && timeout 60 sh -c 'until curl -sf http://127.0.0.1:47831/health; do sleep 1; done'
+          docker compose logs engine | tail -15
+
+  live: # real county sites. Counts only in the log: this repository is public.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: skiptrace/requirements.txt }
+      - run: pip install -q -r skiptrace/requirements.txt
+      - run: python skiptrace/tools/live.py 600 live.json
+      - uses: actions/upload-artifact@v4
+        with: { name: live, path: live.json }
+
+  # The installer is offered for download once everything passed on main. The CRM's button leads to this one page.
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [tests, windows, container]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: skiptrace-installer }
+      - env: { GH_TOKEN: '${{ github.token }}', N: 'QuickSell SkipTrace 1.0.${{ github.run_number }}', T: 'Windows 10 or 11. Finds property owners and their public contacts from free official records, for the Skip trace page of the CRM. Your research stays on this computer.' }
+        run: |
+          gh release create skiptrace --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$N" --notes "$T" --latest=false || gh release edit skiptrace --repo "$GITHUB_REPOSITORY" --title "$N" --notes "$T"
+          gh release upload skiptrace QuickSellSkipTraceSetup.exe --repo "$GITHUB_REPOSITORY" --clobber

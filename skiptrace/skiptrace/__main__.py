@@ -1,13 +1,22 @@
-"""python -m skiptrace [run | pair | check | nc COUNTY]"""
+"""python -m skiptrace [run | open | pair | check | nc COUNTY]"""
 from __future__ import annotations
 
 import logging
 import logging.handlers
+import socket
 import sys
+import threading
+import time
 import webbrowser
 
 from . import __version__
 from .config import Config
+
+
+def running(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
 
 
 def main():
@@ -19,6 +28,14 @@ def main():
     link = f"{cfg.crm_page}#st={cfg.port}-{cfg.token}"
     if what == "pair":                                                   # opens the CRM once with the pairing code, the page keeps it
         webbrowser.open(link)
+        return
+    if what == "pair-link":                                              # for a computer without a browser, such as a container
+        print(link)
+        return
+    if what in ("open", "run") and running(cfg.port):                    # one is enough: two would work on the same list
+        logging.info("already running")
+        if what == "open":
+            webbrowser.open(link)
         return
     if what == "check":
         from .engine import Engine
@@ -35,7 +52,19 @@ def main():
     import uvicorn
     from .api import create_app
     logging.info("SkipTrace engine %s on http://%s:%s", __version__, cfg.host, cfg.port)
-    uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_config=None, access_log=False)
+    if what == "open":
+        def show():
+            for _ in range(240):
+                if running(cfg.port):
+                    webbrowser.open(link)
+                    return
+                time.sleep(0.25)
+        threading.Thread(target=show, daemon=True).start()
+    try:
+        uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_config=None, access_log=False)
+    except Exception:
+        logging.exception("the program stopped")
+        raise
 
 
 if __name__ == "__main__":
