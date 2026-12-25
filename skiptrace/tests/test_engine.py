@@ -116,11 +116,31 @@ def test_source_down(e, ask):
         net.time.sleep = keep
 
 
+def test_source_that_keeps_failing_is_never_called_missing(e, ask):
+    import skiptrace.net as net
+    import skiptrace.registry as reg
+    e.world.down["gis.sample.test"] = 522
+    net.time.sleep, keep = (lambda s: None), net.time.sleep
+    try:
+        for _ in range(reg.FAILS):
+            e.research(ask("404 Birch Ct"))
+        n = len(e.world.asked)
+        r = e.research(ask("101 Maple St"))
+        assert not any("gis.sample.test" in x for x in e.world.asked[n:])                         # it is left alone
+        assert r["outcome"] == "source did not answer" and r["retry"] and "asked again after" in r["errors"][0] and "No free county source" not in " ".join(r["notes"])
+        e.world.down.clear()
+        assert e.research(ask("101 Maple St"))["outcome"] == "source did not answer"              # still resting
+        e.reg._rest["gis-sample"] = 1                                                             # the rest is over: it comes back without anybody's help
+        assert e.research(ask("101 Maple St"))["outcome"] == "owner found" and e.reg.summary()["total"]["tested"] == 1
+    finally:
+        net.time.sleep = keep
+
+
 def test_source_that_changed_its_columns(e, ask):
     import httpx
     e.world.down["gis.sample.test"] = lambda: httpx.Response(200, json={"error": {"code": 400, "message": "Invalid field"}})
     r = e.research(ask("101 Maple St"))
-    assert not r["retry"] and "Invalid field" in " ".join(r["notes"])
+    assert not r["retry"] and "Invalid field" in " ".join(r["notes"]) and r["outcome"] == "source did not answer"
     e.world.down["gis.sample.test"] = lambda: httpx.Response(200, text="<html>maintenance</html>")
     assert "did not answer with data" in " ".join(e.research(ask("101 Maple St"))["notes"])
 

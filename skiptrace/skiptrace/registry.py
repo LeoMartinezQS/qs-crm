@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 
 from sqlalchemy import func, select
 
@@ -15,7 +16,8 @@ from .sources.base import Table
 CRM = {"key": "crm", "cls": "FileList", "does": [], "name": "QuickSell CRM", "kind": "crm", "url": "", "origin": "CRM", "reliability": 60, "license": "open", "license_text": "your own records"}
 STATUS = {"tested": "Available and tested", "not_tested": "Available, not tested", "partial": "Partially available", "manual": "Manual lookup required", "down": "Temporarily unavailable", "none": "Not available"}
 RANK = {k: i for i, k in enumerate(("tested", "partial", "not_tested", "down", "manual", "none"))}
-FAILS = 5                                      # this many failures in a row and the source rests until it is checked again
+FAILS = 5                                      # this many failures in a row and the source rests for a while, then it is asked again
+REST, REST_BLOCKED = 600, 86400                # seconds. A source that refused us is left alone for a day
 
 
 class Registry:
@@ -23,6 +25,12 @@ class Registry:
         self.db, self.http, self.contact = db, http, contact
         self._made: dict[str, object] = {}
         self._lock = threading.Lock()
+        self._rest: dict[str, float] = {}
+
+    def rests(self, key: str) -> float:
+        """When a source that kept failing may be asked again. 0: now."""
+        at = self._rest.get(key, 0)
+        return at if at > time.time() else 0
 
     # ------------------------------------------------------------- setting up
     def seed(self, sources: list | None = None, layers: list | None = None, counties: list | None = None):
@@ -79,18 +87,18 @@ class Registry:
     def usable(self, *does: str) -> list:
         """Every connector that is switched on, not resting, and does one of these things."""
         with self.db() as s:
-            keys = [x.key for x in s.scalars(select(Source).where(Source.enabled == 1, Source.kind != "parcel", Source.fails < FAILS)) if x.config.get("cls")]
+            keys = [x.key for x in s.scalars(select(Source).where(Source.enabled == 1, Source.kind != "parcel")) if x.config.get("cls") and not self.rests(x.key)]
         return [c for c in map(self.get, keys) if set(c.does) & set(does) and not (c.s.get("needs") == "contact" and not self.contact)]
 
     def parcels(self, fips: str, state: str) -> tuple[list, dict | None]:
-        """Parcel sources for a county, best first, and its row in the coverage list. With no county known: the statewide layers."""
+        """Parcel sources for a county, best first, resting ones too (see rests), and its row in the coverage list. With no county known: the statewide layers."""
         with self.db() as s:
             c = s.get(County, fips) if fips else None
             if c:
                 keys = list(c.sources or [])
             else:
                 keys = [x.key for x in s.scalars(select(Source).where(Source.kind == "parcel", Source.enabled == 1)) if x.config.get("statewide") and x.config.get("state") == state]
-            on = {x.key for x in s.scalars(select(Source).where(Source.key.in_(keys), Source.enabled == 1, Source.fails < FAILS))} if keys else set()
+            on = {x.key for x in s.scalars(select(Source).where(Source.key.in_(keys), Source.enabled == 1))} if keys else set()
         return [x for x in (self.get(k) for k in keys if k in on) if x], ({"fips": c.fips, "name": c.name, "state": c.state, "status": c.status, "assessor_url": c.assessor_url} if c else None)
 
     def county(self, name: str, state: str) -> str:
@@ -119,6 +127,10 @@ class Registry:
                 return
             else:
                 x.fails, x.health, x.last_ok, x.last_error = 0, "ok", now(), ""
+            if x.fails >= FAILS:
+                self._rest[key] = time.time() + (REST_BLOCKED if blocked else REST)
+            elif not x.fails:
+                self._rest.pop(key, None)
             if x.fails in (0, FAILS):                       # a county whose only source stopped answering is shown that way, and comes back with it
                 rows = [c for c in s.scalars(select(County).where(County.state == x.config.get("state", ""))) if x.key in (c.sources or [])]
                 for c in rows:

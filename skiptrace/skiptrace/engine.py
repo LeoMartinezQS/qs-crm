@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -51,6 +52,7 @@ class Case:
     also_owns: int | None = None
     notes: list = field(default_factory=list)      # what could not be asked or found, in plain words
     errors: list = field(default_factory=list)     # sources that did not answer: worth trying again
+    silent: int = 0                               # parcel lists that gave no answer, so that "not found" is never said for them
     coverage: dict | None = None
     how: str = ""
 
@@ -147,9 +149,16 @@ class Engine:
 
     def _parcel(self, case: Case, sources):
         for src in sources:
+            if at := self.reg.rests(src.key):
+                why = f"{src.name}: it did not answer several times in a row and is asked again after {time.strftime('%H:%M', time.localtime(at))}"
+                if why not in case.errors:
+                    case.errors.append(why)
+                continue
             if src.s.get("near") and any(g.src.origin == src.origin for g in case.parcels):       # another copy of the same list proves nothing and is slow to ask
                 continue
-            found, why = self._try(case, src, src.parcel, case.ask, default=([], ""))
+            got = self._try(case, src, src.parcel, case.ask, default=())
+            case.silent += not got
+            found, why = got or ([], "")
             case.how = case.how or why
             if len(found) == 1 or found and len({tuple(map(upper, f.data["owners"])) for f in found}) == 1:
                 case.parcels.append(Got(src, found[0]))
@@ -360,7 +369,7 @@ class Engine:
         self._contacts(s, p, party, places, case, owner_ids, firms)
         self._flags(p, case, rec, party, deeds)
         p.researched = now()
-        outcome = "owner found" if p.owner else "several parcels" if case.several else "source did not answer" if case.errors else "no source here" if not case.coverage or case.coverage["status"] in ("manual", "none") else "not found"
+        outcome = "owner found" if p.owner else "several parcels" if case.several else "source did not answer" if case.errors or case.silent else "no source here" if not case.coverage or case.coverage["status"] in ("manual", "none") else "not found"
         n = lambda k: s.scalar(select(func.count()).select_from(Score).where(Score.property_id == p.id, Score.kind == k, Score.band != "not_found"))
         p.summary = {"outcome": outcome, "how": case.how, "notes": case.notes, "errors": case.errors, "also_owns": case.also_owns, "phones": n("phone"), "emails": n("email"), "coverage": case.coverage, "crm": {k: v for k, v in case.crm.items() if k != "contacts"},
                      "sources": sorted({g.src.name for part in (case.parcels, case.several, case.transfers, case.entities, case.contacts, case.taxes) for g in part})}

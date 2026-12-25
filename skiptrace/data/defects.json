@@ -145,5 +145,12 @@
   "cause": "The county joins several columns and leaves the commas of empty ones.",
   "fix": "Those commas are taken out.",
   "retest": "Test with such names."
+ },
+ {
+  "severity": "high",
+  "what": "When a county's site failed five times in a row, its list was put aside for good, and homes there were reported as \"not found, no free county source\". Seen on the first real list: 3 Canton homes, although the list had answered a few minutes before.",
+  "cause": "Only a check by hand brought a source back, and a resting source was treated as a missing one.",
+  "fix": "A failing source rests ten minutes and is then asked again by itself. The result says \"source did not answer\" and the line is tried again.",
+  "retest": "Test with a site that fails and comes back."
  }
 ]
