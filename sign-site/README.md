@@ -7,6 +7,7 @@ https://sign.qscapital.pages.dev is Cloudflare Pages, project `qscapital`, uploa
 | sign.html | index.html |
 | check.html | check.html |
 | contract-docs.js | contract-docs.js |
+| sign-site/preview.png | preview.png |
 | vendor/jspdf.umd.min.js, vendor/sign-fonts.js, vendor/OFL.txt | the same |
 | sign-site/_headers | _headers |
 

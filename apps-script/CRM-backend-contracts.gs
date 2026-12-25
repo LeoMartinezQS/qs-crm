@@ -5,7 +5,7 @@
  * 2. doPost fns: add  contractsAll: contractsAll, saveContract: saveContract, saveContracts: saveContracts, startSigning: startSigning, emailSigning: emailSigning, cancelSigning: cancelSigning, contractStage: contractStage, contractDone: contractDone, contractNote: contractNote, contractLog: contractLog, contractText: contractText, deleteContract: deleteContract, saveContractTemplate: saveContractTemplate, saveContractSetup: saveContractSetup, signOpen: signOpen, signRead: signRead, signDecline: signDecline, signDoc: signDoc, signPdf: signPdf, signCheck: signCheck, contractFileAdd: contractFileAdd, contractFileGet: contractFileGet, contractFileRemove: contractFileRemove, contractTeam: contractTeam, contractTeamSave: contractTeamSave, contractTeamRemove: contractTeamRemove
  * 3. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
- * signOpen, signRead, signDecline and signDoc are the only ones without the CRM key: the person who signs has a link with a secret of 64 letters that opens
+ * signOpen, signRead, signDecline and signDoc are the only ones without the CRM key: the person who signs has a link with a secret of 32 letters that opens
  * that one contract and nothing else. Every other function checks the key, or a team member's own key and what it allows (ctAuth_).
  * A team key only works for the functions in this file. All others use checkKey_, which refuses it, so a team member never sees leads.
  * Uses only Google permissions the CRM already has (mail goes through GmailApp, not MailApp). A new one would stop the whole CRM.
@@ -106,6 +106,8 @@ function deleteContract(k, id) {
 /* ------------------------------------------------------------------ signing */
 function ctHash_(t) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, t, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
 function ctToken_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+/** 32 letters for a signing link: far too many to guess, and short enough for a text message. Links from before have 64. */
+function ctLink_() { return Utilities.getUuid().replace(/-/g, ''); }
 function ctTexts_(ss) { return sheetOf_(ss, 'Contract Texts', ['Contract', 'Batch', 'Document', 'Text', 'SHA-256', 'Saved']); }
 function ctBatch_(ss, batch) {
   var sh = ss.getSheetByName('Contract Texts'), n = sh ? sh.getLastRow() - 1 : 0; if (n < 1) return [];
@@ -147,7 +149,7 @@ function startSigning(k, id, kind, o) {
     if (roles !== (K.for === 'assignment' || K.for === 'assignee' ? 'assignee,buyer' : c.deal.seller2 ? 'seller,seller2,buyer' : 'seller,buyer') || who.some(function (s) { return !s.name; })) throw new Error('The names of the people who sign are missing');
     var batch = Utilities.getUuid(), sh = ctTexts_(ss), now = Date.now();
     docs.forEach(function (x) { sh.appendRow([c.id, batch, x.doc, ctCell_(x.text), ctHash_(x.text), now]); });
-    who.forEach(function (s) { if (s.role !== 'buyer') { s.token = ctToken_(); return; } s.look = look; s.sid = ctSid_(); docs.forEach(function (x) { s.signs[x.doc] = { sig: sig, at: now }; }); });
+    who.forEach(function (s) { if (s.role !== 'buyer') { s.token = ctLink_(); return; } s.look = look; s.sid = ctSid_(); docs.forEach(function (x) { s.signs[x.doc] = { sig: sig, at: now }; }); });
     c.sign[kind] = { batch: batch, docs: want, at: now, who: who, name: K.name, for: K.for, tz: ctPdfLib_().docs.zone(c.deal.state, c.deal.zip) };
     if (/^extension/.test(kind)) c.sign[kind].close = c.deal.newClose;
     if (kind === 'purchase') c.stage = 'Out for signature';
@@ -194,7 +196,7 @@ function ctLook_(v) { v = String(v === undefined || v === null ? '' : v); return
 function ctSid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 16).toUpperCase(); }
 /** Finds the one contract a link belongs to. */
 function ctOpen_(sh, token) {
-  token = String(token || ''); if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('This link is not complete. Open it again from the email');
+  token = String(token || ''); if (!/^([0-9a-f]{32}){1,2}$/.test(token)) throw new Error('This link is not complete. Open it again from the email');
   var all = ctRows_(sh);
   for (var i = 0; i < all.length; i++) for (var kind in all[i].sign) { var s = all[i].sign[kind].who.filter(function (x) { return x.token === token; })[0]; if (s) return { c: all[i], kind: kind, p: all[i].sign[kind], s: s }; }
   throw new Error('This link no longer works. Ask the person who sent it for a new one');
@@ -305,6 +307,7 @@ function signDoc(k, token, o) {
     if (sig.length < 2) throw new Error('Type your full name');
     var N = ctPdfLib_().docs; if (!N.nameOk(sig, f.s.name)) throw new Error('This contract is for ' + f.s.name + ', so the first name has to match. If the name on the contract is wrong, do not sign it and ask for a new one');
     var other = N.sameName(sig, f.s.name) ? '' : '\n\nThey signed as "' + sig + '". The contract says "' + f.s.name + '".';
+    if (/^d/.test(String(o.look || ''))) other += '\n\nThe signature was drawn by hand. A program cannot read a drawing, so look at it in the signed PDF. The name typed for it: "' + sig + '".';
     var t = ctBatch_(ss, f.p.batch).filter(function (x) { return x.doc === o.doc; })[0];
     if (!t || t.hash !== o.hash || ctHash_(t.text) !== t.hash) throw new Error('The document changed. Open the link again');
     /* The owner notice has to be signed by everyone before anybody else signs the contract. */
