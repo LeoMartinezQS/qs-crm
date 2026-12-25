@@ -67,6 +67,10 @@
   "16eAx5Gb99bCfEGw": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "1BOMy3PNdECswnJ5": {
+   "name": "City of Whitewater",
+   "urlKey": "whitewater"
+  },
   "1Cfo0re3un0w6a30": {
    "name": "Cumberland County",
    "urlKey": "CCPA"
@@ -121,6 +125,10 @@
   },
   "33TOOklri9xpic7U": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "34oZAi6uNhCJGam8": {
+   "name": "Village of Minong, Wisconsin",
+   "urlKey": "villageofminong"
   },
   "36I6IHIdr660pAyH": {
    "name": "Rutherford County GIS",
@@ -209,6 +217,9 @@
   "4Q5tnfM8I4zFzMlA": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "4XwCqRpK72VUP0p8": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "4Y5FNypV9g2Wgf92": {
    "name": "Larimer County",
    "urlKey": "larimer"
@@ -240,6 +251,9 @@
    "name": "AccessAuburn",
    "urlKey": "AuburnME"
   },
+  "4qIOeADCgonipFEW": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "4usxdjWKL0Lq9x6D": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -262,6 +276,12 @@
   "59960rq18IxUcAVI": {
    "name": "Pickens County, SC Gov - GIS Mapping Dept",
    "urlKey": "pickenscosc"
+  },
+  "59dBAbzYnRk8johU": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "5FEPqaBxGEfW4Hk2": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "5G7jKR52EkSIM2EV": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -318,6 +338,9 @@
    "urlKey": "CoastalStudies"
   },
   "6Miy5NqQWjMYTGFY": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6QLCeRcF2TTZyOl0": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "6RcoyosSEOhbwUNg": {
@@ -410,6 +433,9 @@
    "name": "Yale University ArcGIS Online",
    "urlKey": "yalemaps"
   },
+  "81iGvYZfKpMfrgYJ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "82iS1Pc7dgs3LFZv": {
    "name": "Intellisite",
    "urlKey": "CCIM"
@@ -425,6 +451,10 @@
    "name": "City of Lawrence, Kansas",
    "urlKey": "lawrenceks"
   },
+  "8Pc9XBTAsYuxx9Ny": {
+   "name": "Miami-Dade County, Florida",
+   "urlKey": "MDC"
+  },
   "8df8p0NlLFEShl0r": {
    "name": "University of Minnesota",
    "urlKey": "UMN"
@@ -435,6 +465,13 @@
   "8fLnGmGoI56uPMCt": {
    "name": "Tioga County, Pennsylvania",
    "urlKey": "tiogacp"
+  },
+  "8iQOd6RvhPL17pJd": {
+   "name": "Douglas County MN Survey & GIS",
+   "urlKey": "DCPW"
+  },
+  "8l7Qq5t0CPLAJwJK": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "8r0lsT7QHelkANsD": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -472,6 +509,9 @@
    "name": "COUNTY OF MIDLAND, MI",
    "urlKey": "midlandcounty"
   },
+  "9CC8pCHoZqcjDNbV": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "9Qz94N8Zml9hnG84": {
    "name": "Yakima County GIS",
    "urlKey": "YakimaCounty"
@@ -501,7 +541,13 @@
    "name": "City of Oakland GIS",
    "urlKey": "oakgis"
   },
+  "9zKHLCgIwu2HFA5O": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "9zdKz4c9IFXMrlCe": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "A4ReWHrRbASh6Fkp": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "A5C0MR9xfkxVRwat": {
@@ -517,6 +563,9 @@
   "AQDHTHDrZzfsFsB5": {
    "name": "Fulton County, Georgia - GIS",
    "urlKey": "fulcogis"
+  },
+  "ARHrXlhb71APEIlG": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "AWSPcxcHO7OnZlnu": {
    "name": "City of New Haven GIS",
@@ -558,6 +607,13 @@
   "AzdpqVmJ5GjGWCoI": {
    "name": "County of Franklin, VA",
    "urlKey": "FranklinCoVA"
+  },
+  "B7X7NCOKKXditlwZ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "B8iKcMs83hgqommE": {
+   "name": "Suwannee County 911 GIS",
+   "urlKey": "countyofsuwannee"
   },
   "BLe9lNhgJ5d7eHXy": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -635,6 +691,10 @@
    "name": "City of Alexandria GIS",
    "urlKey": "AlexGIS"
   },
+  "CiQCvRGImIxsaFnM": {
+   "name": "Wright County GIS",
+   "urlKey": "wrightgis"
+  },
   "CkhxOCyQmitz4nLa": {
    "name": "Sandoval County Assessor's Office",
    "urlKey": "SC-Assessor"
@@ -653,6 +713,9 @@
    "urlKey": "OSS"
   },
   "D4saGHECICkCeoJm": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "D5NH3zpCRhpMEHEy": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "DAi79NctcAvQq1Gd": {
@@ -681,6 +744,10 @@
   "Dosymvda4OueTcnj": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "DqIh9WAsIZcPlBEF": {
+   "name": "Scott County Minnesota",
+   "urlKey": "ScottCounty"
+  },
   "Du5HbCSCJ3Dxz51s": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -690,6 +757,9 @@
   "DwYBkWQPdaJNWrPG": {
    "name": "Jackson County GIS",
    "urlKey": "JCGIS"
+  },
+  "E4zmITc5k3J3fWRw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "EA1EEGoVxfa0dZ0y": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -845,6 +915,10 @@
    "name": "City of Grand Island",
    "urlKey": "CityofGI"
   },
+  "H65mZknxx42pSkN4": {
+   "name": "Bike/Walk Central Florida",
+   "urlKey": "bwcf"
+  },
   "H6Mh1bySxR4oHx6x": {
    "name": "Klamath County GIS Department",
    "urlKey": "KCGIS"
@@ -926,6 +1000,13 @@
    "name": "AGOL Montgomery Co, VA GIS Services",
    "urlKey": "MontVA-GIS"
   },
+  "Ie0K5n4UyLAfvdiX": {
+   "name": "Metric Engineering Inc.",
+   "urlKey": "ds"
+  },
+  "ImYoiBnIj5kSaAsi": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "IraXXoIZz6j0jWVn": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -945,6 +1026,10 @@
   "JL4BwWcjcPuWhBm9": {
    "name": "UW",
    "urlKey": "UW"
+  },
+  "JMAJrTsHNLrSsWf5": {
+   "name": "             Broward County GIS",
+   "urlKey": "BCGIS"
   },
   "JMIoqakAkedEx0oU": {
    "name": "Dona Ana County",
@@ -1022,6 +1107,9 @@
    "name": "City of Washington, Illinois",
    "urlKey": "WashingtonIL"
   },
+  "KxdxEENNmnYRWfSd": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "KyZIQDOsXnGaTxj2": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -1031,6 +1119,10 @@
   "LBbVDC0hKPAnLRpO": {
    "name": "University of Florida",
    "urlKey": "ufl"
+  },
+  "LCYxjuHiZEmnYIq2": {
+   "name": "Lift Orlando",
+   "urlKey": "Lift"
   },
   "LHv9vJs7EplGwleT": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -1106,11 +1198,23 @@
   "MhhE5pgCPypps4To": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "MiBZ4u97DWldovjI": {
+   "name": "Alachua County Board of County Commissioners",
+   "urlKey": "acgm"
+  },
   "MnKqAnOKsQTKesd4": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "MqzStQjDmKoNl0E6": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "N4cKzJ9dzXmsPNRs": {
+   "name": "CFTOD AGOL",
+   "urlKey": "RCID"
+  },
+  "N6XQ8qY4vomGrduj": {
+   "name": "City of Abbotsford",
+   "urlKey": "cityabby"
   },
   "NURlY7V8UHl6XumF": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -1166,8 +1270,16 @@
   "NzmjpTC7TAwoloDt": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "O7h3OCRVxKceyg19": {
+   "name": "University of Wisconsin-Milwaukee",
+   "urlKey": "UWM"
+  },
   "O9Z7JkIFFJ6nOIIq": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "O9tnbvDaQkJJ8hGN": {
+   "name": "Polk County",
+   "urlKey": "PolkCountyMN"
   },
   "OAphVRUvJVpBRovs": {
    "name": "City of Chesapeake, VA",
@@ -1193,6 +1305,10 @@
   "OjHfU34Et3kVRT5y": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "OwVO8oKCUjTngz5f": {
+   "name": "SWWRPC",
+   "urlKey": "SWWRPC"
+  },
   "P2ycm114aIMZgq9f": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -1207,6 +1323,10 @@
   "PaWckjuEwz6CBkgU": {
    "name": "Auburn / DeKalb / Garrett / Butler",
    "urlKey": "CoCiGIS"
+  },
+  "Pg1yLLk3jMuhxBKI": {
+   "name": "Otter Tail County, Minnesota",
+   "urlKey": "otcgis"
   },
   "PhF2yf0tAxxqu16T": {
    "name": "Iowa Environmental Council",
@@ -1240,6 +1360,9 @@
   "Q6vsXnxTnYcWB7qg": {
    "name": "Guadalupe-Blanco River Authority",
    "urlKey": "gbra"
+  },
+  "Q8Rg5UEje9Jslmfh": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "QClEuaPkoZwU6r3B": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -1290,6 +1413,10 @@
   },
   "RL8aZgZHmJOdyNXk": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "RMRDGohjrAEUt682": {
+   "name": "City of Ladysmith, WI",
+   "urlKey": "ladysmithwi"
   },
   "ROSiDsWkQXhsUAs0": {
    "name": "Ball State University ArcGIS Online ",
@@ -1342,6 +1469,10 @@
    "name": "Mercer County Pennsylvania",
    "urlKey": "mercerpa"
   },
+  "SlIq32SqARUHIhSx": {
+   "name": "Growth Management Community Development Department",
+   "urlKey": "CollierCountyGMD"
+  },
   "StAi8b3nr9wKIEGz": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -1377,6 +1508,10 @@
   },
   "TQnmvJ4NICOaocHd": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TaXHPwWfIMuzJ7Ov": {
+   "name": "Walton County Geographical Information Systems (GIS)",
+   "urlKey": "waltongis"
   },
   "TcMG8mOoRrocfQUk": {
    "name": "Clark Conservation District",
@@ -1444,6 +1579,10 @@
    "name": "Middlesex County, Virginia",
    "urlKey": "Middlesex-County"
   },
+  "UxqqIfhng71wUT9x": {
+   "name": "Bureau of Indian Affairs",
+   "urlKey": "BIA-Geospatial"
+  },
   "V2PQwgZMTFfgM0Xu": {
    "name": "Virginia Tech",
    "urlKey": "virginiatech"
@@ -1456,6 +1595,10 @@
   },
   "V9OC3dUTbDFpaCKH": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "VJeP6MUQzbTKwSpv": {
+   "name": "Outagamie County",
+   "urlKey": "OCGIS"
   },
   "VJvqwZ3JnU52C9ua": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -1564,6 +1707,10 @@
   },
   "YQLyddqtM8cTAr6Y": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "YTojcvpJ9GpgYxjF": {
+   "name": "La Crosse County",
+   "urlKey": "LaCrosseCounty"
   },
   "YiULsZbgRKmBtdZN": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -1746,6 +1893,10 @@
    "name": "Allegheny-Blue Ridge Alliance",
    "urlKey": "abra"
   },
+  "cHtpFLI4WlqULV8k": {
+   "name": "Benton County, Minnesota",
+   "urlKey": "bentoncountymn"
+  },
   "cJ9YHowT8TU7DUyn": {
    "name": "U.S. EPA",
    "urlKey": "EPA"
@@ -1758,6 +1909,9 @@
    "urlKey": "msstate"
   },
   "caAn57sZq4ktyly4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ceC3pbsIeU7iCdFg": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "cfmdyB05xBau1dNQ": {
@@ -1816,6 +1970,9 @@
    "name": "Ruekert & Mielke, Inc.",
    "urlKey": "R-M"
   },
+  "dx9IyNF51pl2Gkip": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "e3KSI9Py4B7m3xu6": {
    "name": "Harney County",
    "urlKey": "HarneyCounty"
@@ -1866,6 +2023,10 @@
   "f2ReLwn4VS4kHkuW": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "f5HgUpxURgEzTccH": {
+   "name": "Pinellas County eGIS",
+   "urlKey": "Pinellas-eGIS"
+  },
   "fLeGjb7u4uXqeF9q": {
    "name": "City of Philadelphia",
    "urlKey": "phl"
@@ -1897,6 +2058,9 @@
   "flyUGX8Cc15pog1V": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "fsvJfv4JtlL2ZmFY": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "fxYnXhgYKUlZqDAy": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -1907,8 +2071,15 @@
    "name": "Lower Columbia Estuary Partnership",
    "urlKey": "LCEP"
   },
+  "gA34V5pa4tlCzQcE": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "gGn2SSF9F5roaYd2": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "gI7hlABYSIIozaRg": {
+   "name": "Calumet Maps",
+   "urlKey": "calumet"
   },
   "gaqmegz7qPj113v0": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -1920,7 +2091,13 @@
   "gbzZfTaSTnfRdQPt": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "gcJrJcPpHyVRGU0T": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "gnvxvf9aoRBjW15Q": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "gvPkBym2W5Rr1TDr": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "gyfj2L6R5jrBGa0s": {
@@ -2007,6 +2184,10 @@
    "name": "Town of Manlius",
    "urlKey": "TownofManlius"
   },
+  "icrWMv7eBkctFu1f": {
+   "name": "    Sarasota County GIS",
+   "urlKey": "sarco"
+  },
   "igNkUJZ7SGoMjDNi": {
    "name": "Eastern Washington University",
    "urlKey": "ewu-eagles"
@@ -2088,6 +2269,10 @@
    "name": "Golden Triangle Planning and Development District, Inc.",
    "urlKey": "GTPDD"
   },
+  "kTzzDJBaecBOZCjk": {
+   "name": "Wood County Land Information Office",
+   "urlKey": "WoodWI"
+  },
   "kVhBUtzgRFJZxuuX": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -2101,6 +2286,10 @@
   "khVz7mitcPJHUnlM": {
    "name": "Albemarle County, VA",
    "urlKey": "albemarle"
+  },
+  "kkX9mRo34fTGAX96": {
+   "name": "University of Wisconsin-Stevens Point",
+   "urlKey": "UWSP"
   },
   "kpHNTxyC2khk5uUM": {
    "name": "San Miguel County",
@@ -2121,6 +2310,9 @@
    "name": "National Audubon Society",
    "urlKey": "audubon"
   },
+  "lDPOpWlxtwZ1tDwV": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "lNrzIHYICuzkgTNM": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -2133,6 +2325,10 @@
   "m37BbrYBtVXq1nb8": {
    "name": "Medina County",
    "urlKey": "medinacounty"
+  },
+  "m711BZ7Df3seMOYp": {
+   "name": "Town of Hillsborough, NC",
+   "urlKey": "hillsboroughnc"
   },
   "m85azVJmDlIH33l3": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -2149,6 +2345,9 @@
    "urlKey": "Pittsylvania"
   },
   "mXosPCpkF9n8TYTE": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "mmyQNjK0vr6nAsug": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "mnor7LfdhlmgRtHt": {
@@ -2177,6 +2376,10 @@
   "nMfXWhdCyTwElIOK": {
    "name": "County of Highland",
    "urlKey": "highlandcova"
+  },
+  "nRHtyn3uE1kyzoYc": {
+   "name": "Florida Department of Environmental Protection",
+   "urlKey": "FDEP"
   },
   "nV67H1IJR8GS6SAA": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -2300,6 +2503,14 @@
    "name": "Matrix Design Group",
    "urlKey": "matrixgis"
   },
+  "pqfZyBvxpstAt1gO": {
+   "name": "City of Mebane, NC",
+   "urlKey": "MebaneNC"
+  },
+  "ptvDyBs1KkcwzQNJ": {
+   "name": "Tallahassee-Leon County GIS",
+   "urlKey": "tlcgis"
+  },
   "pwNwIGBE7M7VOXjQ": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
@@ -2355,6 +2566,10 @@
   "qyLy0Pw7CFSXRo4A": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "qzztv6kfISWsKKW4": {
+   "name": "Emerald Coast Utilities Authority",
+   "urlKey": "ECUA"
+  },
   "r3fID69a2yHQdVc4": {
    "name": "EUP REGIONAL PLANNING",
    "urlKey": "euprpdc"
@@ -2383,6 +2598,9 @@
    "name": "Centerville City",
    "urlKey": "cc"
   },
+  "riyaUSx08yBNS7UR": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
   "rr5PkYU3R3HXxyDH": {
    "name": "Graham County",
    "urlKey": "GrahamCo"
@@ -2400,6 +2618,10 @@
   },
   "s1AaOBMRat2Zd1Tj": {
    "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "s1wgJQKbKJihhhaT": {
+   "name": "Milwaukee County GIS & Land Information",
+   "urlKey": "MCLIO"
   },
   "s1zfHrONOpCVv7YC": {
    "error": "You do not have permissions to access this resource or perform this operation."
@@ -2425,11 +2647,18 @@
    "name": "City of Independence",
    "urlKey": "independence"
   },
+  "sc5vWAWqbZRsgaBb": {
+   "name": "Le Sueur County, MN",
+   "urlKey": "LeSueurCounty"
+  },
   "seTexOicoRXDvRsJ": {
    "name": "Douglas County, CO",
    "urlKey": "dougco"
   },
   "siH1zzNIGH21Mr4c": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ssjvmF1sZLRQUcYv": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
   "tAhcHWpOD9ygNPbJ": {
@@ -2546,6 +2775,10 @@
    "name": "Cheyenne County",
    "urlKey": "cheyennecounty"
   },
+  "vj28eVZMB2OMIUh5": {
+   "name": "High Country Council of Governments",
+   "urlKey": "HCCOG"
+  },
   "vt06TugX2cjEwSJJ": {
    "name": "Terry A. Hayes Associates",
    "urlKey": "webtaha"
@@ -2560,6 +2793,9 @@
   "w7uyG2LQqtkWzBYM": {
    "name": "Kanab City",
    "urlKey": "kanabcity"
+  },
+  "wDLeIqfs18hKdUWd": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "wEula7SYiezXcdRv": {
    "name": "Mariposa County, California, USA.",
@@ -2583,6 +2819,10 @@
   "wkH46IqOhYntFxVp": {
    "error": "You do not have permissions to access this resource or perform this operation."
   },
+  "wl0q8tN2gn8MMx1p": {
+   "name": "City of Bradenton",
+   "urlKey": "CityofBradenton"
+  },
   "wooIevDLYznutGEM": {
    "name": "USACE Charleston District",
    "urlKey": "cesac"
@@ -2597,6 +2837,12 @@
   "wyNGOB7qusRtCAPP": {
    "name": "Fairfax High School",
    "urlKey": "fairfaxhs"
+  },
+  "x4h61KaW16vFs7PM": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "x5zvhhxfUuRDntRe": {
+   "error": "You do not have permissions to access this resource or perform this operation."
   },
   "x7DNZL1YqNQVNykA": {
    "name": "Multnomah County Maps",
@@ -2722,14 +2968,19 @@
    "found_again": 4,
    "note": "text, phone written as ['9999999999'], found by number 6 of 6, names with comma 1 of 12"
   },
-  "wa-lni": {
-   "tried": 0,
-   "found_again": 0,
-   "note": "SourceError: data.wa.gov answered 400"
+  "wa-lni contact by person": {
+   "tried": 6,
+   "found_again": 6,
+   "note": "number, phone written as ['9999999999'], found by number 6 of 6, names with comma 12 of 12"
+  },
+  "wa-lni contact by business": {
+   "tried": 6,
+   "found_again": 5,
+   "note": "number, phone written as ['9999999999'], found by number 6 of 6, names with comma 0 of 12"
   },
   "nyc-acris deeds by lot": {
    "tried": 5,
-   "found_again": 4
+   "found_again": 5
   },
   "cook-sales deeds by parcel": {
    "tried": 6,
@@ -2746,8 +2997,8 @@
   },
   "nyc-hpd owner behind a building": {
    "tried": 10,
-   "found_again": 5,
-   "note": "with a person named: 5"
+   "found_again": 9,
+   "note": "with a person named: 9"
   }
  },
  "parcels": {
