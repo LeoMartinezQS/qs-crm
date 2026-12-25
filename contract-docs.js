@@ -369,12 +369,46 @@ PLACE, rows,
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function stamp(ms) { return new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' Eastern'; }
-  /* signs = [{role, name, of, title, sig, at}] */
+  /* signs = [{role, name, of, title, sig, at, look, sid}] */
   /* The buyer's side is on the left, everybody else on the right. */
   function sides(signs) { return [signs.filter(function (g) { return g.role === 'buyer'; }), signs.filter(function (g) { return g.role !== 'buyer'; })]; }
   function dated(ms) { return new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/New_York' }); }
   function record(g) { return 'Signed electronically' + (g.email ? ' by ' + g.email : '') + ', ' + stamp(g.at); }
   function shout(b) { var t = b.t.toUpperCase(); return b.k === 'head' && !/[.?!:]$/.test(t) ? t + '.' : t; }
+
+  /* ---------- how a signature looks ----------
+     g.look is '0' to '3' (the name in one of the handwriting styles of vendor/sign-fonts.js) or 'd300x100:12,40 13,44;...' (drawn by hand: lines of
+     points). A signature from before Dec 25, 2026 has no look and prints in italics. */
+  var LOOK = /^(?:[0-3]|d\d{2,4}x\d{2,4}:[\d ,;]{5,3000})$/, FONTS = null;
+  function fonts() { if (!FONTS) { if (root.CSIG) FONTS = root.CSIG; else if (typeof module !== 'undefined' && module.exports && typeof require === 'function') try { FONTS = require('./vendor/sign-fonts.js'); } catch (e) {} } return FONTS; }
+  /* The path of one signature with y going down, as [[letter, x, y, ...]] in absolute points, and the box it fills. null = show it in italics. */
+  function mark(g) {
+    if (!g || !LOOK.test(String(g.look || ''))) return null; var out = [], b = [1e9, 1e9, -1e9, -1e9], see = function (x, y) { b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; };
+    if (g.look[0] === 'd') {
+      g.look.slice(g.look.indexOf(':') + 1).split(';').forEach(function (l) { l.trim().split(' ').forEach(function (p, i) { p = p.split(','); if (p.length !== 2 || p[1] === '') return; see(+p[0], +p[1]); out.push([i ? 'L' : 'M', +p[0], +p[1]]); }); });
+      return out.length < 2 ? null : { pen: 1, p: out, box: b };
+    }
+    var F = fonts(), at = 0, cx = 0, cy = 0, sx = 0, sy = 0, seen = 0; if (!F) return null; F = F[+g.look];
+    String(g.sig || '').replace(/[\u2018\u2019]/g, "'").split('').forEach(function (c) {
+      var q = F[c] || F[c.normalize('NFD').charAt(0)]; if (!q) { if (c !== ' ') seen = -1e9; return; } if (q[1]) seen++; cx = cy = 0;
+      q[1].replace(/([mlqcz])([^mlqcz]*)/g, function (m, k, n) {
+        if (k === 'z') { out.push(['Z']); cx = sx; cy = sy; return; } n = (n.match(/-?\d+/g) || []).map(Number); var o = [k.toUpperCase()];
+        for (var i = 0; i < n.length; i += 2) { var x = cx + n[i], y = cy + n[i + 1]; o.push(at + x, -y); see(at + x, -y); } cx += n[n.length - 2]; cy += n[n.length - 1]; if (k === 'm') { sx = cx; sy = cy; } out.push(o);
+      }); at += q[0]; });
+    return seen > 0 ? { p: out, box: b } : null; // letters the styles do not have (another alphabet): italics
+  }
+  function markSvg(g) {
+    var m = mark(g); if (!m) return ''; var b = m.box, pad = m.pen ? 4 : 2, w = b[2] - b[0] + 2 * pad, h = b[3] - b[1] + 2 * pad;
+    return '<svg class="mk" role="img" aria-label="' + esc(g.sig) + '" viewBox="' + (b[0] - pad) + ' ' + (b[1] - pad) + ' ' + w + ' ' + h + '" preserveAspectRatio="xMinYMid meet"><path d="' + m.p.map(function (c) { return c[0] + c.slice(1).join(' '); }).join('') + '" ' + (m.pen ? 'fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"') + '/></svg>';
+  }
+  /* Draws it into a box on a page, left, as big as fits. */
+  function markPdf(P, g, X, Y, w, h) {
+    var m = mark(g); if (!m) return false; var b = m.box, k = Math.min(w / Math.max(1, b[2] - b[0]), h / Math.max(1, b[3] - b[1]), m.pen ? 1 : .085), ox = X - b[0] * k, oy = Y + (h - (b[3] - b[1]) * k) / 2 - b[1] * k, lx = 0, ly = 0;
+    m.p.forEach(function (c) { var v = c.slice(1).map(function (n, i) { return (i % 2 ? oy : ox) + n * k; });
+      if (c[0] === 'M') P.moveTo(v[0], v[1]); else if (c[0] === 'L') P.lineTo(v[0], v[1]); else if (c[0] === 'C') P.curveTo(v[0], v[1], v[2], v[3], v[4], v[5]); else if (c[0] === 'Q') { P.curveTo(lx + (v[0] - lx) * 2 / 3, ly + (v[1] - ly) * 2 / 3, v[2] + (v[0] - v[2]) * 2 / 3, v[3] + (v[1] - v[3]) * 2 / 3, v[2], v[3]); } else { P.close(); return; } lx = v[v.length - 2]; ly = v[v.length - 1]; });
+    if (m.pen) { P.setLineCap('round').setLineJoin('round').setLineWidth(1.1).setDrawColor(0); P.stroke(); P.setLineCap('butt').setLineJoin('miter'); } else { P.setFillColor(0); P.fill(); } return true;
+  }
+
   function html(doc, text, signs) {
     var D = docOf(doc), see = function (x) { return esc(x).replace(/\u27e6(.*?)\u27e7/g, '<mark>$1</mark>'); };
     return '<div class="cd' + (D.bold ? ' cd-b' : '') + '">' + blocks(text).map(function (b) {
@@ -382,14 +416,15 @@ PLACE, rows,
       if (b.k === 'title') return '<h1>' + see(shout(b)) + '</h1>'; if (b.k === 'head') return '<h2>' + see(shout(b)) + '</h2>'; if (b.k === 'part') return '<h2 class="r">' + see(shout(b)) + '</h2>';
       return b.k === 'check' ? '<p class="k"><i role="img" aria-label="' + (b.on ? 'Ticked' : 'Not ticked') + '">' + (b.on ? 'x' : '') + '</i>' + see(b.t) + '</p>' : '<p>' + see(b.t) + '</p>'; }).join('') +
       '<div class="cd-s">' + sides(signs).map(function (side) { return '<div>' + side.map(function (g) {
-        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b><div class="l">Signature: <span>' + (g.at ? esc(g.sig) : '') + '</span></div>Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at)) : '____________________') + (g.at ? '<br><small>' + esc(record(g)) + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
+        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b>' + (g.at && mark(g) ? '<div class="l m">Signature: <span data-role="' + g.role + '"><small>Signed by:</small>' + markSvg(g) + '<small>' + esc(g.sid || '') + '</small></span></div>' : '<div class="l">Signature: <span data-role="' + g.role + '">' + (g.at ? esc(g.sig) : '') + '</span></div>') + 'Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at)) : '____________________') + (g.at ? '<br><small>' + esc(record(g)) + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
   }
 
   /* ---------- PDF (vendor/jspdf.umd.min.js, loaded the first time it is needed) ---------- */
   var lib = null;
   function load() {
-    if (root.jspdf) return Promise.resolve(root.jspdf);
-    if (!lib) lib = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = function () { ok(root.jspdf); }; s.onerror = function () { lib = null; no(new Error('The PDF part did not load. Check the internet and try again')); }; document.head.appendChild(s); });
+    if (root.jspdf && root.CSIG) return Promise.resolve(root.jspdf);
+    var get = function (f) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'vendor/' + f; s.onload = ok; s.onerror = function () { lib = null; no(new Error('The PDF part did not load. Check the internet and try again')); }; document.head.appendChild(s); }); };
+    if (!lib) lib = Promise.all([get('jspdf.umd.min.js'), get('sign-fonts.js')]).then(function () { return root.jspdf; });
     return lib;
   }
   /* The built-in PDF fonts have no letters outside Western European ones. */
@@ -429,13 +464,18 @@ PLACE, rows,
     /* The signatures. Drawn the same height before and after signing, so the pages do not change. */
     var X2 = M + (W - 2 * M) / 2 + 6, CW = (W - 2 * M) / 2 - 22;
     var fields = function (g, s) { return [['Print Name: ', g.name], ['Title: ', g.title], ['Company: ', g.of]].filter(function (r, n) { return !n || r[1]; }).map(function (r) { return cut(r[0] + (r[1] || ''), 'normal', s, CW); }).reduce(function (a, l) { return a.concat(l); }, []); };
-    var signH = function (g, s) { return s * 1.35 * (fields(g, s).length + 1) + s * 5.2 + 21; };
+    var signH = function (g, s) { return s * 1.35 * (fields(g, s).length + 1) + s * 6.2 + 21; };
     var signers1 = function (x, s) { return Math.max.apply(null, sides(x.signs).map(function (c) { return c.reduce(function (a, g) { return a + signH(g, s); }, 0); })); };
     var sign = function (x, D, s, y0) {
       sides(x.signs).forEach(function (side, n) { var X = n ? X2 : M, y = y0, lh = s * 1.35;
         side.forEach(function (g) {
-          font('bold', s); P.text(plain(D.roles[g.role].toUpperCase()) + ':', X, y + s); var ly = y + s * 4.3; font('normal', s); P.text('Signature:', X, ly - 2); var w = P.getTextWidth('Signature: ') + 2;
-          P.setDrawColor(60).setLineWidth(.6).line(X + w, ly, X + CW, ly); if (g.at) { P.setFont('times', 'italic').setFontSize(17); while (P.getTextWidth(plain(g.sig)) > CW - w - 6 && P.getFontSize() > 7) P.setFontSize(P.getFontSize() - 1); P.text(plain(g.sig), X + w + 4, ly - 4); }
+          font('bold', s); P.text(plain(D.roles[g.role].toUpperCase()) + ':', X, y + s); var ly = y + s * 5.3, top = y + s * 1.9; font('normal', s); P.text('Signature:', X, ly - 2); var w = P.getTextWidth('Signature: ') + 2;
+          x.spots.push({ role: g.role, page: P.getNumberOfPages() - x.from, x: X + w, y: top, w: CW - w, h: ly - top });
+          if (g.at && mark(g)) {
+            var fx = X + w + 1; P.setDrawColor(63, 95, 191).setLineWidth(1).line(fx, top, fx, ly).line(fx, top, fx + 7, top).line(fx, ly, fx + 7, ly); P.setFont(F, 'bold').setFontSize(5.5); P.text('Signed by:', fx + 10, top + 2); if (g.sid) { P.setFont(F, 'normal'); P.text(g.sid, fx + 10, ly + 2); }
+            markPdf(P, g, fx + 9, top + 4, CW - w - 14, ly - top - 9); P.setDrawColor(60).setLineWidth(.6);
+          } else P.setDrawColor(60).setLineWidth(.6).line(X + w, ly, X + CW, ly);
+          if (g.at && !mark(g)) { P.setFont('times', 'italic').setFontSize(17); while (P.getTextWidth(plain(g.sig)) > CW - w - 6 && P.getFontSize() > 7) P.setFontSize(P.getFontSize() - 1); P.text(plain(g.sig), X + w + 4, ly - 4); }
           var yy = ly + lh; fields(g, s).forEach(function (l) { font('normal', s); P.text(l, X, yy); yy += lh; }); P.text('Date:', X, yy); if (g.at) P.text(dated(g.at), X + P.getTextWidth('Date: ') + 1, yy); else P.line(X + w, yy + 1, X + CW, yy + 1);
           if (g.at) { font('normal', 6.5); P.setTextColor(90); P.splitTextToSize(plain(record(g)), CW).slice(0, 2).forEach(function (l, k) { P.text(l, X, yy + 9 + k * 7.5); }); P.setTextColor(0); }
           y += signH(g, s); }); });
@@ -468,7 +508,7 @@ PLACE, rows,
       var pages = [], e = best.N; while (e > 0) { pages.unshift([best.from[e], e]); e = best.from[e]; } best.pages = pages; return best;
     };
     parts.forEach(function (x) {
-      var D = docOf(x.doc), B = plan(x, D); if (!first) P.addPage(); first = false; x.from = P.getNumberOfPages(); x.full = [];
+      var D = docOf(x.doc), B = plan(x, D); if (!first) P.addPage(); first = false; x.from = P.getNumberOfPages(); x.full = []; x.spots = [];
       B.pages.forEach(function (pg, n) {
         if (n) P.addPage(); var last = n === B.pages.length - 1, U = B.U.slice(pg[0], pg[1]), h = last ? B.sg + B.gap : 0, loose = last ? 1 : 0;
         U.forEach(function (u, k) { h += u.h + (k ? u.gap : 0); if (k && !u.tight) loose++; }); var more = loose ? Math.min((C - h) / loose, B.pages.length > 1 ? 16 : 22) : 0, y = TOP;
@@ -480,6 +520,24 @@ PLACE, rows,
     });
     parts.forEach(function (x) { for (var i = x.from; i <= x.to; i++) { P.setPage(i); font('normal', 7); P.setTextColor(60); if (id) P.text('Contract ID: ' + id, 17, 17); P.text(plain(docOf(x.doc).name) + ', page ' + (i - x.from + 1) + ' of ' + (x.to - x.from + 1), W - 17, 17, { align: 'right' }); if (i === x.to && x.hash && x.signs.length && x.signs.every(function (g) { return g.at; })) { font('normal', 6); P.text('Fingerprint of the signed text (SHA-256): ' + x.hash, W / 2, H - 15, { align: 'center' }); } P.setTextColor(0); } });
     return P;
+  }
+
+  /* The same pages as pictures (SVG), for the page somebody signs on. Letters are measured with the PDF's own font, so every line ends in the same place.
+     Returns [{svg}] in order; parts get the same notes as in pdf(), and spots = where each person signs, in points on a 612 x 792 page. */
+  function pages(J, parts, id) {
+    function Rec(o) { this.P = new J.jsPDF(o); this.out = [[]]; this.at = 0; this.f = ['helvetica', 'normal', 10]; this.d = '#000'; this.t = '#000'; this.lw = 1; this.path = ''; }
+    var c = function (a) { var h = function (n) { return ('0' + Math.round(n).toString(16)).slice(-2); }; return '#' + (a.length > 2 ? h(a[0]) + h(a[1]) + h(a[2]) : h(a[0]) + h(a[0]) + h(a[0])); }, r = function (n) { return Math.round(n * 100) / 100; }, R = Rec.prototype;
+    var put = function (k, t) { k.out[k.at].push(t); return k; };
+    R.setFont = function (a, b) { this.f[0] = a; this.f[1] = b; this.P.setFont(a, b); return this; }; R.setFontSize = function (s) { this.f[2] = s; this.P.setFontSize(s); return this; }; R.getFontSize = function () { return this.f[2]; };
+    R.splitTextToSize = function (t, w) { return this.P.splitTextToSize(t, w); }; R.getTextWidth = function (t) { return this.P.getTextWidth(t); };
+    R.setDrawColor = function () { this.d = c(arguments); return this; }; R.setTextColor = function () { this.t = c(arguments); return this; }; R.setFillColor = function () { return this; }; R.setLineWidth = function (w) { this.lw = w; return this; }; R.setLineCap = R.setLineJoin = function () { return this; };
+    R.text = function (t, x, y, o) { t = String(t); if (!t.trim()) return this; var a = o && o.align, w = this.getTextWidth(t), bold = this.f[1] === 'bold'; x = a === 'center' ? x - w / 2 : a === 'right' ? x - w : x;
+      return put(this, '<text x="' + r(x) + '" y="' + r(y) + '" font-size="' + this.f[2] + '"' + (bold ? ' font-weight="700"' : '') + (this.f[0] === 'times' ? ' font-family="Times New Roman,Times,serif" font-style="italic"' : '') + (this.t === '#000000' || this.t === '#000' ? '' : ' fill="' + this.t + '"') + (t.length > 1 ? ' textLength="' + r(w) + '" lengthAdjust="spacingAndGlyphs"' : '') + '>' + esc(t) + '</text>'); };
+    R.line = function (a, b, x, y) { return put(this, '<path d="M' + r(a) + ' ' + r(b) + 'L' + r(x) + ' ' + r(y) + '" stroke="' + this.d + '" stroke-width="' + this.lw + '"/>'); }; R.rect = function (x, y, w, h) { return put(this, '<rect x="' + r(x) + '" y="' + r(y) + '" width="' + r(w) + '" height="' + r(h) + '" fill="none" stroke="' + this.d + '" stroke-width="' + this.lw + '"/>'); };
+    ['moveTo', 'lineTo', 'curveTo'].forEach(function (k, i) { R[k] = function () { this.path += 'MLC'[i] + [].map.call(arguments, r).join(' '); return this; }; }); R.close = function () { this.path += 'Z'; return this; };
+    R.fill = function () { put(this, '<path d="' + this.path + '"/>'); this.path = ''; return this; }; R.stroke = function () { put(this, '<path d="' + this.path + '" fill="none" stroke="#000" stroke-width="' + this.lw + '" stroke-linecap="round" stroke-linejoin="round"/>'); this.path = ''; return this; };
+    R.addPage = function () { this.out.push([]); this.at = this.out.length - 1; return this; }; R.getNumberOfPages = function () { return this.out.length; }; R.setPage = function (n) { this.at = n - 1; return this; };
+    return pdf({ jsPDF: Rec }, parts, id).out.map(function (o) { return '<svg class="pg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 612 792" font-family="Helvetica,Arial,Liberation Sans,sans-serif" text-rendering="geometricPrecision">' + o.join('') + '</svg>'; });
   }
 
   /* ---------- the offers in an offer email ----------
@@ -535,6 +593,6 @@ PLACE, rows,
   }
   function sample() { return csvOut([BULK.map(function (b) { return b[1]; }), ['123 Sample St', 'Dayton', 'OH', '45402', 'Montgomery', '', 'Pat Example', '', 'pat@example.com', '', '65000', '', '', '1950', '', '', '10000']]); }
 
-  var X = { DOCS: DOCS, docOf: docOf, add: add, STD: ['purchase', 'sf', 'st', 'hy', 'ry', 'assignment', 'extension', 'cancel'], WAYS: WAYS, way: way, buyId: buyId, carry: carry, problems: problems, offers: offers, NAMES: NAMES, FLAGS: FLAGS, LAWS: LAWS, NOTICE: NOTICE, noticeText: noticeText, rules: rules, docsFor: docsFor, num: num, usd: usd, day: day, addDays: addDays, holiday: holiday, bizDays: bizDays, deadlines: deadlines, full: full, values: values, fill: fill, badTemplate: badTemplate, blocks: blocks, signers: signers, html: html, stamp: stamp, load: load, pdf: pdf, plain: plain, csv: csv, csvOut: csvOut, bulk: bulk, sample: sample };
+  var X = { DOCS: DOCS, docOf: docOf, add: add, STD: ['purchase', 'sf', 'st', 'hy', 'ry', 'assignment', 'extension', 'cancel'], WAYS: WAYS, way: way, buyId: buyId, carry: carry, problems: problems, offers: offers, NAMES: NAMES, FLAGS: FLAGS, LAWS: LAWS, NOTICE: NOTICE, noticeText: noticeText, rules: rules, docsFor: docsFor, num: num, usd: usd, day: day, addDays: addDays, holiday: holiday, bizDays: bizDays, deadlines: deadlines, full: full, values: values, fill: fill, badTemplate: badTemplate, blocks: blocks, signers: signers, html: html, stamp: stamp, load: load, pdf: pdf, pages: pages, LOOK: LOOK, mark: mark, markSvg: markSvg, setFonts: function (f) { FONTS = f; }, plain: plain, csv: csv, csvOut: csvOut, bulk: bulk, sample: sample };
   if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.CDOCS = X;
 })(typeof window === 'undefined' ? this : window);
