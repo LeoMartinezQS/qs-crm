@@ -134,3 +134,13 @@ The daily scan does not know about homes added by hand, so the sync never marks 
 - **News** about opened and signed contracts and close dates is under the bell, in the Contracts tab.
 
 `node tests/contracts.test.js` checks the wording, dates, sheet import, PDF and the whole backend with Google faked.
+
+---
+
+# Skip tracing: backend part (about 5 minutes, free)
+
+1. Open the CRM backend script and add a file with everything from `apps-script/CRM-backend-skiptrace.gs`.
+2. In `doPost`, add to the list of functions: `stWho: stWho, stGet: stGet, stApply: stApply, stLog: stLog`.
+3. **Deploy > Manage deployments > edit > Version: New version > Deploy**. The link stays the same.
+
+It adds two tabs when first used: **Owner Records** and **Skip Trace Changes**. The program itself is described in `skiptrace/README.md`.
