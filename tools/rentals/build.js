@@ -3,12 +3,13 @@
      units  = how many units each multi-family lead has (read from its listing text), so the rent counts every unit
      leads  = the leads worth testing in the page (6% or more here), each with its HOA (h), a lease the listing
               states when that is lower than the area rent (l), and the cash on cash worked out here (c, in percent), the highest offer that makes 8% (o), and the monthly tax when the bot read a real bill (t)
+     near   = the Texas email homes closest to 8%: the highest offer that makes it, when that is 60% of asking or more (the page's "Closest for DSCR" box)
      at     = when the lists last changed; the page syncs by itself when that is after its last sync
    The page works the figure out again with the taxes it has looked up at the county, so the box always matches the calculator.
    The math is the page's own: its functions are cut out of index.html and run here.
    Run: node tools/rentals/build.js ../foreclosure-listing-bot/output/latest.csv */
 var fs = require('fs'), vm = require('vm'), path = require('path'), Q = path.join(__dirname, '..', '..') + path.sep;
-var KEEP = 6, OFFER = .8; /* also kept: homes that make 8% at an offer of 80% of asking or more (the page shows those within 15%) */
+var KEEP = 6, OFFER = .8, NEAR = .6; /* also kept: homes that make 8% at an offer of 80% of asking or more (the page shows those within 15%) */
 /* KEEP is in percent, under the lowest box (8), because a county tax looked up in the page can move a home either way */
 
 function page() {
@@ -33,7 +34,7 @@ function parse(t) {
 
 /* rows = the bot's report (its column names). Returns what goes in rental-leads.json. */
 function build(rows, day) {
-  var c = page(), units = {}, leads = {};
+  var c = page(), units = {}, leads = {}, near = {};
   rows.forEach(function (x) {
     if ((x.listing_status || 'Active') !== 'Active') return;
     var L = { 'Lead ID': x.property_id, Tier: x.tier, 'List Price': x.list_price, Address: x.address, City: x.city, State: x.state, ZIP: x.zip, County: x.county, Beds: x.beds, Baths: x.baths, SqFt: x.sqft, Type: x.type,
@@ -48,6 +49,7 @@ function build(rows, day) {
     var coc = c.cCashAt(v, v.asking).coc * 100, lo = 0, hi = v.asking;
     for (var k = 0; k < 40 && coc < 8; k++) { var mid = (lo + hi) / 2; if (c.cCashAt(v, mid).coc >= .08) lo = mid; else hi = mid; }
     var offer = coc >= 8 ? v.asking : Math.floor(lo / 500) * 500; /* the highest offer that still makes 8% */
+    if (x.tier === 'T' && offer >= NEAR * v.asking) near[x.property_id] = offer;
     if (!(coc >= KEEP) && !(offer >= OFFER * v.asking)) return;
     var e = { h: Math.round(v.hoa), c: Math.round(coc * 10) / 10, o: offer }, note = {};
     try { note = JSON.parse(x.math_note || '{}'); } catch (err) {}
@@ -55,13 +57,13 @@ function build(rows, day) {
     if (ro && ro.from === 'lease') e.l = ro.use;
     leads[x.property_id] = e;
   });
-  return { updated: day || new Date().toISOString().slice(0, 10), units: units, leads: leads };
+  return { updated: day || new Date().toISOString().slice(0, 10), units: units, leads: leads, near: near };
 }
 
 module.exports = { build: build, parse: parse };
 if (require.main === module) {
   var src = process.argv[2]; if (!src) { console.error('usage: node tools/rentals/build.js path/to/latest.csv'); process.exit(1); }
-  var out = build(parse(fs.readFileSync(src, 'utf8'))), was = null, same = function (a, b) { return JSON.stringify([a.units, a.leads]) === JSON.stringify([b.units, b.leads]); };
+  var out = build(parse(fs.readFileSync(src, 'utf8'))), was = null, same = function (a, b) { return JSON.stringify([a.units, a.leads, a.near]) === JSON.stringify([b.units, b.leads, b.near]); };
   try { was = JSON.parse(fs.readFileSync(Q + 'rental-leads.json', 'utf8')); } catch (e) {}
   if (was && same(was, out)) console.log('rental-leads.json: nothing changed, file kept');
   else { out.at = new Date().toISOString(); fs.writeFileSync(Q + 'rental-leads.json', JSON.stringify(out) + '\n'); } /* `at` makes the page pull the feed in by itself */
