@@ -2245,30 +2245,29 @@
   },
   "co-sos company by name": {
    "tried": 8,
-   "found_again": 7
+   "found_again": 8
   },
   "ct-sots company by name": {
    "tried": 8,
    "found_again": 7
   },
-  "or-sos": {
-   "tried": 0,
-   "found_again": 0,
-   "note": "columns are missing: address_"
+  "or-sos company by name": {
+   "tried": 8,
+   "found_again": 6
   },
   "tx-comptroller company by name": {
    "tried": 8,
    "found_again": 6
   },
   "tx-tdlr contact by person": {
-   "tried": 0,
-   "found_again": 0,
-   "note": "phone written as [''], found by number 0 of 0, names with comma 12 of 12"
+   "tried": 6,
+   "found_again": 4,
+   "note": "text, phone written as ['9999999999'], found by number 6 of 6, names with comma 1 of 12"
   },
   "tx-tdlr contact by business": {
-   "tried": 0,
-   "found_again": 0,
-   "note": "phone written as [''], found by number 0 of 0, names with comma 11 of 12"
+   "tried": 6,
+   "found_again": 4,
+   "note": "text, phone written as ['9999999999'], found by number 6 of 6, names with comma 1 of 12"
   },
   "wa-lni": {
    "tried": 0,
