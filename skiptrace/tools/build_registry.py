@@ -34,10 +34,30 @@ def main(names):
     for f in sorted(glob.glob(str(HERE / "found" / "found-*.json"))):
         for r in json.load(open(f)):
             found[r["fips"]] = r
+    hand, latest = {}, {}
+    for f in sorted(glob.glob(str(HERE / "found" / "hand*.json")), key=lambda f: ("-" in Path(f).stem, f)):        # layers looked up by hand (county_layers.py): the newest answer counts, an error never replaces a result
+        for r in json.load(open(f)):
+            k = (r["fips"], r["url"])
+            if r.get("verdict") or k not in latest:
+                latest[k] = r
+    for (fips, _), r in latest.items():
+        if r.get("verdict") in ("tested", "partial"):
+            hand.setdefault(fips, []).append({**r, "official": True, "by": r["publisher"]})
+    for fips, ss in hand.items():
+        r = found.setdefault(fips, {"fips": fips, "sources": []})
+        r["sources"] = ss + [s for s in r["sources"] if s["url"] not in {x["url"] for x in ss}]
+        r["checked"] = max(r.get("checked", ""), *(s["checked"] for s in ss))
+    for c in csv.DictReader(open(names, encoding="utf-8"), delimiter="|"):
+        r = found.get(c["STATEFP"] + c["COUNTYFP"])
+        if r:
+            r.setdefault("state", c["STATE"])
+            r.setdefault("county", c["COUNTYNAME"])
     layers, uses = {}, Counter(s["url"] for r in found.values() for s in r["sources"])
 
     def who(s):
         """(name of the publisher, is it a government office)"""
+        if s.get("by"):
+            return s["by"], True
         m = re.match(r"https://(?:services\d*|utility|tiles)\.arcgis\.com/([A-Za-z0-9]{10,})/", s["url"])
         if m:
             o = orgs.get(m.group(1), {})
@@ -47,15 +67,16 @@ def main(names):
         return h, bool(HOST.search(h)) and not re.search(r"\.com$", h) or bool(s.get("statewide") and s.get("official"))
 
     def layer(r, s):
-        k = "p-" + hashlib.sha1(s["url"].encode()).hexdigest()[:10]
+        own = s.get("where") if not s.get("near") else ""          # asked by map place, the whole list is one source; otherwise each county asks its own part
+        k = "p-" + hashlib.sha1((s["url"] + (own or "")).encode()).hexdigest()[:10]
         if k not in layers:
             by, gov = who(s)
-            many = uses[s["url"]] > 1
+            many = uses[s["url"]] > 1 and not own
             place = r["county"] + ", " + r["state"] if not many else r["state"]
             kind, words = license_of(s.get("license_text") or "") if s["license"] != "restricted" else ("restricted", s["license_text"])
             layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
                          "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "edited": s["edited"] or "",
-                         "statewide": bool(s["statewide"]) or uses[s["url"]] >= 20, "last_first": s["last_first"], "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
+                         "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near"), "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text",)}
         return layers[k]
 
@@ -94,7 +115,7 @@ def main(names):
             if not a.get("government"):
                 out["note"] = ("The publisher of this layer gives no name" if a["publisher"].startswith("ArcGIS user") else f"This layer was put online by {a['publisher']}, not by a government office") + ". Compare it with the assessor's page."
             elif s["verdict"] == "partial":
-                out["note"] = f"The layer holds about {out['share']}% of the homes in the county, or its owner names are not complete."
+                out["note"] = s.get("note") or "How many homes this list holds could not be counted." if s.get("note") or pr.get("uncounted") else f"The layer holds about {out['share']}% of the homes in the county, or its owner names are not complete."
         else:
             bad = [s for s in r["sources"] if s["license"] == "restricted"]
             if bad:

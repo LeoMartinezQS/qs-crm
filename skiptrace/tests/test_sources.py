@@ -128,3 +128,34 @@ def test_shipped_results(tmp_path, db_url):
         t = x.calibration("phone")
         x.eng.dispose()
     assert n[0] == 3 and n[1] >= 10 and t["ranges"] and x.calibration("email") is None
+
+
+def parcels(spec, fn):
+    return Parcels({"key": "p", "name": "Sample parcels", "url": "https://gis.test/0", "state": "NC", **spec}, client(fn))
+
+
+def test_city_state_zip_in_one_column():
+    p = parcels({"cols": {"owner": "O", "apn": "P", "site": "S1", "site_city": "S3", "mail": "M1", "mail_city": "M3"}}, lambda r: httpx.Response(200, json={"features": [{"attributes": {"O": "EXAMPLE JOHN", "P": "1", "S1": "101 MAPLE ST", "S3": "SAMPLETON, NC 27999", "M1": "7 OAK AVE", "M3": "TESTVILLE NC 27998"}}]}))
+    d = p.parcel(Ask(HOME))[0][0].data
+    assert (d["site"].line(), d["mail"].line()) == ("101 MAPLE ST, SAMPLETON, NC 27999", "7 OAK AVE, TESTVILLE, NC 27998")
+
+
+def test_mailing_address_in_loose_lines():
+    row = {"O": "EXAMPLE JOHN", "N": 101, "D": "N", "S": "MAPLE", "T": "ST", "Z": 27999, "A1": "C/O SAMPLE TRUSTEE", "A2": "7 OAK AVE", "A3": "TESTVILLE NC 27998-1111", "A4": None}
+    p = parcels({"cols": {"owner": "O", "num": "N", "dir": "D", "street": "S", "type": "T", "site_zip": "Z"}, "mail_lines": ["A1", "A2", "A3", "A4"], "num_is_text": False}, lambda r: httpx.Response(200, json={"features": [{"attributes": row}]}))
+    d = p.parcel(Ask(make_addr("101 N Maple St", "Sampleton", "NC", "27999")))[0][0].data
+    assert d["site"].line().startswith("101 N MAPLE ST") and d["mail"].line() == "7 OAK AVE, TESTVILLE, NC 27998"
+
+
+def test_whole_state_list_is_asked_by_place_but_matched_by_address():
+    asked = []
+
+    def web(r):
+        asked.append(dict(r.url.params))
+        return httpx.Response(200, json={"features": [{"attributes": {"O": o, "P": n, "S": s, "Z": 27999}} for o, n, s in (("EXAMPLE JOHN", "1", "101 MAPLE ST"), ("NEIGHBOR ANN", "2", "103 MAPLE ST"), ("OTHER SAM", "3", "101 OAK ST"))]})
+    p = parcels({"cols": {"owner": "O", "apn": "P", "site": "S", "site_zip": "Z"}, "near": True}, web)
+    assert p.parcel(Ask(HOME))[0] == [] and not asked                       # no map point, no question
+    f, _ = p.parcel(Ask(HOME, lat=35.1, lon=-78.2))
+    assert [x.data["apn"] for x in f] == ["1"] and asked[0]["geometryType"] == "esriGeometryEnvelope" and asked[0]["where"] == "1=1"
+    away = make_addr("999 Maple St", "Sampleton", "NC", "27999")
+    assert p.parcel(Ask(away, lat=35.1, lon=-78.2))[0] == []                # near the point is never enough

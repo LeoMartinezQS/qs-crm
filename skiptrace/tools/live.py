@@ -29,7 +29,7 @@ def main(want: int, out: Path | None):
     e = Engine(Config(tempfile.mkdtemp()))
     tested = [c for c in json.loads((HERE / "data/counties.json").read_text()) if c["status"] == "tested"]
     rnd.shuffle(tested)
-    per = max(2, -(-want * 13 // 10 // len(tested)))
+    per = max(2, -(-want * 15 // 10 // len(tested)))
 
     def take(c):
         try:
@@ -40,8 +40,8 @@ def main(want: int, out: Path | None):
                     good = []
                     for r in rows:
                         d = layer.record(r)
-                        if d["owners"] and d["site"].number and (d["site"].zip or d["site"].city) and d["site"].street:
-                            good.append((c, d["site"], d["owners"]))
+                        if d["owners"] and d["site"].number and d["site"].name and (d["site"].zip or d["site"].city or not layer.s.get("near")):
+                            good.append(({**c, "name": ""} if layer.s.get("near") else c, d["site"], d["owners"]))
                     if good:
                         return rnd.sample(good, min(per, len(good)))
         except Exception as x:

@@ -333,7 +333,8 @@
     ],
     "ref": "contractorlicensenumber",
     "title": "business phone",
-    "name_order": "last"
+    "name_order": "last",
+    "number": true
    },
    {
     "by": "business",
@@ -348,7 +349,8 @@
     ],
     "ref": "contractorlicensenumber",
     "title": "business phone",
-    "name_order": "last"
+    "name_order": "last",
+    "number": true
    }
   ]
  },

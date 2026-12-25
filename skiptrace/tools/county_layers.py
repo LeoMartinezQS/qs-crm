@@ -38,7 +38,7 @@ def _one(c, x, k, homes):
         if gone or "owner" not in cols:
             return out | {"error": "columns missing: " + ", ".join(gone or ["owner"]), "columns": list(kinds)}
         kind, words = arcgis.license_of(re.sub(r"\s+", " ", (j.get("copyrightText") or "") + " " + (j.get("description") or "")))
-        out |= {"layer": j.get("name", ""), "cols": cols, "mail_lines": x.get("mail_lines"), "where": x.get("where"), "near": x.get("near"), "num_is_text": x.get("num_is_text", kinds.get(cols.get("num")) == "esriFieldTypeString"), "apn_is_number": bool(cols.get("apn")) and kinds[cols["apn"]] != "esriFieldTypeString",
+        out |= {"layer": j.get("name", ""), "cols": cols, "note": x.get("note"), "mail_lines": x.get("mail_lines"), "where": x.get("where"), "near": x.get("near"), "num_is_text": x.get("num_is_text", kinds.get(cols.get("num")) == "esriFieldTypeString"), "apn_is_number": bool(cols.get("apn")) and kinds[cols["apn"]] != "esriFieldTypeString",
                 "edited": arcgis.day((j.get("editingInfo") or {}).get("dataLastEditDate")), "license": kind, "license_text": words[:400], "last_first": x.get("last_first")}
         ring = {"geometry": json.dumps({"rings": k["rings"], "spatialReference": {"wkid": 4326}}), "geometryType": "esriGeometryPolygon", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"} if x.get("ring") else None
         map_ = others.Census(c)
