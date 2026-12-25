@@ -314,7 +314,7 @@ tbody tr:hover{background:#F7F9FD}
 .st{font-weight:500;background:#F1F3F6;color:#475066}
 .st-New{background:#EEF1FA;color:#3F5FBF}.st-Contacted{background:#FBF1EA;color:#A2582E}.st-Follow{background:#FBF5E6;color:#946A1C}
 .st-Offer{background:#EAF5EF;color:#2F7A55}.st-Negotiating{background:#EFEFFA;color:#4B4FA6}.st-Under{background:#E2F2E9;color:#256746}.st-Closed{background:#2F8F63;color:#fff}.st-Dead{background:#F8ECEA;color:#9C4636}
-.lt{font-weight:600}.lt-A{background:#3F5FBF}.lt-B{background:#EEF1FA;color:#3F5FBF}.lt-YC,.lt-E{background:#FBF3E2;color:#8A5B12}.lt-F{background:#EAF5EF;color:#2F7A55}.lt-W{background:#F2EEFA;color:#6A4FA8}.lt-R{background:#FBEDEB;color:#A8342A}.lt-S,.lt-T,.lt-Y{background:#E6F4F1;color:#1F6F63}.lt-M{background:#EEF1FA;color:#3F5FBF}
+.lt{font-weight:600}.lt-A{background:#3F5FBF}.lt-B{background:#EEF1FA;color:#3F5FBF}.lt-YC,.lt-E{background:#FBF3E2;color:#8A5B12}.lt-F{background:#EAF5EF;color:#2F7A55}.lt-W{background:#F2EEFA;color:#6A4FA8}.lt-R{background:#FBEDEB;color:#A8342A}.lt-S,.lt-T,.lt-C,.lt-Y{background:#E6F4F1;color:#1F6F63}.lt-M{background:#EEF1FA;color:#3F5FBF}
 .sc{font-weight:600}.sc-hi{background:#E4F3EA;color:#2B6F4C}.sc-md{background:#FBF3E2;color:#8A5B12}.sc-lo{background:#F1F3F6;color:#6B7385}
 .tag.new{background:#F9ECE8;color:#B04E37}
 .down{color:#2F8F63}.up{color:#B9503E}.due{color:#B9503E}
@@ -457,7 +457,7 @@ main .sc{min-width:38px;text-align:center}
 main .lt-A,main .lt-B,.drawer .lt-A,.drawer .lt-B,main .tag.bad,.ost.ost-failed,.ost.ost-missed{background:var(--tr);color:var(--tr-i)}
 main .lt-E,.drawer .lt-E,main .sc-md,main .st-Follow,.drawer .st-Follow{background:var(--ta);color:var(--ta-i)}
 main .sc-hi,main .tag.good,.drawer .tag.good,main .st-Under,main .st-Closed,.drawer .st-Under,.drawer .st-Closed,.ost.ost-sent{background:var(--tg);color:var(--tg-i)}
-main .lt-R,.drawer .lt-R,main .lt-M,.drawer .lt-M,main .lt-S,.drawer .lt-S,main .lt-T,.drawer .lt-T,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled,main .st-Checked,.drawer .st-Checked{background:var(--tb);color:var(--tb-i)}
+main .lt-R,.drawer .lt-R,main .lt-M,.drawer .lt-M,main .lt-S,.drawer .lt-S,main .lt-C,.drawer .lt-C,main .lt-T,.drawer .lt-T,main .lt-Y,main .lt-YC,.drawer .lt-Y,.drawer .lt-YC,main .tag.new,.drawer .tag.new,main .st-Contacted,.drawer .st-Contacted,.ost.ost-scheduled,main .st-Checked,.drawer .st-Checked{background:var(--tb);color:var(--tb-i)}
 main .lt-W,.drawer .lt-W,main .st-Offer,main .st-Negotiating,.drawer .st-Offer,.drawer .st-Negotiating{background:var(--tp);color:var(--tp-i)}
 main .lt-F,.drawer .lt-F{background:var(--tt);color:var(--tt-i)}
 main .st-Calculated,.drawer .st-Calculated{background:var(--tt);color:var(--tt-i)}
@@ -639,7 +639,7 @@ function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Descriptio
 function numv(v){var n=parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n}
 S.f=(function(){try{var x=JSON.parse(localStorage.getItem('qs_filters')||'null');if(x)return Object.assign({},FDEF,x)}catch(e){}return Object.assign({},FDEF)})();
 function saveF(){try{localStorage.setItem('qs_filters',JSON.stringify(S.f))}catch(e){}}
-var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut',R:"Rob's buy box",Y:"Royall's buy box",YC:"Royall's buy box (close)",S:'Seller finance / creative',T:'Texas email listing',M:'Added by you'};
+var TIERS={A:'Pre-foreclosure',B:'Short sale',E:'Expired',F:'FSBO',W:'Wholesale price cut',R:"Rob's buy box",Y:"Royall's buy box",YC:"Royall's buy box (close)",S:'Seller finance / creative',T:'Texas email listing',C:'Rental (cash on cash)',M:'Added by you'};
 /* Rob (The Winner Realty) buy box, Leo Dec 17 2026: SFR/duplex, 3+ bd, list <= ~$109K,
    top cash offer $65,450 (77% of list at $85K and under), focus zips + listed cities, Cleveland focus zips only. */
 var ROB={focus:{'40210':1,'40211':1,'40212':1,'45402':1,'45406':1,'45417':1,'44306':1,'44307':1,'35205':1,'35206':1,'35211':1,'35214':1,'35217':1,'35224':1,'44102':1,'44106':1,'44109':1,'44128':1,'44035':1,'44055':1},
@@ -680,8 +680,13 @@ try{fetch('rental-leads.json?d='+new Date().toISOString().slice(0,10)).then(func
   if(typeof RYC!=='undefined')RYC=new WeakMap();if(typeof S!=='undefined'&&S.view==='leads'&&$('#fcoc'))render()}).catch(function(){})}catch(e){}
 /* Leo, Dec 25 2026: nothing under $75,000 in these boxes */
 var COC_MIN_PRICE=75000;
-function cocAsk(l){var e=RL.leads[l['Lead ID']];if(!e||!(+l['List Price']>=COC_MIN_PRICE)||priceOff(l)||(l['Listing Status']||'Active')!=='Active')return null;
-  var v=calcDefaults(l);v.repairs=+e.r||0;v.hoa=+e.h||0;if(e.l&&e.l<v.rent)v.rent=+e.l;if(!(v.asking>0)||!(v.rent>0))return null;return cCashAt(v,v.asking).coc*100}
+function cocV(l){var e=RL.leads[l['Lead ID']];if(!e||!(+l['List Price']>=COC_MIN_PRICE)||priceOff(l)||(l['Listing Status']||'Active')!=='Active')return null;
+  var v=calcDefaults(l);v.repairs=0;/* Leo, Dec 25 2026: repairs are $0 here, only livable, good or turnkey homes are listed */v.hoa=+e.h||0;if(e.t!=null)v.tax=+e.t;if(e.l&&e.l<v.rent)v.rent=+e.l;return v.asking>0&&v.rent>0?v:null}
+function cocAsk(l){var v=cocV(l);return v?cCashAt(v,v.asking).coc*100:null}
+/* The highest offer that still makes 8%, to the $500 below. Leo, Dec 25 2026: also count the rentals that make 8% at an offer up to 15% under asking. */
+var COC_OFFER_CUT=.15;
+function cocOffer(l){var v=cocV(l);if(!v)return null;var lo=0,hi=v.asking;if(cCashAt(v,hi).coc>=.08)return hi;for(var k=0;k<40;k++){var m=(lo+hi)/2;if(cCashAt(v,m).coc>=.08)lo=m;else hi=m}return Math.floor(lo/500)*500}
+function fitsOffer(l){if(fitsCoc(l,8))return false;var o=cocOffer(l);return o!=null&&o>=(1-COC_OFFER_CUT)*(+l['List Price'])}
 function fitsCoc(l,min){var c=cocAsk(l);return c!=null&&c>=min-1e-9}
 function robFocus(l){return !!ROB.focus[String(l.ZIP||'').slice(0,5)]}
 function fitsRob(l){if(l.Tier==='R')return true;
@@ -913,7 +918,7 @@ function renderDash(el){
   var open2=S.leads.filter(function(l){return ['Closed','Dead'].indexOf(l.Status)<0&&(l['Listing Status']||'Active')!=='Off Market'});
   var minis=Object.keys(RANKCOL).map(function(r){var top=open2.slice().sort(function(a,b){return scoreOf(b,r)-scoreOf(a,r)}).slice(0,6);
     return '<div class="mini"><h4>'+esc(RANKS[r])+' <a href="#" data-rank="'+r+'">See all</a></h4>'+top.map(function(l){return '<div class="r" data-id="'+esc(l['Lead ID'])+'"><span>'+esc(l.Address)+', '+esc(l.State)+'</span>'+scPill(scoreOf(l,r))+'</div>'}).join('')+'</div>'}).join('');
-  var types=(S.showSS?['A','B','E','F','W','R','Y','YC','S','T','M']:['A','E','F','W','R','Y','YC','S','T','M']),maxY=Math.max.apply(null,types.map(function(t){return tc[t]||0}).concat([1]));
+  var types=(S.showSS?['A','B','E','F','W','R','Y','YC','S','T','C','M']:['A','E','F','W','R','Y','YC','S','T','C','M']),maxY=Math.max.apply(null,types.map(function(t){return tc[t]||0}).concat([1]));
   function bar(attr,label,n,max){return '<div class="b" '+attr+'><div class="lbl">'+esc(label)+'</div><div class="trk"><div class="fill" style="width:'+(n/max*100)+'%"></div></div><div class="n">'+n.toLocaleString()+'</div></div>'}
   var W=waiting(),q=W.reply.concat(W.due,W.nodate,W.started),qn=S.qAll?q.length:6;
   var nb=W.reply.filter(function(l){return bounced(replyOf(l).from)}).length;
@@ -976,7 +981,7 @@ function filtered(){
     if(f.rob&&!fitsRob(l))return false;
     if(f.sf&&!fitsSF(l))return false;
     if(f.tx&&!fitsTX(l))return false;
-    if(f.coc&&!fitsCoc(l,+f.coc))return false;
+    if(f.coc&&!(f.coc==='o'?fitsCoc(l,8)||fitsOffer(l):fitsCoc(l,+f.coc)))return false;
     if(f.royall){var ry=fitsRoyall(l);if(!ry||(f.royall==='fit'&&ry!=='fit'))return false}
     if(f.newOnly&&l['First Seen']!==S.today)return false;
     if(f.minScore!==''&&scoreOf(l)<+f.minScore)return false;
@@ -997,7 +1002,7 @@ function table(rows,compact){
      return '<tr data-id="'+esc(l['Lead ID'])+'">'+
       '<td class="c-prop"><div class="addr">'+esc(l.Address)+(l['First Seen']===S.today?'<span class="tag new">New</span>':'')+(ls&&ls!=='Active'?'<span class="tag off">'+esc(ls)+'</span>':'')+'</div><div class="city">'+esc(l.City)+', '+esc(l.State)+' '+esc(l.ZIP)+'</div></td>'+
       '<td class="c-home">'+home+'<div class="city">'+esc(String(l.Type||'').replace(/_/g,' '))+'</div></td>'+
-      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(l.Tier!=='S'&&fitsSF(l)?'<div class="city">Seller offers terms</div>':'')+(fitsCoc(l,8)?'<div class="city" title="Cash on cash at the asking price, DSCR cash tab">'+cocAsk(l).toFixed(1)+'% cash on cash</div>':'')+(priceOff(l)?'<div class="city due"><span class="tag bad" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span></div>':'')+'</td>'+
+      '<td class="c-type">'+ltBadge(l.Tier)+(S.f.royall&&!ryTier(l)?'<div class="city">'+esc(ryLabel(l))+'</div>':'')+(l.FSBO==='Yes'&&l.Tier!=='F'?'<div class="city">FSBO</div>':'')+(l.Tier!=='S'&&fitsSF(l)?'<div class="city">Seller offers terms</div>':'')+(fitsCoc(l,8)?'<div class="city" title="Cash on cash at the asking price, DSCR cash tab">'+cocAsk(l).toFixed(1)+'% cash on cash</div>':fitsOffer(l)?'<div class="city" title="Not at the asking price: this is the highest offer that still makes 8% cash on cash, DSCR cash tab">8% at a '+money(cocOffer(l))+' offer</div>':'')+(priceOff(l)?'<div class="city due"><span class="tag bad" title="List price is under 40% of the value estimate: often an auction opening bid or a typo">Check price</span></div>':'')+'</td>'+
       '<td class="num c-price"><b>'+money(l['List Price'])+'</b>'+(pc?'<div class="city '+(pc<0?'down':'up')+'">'+(pc<0?'-':'+')+money(Math.abs(pc))+'</div>':'')+'</td>'+
       '<td class="num c-val">'+money(l['Value Est'])+(disc!==null?'<div class="city">'+(disc>=20&&!priceOff(l)?'<span class="tag good" title="List price against the value estimate">'+disc+'% under</span>':disc>=0?disc+'% under':Math.abs(disc)+'% over')+'</div>':'')+'</td>'+
       '<td class="num c-days">'+esc(l['Days on Market'])+'</td>'+
@@ -1016,7 +1021,7 @@ function activeFilters(f){var o=[],m=function(x){return '$'+(+x).toLocaleString(
   function range(name,a,b,fmt){fmt=fmt||String;if(f[a]===''&&f[b]==='')return;one(name+' '+(f[a]!==''&&f[b]!==''?fmt(f[a])+' to '+fmt(f[b]):f[a]!==''?fmt(f[a])+' or more':'up to '+fmt(f[b])),[a,b])}
   if(f.q)one('Search: '+f.q,['q']);if(f.state)one(f.state,['state']);if(f.tier)one(TIERS[f.tier],['tier']);
   if(f.ls&&f.ls!=='Active')one(f.ls==='Off Market'?'Went off market':f.ls,['ls']);range('Price','priceMin','priceMax',m);
-  if(f.rob)one("Rob's buy box",['rob']);if(f.royall)one("Royall's buy box"+(f.royall==='all'?', plus close':''),['royall']);if(f.sf)one('Seller finance / creative',['sf']);if(f.tx)one('Texas emails',['tx']);if(f.coc)one('Cash on cash '+f.coc+'%+ at asking',['coc']);if(f.newOnly)one('New today',['newOnly']);
+  if(f.rob)one("Rob's buy box",['rob']);if(f.royall)one("Royall's buy box"+(f.royall==='all'?', plus close':''),['royall']);if(f.sf)one('Seller finance / creative',['sf']);if(f.tx)one('Texas emails',['tx']);if(f.coc)one(f.coc==='o'?'Cash on cash 8%+ at asking or at an offer up to 15% under':'Cash on cash '+f.coc+'%+ at asking',['coc']);if(f.newOnly)one('New today',['newOnly']);
   (f.ptypes||[]).forEach(function(k){o.push([PT[k]||k,['ptypes'],k])});if(f.ptype)one(String(f.ptype).replace(/_/g,' '),['ptype']);
   if(f.bedsMin!=='')one(f.bedsMin+'+ beds',['bedsMin']);if(f.bathsMin!=='')one(f.bathsMin+'+ baths',['bathsMin']);range('Sq ft','sqftMin','sqftMax',function(x){return (+x).toLocaleString()});range('Built','yearMin','yearMax');if(f.noHoa)one('No HOA',['noHoa']);
   if(f.zip)one('ZIP '+f.zip,['zip']);range('Days listed','domMin','domMax');if(f.cutOnly)one('Price cut',['cutOnly']);if(f.cutMin!=='')one('Cut of '+m(f.cutMin)+' or more',['cutMin']);
@@ -1033,7 +1038,7 @@ function renderLeads(el){
   el.innerHTML='<div class="lhead"><h2><span id="fcount"></span></h2><button class="btn sm" id="fcsv">Export CSV</button></div>'+
    '<div class="fbar"><input class="q" id="fq" data-f="q" placeholder="Search address, city, county or agent" value="'+esc(f.q)+'">'+
      sel('fst','All states',uniq('State'),f.state)+
-     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R','Y','YC','S','T','M']:['A','E','F','W','R','Y','YC','S','T','M'],f.tier,TIERS)+
+     sel('ft','All lead types',S.showSS?['A','B','E','F','W','R','Y','YC','S','T','C','M']:['A','E','F','W','R','Y','YC','S','T','C','M'],f.tier,TIERS)+
      sel('fl','Any listing status',['Active','Expired','Off Market'],f.ls,{'Active':'Active listings','Expired':'Expired listings','Off Market':'Went off market'})+
      '<span class="rng">'+inp('fp1','priceMin','Min price')+inp('fp2','priceMax','Max price')+'</span>'+
      '<button class="btn" id="fmore" aria-expanded="false" aria-controls="fpanel"></button></div>'+
@@ -1043,8 +1048,8 @@ function renderLeads(el){
      '<span id="fryw">'+chk('fryc',f.royall==='all','Include close, one miss ('+cnt(function(l){return fitsRoyall(l)==='close'})+')','Also show homes that miss exactly one rule')+'</span>'+
      chk('fsf',f.sf,'Seller finance / creative ('+cnt(function(l){return fitsSF(l)&&(l['Listing Status']||'Active')==='Active'})+')',"The seller's own listing offers seller financing, a land contract, a lease option, an assumable loan or other terms. Listings that say no seller financing are left out. The lead's first lines quote what the seller offers.")+
      chk('ftx',f.tx,'Texas emails ('+cnt(function(l){return fitsTX(l)&&(l['Listing Status']||'Active')==='Active'})+')',"Homes from the Texas listing emails, mostly Fort Worth price cuts. Pulled in every day. Only the ones still for sale are kept. The emails do not name the agent, so open the Zillow link on the lead for that.")+
-     chk('fcoc',f.coc,'Cash on cash 10%+ ('+cnt(function(l){return fitsCoc(l,10)})+')',"Rentals asking $75,000 or more that pay 10% or more on your cash at the asking price: DSCR cash tab, safe rent, every unit of a multi-family counted, 20% down, $10,000 fee, repairs included. Open the lead to check the units and the rent before you offer.")+
-     '<span id="fcocw">'+chk('fcoc8',f.coc==='8','Include 8% to 10% ('+cnt(function(l){return fitsCoc(l,8)&&!fitsCoc(l,10)})+')','Also show rentals that pay 8% to 10% at the asking price')+'</span>'+
+     chk('fcoc',f.coc,'Cash on cash 10%+ ('+cnt(function(l){return fitsCoc(l,10)})+')',"Rentals asking $75,000 or more that pay 10% or more on your cash at the asking price: DSCR cash tab, safe rent, every unit of a multi-family counted, 20% down, $10,000 fee. Repairs count as $0, and listings that say the home needs real work are left out. Open the lead to check the units and the rent before you offer.")+
+     '<span id="fcocw">'+chk('fcoc8',f.coc==='8'||f.coc==='o','Include 8% to 10% ('+cnt(function(l){return fitsCoc(l,8)&&!fitsCoc(l,10)})+')','Also show rentals that pay 8% to 10% at the asking price')+chk('fcoco',f.coc==='o','Include 8% at an offer up to 15% under asking ('+cnt(fitsOffer)+')','Also show rentals that do not make 8% at the asking price but do at an offer no more than 15% below it. The row shows that offer.')+'</span>'+
      chk('fn',f.newOnly,'New today')+
      '<label class="rank">Rank by '+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+'</label></div>'+
    '<div class="fon" id="fon"></div>'+
@@ -1078,8 +1083,9 @@ function renderLeads(el){
   $('#frob').onchange=function(e){S.f.rob=e.target.checked;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
   $('#fsf').onchange=function(e){S.f.sf=e.target.checked;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
   $('#ftx').onchange=function(e){S.f.tx=e.target.checked;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
-  $('#fcoc').onchange=function(e){S.f.coc=e.target.checked?'10':'';$('#fcoc8').checked=false;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
-  $('#fcoc8').onchange=function(e){S.f.coc=e.target.checked?'8':'10';apply()};
+  $('#fcoc').onchange=function(e){S.f.coc=e.target.checked?'10':'';$('#fcoc8').checked=false;$('#fcoco').checked=false;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
+  $('#fcoc8').onchange=function(e){S.f.coc=e.target.checked?'8':'10';$('#fcoco').checked=false;apply()};
+  $('#fcoco').onchange=function(e){S.f.coc=e.target.checked?'o':'8';$('#fcoc8').checked=true;apply()};
   $('#fry').onchange=function(e){S.f.royall=e.target.checked?'fit':'';$('#fryc').checked=false;if(e.target.checked)$('#fl').value=S.f.ls='Active';apply()};
   $('#fryc').onchange=function(e){S.f.royall=e.target.checked?'all':'fit';apply()};
   $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}saveF();S.page=0;renderLeads(el)};

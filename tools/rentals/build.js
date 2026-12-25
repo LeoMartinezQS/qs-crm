@@ -1,14 +1,15 @@
 /* Which rentals pay 8% or more cash on cash at the asking price, for the "Cash on cash" boxes in the lead list.
    The lead list does not carry the listing text, the repairs or the HOA, so this reads the bot's full report and writes rental-leads.json:
      units  = how many units each multi-family lead has (read from its listing text), so the rent counts every unit
-     leads  = the leads worth testing in the page (6% or more here), each with its repairs (r), HOA (h), a lease the listing
-              states when that is lower than the area rent (l), and the cash on cash worked out here (c, in percent)
+     leads  = the leads worth testing in the page (6% or more here), each with its HOA (h), a lease the listing
+              states when that is lower than the area rent (l), and the cash on cash worked out here (c, in percent), the highest offer that makes 8% (o), and the monthly tax when the bot read a real bill (t)
      at     = when the lists last changed; the page syncs by itself when that is after its last sync
    The page works the figure out again with the taxes it has looked up at the county, so the box always matches the calculator.
    The math is the page's own: its functions are cut out of index.html and run here.
    Run: node tools/rentals/build.js ../foreclosure-listing-bot/output/latest.csv */
 var fs = require('fs'), vm = require('vm'), path = require('path'), Q = path.join(__dirname, '..', '..') + path.sep;
-var KEEP = 6; /* percent: under the lowest box (8) because a county tax looked up in the page can move a home either way */
+var KEEP = 6, OFFER = .8; /* also kept: homes that make 8% at an offer of 80% of asking or more (the page shows those within 15%) */
+/* KEEP is in percent, under the lowest box (8), because a county tax looked up in the page can move a home either way */
 
 function page() {
   var html = fs.readFileSync(Q + 'index.html', 'utf8');
@@ -40,8 +41,17 @@ function build(rows, day) {
       Math: x.math_note, Description: x.text, HOA: x.hoa_fee, Reason: x.reason };
     var ro = c.rentOf(L); if (ro && ro.units) units[x.property_id] = ro.units;
     var v = c.calcDefaults(L); if (!(v.asking > 0) || !(v.rent > 0) || c.priceOff(L)) return;
-    var coc = c.cCashAt(v, v.asking).coc * 100; if (!(coc >= KEEP)) return;
-    var e = { r: Math.round(v.repairs), h: Math.round(v.hoa), c: Math.round(coc * 10) / 10 };
+    /* Leo, Dec 25 2026: repairs count as $0 here, and only homes in livable, good or turnkey condition belong in the list.
+       The bot reads the condition from the listing's words: "heavy" and "moderate" mean real work, so those are left out. */
+    if (/^(heavy|moderate)/i.test(x.condition || '')) return;
+    v.repairs = 0;
+    var coc = c.cCashAt(v, v.asking).coc * 100, lo = 0, hi = v.asking;
+    for (var k = 0; k < 40 && coc < 8; k++) { var mid = (lo + hi) / 2; if (c.cCashAt(v, mid).coc >= .08) lo = mid; else hi = mid; }
+    var offer = coc >= 8 ? v.asking : Math.floor(lo / 500) * 500; /* the highest offer that still makes 8% */
+    if (!(coc >= KEEP) && !(offer >= OFFER * v.asking)) return;
+    var e = { h: Math.round(v.hoa), c: Math.round(coc * 10) / 10, o: offer }, note = {};
+    try { note = JSON.parse(x.math_note || '{}'); } catch (err) {}
+    if (note.tax_src === 'bill' && note.tax_mo > 0) e.t = Math.round(v.tax); /* a real bill the lead list rows do not carry */
     if (ro && ro.from === 'lease') e.l = ro.use;
     leads[x.property_id] = e;
   });
@@ -56,6 +66,6 @@ if (require.main === module) {
   if (was && same(was, out)) console.log('rental-leads.json: nothing changed, file kept');
   else { out.at = new Date().toISOString(); fs.writeFileSync(Q + 'rental-leads.json', JSON.stringify(out) + '\n'); } /* `at` makes the page pull the feed in by itself */
   var a = Object.keys(out.leads).map(function (k) { return out.leads[k].c; });
-  console.log('rental-leads.json: ' + Object.keys(out.units).length + ' multi-family leads with their units, ' + a.length + ' leads at ' + KEEP + '%+ (' +
+  console.log('rental-leads.json: ' + Object.keys(out.units).length + ' multi-family leads with their units, ' + a.length + ' leads kept (' +
     a.filter(function (x) { return x >= 10; }).length + ' at 10%+, ' + a.filter(function (x) { return x >= 8 && x < 10; }).length + ' at 8 to 10%)');
 }

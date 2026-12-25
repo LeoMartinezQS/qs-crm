@@ -28,15 +28,17 @@ const row = o => Object.assign({ property_id: '1', listing_status: 'Active', tie
   type: 'multi_family', rent_est: '900', rent_source: 'Safe rent (Census and Zillow ZIP figures)', repair_est: '5000', hoa_fee: '', math_note: '{}', text: 'Fourplex, all four units rented.', reason: '' }, o);
 const out = T.build([row({}), row({ property_id: '2', listing_status: 'Expired' }), row({ property_id: '3', type: 'single_family', beds: '3', list_price: '900000', value_est: '900000', text: '' })], '2026-12-24');
 assert.strictEqual(out.units['1'], 4); assert.ok(!out.units['2'] && !out.units['3']);
-assert.ok(out.leads['1'] && out.leads['1'].c >= 6 && out.leads['1'].r === 5000 && out.leads['1'].h === 0, 'a cheap fourplex pays');
+assert.ok(out.leads['1'] && out.leads['1'].c >= 8 && out.leads['1'].o === 70000 && out.leads['1'].h === 0, 'a cheap fourplex pays');
+assert.ok(!T.build([row({ condition: 'heavy (listing mentions major repairs)' })], '2026-12-24').leads['1'], 'a home that needs real work is left out');
 assert.ok(!out.leads['2'] && !out.leads['3']);
 
 // the file the page reads, and the page's wiring
 const j = JSON.parse(fs.readFileSync(__dirname + '/../rental-leads.json', 'utf8'));
-assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Object.keys(j.units).length && Object.keys(j.leads).every(k => j.leads[k].c >= 6 && j.leads[k].r >= 0));
-assert.ok(/coc:''/.test(html) && html.includes("chk('fcoc',f.coc,") && html.includes("$('#fcoc').onchange") && html.includes("$('#fcoc8').onchange") && html.includes("if(f.coc&&!fitsCoc(l,+f.coc))return false") && html.includes("RENTS.of(L,RL.units[L['Lead ID']])"));
+assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Object.keys(j.units).length && Object.keys(j.leads).every(k => j.leads[k].o > 0));
+assert.ok(/coc:''/.test(html) && html.includes("chk('fcoc',f.coc,") && html.includes("$('#fcoc').onchange") && html.includes("$('#fcoc8').onchange") && html.includes("if(f.coc&&!(f.coc==='o'?fitsCoc(l,8)||fitsOffer(l):fitsCoc(l,+f.coc)))return false") && html.includes("RENTS.of(L,RL.units[L['Lead ID']])"));
 console.log('rentals: ok');
 // deleted leads are dropped from the page, and nothing under $75,000 shows in the boxes
 const gone = JSON.parse(fs.readFileSync(__dirname + '/../removed-leads.json', 'utf8')).ids;
 assert.ok(Array.isArray(gone) && gone.every(Number.isInteger));
 assert.ok(html.includes("filter(function(l){return !GONE[l['Lead ID']]});applyLeads()") && html.includes('var COC_MIN_PRICE=75000;'));
+assert.ok(html.includes("chk('fcoco',f.coc==='o',") && html.includes('function fitsOffer(l)') && html.includes('v.repairs=0;') && html.includes("C:'Rental (cash on cash)'"));
