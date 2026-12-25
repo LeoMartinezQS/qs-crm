@@ -174,7 +174,7 @@ def main():
             def _():
                 look("101 Maple St, Sampleton, OH 44999", "(330) 262-4411")
                 r = body().locator("#skR")
-                expect(r.locator("summary", has_text="Weak finds (1), not proposed for the CRM")).to_be_visible()
+                expect(r.locator("summary", has_text="Weak finds (2), not proposed for the CRM")).to_be_visible()
                 expect(r.locator(".sk-c", has_text="(740) 262-9876")).to_be_hidden()   # another man with the same name in another town
                 r.locator(".sk-c", has_text="262-4411").locator("summary").click()
                 expect(r).to_contain_text("Sample licences")
