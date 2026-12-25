@@ -117,3 +117,20 @@ The program itself is in `recorder/`:
 The daily scan does not know about homes added by hand, so the sync never marks them off market.
 
 **One lead per home:** also add `apps-script/CRM-backend-no-duplicates.gs` (edits at its top). Every sync then removes a second lead for the same address and ZIP. The lead you worked on stays, the untouched one goes, and a copy is kept in the Sheet's "Removed duplicates" tab. When both were worked on, both stay. If the scan finds a home you added by hand, or a home is listed again under a new number, your lead takes the new price and status instead of a second lead appearing.
+
+# Contracts (one backend update)
+
+**Contracts** in the top bar makes the purchase contract and the assignment from one set of details. On a lead it is in the Offer step, filled in from that lead. Each contract can be downloaded as a PDF, signed online, or marked as signed on paper. The tabs hold all contracts, the numbers, the wording, your own details and the history. **Make many from a sheet** turns a CSV into drafts.
+
+**CRM backend** ("QuickSell Homes CRM" Apps Script): add `apps-script/CRM-backend-contracts.gs`, make the small edits listed at its top, then deploy a new version (same /exec link). Until then the page says contracts are not switched on. Do this before merging.
+
+- **Signing:** you sign first, then the seller or end buyer gets a private link to `sign.html`. Nothing is emailed until **Send email** is pressed. The words are frozen when signing starts, and any change after that needs **Cancel signing** and a new link.
+- **Ohio:** the notice from R.C. 5301.95 is added by itself and is signed before the contract.
+- **Other states:** the warnings in `contract-docs.js` (`LAWS`) come from one published list and are not legal advice. The contract wording has not been read by an attorney.
+- **Dates:** inspection, deposit and closing dates start when everyone has signed. A daily check at 9 AM Eastern emails only the CRM's own mailbox about dates that are close or late, and papers still unsigned after 3 and 7 days. It is set up by itself the first time something is sent for signature.
+- **Templates:** edit the four standard ones (purchase, assignment, extension, cancellation), copy them, or write your own. An extra paper is put on a contract with **Add a document** and is signed the same way. A signed extension moves the closing date, a signed cancellation closes the contract as cancelled.
+- **Files:** PDF, pictures, Word, Excel, CSV and text, up to 5 MB each and 40 per contract. They are kept in a separate private spreadsheet, "QuickSell Contract Files", because that needs no new Google permission. **Remove** takes a file off the contract but leaves it in that spreadsheet.
+- **Team:** each person gets a private link that opens Contracts and nothing else, with one of three levels: look, make drafts, sign and send. The backend checks the level on every request, and only a fingerprint of the link is stored. **New link** or **Remove** stops the old link right away.
+- **News** about opened and signed contracts and close dates is under the bell, in the Contracts tab.
+
+`node tests/contracts.test.js` checks the wording, dates, sheet import, PDF and the whole backend with Google faked.
