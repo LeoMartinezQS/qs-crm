@@ -1,25 +1,25 @@
 /**
  * Contracts (Dec 25, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
- * 1. Paste everything in this file into the backend.
- * 2. doPost fns: add  contractsAll: contractsAll, saveContract: saveContract, saveContracts: saveContracts, startSigning: startSigning, emailSigning: emailSigning, cancelSigning: cancelSigning, contractStage: contractStage, contractDone: contractDone, contractNote: contractNote, contractLog: contractLog, contractText: contractText, deleteContract: deleteContract, saveContractTemplate: saveContractTemplate, saveContractSetup: saveContractSetup, signOpen: signOpen, signDoc: signDoc, contractFileAdd: contractFileAdd, contractFileGet: contractFileGet, contractFileRemove: contractFileRemove, contractTeam: contractTeam, contractTeamSave: contractTeamSave, contractTeamRemove: contractTeamRemove
+ * 1. Paste everything in this file into the backend, and CRM-backend-contract-pdf.gs into a script file of its own (ContractPdf).
+ * 2. doPost fns: add  contractsAll: contractsAll, saveContract: saveContract, saveContracts: saveContracts, startSigning: startSigning, emailSigning: emailSigning, cancelSigning: cancelSigning, contractStage: contractStage, contractDone: contractDone, contractNote: contractNote, contractLog: contractLog, contractText: contractText, deleteContract: deleteContract, saveContractTemplate: saveContractTemplate, saveContractSetup: saveContractSetup, signOpen: signOpen, signRead: signRead, signDecline: signDecline, signDoc: signDoc, contractFileAdd: contractFileAdd, contractFileGet: contractFileGet, contractFileRemove: contractFileRemove, contractTeam: contractTeam, contractTeamSave: contractTeamSave, contractTeamRemove: contractTeamRemove
  * 3. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
- * signOpen and signDoc are the only two without the CRM key: the person who signs has a link with a secret of 64 letters that opens
+ * signOpen, signRead, signDecline and signDoc are the only ones without the CRM key: the person who signs has a link with a secret of 64 letters that opens
  * that one contract and nothing else. Every other function checks the key, or a team member's own key and what it allows (ctAuth_).
  * A team key only works for the functions in this file. All others use checkKey_, which refuses it, so a team member never sees leads.
  * Uses only Google permissions the CRM already has (mail goes through GmailApp, not MailApp). A new one would stop the whole CRM.
  * Tabs: "Contracts" (one row each), "Contract Texts" (the exact words that went out, with their fingerprint), "Contract Log"
  * (everything that happened), "Contract Templates", "Contract Files" (the list; the files themselves are in their own spreadsheet,
- * "QuickSell Contract Files", because that needs no new Google permission) and "Contract Team" (only fingerprints of the keys). An email goes out when Send is pressed in the CRM. The only ones that go by
- * themselves are to the CRM's own mailbox: somebody signed, and the morning list of dates that are close (contractReminders).
+ * "QuickSell Contract Files", because that needs no new Google permission) and "Contract Team" (only fingerprints of the keys). An email goes out when Send is pressed in the CRM. What goes by itself: the signed PDF to
+ * everyone who signed, once all have, and notes to the CRM's own mailbox: a link was opened, read, signed, declined or bounced, and the morning list of dates that are close (contractReminders).
  */
 var CT_COLS = ['ID', 'Created', 'Updated', 'Lead ID', 'Address', 'Stage', 'Seller', 'Price', 'Fee', 'Deal', 'Signing', 'Signed', 'Assigned', 'Done'];
 var CT_STAGES = ['Draft', 'Out for signature', 'Signed', 'Assigned', 'Closed', 'Cancelled'];
 var CT_ASSIGN = ['assignee', 'assigneeSigner', 'assigneeEmail', 'assigneePhone', 'fee', 'aDeposit', 'aDepositDays', 'aExtra', 'tplA'];
 /* Boxes for the extra papers. They stay open after the contract is signed. */
 var CT_FREE = ['docs', 'newClose', 'refund'];
-var CT_KEYS = ['address', 'city', 'state', 'zip', 'county', 'parcel', 'legal', 'year', 'includes', 'seller', 'sellerEmail', 'sellerPhone', 'seller2', 'seller2Email', 'buyer', 'buyerType', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'price', 'pay', 'sfDown', 'sfRate', 'sfPay', 'sfYears', 'emd', 'emdDays', 'emdAfter', 'escrow', 'inspDays', 'closeDate', 'costs', 'occupied', 'extra', 'tplP'].concat(CT_ASSIGN, CT_FREE);
+var CT_KEYS = ['address', 'city', 'state', 'zip', 'county', 'parcel', 'legal', 'year', 'includes', 'seller', 'sellerEmail', 'sellerPhone', 'seller2', 'seller2Email', 'buyer', 'buyerType', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'price', 'pay', 'sfDown', 'sfRate', 'sfPay', 'sfYears', 'emd', 'emdDays', 'emdAfter', 'escrow', 'inspDays', 'closeDate', 'costs', 'occupied', 'extra', 'tplP', 'bal', 'piti', 'lender', 'behind', 'ryLoan', 'agentName', 'agentEmail'].concat(CT_ASSIGN, CT_FREE);
 var CT_TZ = 'America/New_York', CT_PAGE = 'https://leomartinezqs.github.io/qs-crm/sign.html';
 
 var CT_LEVEL = { viewer: 1, maker: 2, manager: 3, owner: 4 }, CT_ME = { name: '', role: 'owner', n: 4 };
@@ -138,16 +138,16 @@ function startSigning(k, id, kind, o) {
     if ((kind === 'assignment' || /^(extension|cancel)/.test(kind)) && !c.signed) throw new Error('The seller has to sign the purchase contract first');
     if (own && String(c.deal.docs || '').split(',').indexOf(kind) < 0) throw new Error('That document is not on this contract');
     if (/^extension/.test(kind) && !/^\d{4}-\d{2}-\d{2}$/.test(c.deal.newClose || '')) throw new Error('Pick the new closing date first');
-    var docs = o.docs || [], want = own || kind === 'assignment' ? [kind] : CT_NOTICE.indexOf(String(c.deal.state).trim().toUpperCase()) >= 0 ? ['notice', 'purchase'] : ['purchase'];
+    var docs = o.docs || [], want = own || kind === 'assignment' ? [kind] : (CT_NOTICE.indexOf(String(c.deal.state).trim().toUpperCase()) >= 0 ? ['notice'] : []).concat(['st', 'hy'].indexOf(c.deal.pay) >= 0 ? ['loan'] : [], ['purchase']);
     if (docs.map(function (x) { return x.doc; }).join() !== want.join()) throw new Error('The documents do not fit this contract. Refresh the page');
     docs.forEach(function (x) { if (!String(x.text || '').trim() || /\{\{|\u27e6|_{5}/.test(x.text)) throw new Error('Something in the contract is still empty'); });
-    var sig = String(o.sig || '').trim().slice(0, 100); if (!sig) throw new Error('Type your name to sign');
+    var sig = String(o.sig || '').trim().slice(0, 100); if (!sig) throw new Error('Type your name to sign'); var look = ctLook_(o.look);
     var who = (o.signers || []).map(function (s) { return { role: String(s.role), name: String(s.name || '').trim().slice(0, 150), title: String(s.title || '').slice(0, 100), of: String(s.of || '').slice(0, 150), email: String(s.email || '').trim().slice(0, 150), signs: {} }; });
     var roles = who.map(function (s) { return s.role; }).join();
     if (roles !== (K.for === 'assignment' || K.for === 'assignee' ? 'assignee,buyer' : c.deal.seller2 ? 'seller,seller2,buyer' : 'seller,buyer') || who.some(function (s) { return !s.name; })) throw new Error('The names of the people who sign are missing');
     var batch = Utilities.getUuid(), sh = ctTexts_(ss), now = Date.now();
     docs.forEach(function (x) { sh.appendRow([c.id, batch, x.doc, ctCell_(x.text), ctHash_(x.text), now]); });
-    who.forEach(function (s) { if (s.role !== 'buyer') { s.token = ctToken_(); return; } docs.forEach(function (x) { s.signs[x.doc] = { sig: sig, at: now }; }); });
+    who.forEach(function (s) { if (s.role !== 'buyer') { s.token = ctToken_(); return; } s.look = look; s.sid = ctSid_(); docs.forEach(function (x) { s.signs[x.doc] = { sig: sig, at: now }; }); });
     c.sign[kind] = { batch: batch, docs: want, at: now, who: who, name: K.name, for: K.for };
     if (/^extension/.test(kind)) c.sign[kind].close = c.deal.newClose;
     if (kind === 'purchase') c.stage = 'Out for signature';
@@ -156,15 +156,18 @@ function startSigning(k, id, kind, o) {
   try { ctTrigger_(); } catch (e) {}
   return res;
 }
-/** Emails one person their own link. o = {to, subject, message}. The link is added here, so it is always the right one. */
+/** Emails one person their own link. o = {to, subject, message, via: 'agent' when the listing agent passes it on}. The link is added here, so it is always the right one. */
 function emailSigning(k, id, kind, role, o) {
   ctAuth_(k, 3); o = o || {};
   var to = String(o.to || '').trim(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) throw new Error('That email address does not look right');
-  var c = ctFind_(ctSheet_(getSpreadsheet_(false)), id), s = ctWho_(c, kind, role), link = CT_PAGE + '#' + s.token, msg = String(o.message || '').slice(0, 5000);
+  var c = ctFind_(ctSheet_(getSpreadsheet_(false)), id), s = ctWho_(c, kind, role), link = CT_PAGE + '#' + s.token, msg = String(o.message || '').slice(0, 5000), agent = o.via === 'agent' && /^seller/.test(role);
   var e = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
-  GmailApp.sendEmail(to, String(o.subject || 'Contract to sign').slice(0, 200), msg + '\n\nRead and sign it here: ' + link, { name: String(c.deal.signer || c.deal.buyer || ''),
-    htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:21px;color:#0b1220">' + e(msg).replace(/\n/g, '<br>') + '<p><a href="' + link + '" style="display:inline-block;background:#3F5FBF;color:#ffffff;padding:11px 18px;border-radius:6px;text-decoration:none;font-weight:bold">Read and sign</a></p><p style="font-size:12px;color:#667085">This link is only for you. Please do not forward it.</p></div>' });
-  return ctChange_(id, function (x, ss) { var p = x.sign[kind], w = p && p.who.filter(function (y) { return y.role === role; })[0]; if (w) { w.sent = Date.now(); w.email = to; } ctLog_(ss, x, 'Signing link emailed', s.name + ', ' + to); });
+  var pdf; try { pdf = ctPdf_(getSpreadsheet_(false), c, kind); } catch (x) { throw new Error('The PDF could not be made, so nothing was sent. ' + x.message); }
+  var who = [c.deal.signer, c.deal.buyer].filter(String), nm = c.sign[kind].name || 'Contract', foot = agent ? 'Only ' + s.name + ' may sign with this link.' : 'This link is only for you. Please do not forward it.';
+  GmailApp.sendEmail(to, String(o.subject || 'Contract to sign').slice(0, 200), msg + '\n\nReview and sign it here: ' + link + '\n\nThe PDF is attached so you can read it first. ' + foot, { name: String(who[0] || ''), attachments: [pdf],
+    htmlBody: ctBox_(e(who.join(', ')) + ' sent you a document to review and sign', '<p style="margin:0 0 4px;text-align:center;font-weight:bold">' + e(nm) + '</p><p style="margin:0 0 20px;text-align:center">' + e([c.deal.address, c.deal.city, c.deal.state].filter(String).join(', ')) + '</p><p style="margin:0 0 24px;text-align:center"><a href="' + link + '" style="display:inline-block;background:#ffd23f;color:#1b2430;padding:14px 30px;border-radius:4px;text-decoration:none;font-weight:bold">Review and sign</a></p>' + e(msg).replace(/\n/g, '<br>') + '<p style="margin:20px 0 0;font-size:13px;line-height:19px;color:#5d6b82">The PDF is attached so you can read it first. ' + e(foot) + '</p>') });
+  try { if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'contractBounces'; })) ScriptApp.newTrigger('contractBounces').timeBased().everyMinutes(15).create(); } catch (x) {}
+  return ctChange_(id, function (x, ss) { var p = x.sign[kind], w = p && p.who.filter(function (y) { return y.role === role; })[0]; if (w) { w.sent = Date.now(); w.sentTo = to; delete w.bounced; if (agent) w.via = 'agent'; else { delete w.via; w.email = to; } } ctLog_(ss, x, 'Signing link emailed', s.name + ', ' + (agent ? 'through the agent, ' : '') + to); });
 }
 function ctWho_(c, kind, role) { var p = c.sign[kind], s = p && p.who.filter(function (x) { return x.role === role && x.token; })[0]; if (!s) throw new Error('There is no signing link for that person'); return s; }
 /** The links stop working. Only possible while the other side has not signed everything. */
@@ -176,6 +179,9 @@ function cancelSigning(k, id, kind) {
     var nm = c.sign[kind].name || kind; delete c.sign[kind]; if (kind === 'purchase') c.stage = 'Draft'; ctLog_(ss, c, 'Signing cancelled', nm);
   });
 }
+/** How a signature looks: one of 4 handwriting styles ('0' to '3') or lines drawn by hand. Kept once per person. Same rule as LOOK in contract-docs.js. */
+function ctLook_(v) { v = String(v === undefined || v === null ? '' : v); return v.length <= 3000 && /^(?:[0-3]|d\d{2,4}x\d{2,4}:[\d ,;]{5,3000})$/.test(v) ? v : '0'; }
+function ctSid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 16).toUpperCase(); }
 /** Finds the one contract a link belongs to. */
 function ctOpen_(sh, token) {
   token = String(token || ''); if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('This link is not complete. Open it again from the email');
@@ -184,32 +190,101 @@ function ctOpen_(sh, token) {
   throw new Error('This link no longer works. Ask the person who sent it for a new one');
 }
 function ctPublic_(ss, f) {
-  return { id: f.c.id, address: [f.c.deal.address, f.c.deal.city, f.c.deal.state].filter(String).join(', '), kind: f.kind, role: f.s.role, name: f.s.name, from: f.c.deal.buyer || '', reply: f.c.deal.buyerEmail || '', cancelled: f.c.stage === 'Cancelled' && !ctAll_(f.p), name2: f.p.name || '', for: f.p.for || f.kind,
-    docs: ctBatch_(ss, f.p.batch).map(function (x) { return { doc: x.doc, text: x.text, hash: x.hash, signs: f.p.who.map(function (w) { var g = w.signs[x.doc] || {}; return { role: w.role, name: w.name, title: w.title, of: w.of, sig: g.sig || '', at: g.at || 0, email: g.at ? w.email : '' }; }) }; }) };
+  return { id: f.c.id, address: [f.c.deal.address, f.c.deal.city, f.c.deal.state].filter(String).join(', '), kind: f.kind, role: f.s.role, name: f.s.name, from: f.c.deal.buyer || '', sender: f.c.deal.signer || '', declined: f.s.declined || 0, mail: !!(f.s.sentTo || f.s.email), reply: f.c.deal.buyerEmail || '', cancelled: f.c.stage === 'Cancelled' && !ctAll_(f.p), name2: f.p.name || '', for: f.p.for || f.kind,
+    docs: ctBatch_(ss, f.p.batch).map(function (x) { return { doc: x.doc, text: x.text, hash: x.hash, signs: f.p.who.map(function (w) { var g = w.signs[x.doc] || {}; return { role: w.role, name: w.name, title: w.title, of: w.of, sig: g.sig || '', at: g.at || 0, look: g.at && w.look || '', sid: g.at && w.sid || '', email: g.at ? w.email : '' }; }) }; }) };
 }
 /** No CRM key: for the page a seller or an end buyer signs on. */
 function signOpen(k, token) {
   var ss = getSpreadsheet_(false), f = ctOpen_(ctSheet_(ss), token);
-  if (!f.s.seen) ctLock_(function (s2) { var sh = ctSheet_(s2), g = ctOpen_(sh, token); if (g.s.seen) return; g.s.seen = Date.now(); ctPut_(sh, g.c); ctLog_(s2, g.c, 'Opened the signing page', g.p.name || g.kind, g.s.name); });
+  if (!f.s.seen) ctMark_(token, 'seen', 'Opened the signing page', 'link was opened', 'opened the link to sign the ');
   return ctPublic_(ss, f);
 }
-/** No CRM key. o = {doc, hash, sig, agree, device} */
+/** No CRM key. The page says that the person scrolled to the end of the last document. */
+function signRead(k, token) { ctMark_(token, 'read', 'Read to the end', 'contract was read', 'opened the link and scrolled to the end of the '); return true; }
+/** Notes the first time something happened to a link and tells the CRM's own mailbox. A mail program that checks links can open one too, so the note says so. */
+function ctMark_(token, what, log, subject, text) {
+  var c = null, s = null, nm = '';
+  ctLock_(function (ss) { var sh = ctSheet_(ss), g = ctOpen_(sh, token); if (g.s[what] || g.c.stage === 'Cancelled' || g.p.docs.every(function (x) { return g.s.signs[x]; })) return; g.s[what] = Date.now(); if (what === 'read' && !g.s.seen) g.s.seen = g.s.read; ctPut_(sh, g.c); nm = g.p.name || g.kind; ctLog_(ss, g.c, log, nm, g.s.name); c = g.c; s = g.s; });
+  if (c) ctTell_(c, what === 'read' ? 'READ' : 'OPENED', s.name + '\'s ' + subject, (s.via === 'agent' ? 'Somebody with ' + s.name + '\'s link (it went to the agent, ' + s.sentTo + ')' : s.name) + ' ' + text + ctLow_(nm) + '.' + (what === 'seen' ? '\n\nNow and then a mail program opens a link by itself to check it. The next note, that it was read to the end, is the surer sign.' : ''));
+}
+function ctLow_(t) { return t.charAt(0).toLowerCase() + t.slice(1); }
+/** A note to the CRM's own mailbox and to nobody else: a colored bar with what happened in big bold letters, then who, which house and which contract. */
+function ctNote_(tag, color, subject, text, c, pdf) {
+  var e = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }, p = String(text).split('\n\n'), f = 'font-family:Arial,sans-serif;color:#0b1220;',
+    house = c ? [c.deal.address, c.deal.city, c.deal.state].filter(String).join(', ') : '', end = 'Everything is in the CRM under Contracts.';
+  GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), tag + ': ' + subject, text + (c ? '\n\nHouse: ' + house + '\nContract: ' + c.id : '') + '\n\n' + end, { name: 'QuickSell CRM', attachments: pdf ? [pdf] : [],
+    htmlBody: '<div style="max-width:560px;' + f + '"><div style="background:' + color + ';color:#ffffff;padding:16px 20px;font-size:28px;line-height:34px;font-weight:bold">' + e(tag) + '</div><div style="border:2px solid ' + color + ';padding:18px 20px">'
+      + '<p style="margin:0 0 14px;font-size:20px;line-height:28px;font-weight:bold">' + e(p[0]).replace(/\n/g, '<br>') + '</p>' + (c ? '<p style="margin:0 0 14px;font-size:18px;line-height:26px;font-weight:bold">House: ' + e(house) + '<br>Contract: ' + e(c.id) + '</p>' : '')
+      + p.slice(1).map(function (t) { return '<p style="margin:0 0 14px;font-size:15px;line-height:22px">' + e(t) + '</p>'; }).join('') + '<p style="margin:0;font-size:15px;line-height:22px">' + end + '</p></div></div>' });
+}
+function ctTell_(c, tag, subject, text) { try { ctNote_(tag, { OPENED: '#1D4ED8', READ: '#1D4ED8', SIGNED: '#15803D' }[tag] || '#B91C1C', subject + ', ' + c.deal.address, text, c); } catch (e) {} }
+/**
+ * Every 15 minutes while a link is waiting to be opened: looks in the CRM's own mailbox for "could not be delivered". Takes its own timer away
+ * when nothing sent in the last 3 days is still unopened.
+ */
+function contractBounces() {
+  var sh = getSpreadsheet_(false).getSheetByName('Contracts'), wait = [], day = 864e5;
+  if (sh) ctRows_(sh).forEach(function (c) { if (['Closed', 'Cancelled'].indexOf(c.stage) >= 0) return; for (var k in c.sign) c.sign[k].who.forEach(function (w) { if (w.token && w.sent && !w.seen && !w.bounced && Date.now() - w.sent < 3 * day) wait.push({ id: c.id, kind: k, role: w.role, to: w.sentTo || w.email, sent: w.sent, token: w.token }); }); });
+  if (!wait.length) { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'contractBounces') ScriptApp.deleteTrigger(t); }); return; }
+  wait.forEach(function (x) {
+    var hit = GmailApp.search('from:(mailer-daemon OR postmaster) "' + x.to + '" after:' + Math.floor(x.sent / 1000), 0, 5).some(function (t) { return t.getMessages().some(function (m) { return m.getDate().getTime() >= x.sent && /mailer-daemon|postmaster/i.test(m.getFrom()) && !/delay|temporary/i.test(m.getSubject()) && String(m.getPlainBody()).toLowerCase().indexOf(String(x.to).toLowerCase()) >= 0; }); });
+    if (!hit) return; var c = null, name = '';
+    ctLock_(function (ss) { var s2 = ctSheet_(ss), g; try { g = ctOpen_(s2, x.token); } catch (e) { return; } if (g.s.bounced || g.s.sent !== x.sent) return; g.s.bounced = Date.now(); ctPut_(s2, g.c); name = g.s.name; ctLog_(ss, g.c, 'Email bounced', name + ', ' + x.to, 'CRM'); c = g.c; });
+    if (c) ctTell_(c, 'BOUNCED', 'the link for ' + name, 'The email with the signing link could not be delivered to ' + x.to + '. Check the address and send it again.');
+  });
+}
+/** No CRM key. The person does not want to sign: their link stops taking a signature and the CRM's own mailbox gets a note. */
+function signDecline(k, token, why) {
+  var c = null, s = null, nm = ''; why = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  var out = ctLock_(function (ss) {
+    var sh = ctSheet_(ss), g = ctOpen_(sh, token); if (g.c.stage === 'Cancelled') throw new Error('This contract was cancelled');
+    if (g.p.docs.every(function (x) { return g.s.signs[x]; })) throw new Error('You have already signed this');
+    if (!g.s.declined) { g.s.declined = Date.now(); if (why) g.s.why = why; ctPut_(sh, g.c); nm = g.p.name || g.kind; ctLog_(ss, g.c, 'Declined to sign', nm + (why ? ': ' + why : ''), g.s.name); c = g.c; s = g.s; }
+    return ctPublic_(ss, g);
+  });
+  if (c) ctTell_(c, 'DECLINED', s.name + ' will not sign', s.name + ' declined to sign the ' + ctLow_(nm) + '.' + (why ? '\n\nThe reason they gave: ' + why : '\n\nThey gave no reason.') + '\n\nTo send it again, cancel the signing in the CRM and make a new link.');
+  return out;
+}
+/** The papers of one signing as a PDF file, with every signature so far. The layout and the PDF part are in CRM-backend-contract-pdf.gs. */
+function ctPdf_(ss, c, kind) {
+  var L = ctPdfLib_(), p = c.sign[kind], o = ctPublic_(ss, { c: c, kind: kind, p: p, s: p.who[0] });
+  o.docs.forEach(function (d) { if (!L.docs.docOf(d.doc)) L.docs.add(d.doc, p.name || 'Document', p.for); });
+  var b = new Int8Array(L.docs.pdf(L.jspdf, o.docs, c.id).output('arraybuffer')), a = []; for (var i = 0; i < b.length; i++) a.push(b[i]);
+  return Utilities.newBlob(a, 'application/pdf', ((p.name || 'Contract') + ' - ' + c.deal.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf');
+}
+/** Everybody who signed gets the signed PDF, each in an email of their own, at the address their link went to. The buyer's copy is on the note to the CRM's mailbox, or goes to the buyer's email when that is a different one. */
+function ctCopies_(c, kind, name, pdf) {
+  var e = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }, me = String(Session.getEffectiveUser().getEmail()).toLowerCase(), did = {}, house = [c.deal.address, c.deal.city, c.deal.state].filter(String).join(', '), sent = [];
+  c.sign[kind].who.forEach(function (w) {
+    var to = String(w.role === 'buyer' ? w.email : w.sentTo || w.email || '').trim(), low = to.toLowerCase(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to) || did[low] || low === me) return; did[low] = 1;
+    var hi = w.via === 'agent' ? 'Hello' : 'Hi ' + w.name.split(' ')[0], t = 'Everyone has signed the ' + name + ' for ' + house + '. The signed PDF is attached. Please keep it.' + (w.via === 'agent' ? ' Please pass it on to ' + w.name + '.' : '');
+    try { GmailApp.sendEmail(to, 'Signed by everyone: ' + name + ' for ' + c.deal.address, hi + ',\n\n' + t + '\n\nThanks,\n' + (c.deal.signer || c.deal.buyer || ''), { name: String(c.deal.signer || c.deal.buyer || ''), attachments: [pdf],
+      htmlBody: ctBox_('Everyone has signed', '<p style="margin:0 0 14px">' + e(hi) + ',</p><p style="margin:0 0 14px">' + e(t) + '</p><p style="margin:0">Thanks,<br>' + e(c.deal.signer || '') + '<br>' + e(c.deal.buyer || '') + '</p>') }); sent.push(to); } catch (x) {}
+  });
+  if (sent.length) try { ctLock_(function (ss) { ctLog_(ss, c, 'Signed PDF emailed', name + ', ' + sent.join(', '), 'CRM'); }); } catch (x) {}
+}
+/** The frame of an email that goes to somebody who signs. */
+function ctBox_(title, html) { return '<div style="max-width:600px;font-family:Arial,sans-serif;font-size:15px;line-height:23px;color:#1b2430"><div style="background:#2f55c8;color:#ffffff;padding:26px 24px;font-size:22px;line-height:29px;font-weight:bold;text-align:center">' + title + '</div><div style="border:1px solid #d5dae3;border-top:0;padding:24px">' + html + '</div></div>'; }
+/** No CRM key. o = {doc, hash, sig, look, agree, device} */
 function signDoc(k, token, o) {
-  o = o || {}; var told = null;
+  o = o || {}; var told = null, one = null;
   var out = ctLock_(function (ss) {
     var sh = ctSheet_(ss), f = ctOpen_(sh, token), c = f.c, sig = String(o.sig || '').replace(/\s+/g, ' ').trim().slice(0, 100);
     if (c.stage === 'Cancelled') throw new Error('This contract was cancelled');
     if (c.stage === 'Closed' && !f.s.signs[o.doc]) throw new Error('This deal is already closed');
     if (f.p.docs.indexOf(o.doc) < 0) throw new Error('That document is not part of this contract');
     if (f.s.signs[o.doc]) return ctPublic_(ss, f); // pressed twice
+    if (f.s.declined) throw new Error('You declined to sign this. Ask the person who sent it for a new link');
     if (o.agree !== true) throw new Error('Tick the box to sign electronically');
     if (sig.length < 2) throw new Error('Type your full name');
     var t = ctBatch_(ss, f.p.batch).filter(function (x) { return x.doc === o.doc; })[0];
     if (!t || t.hash !== o.hash || ctHash_(t.text) !== t.hash) throw new Error('The document changed. Open the link again');
     /* The owner notice has to be signed by everyone before anybody else signs the contract. */
     if (o.doc === 'purchase' && f.p.docs[0] === 'notice') f.p.who.forEach(function (w) { if (!w.signs.notice) throw new Error(w === f.s ? 'Sign the notice first' : w.name + ' has to sign the notice first. Open this link again after that'); });
+    if (f.p.docs.slice(0, f.p.docs.indexOf(o.doc)).some(function (x) { return !f.s.signs[x]; })) throw new Error('Sign the document above first');
+    f.s.look = ctLook_(o.look); f.s.sid = f.s.sid || ctSid_();
     f.s.signs[o.doc] = { sig: sig, at: Date.now(), device: String(o.device || '').slice(0, 200) };
-    ctLog_(ss, c, 'Signed', (o.doc === 'notice' ? 'Owner notice' : f.p.name || o.doc) + ', typed "' + sig + '"', f.s.name);
+    ctLog_(ss, c, 'Signed', (o.doc === 'notice' ? 'Owner notice' : o.doc === 'loan' ? 'Mortgage notice' : f.p.name || o.doc) + ', signed as "' + sig + '"', f.s.name);
     var all = ctAll_(f.p);
     if (all && f.kind === 'purchase') { c.signed = ctToday_(); c.stage = 'Signed'; }
     if (all && f.kind === 'assignment') { c.assigned = ctToday_(); c.stage = 'Assigned'; }
@@ -217,16 +292,18 @@ function signDoc(k, token, o) {
     if (all && f.kind === 'cancel') c.stage = 'Cancelled';
     ctPut_(sh, c);
     if (all) { ctLog_(ss, c, 'Everyone signed', f.p.name || f.kind, 'CRM'); told = { c: c, kind: f.kind, name: f.p.name || 'contract' }; }
+    else if (f.p.docs.every(function (x) { return f.s.signs[x]; })) one = [c, f.s.name + ' signed', f.s.name + ' signed the ' + ctLow_(f.p.name || 'contract') + '. Somebody else still has to sign.'];
     return ctPublic_(ss, f);
   });
-  if (told) { ctAfter_(told.c, told.kind, told.name); }
+  if (told) { ctAfter_(told.c, told.kind, told.name); } else if (one) ctTell_(one[0], 'SIGNED', one[1], one[2]);
   return out;
 }
 /** Everyone signed: the lead moves on and the CRM's own mailbox gets a note. A problem here never undoes a signature. */
 function ctAfter_(c, kind, name) {
-  name = name.charAt(0).toLowerCase() + name.slice(1);
+  name = ctLow_(name); var pdf = null; try { pdf = ctPdf_(getSpreadsheet_(false), c, kind); } catch (e) {}
   try { ctLead_(kind === 'purchase' ? c : { leadId: c.leadId }, 'Everyone signed the ' + name + ' ' + c.id); } catch (e) {}
-  try { GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Signed: ' + name + ', ' + c.deal.address, 'Everyone signed the ' + name + ' for ' + c.deal.address + ', ' + c.deal.city + '.\n\nThe signed PDF and the dates are in the CRM under Contracts.'); } catch (e) {}
+  try { ctNote_('SIGNED BY EVERYONE', '#15803D', name + ', ' + c.deal.address, 'Everyone signed the ' + name + '.\n\n' + (pdf ? 'The signed PDF is attached, and a copy goes to everyone who signed.' : 'The signed PDF could not be made for this email. Download it in the CRM and send it to the others.'), c, pdf); } catch (e) {}
+  if (pdf) ctCopies_(c, kind, name, pdf);
 }
 /** Writes on the lead's timeline, and moves an open lead to Under Contract. */
 function ctLead_(c, text) {
@@ -282,7 +359,7 @@ function ctTpls_(ss) {
  * o = {name, for: 'purchase' | 'assignment' | 'seller' | 'assignee', text}. The last two are extra papers signed with the seller or the end buyer.
  */
 function saveContractTemplate(k, id, o) {
-  ctAuth_(k, 3); id = String(id || ''); var std = { purchase: 'purchase', assignment: 'assignment', extension: 'seller', cancel: 'seller' };
+  ctAuth_(k, 3); id = String(id || ''); var std = { purchase: 'purchase', sf: 'purchase', st: 'purchase', hy: 'purchase', ry: 'purchase', assignment: 'assignment', extension: 'seller', cancel: 'seller' };
   return ctLock_(function (ss) {
     var sh = sheetOf_(ss, 'Contract Templates', ['Template', 'Name', 'For', 'Text', 'Saved']), have = ctTpls_(ss), n = sh.getLastRow() - 1, r = -1, name = '', f = '', text = '';
     if (id && !ctOwn_(std, id) && !ctOwn_(have, id)) throw new Error('That template is gone. Refresh the page');
@@ -407,5 +484,5 @@ function contractReminders() {
   /* Out for 3 or 7 days and somebody has not signed. Nothing goes to them by itself. */
   ctRows_(sh).forEach(function (c) { if (['Closed', 'Cancelled'].indexOf(c.stage) >= 0) return; for (var x in c.sign) { var p = c.sign[x], left = p.who.filter(function (w) { return !p.docs.every(function (y) { return w.signs[y]; }); }), sent = Utilities.formatDate(new Date(p.at), CT_TZ, 'yyyy-MM-dd'); if (left.length && (sent === ctAdd_(today, -3) || sent === ctAdd_(today, -7))) lines.push(c.deal.address + ', ' + c.deal.city + ': ' + left.map(function (w) { return w.name; }).join(' and ') + ' has not signed the ' + (p.name || x).toLowerCase() + ' yet (made ' + sent + ')'); } });
   ctRows_(sh).forEach(function (c) { if (c.stage !== 'Signed' && c.stage !== 'Assigned') return; ctDates_(c).forEach(function (x) { if (!c.done[x[0]] && say[x[2]]) lines.push(c.deal.address + ', ' + c.deal.city + ': ' + x[1] + ' ' + say[x[2]] + ' (' + x[2] + ')'); }); });
-  if (lines.length) GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Contracts: ' + lines.length + (lines.length === 1 ? ' thing' : ' things') + ' to look at', lines.join('\n') + '\n\nEverything is in the CRM under Contracts.');
+  if (lines.length) ctNote_('CONTRACT DATES', '#B45309', lines.length + (lines.length === 1 ? ' thing' : ' things') + ' to look at', lines.join('\n'));
 }

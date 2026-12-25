@@ -5,56 +5,157 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Contract to sign</title>
+<title>Review and sign</title>
 <style>
-:root{--ink:#101828;--muted:#5D6B82;--line:#D9DEE7;--bg:#F6F8FC;--card:#fff;--blue:#3F5FBF;--bad:#B42318;--ok:#256746}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:780px;margin:0 auto;padding:28px 18px 80px}h1.top{font-size:24px;line-height:1.25;margin:0 0 6px}.sub{color:var(--muted);margin:0 0 20px}
-.doc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:34px 38px;margin:0 0 14px}
-.cd{font-family:"Times New Roman",Times,serif;font-size:16.5px;line-height:1.5}.cd-b{font-weight:700}.cd h1{font-size:21px;text-align:center;margin:0 0 18px}.cd h2{font-size:16.5px;margin:18px 0 2px}.cd p{margin:0 0 10px;overflow-wrap:anywhere}
-.cd-s{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:26px 30px;margin-top:26px;font-weight:400}.cd-l{border-bottom:1px solid currentColor;height:40px;margin-bottom:4px;display:flex;align-items:flex-end}.cd-l span{font:italic 25px "Segoe Script","Bradley Hand","Snell Roundhand",cursive;white-space:nowrap;overflow:hidden}.cd-s small{color:var(--muted)}
-.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px 22px;margin:0 0 34px}.box label{display:block;font-weight:600;margin-bottom:14px}.box input[type=text]{display:block;width:100%;margin-top:5px;font:inherit;font-weight:400;padding:11px 12px;border:1px solid #98A2B3;border-radius:6px;background:#fff;color:var(--ink)}
-.box .tick{display:flex;gap:10px;font-weight:400;align-items:flex-start}.tick input{width:20px;height:20px;margin:3px 0 0;flex:none}
-button{font:inherit;font-weight:600;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:6px;padding:11px 20px;cursor:pointer}button.two{background:none;color:var(--blue)}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #9CC0FF;outline-offset:2px}
-.err{color:var(--bad);margin:12px 0 0}.err:empty{display:none}.ok{color:var(--ok);font-weight:600;margin:0 0 34px}.fine{font-size:14px;color:var(--muted)}
-@media(max-width:600px){.doc{padding:22px 18px}main{padding-top:20px}}
+:root{--ink:#1B2430;--muted:#5D6B82;--line:#D5DAE3;--bg:#E9ECF1;--blue:#2F55C8;--tag:#FFD23F;--tag2:#E0AE00;--bad:#B42318;--ok:#256746}
+*{box-sizing:border-box}html{scroll-padding-top:150px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Arial,Helvetica,sans-serif}
+button{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:4px;padding:10px 18px;min-height:44px;cursor:pointer}button.pri{background:var(--blue);border-color:var(--blue);color:#fff}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #7FA7FF;outline-offset:2px}
+header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:12px;max-width:1080px;margin:0 auto;padding:12px 18px}.bar .t{flex:1;min-width:0}.bar b{display:block;font-size:17px;line-height:1.3}.bar small{display:block;color:var(--muted);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.agree{border-top:1px solid var(--line);background:#F6F8FC}.agree .bar{align-items:center}.agree label{flex:1;display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4}.agree input{width:20px;height:20px;margin:1px 0 0;flex:none}.agree a{color:var(--blue)}
+.co{font-size:18px;font-weight:700;line-height:1.2;padding-right:16px;border-right:1px solid var(--line);max-width:260px;overflow-wrap:anywhere}.more{position:relative}.menu{position:absolute;right:0;top:calc(100% + 6px);width:230px;background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 8px 24px rgba(27,36,48,.18);padding:6px 0}.menu button{display:block;width:100%;border:0;border-radius:0;text-align:left;font-weight:400;background:none}.menu button:hover{background:#F1F4FA}
+.err{color:var(--bad);max-width:1080px;margin:0 auto;padding:0 18px 12px}.err:empty{display:none}
+main{position:relative;max-width:900px;margin:0 auto;padding:26px 14px 120px}main.lock .sheet{pointer-events:none}
+.sheet{position:relative;background:#fff;box-shadow:0 1px 4px rgba(27,36,48,.25);margin:0 auto 18px}.sheet .pg{display:block;width:100%;height:auto}
+.name{margin:26px 0 10px;font-weight:700}.name:first-child{margin-top:0}.name span{font-weight:400;color:var(--muted)}
+.tag{position:absolute;display:flex;align-items:center;justify-content:center;gap:6px;min-height:0;padding:0 8px;background:var(--tag);border:1.5px solid var(--tag2);border-radius:3px;color:#1B2430;font:700 clamp(14px,1.9vw,17px)/1 Arial,Helvetica,sans-serif}.tag:hover{background:#FFDF70}.tag svg{width:16px;height:16px}.tag.set{background:rgba(255,210,63,.16);border-style:dashed;padding:2px 6px}.tag.set svg{width:auto;height:100%;max-width:100%}
+.flag{position:fixed;z-index:15;min-height:40px;padding:8px 26px 8px 14px;border:0;border-radius:3px 0 0 3px;background:var(--tag);color:#1B2430;clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%)}
+.wait{background:#fff;border:1px solid var(--line);border-radius:4px;padding:12px 16px;margin:0 0 18px}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:18;background:#fff;border-top:1px solid var(--line);box-shadow:0 -3px 14px rgba(27,36,48,.1)}footer .bar{padding:10px 18px}
+dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;border:0;border-radius:6px;padding:0;color:var(--ink);box-shadow:0 20px 60px rgba(27,36,48,.35)}dialog::backdrop{background:rgba(27,36,48,.55)}
+.dl{padding:24px}.dl h2{font-size:22px;line-height:1.25;margin:0 0 8px}.dl p{margin:0 0 14px}.dl label.f{display:block;font-weight:700;font-size:14px;margin:0 0 16px}.dl input[type=text],.dl textarea{display:block;width:100%;margin-top:5px;padding:10px 12px;font:16px Arial,Helvetica,sans-serif;border:1px solid #98A2B3;border-radius:4px;color:var(--ink);background:#fff}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:0 0 14px}.tabs button{border:0;border-radius:0;background:none;padding:8px 0;color:var(--muted)}.tabs [aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--blue)}
+.styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.styles button{height:84px;padding:12px 14px;text-align:left}.styles svg{width:100%;height:100%}.styles [aria-pressed=true]{border:2px solid var(--blue);background:#F3F6FE}
+.pad{position:relative;border:1px solid #98A2B3;border-radius:4px}.pad canvas{display:block;width:100%;height:170px;touch-action:none;cursor:crosshair}.pad i{position:absolute;left:24px;right:24px;bottom:38px;border-bottom:1px solid var(--line);pointer-events:none}.pad button{position:absolute;right:8px;top:8px;padding:6px 12px;min-height:34px;font-size:14px}
+.fine{font-size:13px;line-height:1.45;color:var(--muted)}.go{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.end{max-width:620px;margin:40px auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:28px}.end h1{font-size:24px;line-height:1.25;margin:0 0 8px}.end p{margin:0 0 14px}
+.cd{font:15px/1.5 Helvetica,Arial,sans-serif;padding:24px 18px}.cd-b{font-weight:700}.cd h1{font-size:20px;line-height:1.3;text-align:center;margin:0 0 18px}.cd h2{font-size:15px;margin:14px 0 0}.cd h2.r{border-bottom:1px solid var(--line);padding-bottom:3px;margin:16px 0 8px}.cd p{margin:0 0 6px;overflow-wrap:anywhere}
+.cd-f{margin:0 0 12px}.cd-f div{overflow-wrap:anywhere;margin-bottom:3px}.cd .k{display:flex;gap:10px;padding-left:10px}.cd .k i{flex:none;width:15px;height:15px;margin-top:3px;border:1px solid currentColor;font:700 13px/12px Helvetica,Arial,sans-serif;text-align:center}
+.cd-s{margin-top:28px;font-weight:400;overflow-wrap:anywhere}.cd-s .g{margin-bottom:28px}.cd-s .l{display:flex;align-items:flex-end;gap:6px;height:66px;margin-bottom:6px}.cd-s .l>span{position:relative;flex:1;min-width:0;height:54px;border-bottom:1px solid currentColor;font:italic 24px/54px "Times New Roman",Times,serif;white-space:nowrap;overflow:hidden}.cd-s small{color:var(--muted)}
+.cd-s .m>span{display:flex;flex-direction:column;border:1.5px solid var(--blue);border-right:0;border-radius:6px 0 0 6px;height:62px;padding:3px 0 2px 10px;font:700 10px/11px Arial,sans-serif}.cd-s .m svg{flex:1;min-height:0;width:100%;color:var(--ink)}.cd-s .m small{font-size:10px;line-height:11px}
+@media(max-width:700px){.bar{padding:10px 14px;gap:4px 10px}header .bar{flex-wrap:wrap}.co{flex:1;order:-2;max-width:none;border:0;padding:0}.more{order:-1}.more>button{min-height:38px;padding:6px 12px}header>.bar .t{flex-basis:100%}#fi{display:none}.agree label{flex-basis:100%}.agree button{width:100%}.sheet .tag{position:absolute;inset:0;width:100%;height:100%}.dl{padding:18px}.styles button{height:70px;padding:8px 10px}html{scroll-padding-top:220px}main{padding:16px 10px 120px}.flag{display:none}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 </head>
 <body>
-<main id="m"><p class="sub">Opening the contract...</p></main>
-<script src="contract-docs.js?v=76"></script>
+<header id="h" hidden></header>
+<main id="m"><p>Opening your document...</p></main>
+<button class="flag" id="fl" hidden>Start</button>
+<footer id="f" hidden></footer>
+<dialog id="d"></dialog>
+<script src="contract-docs.js?v=80"></script>
 <script>
+/* The page a seller or an end buyer signs on: agree to sign electronically, see the real pages, press the yellow Sign tags, make a signature, press Finish. */
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
-  var token = location.hash.replace(/^#/, ''), C = null, typed = '', el = document.getElementById('m');
+  var token = location.hash.replace(/^#/, ''), C = null, J = null, D = window.CDOCS, ready = false, mine = null, placed = {}, busy = false, small = matchMedia('(max-width:700px)');
+  var $ = function (i) { return document.getElementById(i); }, m = $('m'), dlg = $('d');
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function call(fn, args) {
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: '', fn: fn, args: args }) }).then(function (r) { return r.json(); }, function () { throw new Error('The connection dropped. Check your internet and try again.'); }).then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
   }
   function my(d) { return d.signs.filter(function (s) { return s.role === C.role; })[0]; }
+  function what() { return /^(purchase|assignment)$/.test(C.kind) ? 'Contract' : D.docOf(C.docs[C.docs.length - 1].doc).name; }
+  function called(d) { return D.docOf(d.doc).name; }
+  /* The contract can only be signed after everybody signed the owner notice. */
+  function wait() { return C.docs[0].doc === 'notice' ? C.docs[0].signs.filter(function (s) { return !s.at && s.role !== C.role; }).map(function (s) { return s.name; }) : []; }
+  function todo() { var w = wait(); return C.docs.map(function (d, i) { return i; }).filter(function (i) { return !my(C.docs[i]).at && !(w.length && C.docs[i].doc === 'purchase'); }); }
+  function done() { return C.docs.every(function (d) { return my(d).at; }); }
+  function all() { return C.docs.every(function (d) { return d.signs.every(function (s) { return s.at; }); }); }
+  var ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 2v10M4 8.5 8 12.5l4-4M3 14.5h10"/></svg>';
+  function parts() { return C.docs.map(function (d) { return { doc: d.doc, text: d.text, signs: d.signs, hash: d.hash }; }); }
   function draw() {
-    var i = 0, next = -1; C.docs.forEach(function (d, j) { if (next < 0 && !my(d).at) next = j; });
-    /* The contract can only be signed after everyone signed the notice. */
-    var wait = next > 0 && C.docs[0].doc === 'notice' ? C.docs[0].signs.filter(function (s) { return !s.at; }).map(function (s) { return s.name; }) : [];
-    var all = C.docs.every(function (d) { return d.signs.every(function (s) { return s.at; }); });
-    var what = CDOCS.docOf(C.docs[C.docs.length - 1].doc).name; if (/^(purchase|assignment)$/.test(C.kind)) what = 'Contract'; document.title = what + ' for ' + C.address;
-    el.innerHTML = '<h1 class="top">' + esc(what) + ' for ' + esc(C.address) + '</h1><p class="sub">' + (C.cancelled ? 'This contract was cancelled, so it cannot be signed.' : next < 0 ? (all ? 'Everyone has signed. Download your copy below and keep it.' : 'You have signed. This link will have the finished copy once everyone else has signed too.') : esc(C.name) + ', ' + esc(C.from) + ' sent you this to read and sign. Read all of it first. You can have an attorney look at it before you sign.') + '</p>' +
-      C.docs.map(function (d, j) { var s = my(d);
-        return '<div class="doc">' + CDOCS.html(d.doc, d.text, d.signs) + '</div>' + (s.at ? '<p class="ok">You signed this on ' + esc(CDOCS.stamp(s.at)) + '.</p>' : C.cancelled ? '' : j !== next ? '<p class="sub">Sign the document above first.</p>' : wait.length ? '<p class="sub">' + esc(wait.join(' and ')) + ' has to sign the notice before you can sign this. Open the same link again later.</p>' :
-          '<form class="box"><label>Type your full legal name<input type="text" id="n" autocomplete="name" maxlength="100" value="' + esc(typed) + '"></label><label class="tick"><input type="checkbox" id="a"><span>I have read this document. I agree to sign it electronically, and I understand that my typed name counts the same as my signature on paper.</span></label><button id="go">Sign ' + (d.doc === 'notice' ? 'the notice' : /^(purchase|assignment)$/.test(d.doc) ? 'the contract' : 'this document') + '</button><p class="err" id="e" role="alert"></p><p class="fine">You do not have to sign electronically. For a paper copy, or to take back your agreement to sign this way before you sign, write to ' + esc(C.reply || C.from) + '. You need a web browser and a way to keep a PDF.</p></form>'); }).join('') +
-      '<button class="two" id="p">Download PDF</button><p class="err" id="e2" role="alert"></p><p class="fine">Contract ' + esc(C.id) + '</p>';
-    document.getElementById('p').onclick = function () { CDOCS.load().then(function (J) { CDOCS.pdf(J, C.docs.map(function (d) { return { doc: d.doc, text: d.text, signs: d.signs, hash: d.hash }; }), C.id).save((what + ' - ' + C.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf'); }).catch(function (e) { document.getElementById('e2').textContent = e.message; }); };
-    var f = el.querySelector('form'); if (!f) return;
-    f.onsubmit = function (ev) {
-      ev.preventDefault(); var d = C.docs[next], n = document.getElementById('n').value.trim(), b = document.getElementById('go'), er = document.getElementById('e'); er.textContent = '';
-      if (n.length < 2) { er.textContent = 'Type your full name first.'; return; } if (!document.getElementById('a').checked) { er.textContent = 'Tick the box to sign electronically.'; return; }
-      typed = n; b.disabled = true; b.textContent = 'Signing...';
-      call('signDoc', [token, { doc: d.doc, hash: d.hash, sig: n, agree: true, device: navigator.userAgent }]).then(function (r) { C = r; draw(); var x = el.querySelector('form') || el.querySelector('h1'); x.scrollIntoView({ block: 'center' }); }, function (e) { b.disabled = false; b.textContent = 'Try again'; er.textContent = e.message; });
+    var closed = C.cancelled || C.declined || done(), t = todo(), w = wait(); document.title = what() + ' for ' + C.address; m.className = ready || closed ? '' : 'lock';
+    $('h').hidden = false;
+    $('h').innerHTML = '<div class="bar">' + (C.from ? '<div class="co">' + esc(C.from) + '</div>' : '') + '<div class="t"><b>' + (C.cancelled ? 'This was cancelled, so it cannot be signed' : C.declined ? 'You declined to sign' : all() ? 'Everyone has signed' : done() ? 'You have signed' : 'Please review and sign') + '</b><small>' + esc(what()) + ' for ' + esc(C.address) + '. Sent by ' + esc(C.sender || C.from) + '</small></div>' +
+      '<div class="more"><button id="mo" aria-expanded="false" aria-haspopup="true">Other actions</button><div class="menu" id="mn" hidden><button id="p">Download PDF</button><button id="pr">Print</button>' + (closed ? '' : '<button id="la">Finish later</button><button id="no">Decline to sign</button>') + '</div></div>' + (closed ? '' : '<button class="pri" id="fi"' + (ready ? '' : ' hidden') + '>Finish</button>') + '</div>' +
+      (ready || closed ? '' : '<div class="agree"><div class="bar"><label><input type="checkbox" id="a"><span>I am ' + esc(C.name) + ', and I agree to use electronic records and signatures. <a href="#" id="di">Read what that means</a></span></label><button class="pri" id="co">Continue</button></div></div>') + '<p class="err" id="e" role="alert"></p>';
+    var pg = small.matches ? null : D.pages(J, P1(), C.id), at = 0;
+    m.innerHTML = C.docs.map(function (d, i) {
+      var x = PP[i], n = pg ? x.to - x.from + 1 : 1, h = '<p class="name">' + esc(called(d)) + (C.docs.length > 1 ? ' <span>' + (i + 1) + ' of ' + C.docs.length + '</span>' : '') + '</p>';
+      if (!closed && w.length && d.doc === 'purchase') h += '<p class="wait">' + esc(w.join(' and ')) + ' has to sign the owner notice before you can sign this contract. Open the same link again after that.</p>';
+      if (pg) for (var k = 0; k < n; k++, at++) h += '<div class="sheet" data-d="' + i + '" data-p="' + k + '">' + pg[at] + '</div>'; else h += '<div class="sheet" data-d="' + i + '">' + D.html(d.doc, d.text, d.signs) + '</div>'; return h;
+    }).join('') + (small.matches ? '' : '') + '<p class="fine">Contract ' + esc(C.id) + '</p>';
+    if (!closed) t.forEach(function (i) {
+      var b = document.createElement('button'), on = placed[i]; b.className = 'tag' + (on ? ' set' : ''); b.dataset.i = i; b.innerHTML = on ? D.markSvg(mine) || esc(mine.sig) : 'Sign ' + ICON; b.setAttribute('aria-label', on ? 'Your signature on the ' + called(C.docs[i]) + '. Press to change it' : 'Sign the ' + called(C.docs[i]));
+      if (pg) { var s = PP[i].spots.filter(function (q) { return q.role === C.role; })[0], el = m.querySelector('[data-d="' + i + '"][data-p="' + s.page + '"]'); b.style.cssText = 'left:' + s.x / 6.12 + '%;top:' + s.y / 7.92 + '%;width:' + s.w / 6.12 + '%;height:' + s.h / 7.92 + '%'; el.appendChild(b); }
+      else m.querySelector('[data-d="' + i + '"] [data-role="' + C.role + '"]').appendChild(b);
+      b.onclick = function () { if (busy) return; if (!mine || placed[i]) adopt(i); else { placed[i] = 1; draw(); next(); } };
+    });
+    wire(closed); foot(closed);
+  }
+  var PP = []; function P1() { return PP = parts(); }
+  function open1() { return todo().filter(function (i) { return !placed[i]; }); }
+  function tagOf(i) { return m.querySelector('.tag[data-i="' + i + '"]'); }
+  function next() { var o = open1()[0]; if (o === undefined) { flag(); return; } tagOf(o).scrollIntoView({ block: 'center' }); tagOf(o).focus({ preventScroll: true }); }
+  /* The yellow flag at the left of the page: Start, then Sign next to the next tag. */
+  function flag() {
+    var f = $('fl'), o = C && ready && !done() && !C.declined && !C.cancelled ? open1()[0] : undefined; if (o === undefined || small.matches || dlg.open) { f.hidden = true; return; }
+    f.hidden = false; var t = tagOf(o).getBoundingClientRect(), top = $('h').getBoundingClientRect().bottom + 16, low = innerHeight - 130, y = Math.min(Math.max(t.top + t.height / 2 - 20, top), low), near = t.top > top - 20 && t.bottom < low + 60;
+    f.textContent = near ? 'Sign' : Object.keys(placed).length ? 'Next' : 'Start'; f.style.top = y + 'px'; f.style.left = Math.max(0, m.getBoundingClientRect().left + 14 - f.offsetWidth + 10) + 'px'; f.onclick = near ? function () { tagOf(o).click(); } : next;
+  }
+  function foot(closed) {
+    var f = $('f'), left = open1().length, t = todo().length; if (closed || !ready || !t) { f.hidden = true; if ($('fi')) $('fi').hidden = !ready || !t; return; }
+    f.hidden = false; f.innerHTML = '<div class="bar"><div class="t"><b>' + (left ? left === 1 ? '1 signature left' : left + ' signatures left' : 'Ready to finish') + '</b><small>' + (left ? 'Press the yellow Sign tag where your signature goes.' : 'Press Finish to send your signature. Until then nothing is signed.') + '</small></div><button class="pri" id="f2">' + (left ? 'Go to the next one' : 'Finish') + '</button></div>'; $('fi').hidden = false; $('fi').disabled = left > 0; $('f2').onclick = left ? next : finish;
+  }
+  function wire(closed) {
+    var mo = $('mo'), mn = $('mn'), shut = function () { mn.hidden = true; mo.setAttribute('aria-expanded', 'false'); }; mo.onclick = function (e) { e.stopPropagation(); mn.hidden = !mn.hidden; mo.setAttribute('aria-expanded', String(!mn.hidden)); }; document.onclick = shut; document.onkeydown = function (e) { if (e.key === 'Escape' && !mn.hidden) { shut(); mo.focus(); } };
+    $('p').onclick = save; $('pr').onclick = function () { var u = URL.createObjectURL(pdf().output('blob')), w = window.open(u); if (!w) save(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); };
+    if (closed) return; $('fi').onclick = finish;
+    $('la').onclick = function () { say('Finish later', '<p>Nothing is signed yet. Open the same link from your email when you are ready.</p>', 'OK'); }; $('no').onclick = decline;
+    if (ready) return; $('di').onclick = function (e) { e.preventDefault(); terms(); };
+    $('co').onclick = function () { if (!$('a').checked) { $('e').textContent = 'Tick the box first.'; $('a').focus(); return; } ready = true; draw(); flag(); scrollTo(0, 0); };
+  }
+  function pdf() { return D.pdf(J, parts(), C.id); }
+  function save() { pdf().save((what() + ' - ' + C.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf'); }
+  function show(h) { dlg.innerHTML = '<div class="dl">' + h + '</div>'; if (!dlg.open) dlg.showModal(); flag(); }
+  dlg.addEventListener('close', function () { if (C) flag(); }); dlg.addEventListener('cancel', function (e) { if (busy) e.preventDefault(); });
+  function say(t, h, b) { show('<h2>' + t + '</h2>' + h + '<div class="go"><button class="pri" id="ok">' + b + '</button></div>'); $('ok').onclick = function () { dlg.close(); }; }
+  function terms() { say('Electronic records and signatures', '<p>If you agree, you get and sign this document on this page instead of on paper. Your electronic signature counts the same as one made with a pen.</p><p>You do not have to sign this way. For a paper copy, or to take back your agreement before you press Finish, write to ' + esc(C.reply || C.from) + '. It costs nothing.</p><p>You need a web browser, an email address and a way to keep a PDF. This covers only this document.</p>', 'Close'); }
+  /* ---------- the signature ---------- */
+  function adopt(i) {
+    var how = mine && mine.look[0] === 'd' ? 'draw' : 'pick', name = mine ? mine.sig : C.name, look = mine && mine.look[0] !== 'd' ? mine.look : '0', lines = [], W = 0;
+    show('<h2>Make your signature</h2><p>Check your name and pick how your signature looks.</p><label class="f">Full legal name<input type="text" id="n" maxlength="100" autocomplete="name" value="' + esc(name) + '"></label><div class="tabs" role="tablist"><button role="tab" id="t1">Select style</button><button role="tab" id="t2">Draw</button></div><div id="bx"></div><p class="err" id="e3" role="alert" style="padding:10px 0 0;margin:0"></p><p class="fine" style="margin:14px 0 0">By pressing Adopt and sign, I agree that this is my electronic signature, and that it counts the same as my signature on paper when I use it on these documents.</p><div class="go"><button class="pri" id="ad">Adopt and sign</button><button id="ca">Cancel</button></div>');
+    var box = $('bx'), tabs = function () { $('t1').setAttribute('aria-selected', how === 'pick'); $('t2').setAttribute('aria-selected', how === 'draw'); $('e3').textContent = ''; if (how === 'pick') styles(); else pad(); };
+    function styles() { box.innerHTML = '<div class="styles">' + ['0', '1', '2', '3'].map(function (l, k) { return '<button type="button" data-l="' + l + '" aria-label="Style ' + (k + 1) + '" aria-pressed="' + (l === look) + '">' + (D.markSvg({ sig: $('n').value, look: l }) || '<i>' + esc($('n').value) + '</i>') + '</button>'; }).join('') + '</div>'; box.querySelectorAll('[data-l]').forEach(function (b) { b.onclick = function () { look = b.dataset.l; styles(); box.querySelector('[data-l="' + look + '"]').focus(); }; }); }
+    function pad() {
+      box.innerHTML = '<div class="pad"><canvas id="cv" aria-label="Draw your signature here"></canvas><i></i><button type="button" id="cl">Clear</button></div>'; lines = []; var cv = $('cv'), q = devicePixelRatio || 1, x = cv.getContext('2d'), on = null; W = cv.clientWidth; cv.width = W * q; cv.height = 170 * q; x.scale(q, q); x.lineWidth = 2.6; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#1B2430';
+      var pt = function (e) { var r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(W, Math.round(e.clientX - r.left))), Math.max(0, Math.min(170, Math.round(e.clientY - r.top)))]; };
+      cv.onpointerdown = function (e) { e.preventDefault(); cv.setPointerCapture(e.pointerId); on = [pt(e)]; lines.push(on); }; cv.onpointermove = function (e) { if (!on) return; var a = on[on.length - 1], b = pt(e); if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 3) return; on.push(b); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }; cv.onpointerup = cv.onpointercancel = function () { on = null; };
+      $('cl').onclick = function () { lines.length = 0; x.clearRect(0, 0, W, 170); };
+    }
+    /* Few enough points to be stored: every second one is left out until it fits. */
+    function drawn() { var l = lines.filter(function (a) { return a.length > 1; }), t; do { t = 'd' + W + 'x170:' + l.map(function (a) { return a.map(function (p) { return p.join(','); }).join(' '); }).join(';'); if (t.length <= 2600) break; l = l.map(function (a) { return a.filter(function (p, k) { return k % 2 === 0 || k === a.length - 1; }); }); } while (l.some(function (a) { return a.length > 2; })); return t; }
+    $('t1').onclick = function () { how = 'pick'; tabs(); }; $('t2').onclick = function () { how = 'draw'; tabs(); }; $('n').oninput = function () { if (how === 'pick') styles(); }; $('ca').onclick = function () { dlg.close(); }; tabs();
+    $('ad').onclick = function () {
+      var n = $('n').value.replace(/\s+/g, ' ').trim(), len = lines.reduce(function (a, l) { return a + l.length; }, 0); if (n.length < 2) { $('e3').textContent = 'Type your full name first.'; $('n').focus(); return; } if (how === 'draw' && len < 6) { $('e3').textContent = 'Draw your signature in the box first.'; return; }
+      mine = { sig: n, look: how === 'draw' ? drawn() : look }; placed[i] = 1; dlg.close(); draw(); next(); flag();
     };
   }
-  if (!/^[0-9a-f]{64}$/.test(token)) { el.innerHTML = '<h1 class="top">This link is not complete</h1><p class="sub">Open it again from the email, or ask the person who sent it for a new one.</p>'; return; }
-  call('signOpen', [token]).then(function (r) { r.docs.forEach(function (d) { if (!CDOCS.docOf(d.doc)) CDOCS.add(d.doc, r.name2 || 'Document', r.for); }); C = r; draw(); }, function (e) { el.innerHTML = '<h1 class="top">The contract did not open</h1><p class="sub">' + esc(e.message) + '</p>'; });
+  /* ---------- the end ---------- */
+  function finish() {
+    var t = todo(); if (busy || !t.length || open1().length) { if (!busy) next(); return; } busy = true; $('e').textContent = ''; ['fi', 'f2', 'mo'].forEach(function (i) { if ($(i)) $(i).disabled = true; }); $('f2').textContent = 'Finishing...';
+    t.reduce(function (p, i) { return p.then(function () { var d = C.docs[i]; return call('signDoc', [token, { doc: d.doc, hash: d.hash, sig: mine.sig, look: mine.look, agree: true, device: navigator.userAgent }]).then(function (r) { delete placed[i]; keep(r); }); }); }, Promise.resolve()).then(function () {
+      busy = false; draw(); flag(); scrollTo(0, 0);
+      var last = all(); say(done() ? 'You are done signing' : 'Your signature is in', '<p>' + (last ? 'Everyone has signed. ' + (C.mail ? 'The signed PDF is on its way to your email.' : 'Download the signed PDF and keep it.') : done() ? 'Somebody else still has to sign. ' + (C.mail ? 'You get the signed PDF by email after that, and this' : 'This') + ' link will have it too.' : esc(wait().join(' and ')) + ' has to sign the owner notice now. After that, open the same link again to sign the contract.') + '</p><button id="dn">Download PDF</button>', 'Close'); $('dn').onclick = save;
+    }, function (e) { busy = false; draw(); $('e').textContent = e.message; scrollTo(0, 0); });
+  }
+  function decline() {
+    show('<h2>Decline to sign</h2><p>' + esc(C.sender || C.from) + ' will be told that you do not want to sign. This link cannot be used to sign after that.</p><label class="f">Reason, if you want to give one<textarea id="wy" rows="3" maxlength="500"></textarea></label><p class="err" id="e4" role="alert" style="padding:0"></p><div class="go"><button class="pri" id="dy">Decline to sign</button><button id="ca">Go back</button></div>');
+    $('ca').onclick = function () { dlg.close(); }; $('dy').onclick = function () { var b = this; b.disabled = busy = true; call('signDecline', [token, $('wy').value.trim()]).then(function (r) { busy = false; keep(r); dlg.close(); draw(); flag(); }, function (e) { busy = b.disabled = false; $('e4').textContent = e.message; }); };
+  }
+  function keep(r) { r.docs.forEach(function (d) { if (!D.docOf(d.doc)) D.add(d.doc, r.name2 || 'Document', r.for); }); C = r; }
+  function sorry(t, h) { $('h').hidden = true; m.innerHTML = '<div class="end"><h1>' + t + '</h1><p>' + esc(h) + '</p></div>'; }
+  /* Tells the sender once that the last page was reached, after the page was really scrolled. */
+  function reader() {
+    if (C.cancelled || C.declined || done()) return; var moved = false, told = false;
+    var look = function () { var x = m.querySelectorAll('.sheet'), l = x[x.length - 1]; if (told || !moved || !l || l.getBoundingClientRect().bottom > innerHeight + 120) return; told = true; call('signRead', [token]).catch(function () {}); };
+    ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function (e) { addEventListener(e, function () { moved = true; setTimeout(look, 400); }, { passive: true }); }); addEventListener('scroll', look, { passive: true });
+  }
+  addEventListener('scroll', function () { if (C) flag(); }, { passive: true }); addEventListener('resize', function () { if (C) flag(); }); small.addEventListener('change', function () { if (C && !busy && !dlg.open) { draw(); flag(); } });
+  if (!/^[0-9a-f]{64}$/.test(token)) { sorry('This link is not complete', 'Open it again from the email, or ask the person who sent it for a new one.'); return; }
+  Promise.all([call('signOpen', [token]), D.load()]).then(function (r) { J = r[1]; keep(r[0]); draw(); flag(); reader(); }).catch(function (e) { sorry('The document did not open', e.message); });
 })();
 </script>
 </body>

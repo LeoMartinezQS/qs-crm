@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var D = CDOCS, T = { list: [], tpl: {}, setup: {}, files: [], me: { name: '', role: 'owner' }, team: null, log: null, ready: false, off: false, err: '', tab: 'list', q: '', stage: '', edit: null, bulk: null }, E = null;
-  var STD = { buyer: 'QS Capital', signer: '', signerTitle: '', emd: '1000', emdDays: '3', emdAfter: 'insp', inspDays: '10', closeDays: '30', fee: '10000', aDeposit: '5000', aDepositDays: '2', costs: 'buyer' };
+  var STD = { buyer: 'QS CAPITAL LLC', signer: '', signerTitle: '', emd: '1000', emdDays: '3', emdAfter: 'insp', inspDays: '10', closeDays: '30', fee: '10000', aDeposit: '5000', aDepositDays: '2', costs: 'buyer' };
   var STAGES = ['Draft', 'Out for signature', 'Signed', 'Assigned', 'Closed', 'Cancelled'], TONE = { 'Out for signature': 'warn', Signed: 'good', Assigned: 'new', Closed: 'good' };
   function why(e) { var m = String(e && e.message || e); return /unknown (action|function)/i.test(m) ? 'Contracts are not switched on in the CRM backend yet.' : /failed to fetch|networkerror|load failed/i.test(m) ? 'The connection dropped, so this was not saved. Try again.' : m; }
   /* The same steps as in the backend, which is what really decides: 1 look, 2 make drafts, 3 sign and send, 4 the team. */
@@ -42,7 +42,7 @@
   function ofLead(L) { var id = String(L['Lead ID']); return T.list.filter(function (c) { return c.leadId === id; }); }
   function stag(c) { return '<span class="tag ' + (TONE[c.stage] || 'off') + '">' + esc(c.stage) + '</span>'; }
   /* The words of a paper: the template picked on this contract, else your version of the standard one, else the standard one. */
-  function tplOf(doc, d) { if (doc === 'notice') return D.noticeText(d || {}); var id = String(doc).split(':')[0], own = d && T.tpl[doc === 'purchase' ? d.tplP : doc === 'assignment' ? d.tplA : '']; return (own || T.tpl[id] || D.DOCS[id]).text; }
+  function tplOf(doc, d) { if (doc === 'notice') return D.noticeText(d || {}); var id = String(doc).split(':')[0], own = d && T.tpl[doc === 'purchase' ? d.tplP : doc === 'assignment' ? d.tplA : '']; if (id === 'purchase') id = D.buyId(d); return (own || T.tpl[id] || D.DOCS[id]).text; }
   function nameOf(doc) { var n = String(doc).split(':')[1], x = D.docOf(doc); return (x ? x.name : 'Document') + (n ? ' ' + n : ''); }
   function extras(d) { return String(d.docs || '').split(',').filter(function (x) { return x && D.docOf(x); }); }
   function filesOf(c) { return c ? T.files.filter(function (f) { return f.contract === c.id; }) : []; }
@@ -52,29 +52,55 @@
   /* ---------- a new contract from a lead ---------- */
   function fresh(L) {
     var d = { pay: 'cash', occupied: 'vacant', closeDate: D.addDays(today(), +set('closeDays') || 30) };
-    ['buyer', 'buyerType', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'escrow', 'emd', 'emdDays', 'emdAfter', 'inspDays', 'fee', 'aDeposit', 'aDepositDays', 'costs'].forEach(function (k) { if (set(k)) d[k] = set(k); });
+    ['buyer', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'escrow', 'emd', 'emdDays', 'emdAfter', 'inspDays', 'fee', 'aDeposit', 'aDepositDays', 'costs'].forEach(function (k) { if (set(k)) d[k] = set(k); });
     if (!L) return d;
     Object.assign(d, { address: L.Address || '', city: L.City || '', state: L.State || '', zip: L.ZIP || '', county: L.County || '', year: L['Year Built'] || '' });
-    var p = D.num(L['Offer Amount']), mine = CK.v && CK.id === String(L['Lead ID']);
-    if (!(p > 0) && mine) { p = rnd(cCash(CK.v).offer, 500); if (p > 0) d.fromCalc = 1; }
-    if (p > 0) d.price = String(Math.round(p)); if (mine && CK.v.fee > 0) d.fee = String(Math.round(CK.v.fee));
+    ['agentName', 'agentEmail'].forEach(function (k, i) { var v = String(L[['Agent Name', 'Agent Email'][i]] || '').split(/[,;]/)[0].trim(); if (v) d[k] = v; });
+    var p = D.num(L['Offer Amount']); if (p > 0) d.price = String(Math.round(p)); if (CK.v && CK.id === String(L['Lead ID']) && CK.v.fee > 0) d.fee = String(Math.round(CK.v.fee));
     return d;
   }
+  /* ---------- what they accepted ----------
+     The offers in the email that went out, or else the numbers in the calculator. One press puts every number of that offer in the contract. */
+  var OFFER = ['pay', 'price', 'sfDown', 'sfRate', 'sfPay', 'sfYears', 'bal', 'piti', 'ryLoan'];
+  function fromCalc(L) {
+    var o = OF.opts, out = []; if (!CK.v || CK.id !== String(L['Lead ID'])) return out;
+    try { OF.opts = { cash: 1, sf: 1, st: CK.v.bal > 0, hy: CK.v.bal > 0, ry: 1 }; out = D.offers(offerParts(L).parts.map(function (p) { return '<p>' + p[0] + '</p>' + p.slice(1).join('</p>'); }).join('</p>')); } catch (e) { out = []; } finally { OF.opts = o; }
+    return out;
+  }
   function start(L) {
-    var d = fresh(L), calc = d.fromCalc; delete d.fromCalc;
-    editor(null, d, L ? String(L['Lead ID']) : '');
-    if (calc) note('The price is the cash offer from the calculator. Change it if you agreed on something else.');
-    if (!L || !pfUrl()) return;
-    pfCall('getOwner', String(L['Lead ID'])).then(function (r) { var o = r && r.owner || {}, n = o.manual_owner || o.owner_name; if (!n || !E || E.c || E.leadId !== String(L['Lead ID']) || E.deal.seller) return;
+    editor(null, fresh(L), L ? String(L['Lead ID']) : ''); if (!L) return;
+    var id = String(L['Lead ID']), here = function () { return E && !E.c && E.leadId === id; }, sent = mailActs(L).filter(function (e) { return e.offer; })[0], calc = fromCalc(L);
+    E.pick = { list: calc, from: 'the calculator', wait: !!sent }; picks();
+    if (sent) callQ('getEmail', { addr: sent.addr, dir: 'out', at: sent.a.at, when: sent.a.when, subject: '', hint: L.Address }).then(function (r) { var m = r && r.found && r.messages[r.focus]; return m ? D.offers(m.html || m.body) : []; }, function () { return []; }).then(function (o) {
+      if (!here()) return; E.pick = o.length ? { list: o, from: 'the offer you sent ' + String(sent.a.when || '').split(/,? \d{1,2}:/)[0] } : { list: calc, from: 'the calculator', lost: 1 }; picks(); if (o.length === 1 && !E.touched) take(0); });
+    else { var i = calc.map(function (o) { return o.pay; }).indexOf(CK.tab === 'flip' ? 'cash' : CK.tab); if (i >= 0) take(i); }
+    if (!pfUrl()) return;
+    pfCall('getOwner', id).then(function (r) { var o = r && r.owner || {}, n = o.manual_owner || o.owner_name; if (!n || !here() || E.deal.seller) return;
       E.deal.seller = n; var i = $('#ctr [data-k=seller]'); if (i) i.value = n; note('The seller name is the owner of record. Check it against the title before you send anything.'); preview(); }, function () {});
+  }
+  function picks() {
+    var el = $('#ctPick'), p = E && E.pick; if (!el) return; if (!p || E.c || !p.list.length && !p.wait) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="ct-k"><p><b>What did they accept?</b> ' + (p.wait ? 'Reading the offer you sent...' : 'From ' + esc(p.from) + '.' + (p.lost ? ' The email you sent could not be read, so check these against it.' : '')) + '</p>' + (p.wait ? '' : '<div class="ct-c">' + p.list.map(function (o, i) { return '<button class="btn sm' + (p.on === i ? ' pri' : '') + '" aria-pressed="' + (p.on === i) + '" data-pk="' + i + '">' + D.WAYS[o.pay] + ' ' + D.usd(o.price) + '</button>'; }).join('') + '</div>') + '</div>';
+    $$('[data-pk]', el).forEach(function (b) { b.onclick = function () { take(+b.dataset.pk); }; });
+  }
+  function take(i) {
+    var o = E.pick.list[i], d = E.deal, L = (S.cur && String(S.cur['Lead ID']) === E.leadId) ? S.cur : null, say = [];
+    OFFER.forEach(function (k) { delete d[k]; if (o[k] !== undefined && o[k] !== null) d[k] = String(o[k]); });
+    if (o.pay === 'hy' && !d.piti && CK.v && CK.id === E.leadId && CK.v.piti > 0) d.piti = String(Math.round(CK.v.piti));
+    if (o.closeIn) d.closeDate = D.addDays(today(), o.closeIn);
+    E.pick.on = i; E.panel = '';
+    if (o.off !== undefined) say.push('The offer promised ' + D.usd(o.off) + ' in cash to the seller, but the price less the loan is ' + D.usd(o.price - o.bal) + '. Fix one of the numbers first.');
+    if ((o.pay === 'st' || o.pay === 'hy') && L) say.push('The loan balance and payment are estimates until you have the mortgage statement.');
+    if (o.pay === 'sf' && L && +L['Est Loan Balance'] > o.sfDown) say.push('The seller may owe about ' + D.usd(Math.round(+L['Est Loan Balance'])) + ', more than the down payment, so the loan could not be paid off at closing. Ask the agent.');
+    picks(); form(); all(); note(say.join(' ') || 'The numbers of that offer are in. Check them once.', o.off !== undefined || o.pay === 'sf' && say.length);
   }
 
   /* ---------- the window: boxes on the left, the contract on the right ---------- */
   var FORM = [
     ['Property', 'p', [['address', 'Address', 2], ['city', 'City'], ['state', 'State'], ['zip', 'ZIP'], ['county', 'County'], ['parcel', 'Parcel number'], ['year', 'Year built'], ['legal', 'Legal description', 2, 'Leave empty to use the one from the title company'], ['includes', 'What stays with the house', 2, 'Stove, fridge, shed'], ['occupied', 'At closing', 2, { vacant: 'Empty', tenants: 'Sold with its tenants' }]]],
-    ['Seller', 'p', [['seller', 'Seller, full legal name', 2], ['sellerEmail', 'Seller email'], ['sellerPhone', 'Seller phone'], ['seller2', 'Second owner, if there is one'], ['seller2Email', 'Second owner email']]],
-    ['Price and terms', 'p', [['price', 'Purchase price'], ['pay', 'Paid with', 1, { cash: 'Cash', sf: 'Seller financing' }], ['sfDown', 'Down payment', 1, '', 'sf'], ['sfRate', 'Interest % per year', 1, '', 'sf'], ['sfPay', 'Monthly payment', 1, '', 'sf'], ['sfYears', 'Balloon after (years)', 1, '', 'sf'], ['closeDate', 'Close on or before', 1, 'date'], ['inspDays', 'Inspection, business days'], ['emd', 'Deposit'], ['emdDays', 'Deposit due in, business days'], ['emdAfter', 'Counted from', 2, { insp: 'The end of the inspection', sign: 'The day everyone signed' }], ['escrow', 'Title company or closing attorney', 2], ['costs', 'Closing costs', 2, { buyer: 'We pay both sides', each: 'Each side pays its own' }], ['extra', 'Additional terms', 2, 'area']]],
-    ['Your side', 'p', [['buyer', 'Your company'], ['buyerType', 'Company type', 1, 'a Montana limited liability company'], ['signer', 'Who signs, full legal name'], ['signerTitle', 'Title'], ['buyerEmail', 'Your email'], ['buyerPhone', 'Your phone']]],
+    ['Seller', 'p', [['seller', 'Seller, full legal name', 2], ['sellerEmail', 'Seller email'], ['sellerPhone', 'Seller phone'], ['agentName', 'Listing agent'], ['agentEmail', 'Listing agent email'], ['seller2', 'Second owner, if there is one'], ['seller2Email', 'Second owner email']]],
+    ['Price and terms', 'p', [['price', 'Purchase price'], ['pay', 'Kind of deal', 1, D.WAYS], ['sfDown', { ry: 'Cash to the seller at closing', x: 'Down payment' }, 1, '', 'sf hy ry'], ['bal', { ry: 'Seller owes on the mortgage', x: 'Still owed on their loan' }, 1, { ry: '0 if there is none', x: '' }, 'st hy ry'], ['piti', 'Their monthly payment', 1, '', 'st hy'], ['lender', 'Their mortgage company', 1, '', 'st hy'], ['behind', 'Are they behind on it?', 2, { '': 'Ask the seller or the agent', no: 'No, it is paid up to date', late: 'Yes, behind', foreclosure: 'Yes, and a foreclosure has started' }, 'st hy'], ['ryLoan', 'New first loan', 1, '', 'ry'], ['sfRate', 'Seller loan, interest %', 1, '', 'sf hy ry'], ['sfPay', 'Seller loan, monthly payment', 1, '', 'sf hy ry'], ['sfYears', 'Last payment after (years)', 1, '', 'sf hy ry'], ['closeDate', 'Close on or before', 1, 'date'], ['inspDays', 'Inspection, business days'], ['emd', 'Deposit'], ['emdDays', 'Deposit due in, business days'], ['emdAfter', 'Counted from', 2, { insp: 'The end of the inspection', sign: 'The day everyone signed' }], ['escrow', 'Title company or closing attorney', 2, 'Leave empty to pick it later'], ['costs', 'Closing costs', 2, { buyer: 'We pay both sides', each: 'Each side pays its own' }], ['extra', 'Additional terms', 2, 'area']]],
+    ['Your side', 'p', [['buyer', 'Your company'], ['signer', 'Who signs, full legal name'], ['signerTitle', 'Title'], ['buyerEmail', 'Your email'], ['buyerPhone', 'Your phone']]],
     ['End buyer', 'a', [['assignee', 'End buyer or their company', 2], ['assigneeSigner', 'Who signs, if it is a company', 2], ['assigneeEmail', 'Email'], ['assigneePhone', 'Phone'], ['fee', 'Assignment fee'], ['aDeposit', 'Their deposit'], ['aDepositDays', 'Due in, business days'], ['aExtra', 'Additional terms', 2, 'area']]]
   ];
   /* What the open paper asks for on top of that. */
@@ -85,17 +111,17 @@
     return g;
   }
   function field(f, d, off) {
-    var v = d[f[0]] == null ? '' : d[f[0]], x = f[3], a = ' data-k="' + f[0] + '"' + (off ? ' disabled' : ''), h;
+    var by = function (o) { return o[d.pay] === undefined ? o.x : o[d.pay]; }, v = d[f[0]] == null ? '' : d[f[0]], x = f[3] && f[3].x !== undefined ? by(f[3]) : f[3], name = f[1].x ? by(f[1]) : f[1], a = ' data-k="' + f[0] + '"' + (off ? ' disabled' : ''), h;
     if (x && typeof x === 'object') h = '<select' + a + '>' + Object.keys(x).map(function (k) { return '<option value="' + k + '"' + (k === String(v || Object.keys(x)[0]) ? ' selected' : '') + '>' + esc(x[k]) + '</option>'; }).join('') + '</select>';
     else if (x === 'area') h = '<textarea rows="3"' + a + '>' + esc(v) + '</textarea>';
     else h = '<input' + a + (x === 'date' ? ' type="date"' : x ? ' placeholder="' + esc(x) + '"' : '') + ' value="' + esc(v) + '">';
-    return '<label class="' + (f[2] === 2 ? 'full' : '') + '"' + (f[4] ? ' data-if="' + f[4] + '"' : '') + '>' + esc(f[1]) + h + '</label>';
+    return '<label class="' + (f[2] === 2 ? 'full' : '') + '">' + esc(name) + h + '</label>';
   }
   function locked(side) { var c = E.c; if (!can(2)) return true; if (side === 'x') return !!c && (!open(c) || !!c.sign[kind()]); return !!c && (!open(c) || (side === 'p' ? !!(c.sign.purchase || c.signed) : !!(c.sign.assignment || c.assigned))); }
   function editor(c, d, leadId, doc) {
     var ov = $('#ofr'); if (!ov) { ov = document.createElement('div'); ov.id = 'ofr'; document.body.appendChild(ov); }
     E = { c: c, deal: Object.assign({}, d), leadId: leadId || '', doc: doc || (c && c.signed && !c.assigned && open(c) ? 'assignment' : 'purchase'), dirty: !c, saved: JSON.stringify(d), panel: '' };
-    ov.innerHTML = '<div class="obox ctb" id="ctr" role="dialog" aria-label="Contract"><div class="oh"><b>Contract</b><span class="city" id="ctHead"></span><button class="btn sm" id="ctX">Close</button></div><div class="ct-top" id="ctTop"></div><div class="ct-g"><div class="ct-f" id="ctForm"></div><div class="ct-r"><div class="ct-t" id="ctTabs"></div><div id="ctAct"></div><div class="ct-p" id="ctPrev"></div></div></div>' +
+    ov.innerHTML = '<div class="obox ctb" id="ctr" role="dialog" aria-label="Contract"><div class="oh"><b>Contract</b><span class="city" id="ctHead"></span><button class="btn sm" id="ctX">Close</button></div><div class="ct-top" id="ctTop"></div><div id="ctPick"></div><div class="ct-g"><div class="ct-f" id="ctForm"></div><div class="ct-r"><div class="ct-t" id="ctTabs"></div><div id="ctAct"></div><div class="ct-p" id="ctPrev"></div></div></div>' +
       '<div class="of"><span class="city" id="ctNote"></span><span id="ctMore"></span><button class="btn pri" id="ctSave">Save</button></div></div>';
     ov.classList.add('on');
     $('#ctX').onclick = close; $('#ctr').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -106,17 +132,16 @@
   function note(t, bad) { var n = $('#ctNote'); if (n) { n.textContent = t || ''; n.classList.toggle('txer', !!bad); } }
   function form() {
     var el = $('#ctForm'), y = el.scrollTop, side = E.doc !== 'files' && /^assign/.test(D.docOf(E.doc).for) ? 'a' : 'p', kd = D.docOf(E.doc) ? E.doc : 'purchase';
-    el.innerHTML = (!can(2) ? '<p class="note">Your access lets you look at contracts and download them.</p>' : (kd === 'purchase' || kd === 'notice' || kd === 'assignment') && locked(side) && open(E.c) ? '<p class="note">These words are ' + ((side === 'p' ? E.c.signed : E.c.assigned) ? 'signed' : 'out for signature') + ', so they cannot change.</p>' : '') +
-      groups().sort(function (a, b) { var o = function (g) { return g[1] === 'x' ? 0 : g[1] === side ? 1 : 2; }; return o(a) - o(b); }).map(function (g) { return '<fieldset><legend>' + g[0] + '</legend><div class="form">' + g[2].map(function (f) { return field(f, E.deal, locked(g[1])); }).join('') + '</div></fieldset>'; }).join('');
+    el.innerHTML = (!can(2) ? '<p class="note">Your access lets you look at contracts and download them.</p>' : (kd === 'purchase' || kd === 'notice' || kd === 'loan' || kd === 'assignment') && locked(side) && open(E.c) ? '<p class="note">These words are ' + ((side === 'p' ? E.c.signed : E.c.assigned) ? 'signed' : 'out for signature') + ', so they cannot change.</p>' : '') +
+      groups().sort(function (a, b) { var o = function (g) { return g[1] === 'x' ? 0 : g[1] === side ? 1 : 2; }; return o(a) - o(b); }).map(function (g) { return '<fieldset><legend>' + g[0] + '</legend><div class="form">' + g[2].filter(function (f) { return !f[4] || f[4].split(' ').indexOf(E.deal.pay) >= 0; }).map(function (f) { return field(f, E.deal, locked(g[1])); }).join('') + '</div></fieldset>'; }).join('');
     el.scrollTop = y;
-    $$('[data-k]', el).forEach(function (i) { i.oninput = function () { var v = i.value, k = i.dataset.k; if (k === 'state') v = v.toUpperCase().slice(0, 2); if (v === '') delete E.deal[k]; else E.deal[k] = v; if (k === 'pay') ifs(); E.panel = ''; preview(); act(); }; });
-    ifs();
+    $$('[data-k]', el).forEach(function (i) { i.oninput = function () { var v = i.value, k = i.dataset.k; if (k === 'state') v = v.toUpperCase().slice(0, 2); if (v === '') delete E.deal[k]; else E.deal[k] = v; E.touched = 1; E.panel = ''; if (k === 'pay') { form(); tabs(); $('#ctForm [data-k=pay]').focus(); } if (k === 'pay' || k === 'behind') head(); preview(); act(); }; });
   }
-  function ifs() { $$('#ctForm [data-if]').forEach(function (l) { l.style.display = E.deal.pay === l.dataset.if ? '' : 'none'; }); }
   function all() { head(); tabs(); act(); preview(); }
   function head() {
+    picks();
     var c = E.c, may = can(2); $('#ctHead').textContent = [E.deal.address, E.deal.city].filter(Boolean).join(', ') + (c ? ', ' + c.id : '');
-    var ds = c ? dates(c) : [], r = D.rules(E.deal);
+    var ds = c ? dates(c) : [], r = issues(E.deal).map(function (t) { return { t: t }; }).concat(D.rules(E.deal));
     $('#ctTop').innerHTML = (c ? stag(c) : '<span class="tag off">Not saved yet</span>') + (c && c.signed ? '<span>Signed ' + short(c.signed) + '</span>' : '') + (c && c.assigned ? '<span>Assigned ' + short(c.assigned) + '</span>' : '') +
       ds.map(function (x) { return '<label class="chk' + (!x.done && late(x) ? ' txer' : '') + '"><input type="checkbox" data-dn="' + x.k + '"' + (x.done ? ' checked' : '') + (open(c) && may ? '' : ' disabled') + '> ' + esc(x.t) + ' ' + short(x.on) + '</label>'; }).join('') +
       (r.length ? '<ul class="owarn">' + r.map(function (x) { return '<li>' + esc(x.t) + '</li>'; }).join('') + '</ul>' : '');
@@ -127,7 +152,7 @@
   }
   function more(k) {
     var c = E.c;
-    if (k === 'copy') { var d = Object.assign({}, E.deal); ['seller', 'sellerEmail', 'sellerPhone', 'seller2', 'seller2Email', 'address', 'parcel', 'legal', 'zip', 'county', 'city', 'year', 'assignee', 'assigneeSigner', 'assigneeEmail', 'assigneePhone', 'docs', 'newClose', 'refund'].forEach(function (x) { delete d[x]; }); d.closeDate = D.addDays(today(), +set('closeDays') || 30); editor(null, d, ''); note('The terms are copied. Fill in the new house and seller.'); return; }
+    if (k === 'copy') { var d = Object.assign({}, E.deal); ['seller', 'sellerEmail', 'sellerPhone', 'seller2', 'seller2Email', 'address', 'parcel', 'legal', 'zip', 'county', 'city', 'year', 'assignee', 'assigneeSigner', 'assigneeEmail', 'assigneePhone', 'docs', 'newClose', 'refund', 'agentName', 'agentEmail', 'bal', 'piti', 'lender', 'behind'].forEach(function (x) { delete d[x]; }); d.closeDate = D.addDays(today(), +set('closeDays') || 30); editor(null, d, ''); note('The terms are copied. Fill in the new house and seller.'); return; }
     if (!confirm({ del: 'Delete this draft?', can: 'Cancel this contract in the CRM? Signing links stop working. If the seller already signed, you still have to cancel with them in writing. The Cancellation paper under Add a document does that.', close: 'Mark this deal closed?' }[k])) return;
     run(k === 'del' ? callQ('deleteContract', c.id).then(function () { T.list = T.list.filter(function (x) { return x.id !== c.id; }); E.busy = 0; E.saved = JSON.stringify(E.deal); close(); toast('Draft deleted'); }) : callQ('contractStage', c.id, k === 'can' ? 'Cancelled' : 'Closed').then(function (n) { got(n); form(); if (k === 'close') leadTo(c, 'Closed'); }));
   }
@@ -145,7 +170,7 @@
     return run(callQ('saveContract', E.c ? E.c.id : '', E.leadId, E.deal).then(function (n) { got(n); note('Saved'); return n; }));
   }
 
-  function kind() { return E.doc === 'notice' || E.doc === 'files' ? 'purchase' : E.doc; }
+  function kind() { return E.doc === 'notice' || E.doc === 'loan' || E.doc === 'files' ? 'purchase' : E.doc; }
   function tabs() {
     var x = extras(E.deal), ds = D.docsFor('purchase', E.deal).concat('assignment', x, 'files'), n = filesOf(E.c).length; if (ds.indexOf(E.doc) < 0) E.doc = 'purchase';
     var more = can(2) && (!E.c || open(E.c)) ? [['extension', 'Extension of the closing date'], ['cancel', 'Cancellation with the seller']].concat(ownTpl('seller').concat(ownTpl('assignee')).map(function (id) { return [id, T.tpl[id].name]; })).filter(function (o) { return o[0] === 'extension' || x.indexOf(o[0]) < 0; }) : [];
@@ -155,14 +180,19 @@
     if ($('#ctAdd')) $('#ctAdd').onchange = function () { var id = this.value, n = 1; if (!id) return; while (x.indexOf(n > 1 ? id + ':' + n : id) >= 0) n++; id = n > 1 ? id + ':' + n : id; E.deal.docs = x.concat(id).join(','); E.doc = id; E.panel = ''; form(); all(); note('Press Save to keep it on this contract.'); };
   }
   function dealNow() { return E.c ? Object.assign({}, E.deal, { signedOn: E.c.signed || '' }) : E.deal; }
+  /* Numbers that cannot be right, or your own wording that says nothing about how this seller is paid. */
+  function issues(d) {
+    var own = function (id, need) { var t = T.tpl[id]; return t && need.some(function (k) { return t.text.indexOf('{{' + k + '}}') < 0; }) ? [t.name + ' does not cover this kind of deal. Pick the standard wording or another template of yours.'] : []; }, w = D.way(d);
+    return D.problems(d).concat(w === 'cash' ? [] : own(d.tplP, { sf: ['sfcarry'], st: ['bal'], hy: ['sfcarry', 'bal'], ry: ['sfcarry'] }[w]), w === 'cash' ? [] : own(d.tplA, ['#creative']));
+  }
   function filled(doc, blank) { return D.fill(tplOf(doc, E.deal), dealNow(), blank); }
   function preview() {
     var el = $('#ctPrev'); if (!el) return; el.style.display = E.doc === 'files' ? 'none' : ''; if (E.doc === 'files') return; var p = E.c && E.c.sign[kind()];
-    if (p) { var key = p.batch; if (!E.texts || E.texts.key !== key) { E.texts = { key: key }; callQ('contractText', E.c.id, kind()).then(function (r) { if (E && E.texts.key === key) { E.texts.docs = r; preview(); } }, function (e) { if (E) note(why(e), 1); }); }
+    if (p) { var key = p.batch; if (!E.texts || E.texts.key !== key) { E.texts = { key: key }; callQ('contractText', E.c.id, kind()).then(function (r) { return D.load().catch(function () {}).then(function () { if (E && E.texts && E.texts.key === key) { E.texts.docs = r; preview(); } }); }, function (e) { if (E) note(why(e), 1); }); }
       var x = (E.texts.docs || []).filter(function (y) { return y.doc === E.doc; })[0], sg = JSON.stringify(p.who);
       if (x && E.texts.sg && E.texts.sg !== sg) { E.texts = null; preview(); return; } if (x) E.texts.sg = sg;
       el.innerHTML = x ? D.html(E.doc, x.text, x.signs) : '<div class="load"><div class="spin"></div></div>'; return; }
-    el.innerHTML = D.html(E.doc, filled(E.doc).text, D.signers(kind(), dealNow()));
+    el.innerHTML = D.html(E.doc, filled(E.doc).text, D.signers(kind(), dealNow())); var pr = issues(E.deal).join(); if (E.pr !== pr) { E.pr = pr; head(); }
     $('#ctHead').textContent = [E.deal.address, E.deal.city].filter(Boolean).join(', ') + (E.c ? ', ' + E.c.id : '');
     if (D.docsFor('purchase', E.deal).length + 2 + extras(E.deal).length !== $$('#ctTabs button').length) { tabs(); head(); }
   }
@@ -176,7 +206,7 @@
     if (!main && !p && can(2) && (!c || open(c))) h += '<button class="btn" data-a="drop">Take this document off</button>';
     h += '</div>';
     if (p) h += '<div class="ct-w">' + p.who.map(function (s) { var ok = p.docs.every(function (x) { return s.signs[x]; }), some = p.docs.some(function (x) { return s.signs[x]; });
-      return '<div><span><b>' + esc(s.name) + '</b> <span class="tag ' + (ok ? 'good' : s.seen ? 'warn' : 'off') + '">' + (ok ? 'Signed' : some ? 'Signed the notice only' : s.seen ? 'Opened' : s.sent ? 'Emailed' : 'Not sent yet') + '</span></span>' + (s.token && !ok && open(c) ? '<span><button class="btn sm" data-ln="' + s.role + '">Copy link</button> <button class="btn sm pri" data-em="' + s.role + '">Email link</button></span>' : '') + '</div>'; }).join('') + '</div>';
+      return '<div><span><b>' + esc(s.name) + '</b> <span class="tag ' + (ok ? 'good' : s.bounced || s.declined ? 'bad' : s.seen ? 'warn' : 'off') + '">' + (ok ? 'Signed' : s.declined ? 'Declined to sign' : s.bounced ? 'Email bounced' : some ? 'Signed part of it' : s.read ? 'Read to the end' : s.seen ? 'Opened' : s.sent ? s.via === 'agent' ? 'Emailed to the agent' : 'Emailed' : 'Not sent yet') + '</span></span>' + (s.token && !ok && !s.declined && open(c) ? '<span><button class="btn sm" data-ln="' + s.role + '">Copy link</button> <button class="btn sm pri" data-em="' + s.role + '">Email link</button></span>' : '') + '</div>'; }).join('') + '</div>';
     el.innerHTML = h + '<div id="ctPan"></div>';
     $$('[data-a]', el).forEach(function (b) { b.onclick = function () { var a = b.dataset.a; if (a === 'pdf') pdfOne(); else if (a === 'drop') { E.deal.docs = extras(E.deal).filter(function (x) { return x !== k; }).join(','); if (!E.deal.docs) delete E.deal.docs; E.doc = 'purchase'; form(); all(); if (c) note('Press Save to keep the change.'); } else if (a === 'stop') { if (confirm('Cancel signing? The links stop working and you can change the contract again.')) run(callQ('cancelSigning', c.id, k).then(function (n) { got(n); form(); })).catch(function () {}); } else { E.panel = E.panel === a ? '' : a; panel(); } }; });
     $$('[data-ln]', el).forEach(function (b) { b.onclick = function () { navigator.clipboard.writeText(link(p.who.filter(function (s) { return s.role === b.dataset.ln; })[0])).then(function () { toast('Signing link copied. Send it only to that person'); }); }; });
@@ -192,19 +222,23 @@
     }
     if (E.panel.indexOf('em-') === 0) {
       var s = c.sign[k].who.filter(function (x) { return x.role === E.panel.slice(3); })[0]; if (!s) { el.innerHTML = ''; return; }
-      el.innerHTML = '<div class="ct-n"><div class="ofld"><label>To<input id="ctTo" value="' + esc(s.email) + '" placeholder="name@email.com"></label></div><div class="ofld"><label>Subject<input id="ctSu" value="' + esc((k === 'assignment' ? 'Assignment contract' : nameOf(k)) + ' for ' + c.deal.address) + '"></label></div><label class="txm">Message<textarea id="ctMs" rows="6">' + esc('Hi ' + firstName(s.name) + ',\n\nHere is the ' + (k === 'assignment' ? 'assignment contract' : lower(nameOf(k))) + ' for ' + c.deal.address + ', ' + c.deal.city + '. Please read all of it before you sign. You are welcome to have an attorney look at it first.\n\nThanks,\n' + firstName(c.deal.signer)) + '</textarea></label><p class="city">The private link is added under the message. It goes out from the same Gmail as your offers.</p><button class="btn pri" id="ctGo">Send email</button></div>';
+      var ag = /^seller/.test(s.role) && (c.deal.agentEmail || !s.email), paper = k === 'assignment' ? 'assignment contract' : lower(nameOf(k)), about = c.deal.address + ', ' + c.deal.city, from = '\n\nThanks,\n' + firstName(c.deal.signer);
+      var words = { agent: 'Hi ' + firstName(c.deal.agentName) + ',\n\nHere is the ' + paper + ' for ' + about + '. Please send this email on to ' + s.name + '. Only ' + s.name + ' may sign it, and it helps to read all of it first. They are welcome to have an attorney look at it.' + (s.email ? '' : '\n\nCould you also send me the seller\'s email address?') + from,
+        self: 'Hi ' + firstName(s.name) + ',\n\nHere is the ' + paper + ' for ' + about + '. Please read all of it before you sign. You are welcome to have an attorney look at it first.' + from };
+      el.innerHTML = '<div class="ct-n">' + (ag ? '<div class="ofld"><label>Send it to<select id="ctVia"><option value="agent">The listing agent, who passes it on</option><option value="self">' + esc(s.name) + '</option></select></label></div>' : '') + '<div class="ofld"><label>To<input id="ctTo" placeholder="name@email.com"></label></div><div class="ofld"><label>Subject<input id="ctSu" value="' + esc((k === 'assignment' ? 'Assignment contract' : nameOf(k)) + ' for ' + c.deal.address) + '"></label></div><label class="txm">Message<textarea id="ctMs" rows="7"></textarea></label><p class="city">The private link and the PDF of the contract are added by themselves. It goes out from the same Gmail as your offers. You get an email when it is opened, read, signed, declined or bounced, and everyone gets the signed PDF at the end.</p><button class="btn pri" id="ctGo">Send email</button></div>';
+      var via = function () { return ag ? $('#ctVia').value : 'self'; }, put1 = function () { var v = via(); $('#ctTo').value = (v === 'agent' ? c.deal.agentEmail : s.email) || ''; $('#ctMs').value = words[v]; }; put1(); if (ag) $('#ctVia').onchange = put1;
       var armed = 0; $('#ctGo').onclick = function () { var b = this, to = $('#ctTo').value.trim(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { note('Add one email address first.', 1); return; }
         if (!armed) { armed = 1; b.textContent = 'Click again to send'; b.classList.add('warn'); setTimeout(function () { armed = 0; if (b.isConnected && !b.disabled) { b.textContent = 'Send email'; b.classList.remove('warn'); } }, 4000); return; }
-        run(callQ('emailSigning', c.id, k, s.role, { to: to, subject: $('#ctSu').value.trim(), message: $('#ctMs').value.trim() }).then(function (n) { E.panel = ''; got(n); snd('ok'); toast('Sent to ' + to); })).catch(function () {}); }; return;
+        run(callQ('emailSigning', c.id, k, s.role, { to: to, subject: $('#ctSu').value.trim(), message: $('#ctMs').value.trim(), via: via() }).then(function (n) { E.panel = ''; got(n); snd('ok'); toast('Sent to ' + to); })).catch(function () {}); }; return;
     }
-    var m = missing(), r = k === 'purchase' || k === 'assignment' ? D.rules(dealNow()).filter(function (x) { return x.stop; }) : [];
-    el.innerHTML = '<div class="ct-n">' + (m.length ? '<p class="txer">Still missing: ' + esc(m.join(', ')) + '.</p>' :
-      '<p>This signs ' + (D.docsFor(k, dealNow()).length > 1 ? 'the owner notice and the purchase contract' : k === 'purchase' || k === 'assignment' ? 'the contract' : 'the ' + esc(lower(nameOf(k)))) + ' for ' + esc(E.deal.buyer) + ' and makes a private signing link for ' + esc(D.signers(k, dealNow()).filter(function (s) { return s.role !== 'buyer'; }).map(function (s) { return s.name; }).join(' and ')) + '. Nothing is emailed until you press Email link.</p>' +
+    var bad = k === 'purchase' ? issues(dealNow()) : [], m = missing(), r = k === 'purchase' || k === 'assignment' ? D.rules(dealNow()).filter(function (x) { return x.stop; }) : [];
+    el.innerHTML = '<div class="ct-n">' + (bad.length ? '<p class="txer">' + esc(bad.join(' ')) + '</p>' : m.length ? '<p class="txer">Still missing: ' + esc(m.join(', ')) + '.</p>' :
+      '<p>This signs ' + (D.docsFor(k, dealNow()).length > 1 ? D.docsFor(k, dealNow()).slice(0, -1).map(function (x) { return 'the ' + lower(nameOf(x)); }).join(', ') + ' and the purchase contract' : k === 'purchase' || k === 'assignment' ? 'the contract' : 'the ' + esc(lower(nameOf(k)))) + ' for ' + esc(E.deal.buyer) + ' and makes a private signing link for ' + esc(D.signers(k, dealNow()).filter(function (s) { return s.role !== 'buyer'; }).map(function (s) { return s.name; }).join(' and ')) + '. Nothing is emailed until you press Email link.</p>' +
       (k === 'cancel' ? '<p>Once everyone has signed, the contract is marked cancelled here.' + (c && c.deal.assignee ? ' ' + esc(c.deal.assignee) + ' is on this deal as the end buyer, so settle it with them first.' : '') + '</p>' : /^extension/.test(k) ? '<p>Once everyone has signed, the closing date here changes by itself.</p>' : '') +
-      (r.length ? '<label class="chk"><input type="checkbox" id="ctOk"> I checked the ' + esc(ST_NAMES[String(E.deal.state).toUpperCase()]) + ' rule above and may do this deal</label>' : '') +
+      r.map(function (x) { return '<label class="chk"><input type="checkbox" class="ctOk"> ' + esc(x.tick || 'I checked the ' + ST_NAMES[String(E.deal.state).toUpperCase()] + ' rule above and may do this deal') + '</label>'; }).join('') +
       '<div class="ofld"><label>Type your full legal name to sign<input id="ctSig" autocomplete="off" placeholder="' + esc(E.deal.signer) + '"></label></div><button class="btn pri" id="ctGo">Sign and make the link</button>') + '</div>';
-    if (!m.length) $('#ctGo').onclick = function () {
-      var sig = $('#ctSig').value.trim(); if (r.length && !$('#ctOk').checked) { note('Tick the box about the state rule first.', 1); return; }
+    if (!m.length && !bad.length) $('#ctGo').onclick = function () {
+      var sig = $('#ctSig').value.trim(); if ($$('.ctOk').some(function (x) { return !x.checked; })) { note('Tick the box about the state rule first.', 1); return; }
       if (sig.toLowerCase() !== String(E.deal.signer).trim().toLowerCase()) { note('Type the name exactly as it is under Your side: ' + E.deal.signer, 1); return; }
       save().then(function (n) { var d = dealNow(), docs = D.docsFor(k, d).map(function (x) { return { doc: x, text: D.fill(tplOf(x, d), d).text }; });
         return run(callQ('startSigning', n.id, k, { docs: docs, signers: D.signers(k, d), sig: sig }).then(function (x) { E.panel = 'em-' + D.signers(k, d)[0].role; got(x); form(); snd('ok'); })); }).catch(function () {});
@@ -254,7 +288,7 @@
     var a = [], first = !N.on; N.on = 1;
     T.list.forEach(function (c) {
       Object.keys(c.sign).forEach(function (k) { var p = c.sign[k], nm = k === 'purchase' ? 'purchase contract' : k === 'assignment' ? 'assignment' : lower(p.name || nameOf(k));
-        p.who.forEach(function (w) { if (w.role === 'buyer') return; if (w.seen) a.push({ at: w.seen, c: c, t: w.name + ' opened the ' + nm }); p.docs.forEach(function (d) { if (w.signs[d]) a.push({ at: w.signs[d].at, c: c, t: w.name + ' signed the ' + (d === 'notice' ? 'owner notice' : nm) }); }); });
+        p.who.forEach(function (w) { if (w.role === 'buyer') return; if (w.seen) a.push({ at: w.seen, c: c, t: w.name + '\'s link was opened, ' + nm }); if (w.read) a.push({ at: w.read, c: c, t: w.name + '\'s ' + nm + ' was read to the end' }); if (w.declined) a.push({ at: w.declined, c: c, t: w.name + ' declined to sign the ' + nm + (w.why ? ': ' + w.why : '') }); if (w.bounced) a.push({ at: w.bounced, c: c, t: 'The email with ' + w.name + '\'s link bounced' }); p.docs.forEach(function (d) { if (w.signs[d]) a.push({ at: w.signs[d].at, c: c, t: w.name + ' signed the ' + (d === 'notice' ? 'owner notice' : d === 'loan' ? 'mortgage notice' : nm) }); }); });
         if (open(c) && !allIn(p) && Date.now() - p.at > 3 * 864e5) a.push({ at: p.at + 3 * 864e5, c: c, t: 'The ' + nm + ' is out for 3 days and not signed by everyone' }); });
       soon(c, 1).forEach(function (x) { a.push({ at: Date.parse(D.addDays(x.on, -1) + 'T13:00:00Z'), c: c, t: due(x) }); });
     });
@@ -317,12 +351,12 @@
     });
   }
   /* ---------- templates ---------- */
-  var FOR = { purchase: 'Purchase contract with the seller', assignment: 'Assignment to the end buyer', seller: 'Extra paper signed with the seller', assignee: 'Extra paper signed with the end buyer' };
+  var FOR = { purchase: 'Contract with the seller', assignment: 'Assignment to the end buyer', seller: 'Extra paper signed with the seller', assignee: 'Extra paper signed with the end buyer' };
   function library(el) {
     if (T.edit) { wording(el); return; }
     var own = Object.keys(T.tpl).filter(function (id) { return D.STD.indexOf(id) < 0; }).sort(function (a, b) { return T.tpl[a].name.localeCompare(T.tpl[b].name); }), row = function (id) { var std = D.STD.indexOf(id) >= 0, x = T.tpl[id] || D.DOCS[id];
       return '<div class="row ct-i ct-l"><div><div class="addr">' + esc(x.name) + '</div><div class="city">' + FOR[x.for] + '</div></div><div><span class="tag ' + (std && !T.tpl[id] ? 'off' : 'new') + '">' + (std ? T.tpl[id] ? 'Changed by you' : 'Standard' : 'Your own') + '</span></div><div class="ct-b2"><button class="btn sm" data-te="' + id + '">Edit</button><button class="btn sm" data-tc="' + id + '">Make a copy</button>' + (std ? '' : '<button class="btn sm" data-td="' + id + '">Delete</button>') + '</div></div>'; };
-    el.innerHTML = '<div class="ct-q"><button class="btn pri" id="tN">New template</button></div><p class="note">The standard wording is new and no attorney has read it yet. Have one look at it before you use it on a deal. The owner notice is not here because state law sets what it says.</p><div class="fu-list">' + D.STD.concat(own).map(row).join('') + '</div>';
+    el.innerHTML = '<div class="ct-q"><button class="btn pri" id="tN">New template</button></div><p class="note">The standard wording is new and no attorney has read it yet. Have one look at it before you use it on a deal. The owner notice and the mortgage notice are not here, because they have to go out as they are.</p><div class="fu-list">' + D.STD.concat(own).map(row).join('') + '</div>';
     $('#tN').onclick = function () { T.edit = { id: '', name: '', for: 'purchase', text: tplOf('purchase'), was: '' }; wording(el); };
     $$('[data-te]', el).forEach(function (b) { b.onclick = function () { var id = b.dataset.te, x = T.tpl[id] || D.DOCS[id]; T.edit = { id: id, name: x.name, for: x.for, text: x.text }; wording(el); }; });
     $$('[data-tc]', el).forEach(function (b) { b.onclick = function () { var x = T.tpl[b.dataset.tc] || D.DOCS[b.dataset.tc]; T.edit = { id: '', name: x.name + ' copy', for: x.for, text: x.text }; wording(el); }; });
@@ -331,9 +365,9 @@
   function wording(el) {
     var x = T.edit, std = D.STD.indexOf(x.id) >= 0, key = std ? x.id : x.for, start0 = JSON.stringify([x.name, x.for, x.text]);
     el.innerHTML = '<div class="ct-q"><button class="btn" id="wB">All templates</button>' + (std ? '<b>' + esc(x.name) + '</b>' : '<input id="wN" maxlength="60" placeholder="Name of the template" aria-label="Name of the template" value="' + esc(x.name) + '">' + '<select id="wK" aria-label="What it is for"' + (x.id ? ' disabled' : '') + '>' + Object.keys(FOR).map(function (f) { return '<option value="' + f + '"' + (f === x.for ? ' selected' : '') + '>' + FOR[f] + '</option>'; }).join('') + '</select>') + '<span class="city">A change is used on every contract you have not sent yet.</span></div>' +
-      '<div class="ct-e"><textarea id="wT" spellcheck="true" aria-label="Wording">' + esc(x.text) + '</textarea><div class="ct-p" id="wP"></div></div><p class="city"># starts the title, ## starts a heading, and an empty line starts a new paragraph. Press a field to put it where the cursor is.</p><div class="ct-c">' + Object.keys(D.NAMES).map(function (f) { return '<button class="btn sm" data-fd="' + f + '" title="{{' + f + '}}">' + esc(D.NAMES[f]) + '</button>'; }).join('') + '</div><p class="txer" id="wE" role="alert"></p><p><button class="btn pri" id="wS">Save template</button> ' + (std && T.tpl[x.id] ? '<button class="btn" id="wD">Back to the standard wording</button>' : '') + '</p>';
-    var t = $('#wT'), now = function () { return { name: std ? x.name : $('#wN').value.trim(), for: std ? x.for : $('#wK').value, text: t.value }; }, ex = Object.assign(fresh(null), { address: '123 Sample St', city: 'Dayton', state: 'OH', zip: '45402', county: 'Montgomery', seller: 'Pat Example', sellerEmail: 'pat@example.com', price: '65000', escrow: 'Sample Title Company', assignee: 'Example Homes LLC', signedOn: today(), newClose: D.addDays(today(), 45) });
-    var show = function () { var o = now(); key = std ? x.id : o.for; $('#wE').textContent = D.badTemplate(key, o.text); $('#wP').innerHTML = D.html(/^(purchase|assignment)$/.test(key) ? key : /^assign/.test(o.for) ? 'assignment' : 'purchase', D.fill(o.text, ex).text, D.signers(/^assign/.test(o.for) ? 'assignment' : 'purchase', ex)); }; show(); t.oninput = show;
+      '<div class="ct-e"><textarea id="wT" spellcheck="true" aria-label="Wording">' + esc(x.text) + '</textarea><div class="ct-p" id="wP"></div></div><p class="city"># starts the title, ## starts a numbered section, ### starts a heading with a line under it, [x] and [ ] make a ticked and an empty box, and an empty line starts a new paragraph. Press a field to put it where the cursor is.</p><div class="ct-c">' + Object.keys(D.NAMES).map(function (f) { return '<button class="btn sm" data-fd="' + f + '" title="{{' + f + '}}">' + esc(D.NAMES[f]) + '</button>'; }).join('') + '</div><p class="txer" id="wE" role="alert"></p><p><button class="btn pri" id="wS">Save template</button> ' + (std && T.tpl[x.id] ? '<button class="btn" id="wD">Back to the standard wording</button>' : '') + '</p>';
+    var t = $('#wT'), now = function () { return { name: std ? x.name : $('#wN').value.trim(), for: std ? x.for : $('#wK').value, text: t.value }; }, ex = Object.assign(fresh(null), { pay: D.WAYS[x.id] ? x.id : 'cash', price: '150000', sfDown: '15000', sfRate: '3', sfPay: '600', sfYears: '7', bal: '90000', piti: '800', lender: 'Sample Bank', behind: 'no', ryLoan: '112500' }, { address: '123 Sample St', city: 'Dayton', state: 'OH', zip: '45402', county: 'Montgomery', seller: 'Pat Example', sellerEmail: 'pat@example.com', escrow: 'Sample Title Company', assignee: 'Example Homes LLC', signedOn: today(), newClose: D.addDays(today(), 45) });
+    var show = function () { var o = now(); key = std ? x.id : o.for; $('#wE').textContent = D.badTemplate(key, o.text); $('#wP').innerHTML = D.html(D.WAYS[key] ? 'purchase' : /^(purchase|assignment)$/.test(key) ? key : /^assign/.test(o.for) ? 'assignment' : 'purchase', D.fill(o.text, ex).text, D.signers(/^assign/.test(o.for) ? 'assignment' : 'purchase', ex)); }; show(); t.oninput = show;
     var same = function () { var o = now(); return JSON.stringify([o.name, o.for, o.text]) === start0; };
     $('#wB').onclick = function () { if (!same() && !confirm('Leave without saving your changes?')) return; T.edit = null; library(el); };
     if ($('#wK')) $('#wK').onchange = function () { var f = this.value, std1 = ['purchase', 'assignment'].map(function (k) { return tplOf(k); }).concat(BLANK); if (!t.value.trim() || std1.indexOf(t.value) >= 0) t.value = f === 'purchase' || f === 'assignment' ? tplOf(f) : BLANK; show(); };
@@ -361,7 +395,7 @@
     $$('[data-mk]', el).forEach(function (b) { b.onclick = function () { var m = of(b.dataset.mk); if (confirm('Make a new link for ' + m.name + '? The old one stops working.')) go(callQ('contractTeamSave', m.id, { name: m.name, email: m.email, role: m.role, renew: true }), m.name); }; });
     $$('[data-mx]', el).forEach(function (b) { b.onclick = function () { var m = of(b.dataset.mx); if (confirm('Remove ' + m.name + '? Their link stops working right away.')) go(callQ('contractTeamRemove', m.id)); }; });
   }
-  var MINE = [['buyer', 'Your company'], ['buyerType', 'Company type', 1, 'a Montana limited liability company'], ['signer', 'Who signs, full legal name'], ['signerTitle', 'Title'], ['buyerEmail', 'Email for notices'], ['buyerPhone', 'Phone'], ['escrow', 'Usual title company', 2], ['emd', 'Deposit'], ['emdDays', 'Deposit due in, business days'], ['emdAfter', 'Counted from', 1, { insp: 'The end of the inspection', sign: 'The day everyone signed' }], ['inspDays', 'Inspection, business days'], ['closeDays', 'Close in, days'], ['costs', 'Closing costs', 1, { buyer: 'We pay both sides', each: 'Each side pays its own' }], ['fee', 'Assignment fee'], ['aDeposit', 'End buyer deposit'], ['aDepositDays', 'Due in, business days']];
+  var MINE = [['buyer', 'Your company'], ['signer', 'Who signs, full legal name'], ['signerTitle', 'Title'], ['buyerEmail', 'Email for notices'], ['buyerPhone', 'Phone'], ['escrow', 'Usual title company', 2, 'Leave empty to pick it on each deal'], ['emd', 'Deposit'], ['emdDays', 'Deposit due in, business days'], ['emdAfter', 'Counted from', 1, { insp: 'The end of the inspection', sign: 'The day everyone signed' }], ['inspDays', 'Inspection, business days'], ['closeDays', 'Close in, days'], ['costs', 'Closing costs', 1, { buyer: 'We pay both sides', each: 'Each side pays its own' }], ['fee', 'Assignment fee'], ['aDeposit', 'End buyer deposit'], ['aDepositDays', 'Due in, business days']];
   function mine(el) {
     var d = {}; MINE.forEach(function (f) { d[f[0]] = set(f[0]); });
     el.innerHTML = '<p class="note">Filled in on every new contract. You can still change them on each one.</p><div class="form ct-me">' + MINE.map(function (f) { return field(f, d); }).join('') + '<div class="full"><button class="btn pri" id="mS">Save</button> <span class="txer" id="mE"></span></div></div>';
