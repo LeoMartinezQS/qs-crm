@@ -131,5 +131,26 @@
   "cause": "The page was drawn a second time when the program answered late. Seen once in the browser test on GitHub.",
   "fix": "A page that is already there is left alone.",
   "retest": "Browser test that answers late on purpose."
+ },
+ {
+  "severity": "high",
+  "what": "An owner's score could be too high: a statewide copy of the tax roll counted as a second office next to the county's own list. Possible in 320 counties. Seen on the first real list, a Florida home at 96 and Verified.",
+  "cause": "The two lists were filed under different office names, although both come from the same county roll.",
+  "fix": "All parcel lists of a home count as one tax roll. Only a deed from the recorder or a reviewer can make an owner Verified.",
+  "retest": "Test with a county list and a statewide copy."
+ },
+ {
+  "severity": "low",
+  "what": "Some owner names showed stray commas, for example \"DOE, JOHN &, JANE DOE, ,\".",
+  "cause": "The county joins several columns and leaves the commas of empty ones.",
+  "fix": "Those commas are taken out.",
+  "retest": "Test with such names."
+ },
+ {
+  "severity": "high",
+  "what": "When a county's site failed five times in a row, its list was put aside for good, and homes there were reported as \"not found, no free county source\". Seen on the first real list: 3 Canton homes, although the list had answered a few minutes before.",
+  "cause": "Only a check by hand brought a source back, and a resting source was treated as a missing one.",
+  "fix": "A failing source rests ten minutes and is then asked again by itself. The result says \"source did not answer\" and the line is tried again.",
+  "retest": "Test with a site that fails and comes back."
  }
 ]

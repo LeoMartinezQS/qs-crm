@@ -47,6 +47,13 @@ _COLS = {k: ([R(x) for x in good], bad) for k, (good, bad) in COLS.items()}
 RESTRICTED = R(r"not\s+(?:be\s+)?(?:for|used for|permitted for)\s+(?:any\s+)?commercial|non-?commercial|commercial (?:use|purposes?) (?:is |are )?(?:strictly )?prohibited|may not be (?:re)?distributed|not (?:be )?(?:re)?(?:sold|distributed)|internal use only|"
                r"no (?:part|portion).{0,80}(?:reproduced|copied)|license agreement|written (?:consent|permission|authorization)|by-nc|solicit")
 OPEN = R(r"creative ?commons|public domain|open ?data|cc0|cc-?by(?!-?nc)|no restrictions?|odbl|freely")
+
+
+def tidy(name) -> str:
+    """A name some lists put together from several columns, without the commas the empty ones left behind."""
+    return re.sub(r"\s*,(\s*,)+", ",", re.sub(r"&\s*,", "&", squash(name))).strip(" ,&")
+
+
 NO_OWNER = R(r"^(UNAVAILABLE|UNKNOWN|NOT AVAILABLE|CONFIDENTIAL|REDACTED|PRIVATE|WITHHELD|N/?A|NONE|NULL|OWNER|CURRENT OWNER|NAME WITHHELD.*|SEE COUNTY.*|\*+|X+|-+|0)( OWNER)?$")
 
 
@@ -179,7 +186,7 @@ class Layer:
     def record(self, row: dict) -> dict:
         """The row in the engine's own words. Nothing is guessed: what the county did not fill in stays empty."""
         g = lambda k: self.get(row, k)
-        own = [x for x in (g("owner"), g("owner2")) if x and not NO_OWNER.match(x.upper())]
+        own = [x for x in (tidy(g("owner")), tidy(g("owner2"))) if x and not NO_OWNER.match(x.upper())]
         mail_street, mail_city = " ".join(x for x in (g("mail"), g("mail2")) if x), g("mail_city")
         from ..text import parse_line
         if self.s.get("mail_lines"):                       # loose lines, the last one filled is city, state and ZIP
