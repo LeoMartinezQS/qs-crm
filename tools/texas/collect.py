@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 DIR = "/mnt/files/tx"
 ACCOUNT = globals().get("TX_ACCOUNT", "")
 EMAIL_DAYS = globals().get("TX_EMAIL_DAYS", 5)      # how far back to read; 120 fills an empty state
+CALL_SECONDS = 50
 KEEP = 120                                          # days a home stays on watch after its last email
 BLOCK = re.compile(r"\n(For sale[^\n]*|New construction[^\n]*|Coming soon[^\n]*|[A-Z][a-z][^\n]{0,30})\s*\n\s*\$([\d,]+)\+?[ ]*(?:\|\s*([^\n]*))?\n"
                    r"([^\n]*\bbd\b[^\n]*)\n\s*([^\n]+, [A-Z]{2})\b[^\n]*\n(.*?)View (?:this listing|home details) -\s*\n(\S+)", re.S)
@@ -50,6 +51,21 @@ def parse(message):
     return out
 
 
+def call(tool, args, **options):
+    """run_composio_tool, given up after CALL_SECONDS: a call can hang for good (Dec 25 2026, Houston), and the callers try again."""
+    box = []
+
+    def run():
+        try:
+            box.append(run_composio_tool(tool, args, **options))  # noqa: F821
+        except Exception as e:
+            box.append((None, repr(e)))
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(CALL_SECONDS)
+    return box[0] if box else (None, f"no answer in {CALL_SECONDS} seconds")
+
+
 def emails(days):
     token = None
     while True:
@@ -57,7 +73,7 @@ def emails(days):
         if token:
             args["page_token"] = token
         for wait in (2, 5, 0):
-            r, e = run_composio_tool("GMAIL_FETCH_EMAILS", args, account=ACCOUNT)  # noqa: F821
+            r, e = call("GMAIL_FETCH_EMAILS", args, account=ACCOUNT)
             data = (r or {}).get("data", {})
             if not e and "messages" in data:
                 break
@@ -77,7 +93,7 @@ def search(city, price, days=None):
         f["daysOnZillow"] = {"min": days[0], "max": days[1]}
     e = r = None
     for wait in (2, 5, 10, 0):
-        r, e = run_composio_tool("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", {"request": {"displayLimit": 100, "propertyFiltersRequest": f,  # noqa: F821
+        r, e = call("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", {"request": {"displayLimit": 100, "propertyFiltersRequest": f,
                "propertySearchRegionFiltersRequest": {"propertySearchRegions": [{"name": f"{city}, TX", "regionDisplayName": city}]}}})
         data = (r or {}).get("data", {})
         if not e and "resultCounts" in data:
@@ -97,7 +113,10 @@ FIELDS = ("formattedAddress", "geoRegion", "homeDetailsPageUrl", "homeType", "be
 def everything(pool, city, low, high, wanted):
     """The wanted homes that are for sale in the city between two prices: a search shows 100, so a full band is cut in two."""
     found, bands = {}, [(low, high)]
+    prices = {z: h["price"] for z, h in wanted.items() if h["city"] == city}
     while bands:
+        left = [p for z, p in prices.items() if z not in found]  # no use searching where no home still missing could be
+        bands = [b for b in bands if any(.6 * p <= b[1] and b[0] <= 1.15 * p for p in left)]
         again = []
         for band, (n, homes) in zip(bands, pool.map(lambda b: search(city, b), bands)):
             found.update((zpid_of(h), {k: h.get(k) for k in FIELDS}) for h in homes if zpid_of(h) in wanted)
