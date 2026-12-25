@@ -76,6 +76,7 @@ def main(want: int, out: Path | None):
             if not p or not p.owner:
                 n["no owner"] += 1
                 why[it.outcome or it.state] += 1
+                by[c["state"]][it.outcome or it.state] += 1
                 continue
             n["owner"] += 1
             by[c["state"]]["owner"] += 1

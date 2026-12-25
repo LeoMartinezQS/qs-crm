@@ -43,6 +43,12 @@ def main(names):
     for (fips, _), r in latest.items():
         if r.get("verdict") in ("tested", "partial"):
             hand.setdefault(fips, []).append({**r, "official": True, "by": r["publisher"]})
+    plain = {r["url"].lower() for r in latest.values() if r.get("verdict") == "tested" and not r.get("near")}      # seen to answer a search by address text
+    one = {}
+    for r in found.values():                                                # the same service is written with /ArcGIS/ and /arcgis/
+        for x in r["sources"]:
+            x["url"] = one.setdefault(x["url"].lower(), x["url"])
+        r["sources"] = list({x["url"]: x for x in reversed(r["sources"])}.values())[::-1]
     named = {r["url"].lower(): r["publisher"] for r in latest.values()}
     for r in found.values():
         for x in r["sources"]:
@@ -57,6 +63,7 @@ def main(names):
         if r:
             r.setdefault("state", c["STATE"])
             r.setdefault("county", c["COUNTYNAME"])
+    # A list that serves 20 counties or more holds millions of homes. Unless county_layers.py saw it answer a search by address text, it is asked by map place.
     layers, uses = {}, Counter(s["url"] for r in found.values() for s in r["sources"])
 
     def who(s):
@@ -81,7 +88,7 @@ def main(names):
             kind, words = license_of(s.get("license_text") or "") if s["license"] != "restricted" else ("restricted", s["license_text"])
             layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
                          "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "edited": s["edited"] or "",
-                         "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near"), "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
+                         "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text",)}
         return layers[k]
 
