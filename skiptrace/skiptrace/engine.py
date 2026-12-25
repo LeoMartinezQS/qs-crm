@@ -744,7 +744,7 @@ class Engine:
             try:
                 for f in src.owned_by(name, limit):
                     d = f.data
-                    out.append({"owner": "; ".join(d["owners"]), "address": d["site"].line() or d["site_raw"], "mailing": d["mail"].line() if d["mail"] else d["mail_raw"], "apn": d["apn"], "use": d["use"], "sale_date": d["sale_date"], "source": src.name})
+                    out.append({"owner": "; ".join(d["owners"]), "address": d["site"].line() or d["site_raw"], "mailing": d["mail"].line() if d["mail"] else d["mail_raw"], "apn": d["apn"], "use": d["use"], "sale_date": d["sale_date"], "assessed": d["assessed"], "fips": fips, "county": (cov or {}).get("name", ""), "source": src.name, "url": src.s["url"]})
                 self.reg.heard(src.key)
             except SourceError as e:
                 notes.append(str(e))

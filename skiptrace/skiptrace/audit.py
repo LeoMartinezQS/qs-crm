@@ -18,7 +18,7 @@ def log(db, who: str, what: str, on: str = "", **detail):
     """Its own short transaction, so the chain has one writer at a time."""
     with _lock, db() as s:
         last = s.scalars(select(Audit).order_by(Audit.id.desc()).limit(1).with_for_update()).first()
-        a = Audit(at=now(), who=who[:80], what=what, on=str(on)[:120], detail=detail, prev=last.hash if last else "")
+        a = Audit(at=now(), who=who[:80], what=what[:60], on=str(on)[:120], detail=detail, prev=last.hash if last else "")
         a.hash = _print(a.prev, a)
         s.add(a)
         s.commit()
