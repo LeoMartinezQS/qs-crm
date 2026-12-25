@@ -129,15 +129,16 @@
   var MUST = { purchase: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate'], assignment: ['buyerfull', 'assignee', 'sellers', 'fulladdress', 'price', 'fee'], extension: ['sellers', 'buyerfull', 'fulladdress', 'newclose'], cancel: ['sellers', 'buyerfull', 'fulladdress'], seller: [], assignee: [] };
 
   /* ---------- states ----------
-     Ohio was read in the law itself. The rest is DealMachine's list (dealmachine.com/blog/wholesaling-laws-by-state, updated Oct 21 2026)
+     Ohio was read in the law itself, Pennsylvania in 63 P.S. 455.610, Alabama in its 2023 SB 228,
+     Tennessee in the real estate commission's Spring 2025 newsletter, and Indiana in summaries of its 2024 HB 1068. The rest is DealMachine's list (dealmachine.com/blog/wholesaling-laws-by-state, updated Oct 21 2026)
      and was not checked against each law. stop = a license or registration, so signing asks for a tick first. */
   var LAWS = {
-    AL: ['Alabama wants a written notice to the seller that you may assign, and one to the end buyer, at least 3 business days before you assign.'],
+    AL: ['Alabama wants the seller told in writing that you will market the contract before you market it, and told the assignment date at least 3 business days ahead. The end buyer must be told in writing that you only hold a contract. Breaking this is a crime there.'],
     AZ: ['Arizona wants a written notice to the seller and to the end buyer, before the contract, that you are a wholesaler. Without it the seller can cancel until closing.'],
     CT: ['Connecticut makes wholesalers register first, give a disclosure before the contract, and close within 90 days. The seller has 3 business days to cancel.', 1],
     DE: ['Delaware has its own form for every wholesale deal, and the seller has 21 days to cancel. A license is needed from February 26, 2027.'],
     IL: ['Illinois wants a license from the second deal within 12 months.', 1],
-    IN: ['Indiana wants your role and your plan to assign stated to the seller in writing, and an expiration date on the contract.'],
+    IN: ['Indiana wants every letter, ad or call asking to buy a single family home to say: This solicitation is not from a licensed real estate professional.'],
     IA: ['Iowa wants a broker license, and the names of everyone in the deal disclosed.', 1],
     KY: ['Kentucky wants a license to advertise your interest in a contract.', 1],
     LA: ['Louisiana wants a disclosure and 1% of the price held in escrow. The seller has 5 days to cancel.'],
@@ -147,10 +148,10 @@
     ND: ['North Dakota wants a written disclosure to everyone in the deal. Without it the contract can be cancelled until closing.'],
     OK: ['Oklahoma wants a license to market deals, a disclosure before the contract, and the deposit held in Oklahoma. The seller has 2 business days to cancel.', 1],
     OR: ['Oregon makes wholesalers register first and give a bold disclosure. Either side has 3 business days to cancel.', 1],
-    PA: ['Pennsylvania wants a real estate license to wholesale homes, even for yourself. The seller can cancel for 30 days or until closing, whichever is later, and Philadelphia has its own license too.', 1],
+    PA: ['Pennsylvania wants a real estate license to wholesale homes, even for yourself. The contract must say so, and the seller can cancel for 30 days or until closing, whichever comes first. Philadelphia has its own license too.', 1],
     RI: ['Rhode Island wants a license from the second deal within 12 months, starting January 1, 2027. Both sides have 3 business days to cancel.', 1],
     SC: ['South Carolina wants a license to advertise a contract, and people with a license may not wholesale.', 1],
-    TN: ['Tennessee wants you to tell the seller and the end buyer that you only hold a contract and plan to assign it.'],
+    TN: ['Tennessee wants the seller told that you plan to assign at least 3 days before you do, and the end buyer told in writing that you only hold a contract.'],
     TX: ['Texas wants a written notice to the seller and the end buyer that you are selling a contract and not the house.'],
     VA: ['Virginia wants a license from the second deal within 12 months.', 1],
     WI: ['Wisconsin wants a written notice that you are a wholesaler and may assign.'],
