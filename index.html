@@ -653,6 +653,11 @@ function fitsSF(l){return l.Tier==='S'||!!SF_LEADS[l['Lead ID']]||/\bSeller offe
 /* The lead list does not carry the reason, so the leads of other types whose listing offers terms are named in sf-leads.json,
    written by the bot's `python seller_finance_hand.py publish`. Read once a day; the box counts them once it has arrived. */
 var SF_LEADS={};
+/* Leads Leo had deleted (bot: removed.py, data/removed_leads.csv holds the copy). They are dropped from every screen as soon as the
+   list arrives, and the bot keeps them out of the feed. */
+var GONE={};
+function dropGone(){if(typeof S==='undefined'||!S.allLeads)return;var n=S.allLeads.length;S.allLeads=S.allLeads.filter(function(l){return !GONE[l['Lead ID']]});if(S.allLeads.length!==n&&typeof applyLeads==='function')applyLeads()}
+try{fetch('removed-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){GONE[i]=1});dropGone()}).catch(function(){})}catch(e){}
 /* When the bot's lists were published after the last sync, the page pulls the feed in by itself instead of waiting for the Sync button
    (at most once in 6 hours on a device). `at` in sf-leads.json and rental-leads.json is when each list was last changed. */
 var FEED_AT=0;
@@ -786,7 +791,7 @@ function isShortSale(l){return l.Tier==='B'||/^\s*(expired\s+)?short[\s-]?sale/i
 try{S.showSS=localStorage.getItem('qs_showss')==='1'}catch(e){}
 function applyLeads(){S.leads=S.allLeads.filter(function(l){return (S.showSS||!isShortSale(l))&&!ryHidden(l)})}
 function applyBoot(b){S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
-  S.allLeads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o});applyLeads()}
+  S.allLeads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o}).filter(function(l){return !GONE[l['Lead ID']]});applyLeads()}
 function load(){
   var shown=false;
   var cached=cget('boot').then(function(b){if(b&&b.rows&&!shown&&!S.leads.length){applyBoot(b);renderShell();render();shown=true;route()}});
