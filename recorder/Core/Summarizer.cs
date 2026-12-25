@@ -137,15 +137,16 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /// <summary>Their side has words a phone menu or a voicemail uses. People use them too, so this only decides if the model is asked.</summary>
     public static bool MaybeMachine(List<Line> lines) => lines.Any(l => l.Who == "them" && MachineWords().IsMatch(l.Text));
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:after|at) the (?:tone|beep)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
-    private static partial System.Text.RegularExpressions.Regex Tone();
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:(?:after|at) the (?:tone|beep)|leave (?:me |us )?(?:a |your )(?:\w+ ){0,3}(?:message|number)|(?:can't|cannot|can not|unable to) (?:come|get) to the phone)\b(?![^.!]*\?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Greeting();
 
-    /// <summary>A greeting that ends in "after the tone", and nothing from their side once you started to talk: a voicemail for certain.</summary>
+    /// <summary>A greeting such as "leave a message after the tone", and nothing from their side once you started to talk: a voicemail. The model often takes a greeting for a person, because it is a person's voice.</summary>
     public static bool Voicemail(List<Line> lines)
     {
-        var tone = lines.FindLastIndex(l => l.Who == "them" && Tone().IsMatch(l.Text));
-        var you = tone < 0 ? -1 : lines.FindIndex(tone, l => l.Who == "you");
-        return tone >= 0 && (you < 0 || !lines.Skip(you).Any(l => l.Who == "them"));
+        var last = lines.FindLastIndex(l => l.Who == "them" && Greeting().IsMatch(l.Text));
+        var you = last < 0 ? -1 : lines.FindIndex(last, l => l.Who == "you");
+        /* You can say "Hello?" into a greeting. With more than that before it, it was a conversation. */
+        return last >= 0 && lines.Take(last).Where(l => l.Who == "you").Sum(l => l.Text.Split(' ').Length) < 4 && (you < 0 || !lines.Skip(you).Any(l => l.Who == "them"));
     }
 
     public sealed class RawSpoke { public string Them { get; set; } = ""; }
