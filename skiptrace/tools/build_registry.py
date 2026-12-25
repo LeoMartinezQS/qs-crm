@@ -43,6 +43,11 @@ def main(names):
     for (fips, _), r in latest.items():
         if r.get("verdict") in ("tested", "partial"):
             hand.setdefault(fips, []).append({**r, "official": True, "by": r["publisher"]})
+    named = {r["url"].lower(): r["publisher"] for r in latest.values()}
+    for r in found.values():
+        for x in r["sources"]:
+            if x["url"].lower() in named:
+                x["by"] = named[x["url"].lower()]
     for fips, ss in hand.items():
         r = found.setdefault(fips, {"fips": fips, "sources": []})
         r["sources"] = ss + [s for s in r["sources"] if s["url"] not in {x["url"] for x in ss}]
