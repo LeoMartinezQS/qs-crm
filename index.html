@@ -673,7 +673,9 @@ try{fetch('tx-leads.json?d='+new Date().toISOString().slice(0,10)).then(function
 var RL={units:{},leads:{}};
 try{fetch('rental-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){RL.units=j.units||{};RL.leads=j.leads||{};feedAt(j);
   if(typeof RYC!=='undefined')RYC=new WeakMap();if(typeof S!=='undefined'&&S.view==='leads'&&$('#fcoc'))render()}).catch(function(){})}catch(e){}
-function cocAsk(l){var e=RL.leads[l['Lead ID']];if(!e||priceOff(l)||(l['Listing Status']||'Active')!=='Active')return null;
+/* Leo, Dec 25 2026: nothing under $75,000 in these boxes */
+var COC_MIN_PRICE=75000;
+function cocAsk(l){var e=RL.leads[l['Lead ID']];if(!e||!(+l['List Price']>=COC_MIN_PRICE)||priceOff(l)||(l['Listing Status']||'Active')!=='Active')return null;
   var v=calcDefaults(l);v.repairs=+e.r||0;v.hoa=+e.h||0;if(e.l&&e.l<v.rent)v.rent=+e.l;if(!(v.asking>0)||!(v.rent>0))return null;return cCashAt(v,v.asking).coc*100}
 function fitsCoc(l,min){var c=cocAsk(l);return c!=null&&c>=min-1e-9}
 function robFocus(l){return !!ROB.focus[String(l.ZIP||'').slice(0,5)]}
@@ -1036,7 +1038,7 @@ function renderLeads(el){
      '<span id="fryw">'+chk('fryc',f.royall==='all','Include close, one miss ('+cnt(function(l){return fitsRoyall(l)==='close'})+')','Also show homes that miss exactly one rule')+'</span>'+
      chk('fsf',f.sf,'Seller finance / creative ('+cnt(function(l){return fitsSF(l)&&(l['Listing Status']||'Active')==='Active'})+')',"The seller's own listing offers seller financing, a land contract, a lease option, an assumable loan or other terms. Listings that say no seller financing are left out. The lead's first lines quote what the seller offers.")+
      chk('ftx',f.tx,'Texas emails ('+cnt(function(l){return fitsTX(l)&&(l['Listing Status']||'Active')==='Active'})+')',"Homes from the Texas listing emails, mostly Fort Worth price cuts. Pulled in every day. Only the ones still for sale are kept. The emails do not name the agent, so open the Zillow link on the lead for that.")+
-     chk('fcoc',f.coc,'Cash on cash 10%+ ('+cnt(function(l){return fitsCoc(l,10)})+')',"Rentals that pay 10% or more on your cash at the asking price: DSCR cash tab, safe rent, every unit of a multi-family counted, 20% down, $10,000 fee, repairs included. Open the lead to check the units and the rent before you offer.")+
+     chk('fcoc',f.coc,'Cash on cash 10%+ ('+cnt(function(l){return fitsCoc(l,10)})+')',"Rentals asking $75,000 or more that pay 10% or more on your cash at the asking price: DSCR cash tab, safe rent, every unit of a multi-family counted, 20% down, $10,000 fee, repairs included. Open the lead to check the units and the rent before you offer.")+
      '<span id="fcocw">'+chk('fcoc8',f.coc==='8','Include 8% to 10% ('+cnt(function(l){return fitsCoc(l,8)&&!fitsCoc(l,10)})+')','Also show rentals that pay 8% to 10% at the asking price')+'</span>'+
      chk('fn',f.newOnly,'New today')+
      '<label class="rank">Rank by '+sel('frk',null,Object.keys(RANKS),f.rank,RANKS)+'</label></div>'+
