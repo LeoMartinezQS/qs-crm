@@ -5,7 +5,8 @@
 
    There is one contract for each way of paying (WAYS): cash, seller finance, subject to the seller's loan, hybrid (both), and seller
    finance with cash at closing (a new first loan with the seller in second place). They share most sections, so buy() puts them together.
-   "| Name | value" lines make the summary table. A template is plain text: "# " is the title, "## " a heading, an empty line starts a new paragraph, {{price}} is filled in,
+   "| Name | value" lines are the filled in facts, two next to each other when they fit. "### " is a heading with a line under it, "[x] " and
+   "[ ] " are ticked and empty boxes. A template is plain text: "# " is the title, "## " a heading, an empty line starts a new paragraph, {{price}} is filled in,
    and {{#key}}...{{/key}} is kept only when key is filled in ({{^key}}...{{/key}} when it is not). */
 (function (root) {
   'use strict';
@@ -47,9 +48,12 @@
   var CARE = ['## Who will owe the payments',
 'If Buyer assigns this agreement, the new buyer signs {{#note}}the note and {{/note}}the mortgage or deed of trust, and owes Seller every payment and promise after closing. {{buyer}} does not. At least 5 business days before closing, Buyer will tell Seller in writing who that is and show proof of the money needed at closing.',
 'Buyer, and anyone Buyer assigns this agreement to, is buying for business or investment and will not live in the Property.'];
+  /* The top of every paper: who, and which house. */
+  var WHO = '| Date | {{today}}\n| State | {{state}}\n| Seller | {{sellers}}\n| Buyer | {{buyerfull}}',
+    PLACE = '### Property description\n\n| Street address | {{street}}\n| City, state, ZIP | {{cityline}}\n{{#parcel}}| Parcel number | {{parcel}}{{/parcel}}\n{{#county}}| County | {{countyname}}{{/county}}';
   function buy(way, title) {
     var loan = way === 'st' || way === 'hy', note = way === 'sf' || way === 'hy' || way === 'ry', n = 0;
-    var rows = ['| Property | {{fulladdress}}', '| Seller | {{sellers}}', '| Buyer | {{buyerfull}}', '| Purchase price | {{price}}'].concat({
+    var rows = ['### Price and terms\n\n| Purchase price | {{price}}'].concat({
       purchase: ['| Paid | In cash at closing'],
       sf: ['| Cash at closing | {{sfdown}}', '| Seller finances | {{sfcarry}}'],
       st: ['| Seller\'s loan that stays | About {{bal}}, {{piti}} per month', '| Cash to Seller at closing | {{stcash}}'],
@@ -57,9 +61,9 @@
       ry: ['| Cash to Seller at closing | {{sfdown}}', '{{#owes}}| Seller\'s mortgage paid off | About {{bal}}{{/owes}}', '| Seller finances | {{sfcarry}}, in second place']
     }[way], note ? ['| Payments to Seller | {{sfpay}} per month at {{sfrate}} interest', '{{#early}}| Paid in full | In about {{paidin}}{{/early}}{{^early}}| Last payment | About {{sfballoon}} after {{sfyears}} years{{/early}}'] : [],
       ['| Deposit | {{emd}}', '| Inspection period | {{inspdays}} business days', '| Closing | On or before {{closedate}}', '| Closing costs | {{#buyerpays}}Buyer pays both sides, except commission{{/buyerpays}}{{^buyerpays}}Each side pays its own{{/buyerpays}}']).join('\n');
-    var t = ['# ' + title,
+    var t = ['# ' + title, WHO,
 'This agreement is between {{sellers}} ("Seller") and {{buyerfull}} ("Buyer"). It takes effect on the date the last of them signs it (the "Effective Date").',
-rows,
+PLACE, rows,
 '## Property',
 'Seller agrees to sell and Buyer agrees to buy the property at {{fulladdress}}{{#county}}, {{county}}{{/county}}{{#parcel}}, parcel number {{parcel}}{{/parcel}}, with its land, buildings and permanently attached fixtures (the "Property"). {{#legal}}Legal description: {{legal}}. {{/legal}}{{^legal}}The legal description in the title commitment is part of this agreement. {{/legal}}{{#includes}}The sale also includes: {{includes}}.{{/includes}}'
 ].concat(MONEY[way], loan ? EXISTING : [], note ? NOTE : [], way === 'purchase' ? [] : CARE, [
@@ -77,7 +81,9 @@ rows,
 'Closing takes place on or before {{closedate}} at {{escrow}}, or another title company or closing attorney both sides agree on. Property taxes, rents and association dues are split as of the day of closing.',
 '{{#buyerpays}}Buyer pays the closing costs of both sides. Seller pays any real estate commission Seller has agreed to, and Seller\'s own ' + (loan ? 'other loans, liens' : way === 'ry' ? 'liens' : 'mortgage payoffs, liens') + ' and past-due taxes.{{/buyerpays}}{{^buyerpays}}Each side pays the closing costs that are customary for it where the Property is located. Seller pays any real estate commission Seller has agreed to.{{/buyerpays}}',
 '## Possession',
-'{{#vacant}}Seller will hand over the Property empty of people and personal belongings at closing.{{/vacant}}{{#tenants}}The Property is sold with its present tenants. Before the inspection period ends, Seller will give Buyer every lease and a record of rents and security deposits, and will transfer the leases and deposits to Buyer at closing.{{/tenants}}',
+'{{#vacant}}[x]{{/vacant}}{{^vacant}}[ ]{{/vacant}} Seller hands over the Property empty of people and personal belongings at closing.',
+'{{#tenants}}[x]{{/tenants}}{{^tenants}}[ ]{{/tenants}} The Property is sold with its present tenants.',
+'{{#tenants}}Before the inspection period ends, Seller will give Buyer every lease and a record of rents and security deposits, and will transfer the leases and deposits to Buyer at closing.{{/tenants}}',
 '## Assignment',
 'Buyer may assign this agreement, or its interest in it, to another person or company without Seller\'s consent. Buyer intends to do so, may market its interest in this agreement, and may be paid a fee by the new buyer that Seller does not share in. The new buyer must meet every promise Buyer makes here. An assignment does not change the price or the terms Seller receives.',
 '## Who Buyer is',
@@ -94,7 +100,7 @@ rows,
 'This is the whole agreement between Seller and Buyer about the Property, and it can only be changed in writing signed by both.' + (way === 'purchase' ? '' : ' It stays in effect after closing where it speaks about payments and promises due after closing.') + ' The law of the state where the Property is located applies. If one part cannot be enforced, the rest still stands. It binds the heirs, successors and assigns of both sides. It may be signed in separate copies and electronically, and those signatures count the same as ink. Business days are Monday to Friday, except federal holidays.',
 '{{#oldhome}}## Homes built before 1978\n\nThis home may contain lead-based paint. Seller must give Buyer the federal lead-based paint disclosure and the EPA booklet "Protect Your Family From Lead in Your Home" before Buyer is bound by this agreement.{{/oldhome}}',
 '{{#extra}}## Additional terms\n\n{{extra}}{{/extra}}']);
-    return t.join('\n\n').replace(/## (?!Additional)/g, function () { return '## ' + (++n) + '. '; });
+    return t.join('\n\n').replace(/(^|\}\})## (?!Additional)/gm, function (m, b) { return b + '## ' + (++n) + '. '; });
   }
   /* The way the seller is paid. The key is what the deal keeps in pay (cash = the plain purchase contract). */
   var WAYS = { cash: 'Cash', sf: 'Seller finance', st: 'Sub2', hy: 'Hybrid', ry: 'Royall stack' };
@@ -104,7 +110,7 @@ rows,
   /* Signed by the seller before a contract that leaves the seller's loan in place. */
   var LOAN = [
 '# Notice About Your Mortgage',
-'Property: {{fulladdress}}',
+'| Property | {{fulladdress}}',
 'You are selling the Property to {{buyerfull}} or the company it assigns the contract to ("Buyer"), and your loan from {{lender}} stays in place. About {{bal}} is still owed on it. Please read this before you sign the contract.',
 '## 1. The loan stays in your name',
 'Your loan is not paid off at closing. You stay responsible for it to the lender, even though you no longer own the Property. It stays on your credit report and can make it harder to get another loan. If it is a VA loan, the part of your VA benefit used for it stays tied up until it is paid off.',
@@ -123,10 +129,11 @@ rows,
 
   var ASSIGN = [
 '# Assignment of Real Estate Purchase Agreement',
-'This assignment is between {{buyerfull}} ("Assignor") and {{assignee}} ("Assignee"). It takes effect on the date the last of them signs it.',
+'| Date | {{today}}\n| State | {{state}}\n| Assignor | {{buyerfull}}\n| Assignee | {{assignee}}',
+'This assignment is between {{buyerfull}} ("Assignor") and {{assignee}} ("Assignee"). It takes effect on the date the last of them signs it.', PLACE,
+'### Price and terms\n\n| Purchase price | {{price}}\n{{#cash}}| Paid | In cash at closing{{/cash}}{{#creative}}{{#st}}| Seller\'s loan that stays | About {{bal}}, {{piti}} per month\n| Cash to Seller at closing | {{stcash}}{{/st}}{{#note}}| Cash to Seller at closing | {{sfdown}}\n{{#hy}}| Seller\'s loan that stays | About {{bal}}, {{piti}} per month\n{{/hy}}{{#owes}}| Seller\'s mortgage paid off | About {{bal}}\n{{/owes}}| Seller finances | {{sfcarry}}\n| Payments to Seller | {{sfpay}} per month at {{sfrate}} interest\n{{#early}}| Paid in full | In about {{paidin}}{{/early}}{{^early}}| Last payment | About {{sfballoon}} after {{sfyears}} years{{/early}}{{/note}}{{/creative}}\n| Assignment fee | {{fee}}\n| Assignee\'s deposit | {{adeposit}}\n| Closing | On or before {{closedate}}',
 '## 1. The original agreement',
 'Assignor is the buyer in a purchase and sale agreement with {{sellers}} ("Seller"){{#signedon}} dated {{signedon}}{{/signedon}} for the property at {{fulladdress}}{{#county}}, {{county}}{{/county}}{{#parcel}}, parcel number {{parcel}}{{/parcel}} (the "Original Agreement"). The price in the Original Agreement is {{price}}. Assignee has received a copy of it and has read it.',
-'{{#creative}}| Purchase price | {{price}}\n{{#st}}| Seller\'s loan that stays | About {{bal}}, {{piti}} per month\n| Cash to Seller at closing | {{stcash}}{{/st}}{{#note}}| Cash to Seller at closing | {{sfdown}}\n{{#hy}}| Seller\'s loan that stays | About {{bal}}, {{piti}} per month\n{{/hy}}{{#owes}}| Seller\'s mortgage paid off | About {{bal}}\n{{/owes}}| Seller finances | {{sfcarry}}\n| Payments to Seller | {{sfpay}} per month at {{sfrate}} interest\n{{#early}}| Paid in full | In about {{paidin}}{{/early}}{{^early}}| Last payment | About {{sfballoon}} after {{sfyears}} years{{/early}}{{/note}}\n| Assignment fee | {{fee}}{{/creative}}',
 '## 2. What is assigned',
 'Assignor transfers all of its rights and interest in the Original Agreement to Assignee. Assignee accepts them and takes over every duty the buyer has under the Original Agreement from now on, including paying the price and closing on time.',
 '{{#creative}}Assignee, and not Assignor, {{#note}}signs the note and {{/note}}{{^note}}signs {{/note}}the mortgage or deed of trust to Seller and makes every payment after closing. Assignee is buying for business or investment and will not live in the Property. {{#loan}}Assignee has read what the Original Agreement says about Seller\'s present loan, and knows that the lender can ask for the full balance because of the sale. {{/loan}}{{#ry}}The lender of the new first loan must be told about the Seller Loan and this assignment fee, and must approve the Seller Loan in writing. {{/ry}}{{/creative}}',
@@ -153,7 +160,7 @@ rows,
      or larger, and signed and dated by both sides before the contract. It is not editable. */
   var OHIO = [
 '# Ohio Wholesaler Disclosure Statement',
-'Property: {{fulladdress}}',
+'| Property | {{fulladdress}}',
 'Ohio law requires a wholesaler acting as a grantee, before entering into a contract or agreement that conveys an interest in residential real property, to provide certain information to the record owner in a conspicuous manner printed in boldface type in a font size not less than twelve points. Failure by a wholesaler to present or complete this form is an unfair or deceptive act or practice. Any person who enters into an agreement that conveys an interest in residential real property to a wholesaler acting as a grantee without receiving this disclosure has a cause of action against the wholesaler. A wholesaler acting as a grantee is prohibited from entering into a binding contract to acquire an interest in residential real property unless this statement is signed and dated by the record owner of the property.',
 'The owner acknowledges that the person presenting this document is a wholesaler, as defined by section 5301.95 of the Revised Code, and that all buyers and sellers of real estate are entitled to seek legal or professional advice before entering into any agreement or contract regarding the purchase or sale of property, including an agreement with a wholesaler. A wholesaler is acting on the wholesaler\'s own behalf and does not represent the owner in this transaction. A wholesaler enters assignable contracts with owners and seeks to sell or assign the wholesaler\'s interest for a profit. The wholesaler may assign the wholesaler\'s interest in the purchase contract to a third party without the owner\'s consent before closing. The wholesaler may charge a fee to the third-party buyer separately for profit. The agreed purchase price between the owner and wholesaler may be below market value and is conveyed voluntarily.',
 'The owner acknowledges disclosure of the information provided in this form by signing and dating below:'
@@ -162,7 +169,7 @@ rows,
   /* For the other states that want the owner told in writing. Our own words: what each of those laws asks for, in one notice. */
   var OWNER = [
 '# Notice to the Property Owner',
-'Property: {{fulladdress}}',
+'| Property | {{fulladdress}}',
 '{{buyerfull}} ("Wholesaler") wants to sign a contract to buy this property. Please read this notice before you sign that contract.',
 'Wholesaler is a wholesale buyer. After the contract is signed, Wholesaler does not own the property. It holds only an equitable interest, which is the right to buy the property under the contract, and it may not be able to transfer title to anyone else.',
 'Wholesaler may assign the contract to another person or company without your consent. Wholesaler intends to market its interest in the contract before closing, and to make a profit from it that you do not share in.',
@@ -172,8 +179,8 @@ rows,
   var TELL = 'If Wholesaler assigns the contract, it will tell you in writing, at least 3 business days ahead, the date the assignment takes effect.';
 
   var EXTEND = [
-'# Extension of the Closing Date',
-'This extension is between {{sellers}} ("Seller") and {{buyerfull}} ("Buyer"). It takes effect on the date the last of them signs it.',
+'# Extension of the Closing Date', WHO,
+'This extension is between {{sellers}} ("Seller") and {{buyerfull}} ("Buyer"). It takes effect on the date the last of them signs it.', PLACE,
 '## 1. The agreement',
 'Seller and Buyer have a Real Estate Purchase and Sale Agreement{{#signedon}} dated {{signedon}}{{/signedon}} for the property at {{fulladdress}} (the "Agreement").',
 '## 2. New closing date',
@@ -183,8 +190,8 @@ rows,
   ].join('\n\n');
 
   var CANCEL = [
-'# Cancellation and Release',
-'This cancellation is between {{sellers}} ("Seller") and {{buyerfull}} ("Buyer"). It takes effect on the date the last of them signs it.',
+'# Cancellation and Release', WHO,
+'This cancellation is between {{sellers}} ("Seller") and {{buyerfull}} ("Buyer"). It takes effect on the date the last of them signs it.', PLACE,
 '## 1. The agreement',
 'Seller and Buyer have a Real Estate Purchase and Sale Agreement{{#signedon}} dated {{signedon}}{{/signedon}} for the property at {{fulladdress}} (the "Agreement"). Both sides now cancel it.',
 '## 2. The deposit',
@@ -198,23 +205,23 @@ rows,
   var ROLES = { purchase: { seller: 'Seller', seller2: 'Seller', buyer: 'Buyer' }, seller: { seller: 'Seller', seller2: 'Seller', buyer: 'Buyer' }, assignment: { buyer: 'Assignor', assignee: 'Assignee' }, assignee: { buyer: 'Assignor', assignee: 'Assignee' } };
   /* for = which contract the wording is for, or who signs it when it is an extra paper: 'seller' or 'assignee' (the end buyer). */
   var DOCS = {
-    notice: { name: 'Owner notice', for: 'notice', text: OHIO, bold: true, size: 12, roles: { seller: 'Property owner', seller2: 'Property owner', buyer: 'Wholesaler' } },
-    loan: { name: 'Mortgage notice', for: 'notice', text: LOAN, size: 12, roles: ROLES.purchase },
-    purchase: { name: 'Purchase contract', for: 'purchase', text: buy('purchase', 'Real Estate Purchase and Sale Agreement'), size: 11, roles: ROLES.purchase },
-    sf: { name: 'Seller finance contract', for: 'purchase', text: buy('sf', 'Purchase and Sale Agreement With Seller Financing'), size: 11, roles: ROLES.purchase },
-    st: { name: 'Sub2 contract', for: 'purchase', text: buy('st', 'Purchase and Sale Agreement Subject to Seller\'s Loan'), size: 11, roles: ROLES.purchase },
-    hy: { name: 'Hybrid contract', for: 'purchase', text: buy('hy', 'Purchase and Sale Agreement Subject to Seller\'s Loan, With Seller Financing'), size: 11, roles: ROLES.purchase },
-    ry: { name: 'Stack contract', for: 'purchase', text: buy('ry', 'Purchase and Sale Agreement With Cash at Closing and Seller Financing'), size: 11, roles: ROLES.purchase },
-    assignment: { name: 'Assignment', for: 'assignment', text: ASSIGN, size: 11, roles: ROLES.assignment },
-    extension: { name: 'Extension', for: 'seller', text: EXTEND, size: 11, roles: ROLES.seller },
-    cancel: { name: 'Cancellation', for: 'seller', text: CANCEL, size: 11, roles: ROLES.seller }
+    notice: { name: 'Owner notice', for: 'notice', text: OHIO, bold: true, size: 12, atLeast: 12, roles: { seller: 'Property owner', seller2: 'Property owner', buyer: 'Wholesaler' } },
+    loan: { name: 'Mortgage notice', for: 'notice', text: LOAN, size: 11, roles: ROLES.purchase },
+    purchase: { name: 'Purchase contract', for: 'purchase', text: buy('purchase', 'Real Estate Purchase and Sale Agreement'), size: 9.5, roles: ROLES.purchase },
+    sf: { name: 'Seller finance contract', for: 'purchase', text: buy('sf', 'Purchase and Sale Agreement With Seller Financing'), size: 9.5, roles: ROLES.purchase },
+    st: { name: 'Sub2 contract', for: 'purchase', text: buy('st', 'Purchase and Sale Agreement Subject to Seller\'s Loan'), size: 9.5, roles: ROLES.purchase },
+    hy: { name: 'Hybrid contract', for: 'purchase', text: buy('hy', 'Purchase and Sale Agreement Subject to Seller\'s Loan, With Seller Financing'), size: 9.5, roles: ROLES.purchase },
+    ry: { name: 'Stack contract', for: 'purchase', text: buy('ry', 'Purchase and Sale Agreement With Cash at Closing and Seller Financing'), size: 9.5, roles: ROLES.purchase },
+    assignment: { name: 'Assignment', for: 'assignment', text: ASSIGN, size: 9.5, roles: ROLES.assignment },
+    extension: { name: 'Extension', for: 'seller', text: EXTEND, size: 9.5, roles: ROLES.seller },
+    cancel: { name: 'Cancellation', for: 'seller', text: CANCEL, size: 9.5, roles: ROLES.seller }
   };
   /* The second extension on one contract is extension:2. Your own templates are added with add(). */
   function docOf(k) { return DOCS[String(k).split(':')[0]]; }
-  function add(id, name, f, text) { id = String(id).split(':')[0]; if (ROLES[f] && (!DOCS[id] || DOCS[id].own)) DOCS[id] = { own: true, name: String(name), for: f, text: text || '', size: 11, roles: ROLES[f] }; return DOCS[id]; }
+  function add(id, name, f, text) { id = String(id).split(':')[0]; if (ROLES[f] && (!DOCS[id] || DOCS[id].own)) DOCS[id] = { own: true, name: String(name), for: f, text: text || '', size: 9.5, roles: ROLES[f] }; return DOCS[id]; }
 
   /* [field, what the preview and the missing list call it]. Every {{field}} a template may use. */
-  var NAMES = { sellers: 'seller name', buyerfull: 'your company', buyer: 'your company', fulladdress: 'property address', county: 'county', parcel: 'parcel number', legal: 'legal description', includes: 'what is included', price: 'purchase price', emd: 'deposit', emddays: 'days for the deposit', emdfrom: 'when the deposit days start', escrow: 'title company', inspdays: 'inspection days', closedate: 'closing date', sfdown: 'down payment', sfcarry: 'amount the seller finances', sfrate: 'interest rate', sfpay: 'monthly payment', sfyears: 'years until the last payment', sfballoon: 'last payment', paidin: 'time until it is paid', bal: 'what is owed on the seller\'s loan', piti: 'monthly payment on the seller\'s loan', stcash: 'cash to the seller', lender: 'seller\'s mortgage company', loanstate: 'if the seller is behind on the loan', ryloan: 'new first loan', selleremail: 'seller email', sellerphone: 'seller phone', buyeremail: 'your email', buyerphone: 'your phone', extra: 'additional terms', assignee: 'end buyer name', fee: 'assignment fee', total: 'price plus fee', adeposit: 'end buyer deposit', adepositdays: 'days for the end buyer deposit', signedon: 'date of the purchase contract', aextra: 'additional terms for the assignment', newclose: 'new closing date' };
+  var NAMES = { sellers: 'seller name', today: 'date', state: 'state', street: 'property address', cityline: 'city, state and ZIP', countyname: 'county', buyerfull: 'your company', buyer: 'your company', fulladdress: 'property address', county: 'county', parcel: 'parcel number', legal: 'legal description', includes: 'what is included', price: 'purchase price', emd: 'deposit', emddays: 'days for the deposit', emdfrom: 'when the deposit days start', escrow: 'title company', inspdays: 'inspection days', closedate: 'closing date', sfdown: 'down payment', sfcarry: 'amount the seller finances', sfrate: 'interest rate', sfpay: 'monthly payment', sfyears: 'years until the last payment', sfballoon: 'last payment', paidin: 'time until it is paid', bal: 'what is owed on the seller\'s loan', piti: 'monthly payment on the seller\'s loan', stcash: 'cash to the seller', lender: 'seller\'s mortgage company', loanstate: 'if the seller is behind on the loan', ryloan: 'new first loan', selleremail: 'seller email', sellerphone: 'seller phone', buyeremail: 'your email', buyerphone: 'your phone', extra: 'additional terms', assignee: 'end buyer name', fee: 'assignment fee', total: 'price plus fee', adeposit: 'end buyer deposit', adepositdays: 'days for the end buyer deposit', signedon: 'date of the purchase contract', aextra: 'additional terms for the assignment', newclose: 'new closing date' };
   var FLAGS = ['cash', 'sf', 'st', 'hy', 'ry', 'creative', 'note', 'loan', 'second', 'early', 'owes', 'overprice', 'buyerpays', 'vacant', 'tenants', 'oldhome', 'emdback', 'refundbuyer', 'refundseller'];
   /* A contract without one of these is not a contract, so an edited template has to keep them. */
   var MUST = { purchase: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate'], sf: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate', 'sfdown', 'sfcarry', 'sfrate', 'sfpay'], st: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate', 'bal', 'lender'], hy: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate', 'bal', 'lender', 'sfcarry', 'sfrate', 'sfpay'], ry: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate', 'sfdown', 'sfcarry', 'sfrate', 'sfpay'], assignment: ['buyerfull', 'assignee', 'sellers', 'fulladdress', 'price', 'fee'], extension: ['sellers', 'buyerfull', 'fulladdress', 'newclose'], cancel: ['sellers', 'buyerfull', 'fulladdress'], seller: [], assignee: [] };
@@ -320,7 +327,8 @@ rows,
   function values(d) {
     var p = num(d.price), down = num(d.sfDown), y = parseInt(d.year, 10), w = way(d), c = carry(d), bal = num(d.bal), rl = num(d.ryLoan), fee = num(d.fee);
     return {
-      sellers: [d.seller, d.seller2].filter(Boolean).join(' and '), buyer: d.buyer, buyerfull: [d.buyer, d.buyerType].filter(Boolean).join(', '), fulladdress: d.address && d.city && d.state ? full(d) : '',
+      sellers: [d.seller, d.seller2].filter(Boolean).join(' and '), today: day(d.madeOn || new Date().toLocaleDateString('en-CA')), state: String(d.state || '').trim().toUpperCase(), street: d.address, cityline: [d.city, [String(d.state || '').trim().toUpperCase(), d.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), countyname: String(d.county || '').replace(/ county$/i, ''),
+      buyer: d.buyer, buyerfull: d.buyer, fulladdress: d.address && d.city && d.state ? full(d) : '',
       county: d.county ? (/county|parish|borough/i.test(d.county) ? d.county : d.county + (stateOf(d) === 'LA' ? ' Parish' : ' County')) : '', parcel: d.parcel, legal: d.legal, includes: d.includes,
       price: p > 0 ? usd(p) : '', emd: num(d.emd) === null ? '' : usd(d.emd), emddays: d.emdDays, emdfrom: d.emdAfter === 'sign' ? 'the Effective Date' : 'the inspection period ends', escrow: d.escrow || 'a title company or closing attorney that ' + (d.buyer || 'Buyer') + ' names in writing', inspdays: d.inspDays, closedate: day(d.closeDate),
       sfdown: usd(down), sfcarry: c.amount > 0 ? usd(c.amount) : '', sfrate: num(d.sfRate) === null ? '' : num(d.sfRate) + '%', sfpay: usd(d.sfPay), sfyears: d.sfYears, sfballoon: c.left ? usd(c.left) : '', paidin: c.early ? span(c.months) : '', early: !!c.early,
@@ -348,11 +356,13 @@ rows,
     return gone.length ? 'The wording needs ' + gone.map(function (k) { return '{{' + k + '}}'; }).join(', ') + '.' : t.length > 45000 ? 'The template is too long.' : '';
   }
   function blocks(text) {
-    return String(text).split(/\n\s*\n/).map(function (p) { p = p.trim(); return !p ? null : /^# /.test(p) ? { k: 'title', t: p.slice(2) } : /^## /.test(p) ? { k: 'head', t: p.slice(3) } : /^\| /.test(p) ? { k: 'rows', r: p.split('\n').filter(function (l) { return /^\| /.test(l); }).map(function (l) { var i = l.indexOf(' | ', 2); return i < 0 ? [l.slice(2).trim(), ''] : [l.slice(2, i).trim(), l.slice(i + 3).trim()]; }) } : { k: 'p', t: p.replace(/\s*\n\s*/g, ' ') }; }).filter(Boolean);
+    return String(text).split(/\n\s*\n/).map(function (p) { p = p.trim(); return !p ? null : /^# /.test(p) ? { k: 'title', t: p.slice(2) } : /^### /.test(p) ? { k: 'part', t: p.slice(4) } : /^\[( |x)\] /i.test(p) ? { k: 'check', on: /^\[x/i.test(p), t: p.slice(4).replace(/\s*\n\s*/g, ' ') } : /^## /.test(p) ? { k: 'head', t: p.slice(3) } : /^\| /.test(p) ? { k: 'rows', r: p.split('\n').filter(function (l) { return /^\| /.test(l); }).map(function (l) { var i = l.indexOf(' | ', 2); return i < 0 ? [l.slice(2).trim(), ''] : [l.slice(2, i).trim(), l.slice(i + 3).trim()]; }) } : { k: 'p', t: p.replace(/\s*\n\s*/g, ' ') }; }).filter(Boolean);
   }
   /* Who signs. One line per person: {role, name, title, email}. */
+  /* titles print with capitals: Co-Partner */
+  function capital(t) { return String(t || '').replace(/(^|[\s-])(?!(?:of|the|and|for|in)\b)([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   function signers(kind, d) {
-    var me = { role: 'buyer', name: d.signer || '', title: d.signerTitle || '', of: d.buyer || '', email: d.buyerEmail || '' };
+    var me = { role: 'buyer', name: d.signer || '', title: capital(d.signerTitle), of: d.buyer || '', email: d.buyerEmail || '' };
     if (/^assign/.test(docOf(kind).for)) return [{ role: 'assignee', name: d.assigneeSigner || d.assignee || '', of: d.assigneeSigner && d.assigneeSigner !== d.assignee ? d.assignee : '', email: d.assigneeEmail || '' }, me];
     return [{ role: 'seller', name: d.seller || '', email: d.sellerEmail || '' }].concat(d.seller2 ? [{ role: 'seller2', name: d.seller2, email: d.seller2Email || '' }] : [], [me]);
   }
@@ -360,10 +370,19 @@ rows,
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function stamp(ms) { return new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' Eastern'; }
   /* signs = [{role, name, of, title, sig, at}] */
+  /* The buyer's side is on the left, everybody else on the right. */
+  function sides(signs) { return [signs.filter(function (g) { return g.role === 'buyer'; }), signs.filter(function (g) { return g.role !== 'buyer'; })]; }
+  function dated(ms) { return new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/New_York' }); }
+  function record(g) { return 'Signed electronically' + (g.email ? ' by ' + g.email : '') + ', ' + stamp(g.at); }
+  function shout(b) { var t = b.t.toUpperCase(); return b.k === 'head' && !/[.?!:]$/.test(t) ? t + '.' : t; }
   function html(doc, text, signs) {
-    var D = docOf(doc);
-    return '<div class="cd' + (D.bold ? ' cd-b' : '') + '">' + blocks(text).map(function (b) { var see = function (x) { return esc(x).replace(/\u27e6(.*?)\u27e7/g, '<mark>$1</mark>'); }, t; if (b.k === 'rows') return '<table class="cd-t"><tbody>' + b.r.map(function (r) { return '<tr><th scope="row">' + see(r[0]) + '</th><td>' + see(r[1]) + '</td></tr>'; }).join('') + '</tbody></table>'; t = see(b.t); return b.k === 'title' ? '<h1>' + t + '</h1>' : b.k === 'head' ? '<h2>' + t + '</h2>' : '<p>' + t + '</p>'; }).join('') +
-      '<div class="cd-s">' + signs.map(function (s) { return '<div><div class="cd-l">' + (s.at ? '<span>' + esc(s.sig) + '</span>' : '') + '</div><b>' + esc(D.roles[s.role]) + '</b> ' + esc([s.name, s.title, s.of].filter(Boolean).join(', ')) + '<br><small>' + (s.at ? 'Signed electronically ' + esc(stamp(s.at)) : 'Date') + '</small></div>'; }).join('') + '</div></div>';
+    var D = docOf(doc), see = function (x) { return esc(x).replace(/\u27e6(.*?)\u27e7/g, '<mark>$1</mark>'); };
+    return '<div class="cd' + (D.bold ? ' cd-b' : '') + '">' + blocks(text).map(function (b) {
+      if (b.k === 'rows') return '<div class="cd-f">' + b.r.map(function (r) { return '<div' + ((r[0] + r[1]).length > 40 ? ' class="w"' : '') + '><b>' + see(r[0]) + ':</b> ' + see(r[1]) + '</div>'; }).join('') + '</div>';
+      if (b.k === 'title') return '<h1>' + see(shout(b)) + '</h1>'; if (b.k === 'head') return '<h2>' + see(shout(b)) + '</h2>'; if (b.k === 'part') return '<h2 class="r">' + see(shout(b)) + '</h2>';
+      return b.k === 'check' ? '<p class="k"><i role="img" aria-label="' + (b.on ? 'Ticked' : 'Not ticked') + '">' + (b.on ? 'x' : '') + '</i>' + see(b.t) + '</p>' : '<p>' + see(b.t) + '</p>'; }).join('') +
+      '<div class="cd-s">' + sides(signs).map(function (side) { return '<div>' + side.map(function (g) {
+        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b><div class="l">Signature: <span>' + (g.at ? esc(g.sig) : '') + '</span></div>Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at)) : '____________________') + (g.at ? '<br><small>' + esc(record(g)) + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
   }
 
   /* ---------- PDF (vendor/jspdf.umd.min.js, loaded the first time it is needed) ---------- */
@@ -376,42 +395,90 @@ rows,
   /* The built-in PDF fonts have no letters outside Western European ones. */
   function plain(t) { return String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\u27e6.*?\u27e7/g, '____________________').replace(/[\u00a0\u2000-\u200b]/g, ' ')
     .replace(/[^\x00-\xff]/g, function (c) { var b = c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return /^[\x00-\xff]+$/.test(b) ? b : '?'; }); }
-  /* parts = [{doc, text, signs, hash}], one after the other in the same file. id goes in the footer. */
+  /* parts = [{doc, text, signs, hash}], one after the other in the same file. id goes at the top of every page.
+     Notes on each part how it came out: size, full (how much of each page is used) and cut (sections that had to run on).
+     How a paper is laid out: a section never runs over to the next page, and the signatures are the last thing on a page that also holds
+     text. To get there with any amount of text, every letter size and line height around the usual one is tried with every way to deal the
+     sections out over the pages, and the one that leaves the least empty paper wins. What is left goes between the sections. */
   function pdf(J, parts, id) {
-    var P = new J.jsPDF({ unit: 'pt', format: 'letter', compress: true }), W = 612, H = 792, M = 72, y = M, first = true;
-    var page = function () { P.addPage(); y = M; }, room = function (h) { if (y + h > H - M) page(); };
-    var write = function (t, size, style, gap, center) {
-      P.setFont('times', style).setFontSize(size); var lh = size * 1.32, ls = P.splitTextToSize(plain(t), W - 2 * M);
-      ls.forEach(function (l, i) { room(i === 0 && ls.length > 1 ? 2 * lh : lh); P.setFont('times', style).setFontSize(size); P.text(l, center ? W / 2 : M, y + size, center ? { align: 'center' } : undefined); y += lh; }); y += gap;
+    var P = new J.jsPDF({ unit: 'pt', format: 'letter', compress: true }), W = 612, H = 792, M = 42.5, TOP = 40, END = H - 38, C = END - TOP, F = 'helvetica', first = true;
+    var font = function (st, s) { P.setFont(F, st).setFontSize(s); }, cut = function (t, st, s, w) { font(st, s); return P.splitTextToSize(plain(t), w); }, wide = function (t, st, s) { font(st, s); return P.getTextWidth(plain(t)); };
+    /* One block at one letter size: the pieces to draw, each {h: height, lines, ...}. after = the space under it. */
+    var measure = function (b, D, s, f) {
+      var lh = s * f, st = D.bold ? 'bold' : 'normal', full = W - 2 * M - 3;
+      if (b.k === 'title') return { k: 'title', s: s * 1.37, ls: cut(shout(b), 'bold', s * 1.37, full), lh: s * 1.75, after: s * .8 };
+      if (b.k === 'head' || b.k === 'part') return { k: b.k, s: s, ls: cut(shout(b), 'bold', s, full), lh: lh, pad: b.k === 'part' ? s * .3 : 0, after: b.k === 'part' ? s * .35 : 0 };
+      if (b.k === 'check') return { k: 'check', on: b.on, s: s, ls: cut(b.t, st, s, full - 24), lh: lh, after: s * .2 };
+      if (b.k === 'p') return { k: 'p', st: st, s: s, ls: cut(b.t, st, s, full), lh: lh, after: s * .3 };
+      var out = [], half = full / 2 - 10, left = null;
+      b.r.forEach(function (r) {
+        var n = plain(r[0]) + ': ', nw = wide(n, 'bold', s) + 1.5, one = nw + wide(r[1], st, s) <= half, c = { n: n, nw: nw, ls: one ? [plain(r[1])] : cut(r[1], st, s, full - nw) };
+        if (one && left) { left.push(c); left = null; } else { out.push([c]); left = one ? out[out.length - 1] : null; }
+      });
+      return { k: 'rows', st: st, s: s, rows: out, lh: lh * 1.08, n: out.reduce(function (a, r) { return a + Math.max.apply(null, r.map(function (c) { return c.ls.length; })); }, 0), after: s * .4 };
     };
-    /* The summary: thin black lines, the name on the left and the value on the right. */
-    var grid = function (rows, size, style) {
-      var lh = size * 1.32, L = 165, line = function () { P.setDrawColor(0).setLineWidth(.5).line(M, y, W - M, y); }; line();
-      rows.forEach(function (r) {
-        P.setFont('times', 'bold').setFontSize(size); var a = P.splitTextToSize(plain(r[0]), L - 10); P.setFont('times', style); var b = P.splitTextToSize(plain(r[1]), W - 2 * M - L - 6), h = Math.max(a.length, b.length) * lh + 7;
-        if (y + h > H - M) { page(); line(); } P.setFontSize(size); P.setFont('times', 'bold'); a.forEach(function (l, i) { P.text(l, M + 4, y + size + 2 + i * lh); }); P.setFont('times', style); b.forEach(function (l, i) { P.text(l, M + L, y + size + 2 + i * lh); }); y += h; line();
-      }); y += 10;
+    var tall = function (i) { return (i.k === 'rows' ? i.n : i.ls.length) * i.lh + (i.pad || 0); };
+    var sum = function (items) { return items.reduce(function (a, i, n) { return a + tall(i) + (n < items.length - 1 ? i.after : 0); }, 0); };
+    var draw = function (i, y) {
+      var base = i.s * .95, x = M;
+      if (i.k === 'rows') { i.rows.forEach(function (r) { r.forEach(function (c, n) { var x0 = M + (n ? (W - 2 * M) / 2 : 0); font('bold', i.s); P.text(c.n, x0, y + base); font(i.st, i.s); c.ls.forEach(function (l, k) { P.text(l, x0 + c.nw, y + base + k * i.lh); }); }); y += Math.max.apply(null, r.map(function (c) { return c.ls.length; })) * i.lh; }); return; }
+      if (i.k === 'check') { P.setDrawColor(0).setLineWidth(.8).rect(M + 8, y + base - i.s * .78, i.s * .85, i.s * .85); if (i.on) { font('bold', i.s); P.text('x', M + 8 + i.s * .425, y + base - i.s * .1, { align: 'center' }); } x = M + 24; }
+      font(i.k === 'p' || i.k === 'check' ? i.st || 'normal' : 'bold', i.s); i.ls.forEach(function (l, k) { P.text(l, i.k === 'title' ? W / 2 : x, y + base + k * i.lh, i.k === 'title' ? { align: 'center' } : undefined); });
+      if (i.k === 'part') P.setDrawColor(190).setLineWidth(.6).line(M, y + i.ls.length * i.lh + i.pad * .6, W - M, y + i.ls.length * i.lh + i.pad * .6);
+    };
+    /* The signatures. Drawn the same height before and after signing, so the pages do not change. */
+    var X2 = M + (W - 2 * M) / 2 + 6, CW = (W - 2 * M) / 2 - 22;
+    var fields = function (g, s) { return [['Print Name: ', g.name], ['Title: ', g.title], ['Company: ', g.of]].filter(function (r, n) { return !n || r[1]; }).map(function (r) { return cut(r[0] + (r[1] || ''), 'normal', s, CW); }).reduce(function (a, l) { return a.concat(l); }, []); };
+    var signH = function (g, s) { return s * 1.35 * (fields(g, s).length + 1) + s * 5.2 + 21; };
+    var signers1 = function (x, s) { return Math.max.apply(null, sides(x.signs).map(function (c) { return c.reduce(function (a, g) { return a + signH(g, s); }, 0); })); };
+    var sign = function (x, D, s, y0) {
+      sides(x.signs).forEach(function (side, n) { var X = n ? X2 : M, y = y0, lh = s * 1.35;
+        side.forEach(function (g) {
+          font('bold', s); P.text(plain(D.roles[g.role].toUpperCase()) + ':', X, y + s); var ly = y + s * 4.3; font('normal', s); P.text('Signature:', X, ly - 2); var w = P.getTextWidth('Signature: ') + 2;
+          P.setDrawColor(60).setLineWidth(.6).line(X + w, ly, X + CW, ly); if (g.at) { P.setFont('times', 'italic').setFontSize(17); while (P.getTextWidth(plain(g.sig)) > CW - w - 6 && P.getFontSize() > 7) P.setFontSize(P.getFontSize() - 1); P.text(plain(g.sig), X + w + 4, ly - 4); }
+          var yy = ly + lh; fields(g, s).forEach(function (l) { font('normal', s); P.text(l, X, yy); yy += lh; }); P.text('Date:', X, yy); if (g.at) P.text(dated(g.at), X + P.getTextWidth('Date: ') + 1, yy); else P.line(X + w, yy + 1, X + CW, yy + 1);
+          if (g.at) { font('normal', 6.5); P.setTextColor(90); P.splitTextToSize(plain(record(g)), CW).slice(0, 2).forEach(function (l, k) { P.text(l, X, yy + 9 + k * 7.5); }); P.setTextColor(0); }
+          y += signH(g, s); }); });
+    };
+    var plan = function (x, D) {
+      var bl = blocks(x.text), low = D.atLeast || D.size - 1, best = null, units = [];
+      bl.forEach(function (b, n) { if (!n || b.k === 'head' || b.k === 'part') units.push([]); units[units.length - 1].push(b); });
+      for (var s = low; s <= D.size + 2.51; s += .25) {
+        var one = units.map(function (u) { return u.map(function (b) { return measure(b, D, s, 1.35); }); }), sg = signers1(x, s) + s;
+        [1.22, 1.35, 1.48].forEach(function (f) {
+          var gap = s * .55, U = [];
+          one.forEach(function (u, n) {
+            var items = u.map(function (i) { return Object.assign({}, i, i.k === 'title' ? {} : { lh: s * f * (i.k === 'rows' ? 1.08 : 1) }); }), h = sum(items);
+            /* Longer than a page can hold: only then a section runs on, between two paragraphs, or inside one that is itself too long. */
+            if (h <= (n === units.length - 1 ? C - sg - gap : C)) { U.push({ items: items, h: h, gap: gap }); return; }
+            var bits = []; items.forEach(function (i) { if (i.k !== 'p' || i.ls.length < 9) { bits.push(i); return; } for (var a = 0; a < i.ls.length; a += 4) { var e = i.ls.length - a < 8 ? i.ls.length : a + 4; bits.push(Object.assign({}, i, { ls: i.ls.slice(a, e), after: e < i.ls.length ? 0 : i.after })); if (e === i.ls.length) break; } });
+            bits.forEach(function (i, k) { if (k === 1 && /^(head|part)$/.test(bits[0].k)) { var l = U[U.length - 1]; l.items.push(i); l.h = sum(l.items); } else U.push({ items: [i], h: tall(i), gap: k ? bits[k - 1].after : gap, tight: k > 0 }); });
+          });
+          /* cost[n] = the best way to put the first n units on whole pages */
+          var N = U.length, cost = [0], from = [0], few = N > 1 ? 1 : 0;
+          for (var n = 1; n <= N; n++) { cost[n] = Infinity; var h = n === N ? sg + gap : 0, loose = n === N ? 1 : 0;
+            for (var a = n - 1; a >= 0; a--) {
+              h += U[a].h + (a < n - 1 ? U[a + 1].gap : 0); if (h > C + .01) break; if (a < n - 1 && !U[a + 1].tight) loose++;
+              var free = C - h, left = Math.max(0, free - loose * 13) / C, c = cost[a] + left * left * 60 + free * free / C / C + .02 + (a && U[a].tight ? 1 : 0); if (c < cost[n]) { cost[n] = c; from[n] = a; }
+            } }
+          if (cost[N] === Infinity) return; var t = cost[N] + Math.pow((s - D.size) / 2.5, 2) * .08 + (s < D.size - .5 ? .3 : 0) + (f === 1.35 ? 0 : .004);
+          if (!best || t < best.t - 1e-9) best = { t: t, s: s, U: U, from: from, N: N, sg: sg, gap: gap };
+        });
+      }
+      var pages = [], e = best.N; while (e > 0) { pages.unshift([best.from[e], e]); e = best.from[e]; } best.pages = pages; return best;
     };
     parts.forEach(function (x) {
-      var D = docOf(x.doc), s = D.size, st = D.bold ? 'bold' : 'normal'; if (!first) page(); first = false;
-      x.from = P.getNumberOfPages();
-      blocks(x.text).forEach(function (b) { if (b.k === 'title') write(b.t, 16, 'bold', 12, true); else if (b.k === 'rows') grid(b.r, s, st); else if (b.k === 'head') { room(s * 5); y += 3; write(b.t, s, 'bold', 2); } else write(b.t, s, st, 7); });
-      y += 12; room(74 + 76 * (x.signs.length - 1)); // the signatures stay together on one page
-      x.signs.forEach(function (g) {
-        room(74);
-        if (g.at) { P.setFont('times', 'italic').setFontSize(17); P.text(plain(g.sig), M + 4, y + 24); }
-        P.setDrawColor(60).setLineWidth(.7).line(M, y + 30, M + 270, y + 30).line(M + 300, y + 30, W - M, y + 30);
-        P.setFont('times', st).setFontSize(s); if (g.at) P.text(new Date(g.at).toLocaleDateString('en-US', { timeZone: 'America/New_York' }), M + 304, y + 25);
-        P.text(plain(D.roles[g.role] + ': ' + [g.name, g.title, g.of].filter(Boolean).join(', ')), M, y + 44, { maxWidth: 290 }); P.text('Date', M + 300, y + 44); y += 76;
+      var D = docOf(x.doc), B = plan(x, D); if (!first) P.addPage(); first = false; x.from = P.getNumberOfPages(); x.full = [];
+      B.pages.forEach(function (pg, n) {
+        if (n) P.addPage(); var last = n === B.pages.length - 1, U = B.U.slice(pg[0], pg[1]), h = last ? B.sg + B.gap : 0, loose = last ? 1 : 0;
+        U.forEach(function (u, k) { h += u.h + (k ? u.gap : 0); if (k && !u.tight) loose++; }); var more = loose ? Math.min((C - h) / loose, B.pages.length > 1 ? 16 : 22) : 0, y = TOP;
+        U.forEach(function (u, k) { if (k) y += u.gap + (u.tight ? 0 : more); u.items.forEach(function (i, m) { draw(i, y); y += tall(i) + (m < u.items.length - 1 ? i.after : 0); }); });
+        if (last) { y += B.gap + more + B.s; sign(x, D, B.s, y); y += B.sg - B.s; }
+        x.full.push((y - TOP) / C);
       });
-      if (x.signs.length && x.signs.every(function (g) { return g.at; })) {
-        room(60 + 26 * x.signs.length); write('Signing record', 10, 'bold', 2);
-        x.signs.forEach(function (g) { write(g.name + (g.email ? ' (' + g.email + ')' : '') + ' typed "' + g.sig + '" and agreed to sign electronically on ' + stamp(g.at) + '.', 9, 'normal', 1); });
-        if (x.hash) write('Fingerprint of the text (SHA-256): ' + x.hash, 8, 'normal', 0);
-      }
-      x.to = P.getNumberOfPages();
+      x.to = P.getNumberOfPages(); x.size = B.s; x.cut = B.U.filter(function (u) { return u.tight; }).length;
     });
-    parts.forEach(function (x) { for (var i = x.from; i <= x.to; i++) { P.setPage(i); P.setFont('times', 'normal').setFontSize(9).setTextColor(90); P.text(docOf(x.doc).name + (id ? ', ' + id : ''), M, H - 36); P.text('Page ' + (i - x.from + 1) + ' of ' + (x.to - x.from + 1), W - M, H - 36, { align: 'right' }); P.setTextColor(0); } });
+    parts.forEach(function (x) { for (var i = x.from; i <= x.to; i++) { P.setPage(i); font('normal', 7); P.setTextColor(60); if (id) P.text('Contract ID: ' + id, 17, 17); P.text(plain(docOf(x.doc).name) + ', page ' + (i - x.from + 1) + ' of ' + (x.to - x.from + 1), W - 17, 17, { align: 'right' }); if (i === x.to && x.hash && x.signs.length && x.signs.every(function (g) { return g.at; })) { font('normal', 6); P.text('Fingerprint of the signed text (SHA-256): ' + x.hash, W / 2, H - 15, { align: 'center' }); } P.setTextColor(0); } });
     return P;
   }
 
