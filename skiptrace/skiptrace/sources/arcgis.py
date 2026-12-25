@@ -94,7 +94,7 @@ class Layer:
         if count:
             p["returnCountOnly"] = "true"
         else:
-            p.update(outFields=",".join(dict.fromkeys(self.c.values())) if not self.s.get("all_fields") else "*", resultRecordCount=n)
+            p.update(outFields=",".join(dict.fromkeys([*self.c.values(), *(self.s.get("mail_lines") or [])])) if not self.s.get("all_fields") else "*", resultRecordCount=n)
             if offset is not None:
                 p["resultOffset"] = offset
             if shape:
@@ -116,8 +116,11 @@ class Layer:
         street = self.get(row, "site")
         if (not street or not re.match(r"^\s*\d", street)) and self.c.get("street"):
             num = re.sub(r"\.0+$", "", self.get(row, "num"))
-            street = " ".join(x for x in (num, self.get(row, "street")) if x and x != "0")
+            street = " ".join(x for x in (num, self.get(row, "dir"), self.get(row, "street"), self.get(row, "type"), ("# " + self.get(row, "unit")) if self.get(row, "unit") else "") if x and x != "0")
         a = make_addr(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"))
+        if re.search(r"\d{5}", self.get(row, "site_city")):    # one column with city, state and ZIP
+            from ..text import parse_line
+            a = parse_line(f"{street}, {self.get(row, 'site_city')}")
         if not a.city and not a.zip:                       # "12 OAK ST, AKRON, OH 44306" kept in one column
             from ..text import parse_line
             b = parse_line(street)
@@ -167,18 +170,21 @@ class Layer:
         """The row in the engine's own words. Nothing is guessed: what the county did not fill in stays empty."""
         g = lambda k: self.get(row, k)
         own = [x for x in (g("owner"), g("owner2")) if x and not NO_OWNER.match(x.upper())]
-        mail_street = " ".join(x for x in (g("mail"), g("mail2")) if x)
+        mail_street, mail_city = " ".join(x for x in (g("mail"), g("mail2")) if x), g("mail_city")
         from ..text import parse_line
-        mail = make_addr(mail_street, g("mail_city"), g("mail_state"), g("mail_zip"))
+        if self.s.get("mail_lines"):                       # loose lines, the last one filled is city, state and ZIP
+            ls = [x for x in (squash(row.get(c)) for c in self.s["mail_lines"]) if x and not re.match(r"C/O|%|ATTN", x, re.I)]
+            mail_street, mail_city = (ls[-2], ls[-1]) if len(ls) > 1 else ("", "")
+        mail = make_addr(mail_street, mail_city, g("mail_state"), g("mail_zip"))
         if mail_street and not mail.city:
             b = parse_line(mail_street)
             if b.city:
                 mail = b
         elif mail.city and not mail.state:                 # one column with city, state and ZIP
-            b = parse_line(f"{mail_street}, {g('mail_city')} {g('mail_zip')}")
+            b = parse_line(f"{mail_street}, {mail_city} {g('mail_zip')}")
             if b.state:
                 mail = b
-        return {"owners": own, "site": self.site(row), "site_raw": g("site") or squash(g("num") + " " + g("street")), "mail": mail if mail.street else None, "mail_raw": squash(", ".join(x for x in (mail_street, g("mail_city"), squash(g("mail_state") + " " + g("mail_zip"))) if x)),
+        return {"owners": own, "site": self.site(row), "site_raw": g("site") or squash(g("num") + " " + g("street")), "mail": mail if mail.street else None, "mail_raw": squash(", ".join(x for x in (mail_street, mail_city, squash(g("mail_state") + " " + g("mail_zip"))) if x)),
                 "apn": g("apn"), "use": g("use"), "assessed": num(g("assessed")), "market": num(g("market")), "sale_date": day(g("sale_date")), "sale_price": num(g("sale_price")),
                 "deed": "/".join(x for x in (g("deed"), g("deed_page")) if x and x != "0"), "year_built": year(g("year_built")), "sqft": num(g("sqft")), "acres": num(g("acres")), "legal": g("legal"),
                 "delinquent": g("delinquent"), "homestead": g("homestead"), "as_of": day(g("asof")) or year(g("asof"))}
