@@ -375,12 +375,14 @@
   function setup(e) {
     return '<div class="card sk-s"><h3>' + (LINK ? 'The skip trace program is not running' : 'Connect the skip trace program') + '</h3><p>' + (LINK ? 'Start "QuickSell SkipTrace" from the Start menu on this computer, then try again.' : 'The searching is done by a small program on your computer, so your research stays with you and there is nothing to pay. Install it once. It opens the CRM by itself, connected.') + '</p>' + (e && !e.away && LINK ? '<p>' + esc(e.message) + '</p>' : '') + '<div class="sk-b">' + (LINK ? '<button class="btn pri" id="skTry">Try again</button>' : '<a class="btn pri" href="https://github.com/LeoMartinezQS/qs-crm/releases/download/skiptrace/QuickSellSkipTraceSetup.exe">Download for Windows</a>') + '</div><p class="city">If the browser asks to let this site reach apps or devices on your computer, allow it. The program answers this page only.</p></div>';
   }
+  /** The program answered. A page that is already there stays: drawing it again would wipe what somebody just looked up. */
+  function meet(m) { T.me = m; badge(); if (!$('#v-skip #skB')) draw(); }
   function draw() {
     var v = $('#v-skip'); if (!v || S.view !== 'skip') return;
     clearTimeout(T.tick);
     if (!T.me) {
       v.innerHTML = '<h2>Skip trace</h2>' + (LINK ? '<p class="city">Connecting...</p>' : setup());
-      if (LINK) ask('/me').then(function (m) { T.me = m; draw(); badge(); }).catch(function (e) { v.innerHTML = '<h2>Skip trace</h2>' + setup(e); $('#skTry').onclick = draw; });
+      if (LINK) ask('/me').then(meet).catch(function (e) { v.innerHTML = '<h2>Skip trace</h2>' + setup(e); $('#skTry').onclick = draw; });
       return;
     }
     var name = PAGES.filter(function (p) { return p && p[0] === T.tab; })[0] || PAGES[0]; T.tab = name[0];
@@ -403,5 +405,5 @@
   }
 
   window.SKIP = { render: draw, mount: mount, go: function (t) { S.view === 'skip' ? go(t) : (T.tab = t, show('skip')); } };
-  if (LINK && !TEAM) setTimeout(function () { ask('/me').then(function (m) { T.me = m; badge(); if (S.view === 'skip') draw(); }).catch(function () { }); }, 1500);
+  if (LINK && !TEAM) setTimeout(function () { ask('/me').then(meet).catch(function () { }); }, 1500);
 })();
