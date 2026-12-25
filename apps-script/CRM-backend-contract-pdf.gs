@@ -425,6 +425,8 @@ PLACE, rows,
       }); at += q[0]; });
     return seen > 0 ? { p: out, box: b } : null; // letters the styles do not have (another alphabet): italics
   }
+  /* A drawing cannot be read by a program, so the name that was typed for it stands above it. */
+  function by(g) { return g.look && g.look[0] === 'd' ? 'Signed by hand by ' + g.sig : 'Signed by:'; }
   function markSvg(g) {
     var m = mark(g); if (!m) return ''; var b = m.box, pad = m.pen ? 4 : 2, w = b[2] - b[0] + 2 * pad, h = b[3] - b[1] + 2 * pad;
     return '<svg class="mk" role="img" aria-label="' + esc(g.sig) + '" viewBox="' + (b[0] - pad) + ' ' + (b[1] - pad) + ' ' + w + ' ' + h + '" preserveAspectRatio="xMinYMid meet"><path d="' + m.p.map(function (c) { return c[0] + c.slice(1).join(' '); }).join('') + '" ' + (m.pen ? 'fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"') + '/></svg>';
@@ -444,7 +446,7 @@ PLACE, rows,
       if (b.k === 'title') return '<h1>' + see(shout(b)) + '</h1>'; if (b.k === 'head') return '<h2>' + see(shout(b)) + '</h2>'; if (b.k === 'part') return '<h2 class="r">' + see(shout(b)) + '</h2>';
       return b.k === 'check' ? '<p class="k"><i role="img" aria-label="' + (b.on ? 'Ticked' : 'Not ticked') + '">' + (b.on ? 'x' : '') + '</i>' + see(b.t) + '</p>' : '<p>' + see(b.t) + '</p>'; }).join('') +
       '<div class="cd-s">' + sides(signs).map(function (side) { return '<div>' + side.map(function (g) {
-        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b>' + (g.at && mark(g) ? '<div class="l m">Signature: <span data-role="' + g.role + '"><small>Signed by:</small>' + markSvg(g) + '<small>' + esc(g.sid || '') + '</small></span></div>' : '<div class="l">Signature: <span data-role="' + g.role + '">' + (g.at ? esc(g.sig) : '') + '</span></div>') + 'Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at, g.tz)) : '____________________') + (g.at ? '<br><small>' + esc(record(g)) + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
+        return '<div class="g"><b>' + esc(D.roles[g.role].toUpperCase()) + ':</b>' + (g.at && mark(g) ? '<div class="l m">Signature: <span data-role="' + g.role + '"><small>' + esc(by(g)) + '</small>' + markSvg(g) + '<small>' + esc(g.sid || '') + '</small></span></div>' : '<div class="l">Signature: <span data-role="' + g.role + '">' + (g.at ? esc(g.sig) : '') + '</span></div>') + 'Print Name: ' + esc(g.name) + (g.title ? '<br>Title: ' + esc(g.title) : '') + (g.of ? '<br>Company: ' + esc(g.of) : '') + '<br>Date: ' + (g.at ? esc(dated(g.at, g.tz)) : '____________________') + (g.at ? '<br><small>' + esc(record(g)) + '</small>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
   }
 
   /* ---------- PDF (vendor/jspdf.umd.min.js, loaded the first time it is needed) ---------- */
@@ -500,7 +502,7 @@ PLACE, rows,
           font('bold', s); P.text(plain(D.roles[g.role].toUpperCase()) + ':', X, y + s); var ly = y + s * 5.3, top = y + s * 1.9; font('normal', s); P.text('Signature:', X, ly - 2); var w = P.getTextWidth('Signature: ') + 2;
           x.spots.push({ role: g.role, page: P.getNumberOfPages() - x.from, x: X + w, y: top, w: CW - w, h: ly - top });
           if (g.at && mark(g)) {
-            var fx = X + w + 1; P.setDrawColor(63, 95, 191).setLineWidth(1).line(fx, top, fx, ly).line(fx, top, fx + 7, top).line(fx, ly, fx + 7, ly); P.setFont(F, 'bold').setFontSize(5.5); P.text('Signed by:', fx + 10, top + 2); if (g.sid) { P.setFont(F, 'normal'); P.text(g.sid, fx + 10, ly + 2); }
+            var fx = X + w + 1; P.setDrawColor(63, 95, 191).setLineWidth(1).line(fx, top, fx, ly).line(fx, top, fx + 7, top).line(fx, ly, fx + 7, ly); P.setFont(F, 'bold').setFontSize(5.5); P.text(P.splitTextToSize(plain(by(g)), CW - w - 14)[0], fx + 10, top + 2); if (g.sid) { P.setFont(F, 'normal'); P.text(g.sid, fx + 10, ly + 2); }
             markPdf(P, g, fx + 9, top + 4, CW - w - 14, ly - top - 9); P.setDrawColor(60).setLineWidth(.6);
           } else P.setDrawColor(60).setLineWidth(.6).line(X + w, ly, X + CW, ly);
           if (g.at && !mark(g)) { P.setFont('times', 'italic').setFontSize(17); while (P.getTextWidth(plain(g.sig)) > CW - w - 6 && P.getFontSize() > 7) P.setFontSize(P.getFontSize() - 1); P.text(plain(g.sig), X + w + 4, ly - 4); }
@@ -565,7 +567,7 @@ PLACE, rows,
     part('WHO SIGNED'); c.who.forEach(function (w) {
       var X = M + 190, wide = W - M - X, mail = w.via === 'agent' ? w.sentTo + ' (listing agent, who passed it on)' : w.sentTo || w.email, top, L = [['Name', w.name + (w.title ? ', ' + w.title : '') + (w.of ? ', ' + w.of : '')], w.sig && !sameName(w.sig, w.name) ? ['Signed as', w.sig] : null, ['Role', docOf(c.docs[c.docs.length - 1].doc).roles[w.role]], mail ? ['Email', mail] : null, w.textedTo ? ['Phone', w.textedTo] : null, ['Signed', t(w.signs[w.signs.length - 1].at)], w.role === 'buyer' ? ['Where', 'In the company\'s own system'] : ['Internet address', w.ip ? w.ip + (w.land ? ' (' + w.land + ')' : '') : 'Not recorded'], device(w.device) ? ['Device', device(w.device)] : null, w.role === 'buyer' ? null : ['Agreed', 'To use electronic records and signatures']].filter(Boolean);
       room(L.length * LH + 30); top = y; L.forEach(function (l) { row(l[0], l[1], X, wide, 88); }); var b = Math.max(y, top + 58);
-      P.setDrawColor(63, 95, 191).setLineWidth(1).line(M, top + 4, M, top + 50).line(M, top + 4, M + 7, top + 4).line(M, top + 50, M + 7, top + 50); set('bold', 5.5); P.text('Signed by:', M + 10, top + 6); if (w.sid) { set('normal', 5.5); P.text(w.sid, M + 10, top + 52); }
+      P.setDrawColor(63, 95, 191).setLineWidth(1).line(M, top + 4, M, top + 50).line(M, top + 4, M + 7, top + 4).line(M, top + 50, M + 7, top + 50); set('bold', 5.5); P.text(P.splitTextToSize(plain(by(w)), 170)[0], M + 10, top + 6); if (w.sid) { set('normal', 5.5); P.text(w.sid, M + 10, top + 52); }
       if (!markPdf(P, { sig: w.sig, look: w.look }, M + 9, top + 9, 160, 36)) { P.setFont('times', 'italic').setFontSize(17); P.text(plain(w.sig), M + 11, top + 34); } y = b + 9; });
     part('HISTORY'); var H = [];
     c.who.forEach(function (w) {
