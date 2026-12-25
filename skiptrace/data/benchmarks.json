@@ -1,5 +1,18 @@
 [
  {
+  "name": "Finding the owner on real county sites",
+  "data": "real",
+  "at": "2026-12-25",
+  "n": 600,
+  "note": "600 homes from 305 tested counties in 40 states, in one bulk run of 25 minutes. The homes and owners came from the same county lists, so this shows that the right record is found, not that the county's list is right. It says nothing about counties that are not tested. 10 Florida homes were still running at the end and count as not found.",
+  "result": {
+   "owner found": 0.8816666666666667,
+   "same owner as the county's record": 0.9924385633270322,
+   "with a mailing address": 0.6866666666666666,
+   "with a phone of 50 or more": 0.0016666666666666668
+  }
+ },
+ {
   "name": "The right person on a list",
   "data": "real",
   "at": "2026-12-25",
