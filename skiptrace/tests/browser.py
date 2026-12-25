@@ -245,6 +245,7 @@ def main():
                 for w in ("In the CRM now: (330) 262-0001", "EXAMPLE JOHN Q", "(330) 262-4411", "In the CRM now: nothing", "Do Not Call not checked"):
                     expect(g).to_contain_text(w)
                 expect(g).not_to_contain_text("(740) 262-9876")
+                expect(pg.locator("#skCnt")).to_have_text(re.search(r"\d+", pg.locator("[data-st=open]").inner_text())[0])
                 shot("08-review-queue")
                 return "Old value, new value, source, date, score and what speaks for and against, for every field"
 
@@ -320,6 +321,9 @@ def main():
                         expect(pg.locator(".sk-h")).to_have_text(n)
                         expect(body()).not_to_contain_text("Loading...")
                         time.sleep(.15)
+                        said = re.findall(r"undefined|NaN|\[object|Invalid Date", body().inner_text())
+                        if said:
+                            bad.append(f"{mode} {n}: shows {said[0]}")
                         wide = pg.evaluate("document.documentElement.scrollWidth-innerWidth")
                         if wide > 1:
                             bad.append(f"{mode} {n}: {wide}px too wide")
