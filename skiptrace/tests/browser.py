@@ -332,6 +332,19 @@ def main():
                 assert not errors, errors
                 return f"{len(names)} pages in three sizes, no script error, nothing wider than the window"
 
+            @test(14, "A late answer of the program does not wipe a search")
+            def _():
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                pg.add_init_script("""const f = window.fetch, wait = n => new Promise(r => setTimeout(r, n)); window.__me = 0;
+                    window.fetch = (u, o) => { const a = String(u.url || u), n = a.endsWith('/me') && ++window.__me > 1 ? 2000 : a.endsWith('/lookup') ? 5000 : 0; return n ? wait(n).then(() => f(u, o)) : f(u, o); };""")
+                pg.goto("about:blank")
+                pg.goto(BASE)
+                pg.click(".tab[data-v=skip]")
+                expect(body()).to_be_visible()
+                look("202 Oak Ave, Sampleton, OH 44999", "SAMPLE RENTALS LLC")         # the late answer comes while the sources are still being asked
+                assert pg.evaluate("window.__me") > 1, "the late answer never came"
+                return "The result came up although the program answered late, in the middle of the search"
+
             b.close()
     finally:
         node.kill()

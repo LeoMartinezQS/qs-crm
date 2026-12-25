@@ -124,5 +124,12 @@
   "cause": "All workers waited for the same site.",
   "fix": "One state gets a quarter of the workers at most, there are twelve instead of six, and a second copy of the same list is no longer asked.",
   "retest": "Test with one slow state. Live bulk test run again."
+ },
+ {
+  "severity": "medium",
+  "what": "A search started in the first seconds after opening the CRM could end without showing its result.",
+  "cause": "The page was drawn a second time when the program answered late. Seen once in the browser test on GitHub.",
+  "fix": "A page that is already there is left alone.",
+  "retest": "Browser test that answers late on purpose."
  }
 ]
