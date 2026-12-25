@@ -2,10 +2,10 @@
  * Contracts (Dec 25, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
  * 1. Paste everything in this file into the backend, and CRM-backend-contract-pdf.gs into a script file of its own (ContractPdf).
- * 2. doPost fns: add  contractsAll: contractsAll, saveContract: saveContract, saveContracts: saveContracts, startSigning: startSigning, emailSigning: emailSigning, cancelSigning: cancelSigning, contractStage: contractStage, contractDone: contractDone, contractNote: contractNote, contractLog: contractLog, contractText: contractText, deleteContract: deleteContract, saveContractTemplate: saveContractTemplate, saveContractSetup: saveContractSetup, signOpen: signOpen, signRead: signRead, signDecline: signDecline, signDoc: signDoc, contractFileAdd: contractFileAdd, contractFileGet: contractFileGet, contractFileRemove: contractFileRemove, contractTeam: contractTeam, contractTeamSave: contractTeamSave, contractTeamRemove: contractTeamRemove
+ * 2. doPost fns: add  contractsAll: contractsAll, saveContract: saveContract, saveContracts: saveContracts, startSigning: startSigning, emailSigning: emailSigning, cancelSigning: cancelSigning, contractStage: contractStage, contractDone: contractDone, contractNote: contractNote, contractLog: contractLog, contractText: contractText, deleteContract: deleteContract, saveContractTemplate: saveContractTemplate, saveContractSetup: saveContractSetup, signOpen: signOpen, signRead: signRead, signDecline: signDecline, signDoc: signDoc, signPdf: signPdf, signCheck: signCheck, contractFileAdd: contractFileAdd, contractFileGet: contractFileGet, contractFileRemove: contractFileRemove, contractTeam: contractTeam, contractTeamSave: contractTeamSave, contractTeamRemove: contractTeamRemove
  * 3. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
- * signOpen, signRead, signDecline and signDoc are the only ones without the CRM key: the person who signs has a link with a secret of 64 letters that opens
+ * signOpen, signRead, signDecline and signDoc are the only ones without the CRM key: the person who signs has a link with a secret of 32 letters that opens
  * that one contract and nothing else. Every other function checks the key, or a team member's own key and what it allows (ctAuth_).
  * A team key only works for the functions in this file. All others use checkKey_, which refuses it, so a team member never sees leads.
  * Uses only Google permissions the CRM already has (mail goes through GmailApp, not MailApp). A new one would stop the whole CRM.
@@ -20,7 +20,7 @@ var CT_ASSIGN = ['assignee', 'assigneeSigner', 'assigneeEmail', 'assigneePhone',
 /* Boxes for the extra papers. They stay open after the contract is signed. */
 var CT_FREE = ['docs', 'newClose', 'refund'];
 var CT_KEYS = ['address', 'city', 'state', 'zip', 'county', 'parcel', 'legal', 'year', 'includes', 'seller', 'sellerEmail', 'sellerPhone', 'seller2', 'seller2Email', 'buyer', 'buyerType', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'price', 'pay', 'sfDown', 'sfRate', 'sfPay', 'sfYears', 'emd', 'emdDays', 'emdAfter', 'escrow', 'inspDays', 'closeDate', 'costs', 'occupied', 'extra', 'tplP', 'bal', 'piti', 'lender', 'behind', 'ryLoan', 'agentName', 'agentEmail'].concat(CT_ASSIGN, CT_FREE);
-var CT_TZ = 'America/New_York', CT_PAGE = 'https://leomartinezqs.github.io/qs-crm/sign.html';
+var CT_TZ = 'America/New_York', CT_PAGE = 'https://sign.qscapital.pages.dev/';
 
 var CT_LEVEL = { viewer: 1, maker: 2, manager: 3, owner: 4 }, CT_ME = { name: '', role: 'owner', n: 4 };
 
@@ -38,7 +38,7 @@ function ctAuth_(k, need) {
 function ctCell_(v) { v = String(v === null || v === undefined ? '' : v); if (v.length > 49000) throw new Error('That is too long to save'); return /^[=+\-@']/.test(v) || /^[\d\s.,\/:-]+$/.test(v) ? "'" + v : v; }
 function ctSheet_(ss) { return sheetOf_(ss, 'Contracts', CT_COLS); }
 function ctDay_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || ''); }
-function ctToday_() { return Utilities.formatDate(new Date(), CT_TZ, 'yyyy-MM-dd'); }
+function ctToday_(tz) { return Utilities.formatDate(new Date(), tz || CT_TZ, 'yyyy-MM-dd'); }
 function ctJson_(t) { try { return JSON.parse(String(t || '{}')) || {}; } catch (e) { return {}; } }
 function ctRows_(sh) {
   var n = sh.getLastRow() - 1;
@@ -106,6 +106,8 @@ function deleteContract(k, id) {
 /* ------------------------------------------------------------------ signing */
 function ctHash_(t) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, t, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
 function ctToken_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+/** 32 letters for a signing link: far too many to guess, and short enough for a text message. Links from before have 64. */
+function ctLink_() { return Utilities.getUuid().replace(/-/g, ''); }
 function ctTexts_(ss) { return sheetOf_(ss, 'Contract Texts', ['Contract', 'Batch', 'Document', 'Text', 'SHA-256', 'Saved']); }
 function ctBatch_(ss, batch) {
   var sh = ss.getSheetByName('Contract Texts'), n = sh ? sh.getLastRow() - 1 : 0; if (n < 1) return [];
@@ -147,8 +149,8 @@ function startSigning(k, id, kind, o) {
     if (roles !== (K.for === 'assignment' || K.for === 'assignee' ? 'assignee,buyer' : c.deal.seller2 ? 'seller,seller2,buyer' : 'seller,buyer') || who.some(function (s) { return !s.name; })) throw new Error('The names of the people who sign are missing');
     var batch = Utilities.getUuid(), sh = ctTexts_(ss), now = Date.now();
     docs.forEach(function (x) { sh.appendRow([c.id, batch, x.doc, ctCell_(x.text), ctHash_(x.text), now]); });
-    who.forEach(function (s) { if (s.role !== 'buyer') { s.token = ctToken_(); return; } s.look = look; s.sid = ctSid_(); docs.forEach(function (x) { s.signs[x.doc] = { sig: sig, at: now }; }); });
-    c.sign[kind] = { batch: batch, docs: want, at: now, who: who, name: K.name, for: K.for };
+    who.forEach(function (s) { if (s.role !== 'buyer') { s.token = ctLink_(); return; } s.look = look; s.sid = ctSid_(); docs.forEach(function (x) { s.signs[x.doc] = { sig: sig, at: now }; }); });
+    c.sign[kind] = { batch: batch, docs: want, at: now, who: who, name: K.name, for: K.for, tz: ctPdfLib_().docs.zone(c.deal.state, c.deal.zip) };
     if (/^extension/.test(kind)) c.sign[kind].close = c.deal.newClose;
     if (kind === 'purchase') c.stage = 'Out for signature';
     ctLog_(ss, c, K.name + ' signed by you, links made', sig);
@@ -156,7 +158,15 @@ function startSigning(k, id, kind, o) {
   try { ctTrigger_(); } catch (e) {}
   return res;
 }
-/** Emails one person their own link. o = {to, subject, message, via: 'agent' when the listing agent passes it on}. The link is added here, so it is always the right one. */
+/** Texts the private link to the person who signs, from the first Quo number (CRM-backend-texting.gs). A seller on a lead can answer: the reply lands on that lead. */
+function ctSms_(c, to, text, link) {
+  to = usPhone_(to); if (!to) throw new Error('That is not a US phone number'); text = String(text || '').trim().slice(0, 600); if (!text) throw new Error('The text is empty');
+  var line = quoLines_()[0]; if (!line) throw new Error('Quo has no number to text from');
+  var m; text += '\n' + link; try { m = quoApi_('post', '/messages', { content: text, from: line.id, to: [to] }).data || {}; } catch (e) { throw e.quoCode && e.quoCode < 500 ? e : new Error('Quo did not confirm it. Check the chat in Quo before you send it again'); }
+  try { if (m.id) CacheService.getScriptCache().put('QSEEN_' + m.id + '_message.delivered', '1', 21600); if (c.leadId) ctLock_(function (ss) { textSave_(ss, c.leadId, to, m.id, 'outgoing', text.replace(link, '(signing link)'), 'CRM'); }); } catch (e) {}
+  return to;
+}
+/** Emails one person their own link. o = {to, subject, message, via: 'agent' when the listing agent passes it on, sms: {to, text} to text it as well}. The link is added here, so it is always the right one. */
 function emailSigning(k, id, kind, role, o) {
   ctAuth_(k, 3); o = o || {};
   var to = String(o.to || '').trim(); if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) throw new Error('That email address does not look right');
@@ -167,7 +177,9 @@ function emailSigning(k, id, kind, role, o) {
   GmailApp.sendEmail(to, String(o.subject || 'Contract to sign').slice(0, 200), msg + '\n\nReview and sign it here: ' + link + '\n\nThe PDF is attached so you can read it first. ' + foot, { name: String(who[0] || ''), attachments: [pdf],
     htmlBody: ctBox_(e(who.join(', ')) + ' sent you a document to review and sign', '<p style="margin:0 0 4px;text-align:center;font-weight:bold">' + e(nm) + '</p><p style="margin:0 0 20px;text-align:center">' + e([c.deal.address, c.deal.city, c.deal.state].filter(String).join(', ')) + '</p><p style="margin:0 0 24px;text-align:center"><a href="' + link + '" style="display:inline-block;background:#ffd23f;color:#1b2430;padding:14px 30px;border-radius:4px;text-decoration:none;font-weight:bold">Review and sign</a></p>' + e(msg).replace(/\n/g, '<br>') + '<p style="margin:20px 0 0;font-size:13px;line-height:19px;color:#5d6b82">The PDF is attached so you can read it first. ' + e(foot) + '</p>') });
   try { if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'contractBounces'; })) ScriptApp.newTrigger('contractBounces').timeBased().everyMinutes(15).create(); } catch (x) {}
-  return ctChange_(id, function (x, ss) { var p = x.sign[kind], w = p && p.who.filter(function (y) { return y.role === role; })[0]; if (w) { w.sent = Date.now(); w.sentTo = to; delete w.bounced; if (agent) w.via = 'agent'; else { delete w.via; w.email = to; } } ctLog_(ss, x, 'Signing link emailed', s.name + ', ' + (agent ? 'through the agent, ' : '') + to); });
+  var texted = '', smsError = ''; if (o.sms && !agent) try { texted = ctSms_(c, o.sms.to, o.sms.text, link); } catch (x) { smsError = x.message; }
+  var out = ctChange_(id, function (x, ss) { var p = x.sign[kind], w = p && p.who.filter(function (y) { return y.role === role; })[0]; if (w) { w.sent = Date.now(); w.sentTo = to; delete w.bounced; if (agent) w.via = 'agent'; else { delete w.via; w.email = to; } } ctLog_(ss, x, 'Signing link emailed', s.name + ', ' + (agent ? 'through the agent, ' : '') + to); if (texted) { if (w) { w.texted = Date.now(); w.textedTo = texted; } ctLog_(ss, x, 'Signing link texted', s.name + ', ' + texted); } });
+  if (smsError) out.smsError = smsError; return out;
 }
 function ctWho_(c, kind, role) { var p = c.sign[kind], s = p && p.who.filter(function (x) { return x.role === role && x.token; })[0]; if (!s) throw new Error('There is no signing link for that person'); return s; }
 /** The links stop working. Only possible while the other side has not signed everything. */
@@ -184,28 +196,44 @@ function ctLook_(v) { v = String(v === undefined || v === null ? '' : v); return
 function ctSid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 16).toUpperCase(); }
 /** Finds the one contract a link belongs to. */
 function ctOpen_(sh, token) {
-  token = String(token || ''); if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('This link is not complete. Open it again from the email');
+  token = String(token || ''); if (!/^([0-9a-f]{32}){1,2}$/.test(token)) throw new Error('This link is not complete. Open it again from the email');
   var all = ctRows_(sh);
   for (var i = 0; i < all.length; i++) for (var kind in all[i].sign) { var s = all[i].sign[kind].who.filter(function (x) { return x.token === token; })[0]; if (s) return { c: all[i], kind: kind, p: all[i].sign[kind], s: s }; }
   throw new Error('This link no longer works. Ask the person who sent it for a new one');
 }
 function ctPublic_(ss, f) {
-  return { id: f.c.id, address: [f.c.deal.address, f.c.deal.city, f.c.deal.state].filter(String).join(', '), kind: f.kind, role: f.s.role, name: f.s.name, from: f.c.deal.buyer || '', sender: f.c.deal.signer || '', declined: f.s.declined || 0, mail: !!(f.s.sentTo || f.s.email), reply: f.c.deal.buyerEmail || '', cancelled: f.c.stage === 'Cancelled' && !ctAll_(f.p), name2: f.p.name || '', for: f.p.for || f.kind,
-    docs: ctBatch_(ss, f.p.batch).map(function (x) { return { doc: x.doc, text: x.text, hash: x.hash, signs: f.p.who.map(function (w) { var g = w.signs[x.doc] || {}; return { role: w.role, name: w.name, title: w.title, of: w.of, sig: g.sig || '', at: g.at || 0, look: g.at && w.look || '', sid: g.at && w.sid || '', email: g.at ? w.email : '' }; }) }; }) };
+  return { id: f.c.id, tz: f.p.tz || CT_TZ, pdf: !!f.p.pdf, cert: ctCert_(ss, f), address: [f.c.deal.address, f.c.deal.city, f.c.deal.state].filter(String).join(', '), kind: f.kind, role: f.s.role, name: f.s.name, from: f.c.deal.buyer || '', sender: f.c.deal.signer || '', declined: f.s.declined || 0, mail: !!(f.s.sentTo || f.s.email), reply: f.c.deal.buyerEmail || '', cancelled: f.c.stage === 'Cancelled' && !ctAll_(f.p), name2: f.p.name || '', for: f.p.for || f.kind,
+    docs: ctBatch_(ss, f.p.batch).map(function (x) { return { doc: x.doc, text: x.text, hash: x.hash, signs: f.p.who.map(function (w) { var g = w.signs[x.doc] || {}; return { role: w.role, name: w.name, title: w.title, of: w.of, sig: g.sig || '', at: g.at || 0, look: g.at && w.look || '', sid: g.at && w.sid || '', tz: f.p.tz || CT_TZ, email: g.at ? w.email : '' }; }) }; }) };
 }
 /** No CRM key: for the page a seller or an end buyer signs on. */
-function signOpen(k, token) {
+function signOpen(k, token, net) {
   var ss = getSpreadsheet_(false), f = ctOpen_(ctSheet_(ss), token);
-  if (!f.s.seen) ctMark_(token, 'seen', 'Opened the signing page', 'link was opened', 'opened the link to sign the ');
+  if (!f.s.seen) ctMark_(token, 'seen', 'Opened the signing page', 'link was opened', 'opened the link to sign the ', net);
   return ctPublic_(ss, f);
 }
 /** No CRM key. The page says that the person scrolled to the end of the last document. */
-function signRead(k, token) { ctMark_(token, 'read', 'Read to the end', 'contract was read', 'opened the link and scrolled to the end of the '); return true; }
+function signRead(k, token, net) { ctMark_(token, 'read', 'Read to the end', 'contract was read', 'opened the link and scrolled to the end of the ', net); return true; }
 /** Notes the first time something happened to a link and tells the CRM's own mailbox. A mail program that checks links can open one too, so the note says so. */
-function ctMark_(token, what, log, subject, text) {
+function ctMark_(token, what, log, subject, text, net) {
   var c = null, s = null, nm = '';
-  ctLock_(function (ss) { var sh = ctSheet_(ss), g = ctOpen_(sh, token); if (g.s[what] || g.c.stage === 'Cancelled' || g.p.docs.every(function (x) { return g.s.signs[x]; })) return; g.s[what] = Date.now(); if (what === 'read' && !g.s.seen) g.s.seen = g.s.read; ctPut_(sh, g.c); nm = g.p.name || g.kind; ctLog_(ss, g.c, log, nm, g.s.name); c = g.c; s = g.s; });
+  ctLock_(function (ss) { var sh = ctSheet_(ss), g = ctOpen_(sh, token); if (g.s[what] || g.c.stage === 'Cancelled' || g.p.docs.every(function (x) { return g.s.signs[x]; })) return; g.s[what] = Date.now(); ctNet_(g.s, net); if (what === 'read' && !g.s.seen) g.s.seen = g.s.read; ctPut_(sh, g.c); nm = g.p.name || g.kind; ctLog_(ss, g.c, log, nm, g.s.name); c = g.c; s = g.s; });
   if (c) ctTell_(c, what === 'read' ? 'READ' : 'OPENED', s.name + '\'s ' + subject, (s.via === 'agent' ? 'Somebody with ' + s.name + '\'s link (it went to the agent, ' + s.sentTo + ')' : s.name) + ' ' + text + ctLow_(nm) + '.' + (what === 'seen' ? '\n\nNow and then a mail program opens a link by itself to check it. The next note, that it was read to the end, is the surer sign.' : ''));
+}
+/** The internet address, as the signing page got it from Cloudflare. It comes from the signer's browser, so it is a record and no proof on its own. */
+function ctNet_(s, net) { net = net || {}; if (/^[0-9a-f.:]{3,45}$/i.test(String(net.ip || ''))) { s.ip = String(net.ip); s.land = /^[A-Z]{2}$/.test(String(net.land || '')) ? String(net.land) : ''; } }
+/** What the certificate page shows. Only once everybody has signed. */
+function ctCert_(ss, f) {
+  if (!ctAll_(f.p)) return null; var hash = {}, at = 0; ctBatch_(ss, f.p.batch).forEach(function (x) { hash[x.doc] = x.hash; }); f.p.who.forEach(function (w) { f.p.docs.forEach(function (d) { at = Math.max(at, w.signs[d].at); }); });
+  return { address: [f.c.deal.address, f.c.deal.city, [f.c.deal.state, f.c.deal.zip].filter(String).join(' ')].filter(String).join(', '), tz: f.p.tz || CT_TZ, at: at, site: CT_PAGE + 'check', docs: f.p.docs.map(function (d) { return { doc: d, hash: hash[d] }; }),
+    who: f.p.who.map(function (w) { var l = w.signs[f.p.docs[f.p.docs.length - 1]]; return { role: w.role, name: w.name, of: w.of, title: w.title, email: w.email, via: w.via || '', sentTo: w.sentTo || '', sent: w.sent || 0, textedTo: w.textedTo || '', texted: w.texted || 0, seen: w.seen || 0, read: w.read || 0, device: l.device || '', ip: w.ip || '', land: w.land || '', look: w.look || '', sid: w.sid || '', sig: l.sig, signs: f.p.docs.map(function (d) { return { doc: d, at: w.signs[d].at }; }) }; }) };
+}
+/** No CRM key. The signed PDF exactly as it was emailed. */
+function signPdf(k, token) { var f = ctOpen_(ctSheet_(getSpreadsheet_(false)), token); return f.p.pdf ? ctFileData_(f.p.pdf.fid) : null; }
+/** No CRM key. Is this the fingerprint of a PDF that was made when everyone had signed? Whoever asks already has the file. */
+function signCheck(k, hash) {
+  hash = String(hash || '').toLowerCase(); if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('That is not a fingerprint'); var hit = null;
+  ctRows_(ctSheet_(getSpreadsheet_(false))).some(function (c) { for (var x in c.sign) { var p = c.sign[x]; if (p.pdf && p.pdf.sha === hash) hit = { id: c.id, name: p.name || 'Contract', address: [c.deal.address, c.deal.city, c.deal.state].filter(String).join(', '), at: p.pdf.at, tz: p.tz || CT_TZ }; } return !!hit; });
+  return hit;
 }
 function ctLow_(t) { return t.charAt(0).toLowerCase() + t.slice(1); }
 /** A note to the CRM's own mailbox and to nobody else: a colored bar with what happened in big bold letters, then who, which house and which contract. */
@@ -249,7 +277,7 @@ function signDecline(k, token, why) {
 function ctPdf_(ss, c, kind) {
   var L = ctPdfLib_(), p = c.sign[kind], o = ctPublic_(ss, { c: c, kind: kind, p: p, s: p.who[0] });
   o.docs.forEach(function (d) { if (!L.docs.docOf(d.doc)) L.docs.add(d.doc, p.name || 'Document', p.for); });
-  var b = new Int8Array(L.docs.pdf(L.jspdf, o.docs, c.id).output('arraybuffer')), a = []; for (var i = 0; i < b.length; i++) a.push(b[i]);
+  var b = new Int8Array(L.docs.pdf(L.jspdf, o.docs, c.id, o.cert).output('arraybuffer')), a = []; for (var i = 0; i < b.length; i++) a.push(b[i]);
   return Utilities.newBlob(a, 'application/pdf', ((p.name || 'Contract') + ' - ' + c.deal.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf');
 }
 /** Everybody who signed gets the signed PDF, each in an email of their own, at the address their link went to. The buyer's copy is on the note to the CRM's mailbox, or goes to the buyer's email when that is a different one. */
@@ -265,7 +293,7 @@ function ctCopies_(c, kind, name, pdf) {
 }
 /** The frame of an email that goes to somebody who signs. */
 function ctBox_(title, html) { return '<div style="max-width:600px;font-family:Arial,sans-serif;font-size:15px;line-height:23px;color:#1b2430"><div style="background:#2f55c8;color:#ffffff;padding:26px 24px;font-size:22px;line-height:29px;font-weight:bold;text-align:center">' + title + '</div><div style="border:1px solid #d5dae3;border-top:0;padding:24px">' + html + '</div></div>'; }
-/** No CRM key. o = {doc, hash, sig, look, agree, device} */
+/** No CRM key. o = {doc, hash, sig, look, agree, device, net: {ip, land}} */
 function signDoc(k, token, o) {
   o = o || {}; var told = null, one = null;
   var out = ctLock_(function (ss) {
@@ -277,33 +305,43 @@ function signDoc(k, token, o) {
     if (f.s.declined) throw new Error('You declined to sign this. Ask the person who sent it for a new link');
     if (o.agree !== true) throw new Error('Tick the box to sign electronically');
     if (sig.length < 2) throw new Error('Type your full name');
+    var N = ctPdfLib_().docs; if (!N.nameOk(sig, f.s.name)) throw new Error('This contract is for ' + f.s.name + ', so the first name has to match. If the name on the contract is wrong, do not sign it and ask for a new one');
+    var other = N.sameName(sig, f.s.name) ? '' : '\n\nThey signed as "' + sig + '". The contract says "' + f.s.name + '".';
+    if (/^d/.test(String(o.look || ''))) other += '\n\nThe signature was drawn by hand. A program cannot read a drawing, so look at it in the signed PDF. The name typed for it: "' + sig + '".';
     var t = ctBatch_(ss, f.p.batch).filter(function (x) { return x.doc === o.doc; })[0];
     if (!t || t.hash !== o.hash || ctHash_(t.text) !== t.hash) throw new Error('The document changed. Open the link again');
     /* The owner notice has to be signed by everyone before anybody else signs the contract. */
     if (o.doc === 'purchase' && f.p.docs[0] === 'notice') f.p.who.forEach(function (w) { if (!w.signs.notice) throw new Error(w === f.s ? 'Sign the notice first' : w.name + ' has to sign the notice first. Open this link again after that'); });
     if (f.p.docs.slice(0, f.p.docs.indexOf(o.doc)).some(function (x) { return !f.s.signs[x]; })) throw new Error('Sign the document above first');
-    f.s.look = ctLook_(o.look); f.s.sid = f.s.sid || ctSid_();
+    ctNet_(f.s, o.net); f.s.look = ctLook_(o.look); f.s.sid = f.s.sid || ctSid_();
     f.s.signs[o.doc] = { sig: sig, at: Date.now(), device: String(o.device || '').slice(0, 200) };
     ctLog_(ss, c, 'Signed', (o.doc === 'notice' ? 'Owner notice' : o.doc === 'loan' ? 'Mortgage notice' : f.p.name || o.doc) + ', signed as "' + sig + '"', f.s.name);
     var all = ctAll_(f.p);
-    if (all && f.kind === 'purchase') { c.signed = ctToday_(); c.stage = 'Signed'; }
-    if (all && f.kind === 'assignment') { c.assigned = ctToday_(); c.stage = 'Assigned'; }
+    if (all && f.kind === 'purchase') { c.signed = ctToday_(f.p.tz); c.stage = 'Signed'; }
+    if (all && f.kind === 'assignment') { c.assigned = ctToday_(f.p.tz); c.stage = 'Assigned'; }
     if (all && f.p.close) { c.deal.closeDate = f.p.close; delete c.done.close; }
     if (all && f.kind === 'cancel') c.stage = 'Cancelled';
     ctPut_(sh, c);
-    if (all) { ctLog_(ss, c, 'Everyone signed', f.p.name || f.kind, 'CRM'); told = { c: c, kind: f.kind, name: f.p.name || 'contract' }; }
-    else if (f.p.docs.every(function (x) { return f.s.signs[x]; })) one = [c, f.s.name + ' signed', f.s.name + ' signed the ' + ctLow_(f.p.name || 'contract') + '. Somebody else still has to sign.'];
+    if (all) { ctLog_(ss, c, 'Everyone signed', f.p.name || f.kind, 'CRM'); told = { c: c, kind: f.kind, name: f.p.name || 'contract', other: other }; }
+    else if (f.p.docs.every(function (x) { return f.s.signs[x]; })) one = [c, f.s.name + ' signed', f.s.name + ' signed the ' + ctLow_(f.p.name || 'contract') + '. Somebody else still has to sign.' + other];
     return ctPublic_(ss, f);
   });
-  if (told) { ctAfter_(told.c, told.kind, told.name); } else if (one) ctTell_(one[0], 'SIGNED', one[1], one[2]);
+  if (told) { out.pdf = ctAfter_(told.c, told.kind, told.name, told.other); } else if (one) ctTell_(one[0], 'SIGNED', one[1], one[2]);
   return out;
 }
 /** Everyone signed: the lead moves on and the CRM's own mailbox gets a note. A problem here never undoes a signature. */
-function ctAfter_(c, kind, name) {
+function ctAfter_(c, kind, name, other) {
   name = ctLow_(name); var pdf = null; try { pdf = ctPdf_(getSpreadsheet_(false), c, kind); } catch (e) {}
+  var kept = false; if (pdf) try { ctKeep_(c.id, kind, pdf); kept = true; } catch (e) {}
   try { ctLead_(kind === 'purchase' ? c : { leadId: c.leadId }, 'Everyone signed the ' + name + ' ' + c.id); } catch (e) {}
-  try { ctNote_('SIGNED BY EVERYONE', '#15803D', name + ', ' + c.deal.address, 'Everyone signed the ' + name + '.\n\n' + (pdf ? 'The signed PDF is attached, and a copy goes to everyone who signed.' : 'The signed PDF could not be made for this email. Download it in the CRM and send it to the others.'), c, pdf); } catch (e) {}
+  try { ctNote_('SIGNED BY EVERYONE', '#15803D', name + ', ' + c.deal.address, 'Everyone signed the ' + name + '.' + (other || '') + '\n\n' + (pdf ? 'The signed PDF is attached, and a copy goes to everyone who signed.' : 'The signed PDF could not be made for this email. Download it in the CRM and send it to the others.'), c, pdf); } catch (e) {}
   if (pdf) ctCopies_(c, kind, name, pdf);
+  return kept;
+}
+/** Keeps the signed PDF with the contract, and its fingerprint, so anybody can check later that a copy was not changed (signCheck). */
+function ctKeep_(id, kind, pdf) {
+  var b = pdf.getBytes(), sha = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, b).map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+  ctLock_(function (ss) { var sh = ctSheet_(ss), c = ctFind_(sh, id), f = ctFileSave_(ss, c, pdf.getName().replace(/\.pdf$/i, ' - signed.pdf'), 'application/pdf', Utilities.base64Encode(b), b.length, 'CRM'); c.sign[kind].pdf = { fid: f.id, sha: sha, at: Date.now() }; ctPut_(sh, c); });
 }
 /** Writes on the lead's timeline, and moves an open lead to Under Contract. */
 function ctLead_(c, text) {
@@ -401,15 +439,21 @@ function contractFileAdd(k, id, o) {
   var size = b.length / 4 * 3 - (/==$/.test(b) ? 2 : /=$/.test(b) ? 1 : 0); if (size > CT_FILE_MAX) throw new Error('That file is over 5 MB');
   return ctLock_(function (ss) {
     var c = ctFind_(ctSheet_(ss), id); if (ctFiles_(ss).filter(function (f) { return f.contract === c.id && !f.removed; }).length >= 40) throw new Error('A contract can hold 40 files');
+    return ctFileSave_(ss, c, name, type, b, size, CT_ME.name || userEmail_());
+  });
+}
+/** Inside the lock. */
+function ctFileSave_(ss, c, name, type, b, size, by) {
     var fid = 'F' + Utilities.getUuid().replace(/-/g, '').slice(0, 12), store = ctStore_(b.length), sh = sheetOf_(SpreadsheetApp.openById(store), 'Parts', ['File', 'Part', 'Data']), rows = [];
     for (var i = 0; i * 45000 < b.length; i++) rows.push([fid, i, "'" + b.substr(i * 45000, 45000)]);
     for (i = 0; i < rows.length; i += 40) { var part = rows.slice(i, i + 40); sh.getRange(sh.getLastRow() + 1, 1, part.length, 3).setValues(part); }
-    var row = [fid, c.id, ctCell_(name), type, size, Date.now(), ctCell_(CT_ME.name || userEmail_()), store, '']; sheetOf_(ss, 'Contract Files', CT_FILE_COLS).appendRow(row);
-    ctLog_(ss, c, 'File added', name); return { id: fid, contract: c.id, name: name, type: type, size: size, at: row[5], by: CT_ME.name || userEmail_() };
-  });
+    var row = [fid, c.id, ctCell_(name), type, size, Date.now(), ctCell_(by), store, '']; sheetOf_(ss, 'Contract Files', CT_FILE_COLS).appendRow(row);
+    ctLog_(ss, c, 'File added', name); return { id: fid, contract: c.id, name: name, type: type, size: size, at: row[5], by: by };
 }
 function contractFileGet(k, fid) {
-  ctAuth_(k, 1);
+  ctAuth_(k, 1); return ctFileData_(fid);
+}
+function ctFileData_(fid) {
   var f = ctFiles_(getSpreadsheet_(false)).filter(function (x) { return x.id === String(fid) && !x.removed; })[0]; if (!f) throw new Error('That file was not found');
   var sh = SpreadsheetApp.openById(f.store).getSheetByName('Parts'), n = sh ? sh.getLastRow() - 1 : 0, ids = n > 0 ? sh.getRange(2, 1, n, 2).getValues() : [], from = -1, m = 0;
   ids.forEach(function (v, i) { if (String(v[0]) === f.id) { if (from < 0) from = i; m++; } });
@@ -419,7 +463,7 @@ function contractFileGet(k, fid) {
 /** Takes it off the contract. The file itself stays in the spreadsheet, so a mistake can be put right there. */
 function contractFileRemove(k, fid) {
   ctAuth_(k, 3);
-  return ctLock_(function (ss) { var f = ctFiles_(ss).filter(function (x) { return x.id === String(fid) && !x.removed; })[0]; if (!f) throw new Error('That file was not found'); ss.getSheetByName('Contract Files').getRange(f.row, 9).setValue(Date.now()); ctLog_(ss, ctFind_(ctSheet_(ss), f.contract), 'File removed', f.name); return true; });
+  return ctLock_(function (ss) { var f = ctFiles_(ss).filter(function (x) { return x.id === String(fid) && !x.removed; })[0]; if (!f) throw new Error('That file was not found'); var c = ctFind_(ctSheet_(ss), f.contract); for (var x in c.sign) if (c.sign[x].pdf && c.sign[x].pdf.fid === f.id) throw new Error('This is the signed original, so it stays on the contract'); ss.getSheetByName('Contract Files').getRange(f.row, 9).setValue(Date.now()); ctLog_(ss, ctFind_(ctSheet_(ss), f.contract), 'File removed', f.name); return true; });
 }
 
 /* ------------------------------------------------------------------ the team */
