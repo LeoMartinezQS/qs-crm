@@ -1,0 +1,571 @@
+[
+ {
+  "key": "ny-dos",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "New York Department of State, active corporations",
+  "url": "https://data.ny.gov/resource/n9v6-gdp6.json",
+  "origin": "NY Dept of State",
+  "reliability": 85,
+  "license": "open",
+  "terms": "https://data.ny.gov/download/77gx-ii52/application/pdf",
+  "states": [
+   "NY"
+  ],
+  "near": 1,
+  "home_state": "NY",
+  "entity": {
+   "name": "current_entity_name",
+   "fields": {
+    "number": "dos_id",
+    "formed": "initial_dos_filing_date",
+    "type": "entity_type"
+   },
+   "people": [
+    {
+     "name": "dos_process_name",
+     "title": "gets legal papers",
+     "addr": [
+      "dos_process_address_1",
+      "dos_process_city",
+      "dos_process_state",
+      "dos_process_zip"
+     ]
+    },
+    {
+     "name": "registered_agent_name",
+     "title": "registered agent",
+     "addr": [
+      "registered_agent_address_1",
+      "registered_agent_city",
+      "registered_agent_state",
+      "registered_agent_zip"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "key": "co-sos",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "Colorado Secretary of State, business entities",
+  "url": "https://data.colorado.gov/resource/4ykn-tg5h.json",
+  "origin": "CO Secretary of State",
+  "reliability": 85,
+  "license": "public",
+  "terms": "https://data.colorado.gov/Business/Business-Entities-in-Colorado/4ykn-tg5h",
+  "states": [
+   "CO"
+  ],
+  "near": 1,
+  "home_state": "CO",
+  "entity": {
+   "name": "entityname",
+   "fields": {
+    "number": "entityid",
+    "status": "entitystatus",
+    "formed": "entityformdate",
+    "type": "entitytype"
+   },
+   "addr": [
+    "principaladdress1",
+    "principalcity",
+    "principalstate",
+    "principalzipcode"
+   ],
+   "people": [
+    {
+     "first": "agentfirstname",
+     "middle": "agentmiddlename",
+     "last": "agentlastname",
+     "org": "agentorganizationname",
+     "title": "registered agent",
+     "addr": [
+      "agentprincipaladdress1",
+      "agentprincipalcity",
+      "agentprincipalstate",
+      "agentprincipalzipcode"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "key": "ct-sots",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "Connecticut business registry",
+  "url": "https://data.ct.gov/resource/n7gp-d28j.json",
+  "origin": "CT Secretary of the State",
+  "reliability": 88,
+  "license": "public",
+  "terms": "https://data.ct.gov/Business/Connecticut-Business-Registry-Business-Master/n7gp-d28j",
+  "states": [
+   "CT"
+  ],
+  "near": 1,
+  "home_state": "CT",
+  "entity": {
+   "name": "name",
+   "fields": {
+    "number": "accountnumber",
+    "status": "status",
+    "formed": "date_registration",
+    "type": "business_type"
+   },
+   "addr": [
+    "billingstreet",
+    "billingcity",
+    "billingstate",
+    "billingpostalcode"
+   ],
+   "email": "business_email_address",
+   "more": [
+    {
+     "table": "ka36-64k6",
+     "key": "id",
+     "on": "business_id",
+     "name": "name__c",
+     "title_col": "designation",
+     "addr": [
+      "business_street_address_1",
+      "business_city",
+      "business_state",
+      "business_zip_code"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "key": "ia-sos",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "Iowa Secretary of State, active business entities",
+  "url": "https://data.iowa.gov/resource/ez5t-3qay.json",
+  "origin": "IA Secretary of State",
+  "reliability": 85,
+  "license": "open",
+  "terms": "https://data.iowa.gov/d/ez5t-3qay",
+  "states": [
+   "IA"
+  ],
+  "near": 1,
+  "home_state": "IA",
+  "entity": {
+   "name": "legal_name",
+   "fields": {
+    "number": "corp_number",
+    "formed": "effective_date",
+    "type": "corporation_type"
+   },
+   "people": [
+    {
+     "name": "registered_agent",
+     "title": "registered agent",
+     "addr": [
+      "ra_address_1",
+      "ra_city",
+      "ra_state",
+      "ra_zip"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "key": "or-sos",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "Oregon active business registry",
+  "url": "https://data.oregon.gov/resource/tckn-sxa6.json",
+  "origin": "OR Secretary of State",
+  "reliability": 88,
+  "license": "public",
+  "terms": "https://data.oregon.gov/d/tckn-sxa6",
+  "states": [
+   "OR"
+  ],
+  "near": 1,
+  "home_state": "OR",
+  "entity": {
+   "name": "business_name",
+   "fields": {
+    "number": "registry_number",
+    "formed": "registry_date",
+    "type": "entity_type"
+   },
+   "people": [
+    {
+     "first": "first_name",
+     "middle": "middle_name",
+     "last": "last_name",
+     "suffix": "suffix",
+     "org": "entity_of_record_name",
+     "title_col": "associated_name_type",
+     "addr": [
+      "address_",
+      "city",
+      "state",
+      "zip"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "key": "tx-comptroller",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "Texas Comptroller, active franchise tax permit holders",
+  "url": "https://data.texas.gov/resource/9cir-efmm.json",
+  "origin": "TX Comptroller",
+  "reliability": 80,
+  "license": "public",
+  "terms": "https://data.texas.gov/d/9cir-efmm",
+  "states": [
+   "TX"
+  ],
+  "near": 1,
+  "home_state": "TX",
+  "entity": {
+   "name": "taxpayer_name",
+   "fields": {
+    "number": "secretary_of_state_sos_or_coa_file_number",
+    "formed": "sos_charter_date",
+    "type": "taxpayer_organizational_type",
+    "status": "right_to_transact_business_code"
+   },
+   "addr": [
+    "taxpayer_address",
+    "taxpayer_city",
+    "taxpayer_state",
+    "taxpayer_zip"
+   ]
+  }
+ },
+ {
+  "key": "tx-tdlr",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Texas licensed trades (TDLR)",
+  "url": "https://data.texas.gov/resource/7358-krk7.json",
+  "origin": "TX Dept of Licensing",
+  "reliability": 72,
+  "license": "public",
+  "terms": "https://data.texas.gov/d/7358-krk7",
+  "states": [
+   "TX"
+  ],
+  "near": 1,
+  "home_state": "TX",
+  "contacts": [
+   {
+    "by": "person",
+    "name": "owner_name",
+    "phone": "owner_telephone",
+    "addr": [
+     "mailing_address_line1",
+     "mailing_address_city_state_zip"
+    ],
+    "ref": "license_number",
+    "title": "license holder's phone",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "business_name",
+    "person": "owner_name",
+    "phone": "business_telephone",
+    "addr": [
+     "business_address_line1",
+     "business_city_state_zip"
+    ],
+    "ref": "license_number",
+    "title": "business phone",
+    "name_order": "last"
+   }
+  ]
+ },
+ {
+  "key": "wa-lni",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Washington licensed contractors (L&I)",
+  "url": "https://data.wa.gov/resource/m8qx-ubtq.json",
+  "origin": "WA Labor & Industries",
+  "reliability": 72,
+  "license": "public",
+  "terms": "https://data.wa.gov/d/m8qx-ubtq",
+  "states": [
+   "WA"
+  ],
+  "near": 1,
+  "home_state": "WA",
+  "contacts": [
+   {
+    "by": "person",
+    "name": "primaryprincipalname",
+    "org": "businessname",
+    "person": "primaryprincipalname",
+    "phone": "phonenumber",
+    "addr": [
+     "address1",
+     "city",
+     "state",
+     "zip"
+    ],
+    "ref": "contractorlicensenumber",
+    "title": "business phone",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "businessname",
+    "person": "primaryprincipalname",
+    "phone": "phonenumber",
+    "addr": [
+     "address1",
+     "city",
+     "state",
+     "zip"
+    ],
+    "ref": "contractorlicensenumber",
+    "title": "business phone",
+    "name_order": "last"
+   }
+  ]
+ },
+ {
+  "key": "nyc-dob",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "New York City building permits (owner's phone on the application)",
+  "url": "https://data.cityofnewyork.us/resource/ipu4-2q9a.json",
+  "origin": "NYC Dept of Buildings",
+  "reliability": 74,
+  "license": "open",
+  "terms": "https://opendata.cityofnewyork.us/overview/#termsofuse",
+  "fips": [
+   "36005",
+   "36047",
+   "36061",
+   "36081",
+   "36085"
+  ],
+  "states": [
+   "NY"
+  ],
+  "home_state": "NY",
+  "contacts": [
+   {
+    "by": "address",
+    "num": "house__",
+    "street": "street_name",
+    "site_zip": "zip_code",
+    "first": "owner_s_first_name",
+    "last": "owner_s_last_name",
+    "org": "owner_s_business_name",
+    "phone": "owner_s_phone__",
+    "as_of": "issuance_date",
+    "ref": "job__",
+    "order": "issuance_date DESC",
+    "title": "owner's phone on a building permit",
+    "name_order": "first"
+   }
+  ]
+ },
+ {
+  "key": "nyc-acris",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "deeds",
+  "does": [
+   "transfers"
+  ],
+  "name": "New York City deeds (ACRIS)",
+  "url": "https://data.cityofnewyork.us/resource/bnx9-e6tj.json",
+  "origin": "NYC City Register",
+  "reliability": 95,
+  "license": "open",
+  "terms": "https://opendata.cityofnewyork.us/overview/#termsofuse",
+  "fips": [
+   "36005",
+   "36047",
+   "36061",
+   "36081"
+  ],
+  "transfers": {
+   "steps": "acris",
+   "legals": "8h5j-fqxa",
+   "master": "bnx9-e6tj",
+   "parties": "636b-3b5g"
+  }
+ },
+ {
+  "key": "cook-sales",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "deeds",
+  "does": [
+   "transfers"
+  ],
+  "name": "Cook County property sales",
+  "url": "https://datacatalog.cookcountyil.gov/resource/wvhk-k5uv.json",
+  "origin": "Cook County recorded deeds",
+  "reliability": 92,
+  "license": "public",
+  "terms": "https://datacatalog.cookcountyil.gov/d/wvhk-k5uv",
+  "fips": [
+   "17031"
+  ],
+  "transfers": {
+   "apn": "pin",
+   "date": "sale_date",
+   "price": "sale_price",
+   "deed": "doc_no",
+   "kind": "deed_type",
+   "seller": "seller_name",
+   "buyer": "buyer_name"
+  }
+ },
+ {
+  "key": "phl-deeds",
+  "cls": "Table",
+  "type": "carto",
+  "kind": "deeds",
+  "does": [
+   "transfers"
+  ],
+  "name": "Philadelphia recorded deeds",
+  "url": "https://phl.carto.com/api/v2/sql",
+  "table": "rtt_summary",
+  "origin": "Philadelphia Records Dept",
+  "reliability": 95,
+  "license": "open",
+  "terms": "https://opendataphilly.org/datasets/real-estate-transfers/",
+  "fips": [
+   "42101"
+  ],
+  "transfers": {
+   "apn": "opa_account_num",
+   "date": "display_date",
+   "price": "total_consideration",
+   "deed": "document_id",
+   "kind": "document_type",
+   "seller": "grantors",
+   "buyer": "grantees",
+   "where": "document_type like '%DEED%'"
+  }
+ },
+ {
+  "key": "phl-tax",
+  "cls": "Table",
+  "type": "carto",
+  "kind": "tax",
+  "does": [
+   "tax"
+  ],
+  "name": "Philadelphia property tax balances",
+  "url": "https://phl.carto.com/api/v2/sql",
+  "table": "real_estate_tax_delinquencies",
+  "origin": "Philadelphia Revenue Dept",
+  "reliability": 88,
+  "license": "open",
+  "terms": "https://opendataphilly.org/datasets/property-tax-delinquencies/",
+  "fips": [
+   "42101"
+  ],
+  "tax": {
+   "apn": "opa_number",
+   "owed": "total_due",
+   "years": "num_years_owed",
+   "note": "city list of unpaid property tax"
+  }
+ },
+ {
+  "key": "npi",
+  "cls": "Npi",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "National Provider Identifier registry",
+  "url": "https://npiregistry.cms.hhs.gov/api/",
+  "origin": "NPI registry",
+  "reliability": 76,
+  "license": "open",
+  "terms": "https://npiregistry.cms.hhs.gov/api-page"
+ },
+ {
+  "key": "sec-edgar",
+  "cls": "Edgar",
+  "kind": "business",
+  "does": [
+   "entity"
+  ],
+  "name": "SEC EDGAR company filings",
+  "url": "https://www.sec.gov/cgi-bin/browse-edgar",
+  "origin": "SEC",
+  "reliability": 90,
+  "license": "open",
+  "terms": "https://www.sec.gov/os/webmaster-faq#developers",
+  "needs": "contact"
+ },
+ {
+  "key": "nc-voters",
+  "cls": "NcVoters",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "North Carolina voter registration file",
+  "url": "https://dl.ncsbe.gov/?prefix=data/",
+  "origin": "NC State Board of Elections",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.ncsbe.gov/results-data/voter-registration-data",
+  "states": [
+   "NC"
+  ],
+  "near": 1,
+  "home_state": "NC"
+ }
+]

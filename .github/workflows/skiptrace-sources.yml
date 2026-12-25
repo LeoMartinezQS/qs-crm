@@ -1,18 +1,29 @@
 name: SkipTrace county sources
 # Finds and tests the free parcel layers with owner names, county by county. Only addresses of services, column names and rates are kept.
 on:
+  push:
+    branches: ['claude/project-thread-ubqmc3']
+    paths: ['.github/workflows/skiptrace-sources.yml']
   workflow_dispatch:
     inputs:
       states: { description: 'Two-letter states, comma separated (empty = all)', default: '' }
-  push:
-    branches: ['claude/**']
-    paths: ['skiptrace/tools/discover.py', 'skiptrace/tools/known_layers.json']
 permissions:
   contents: read
 concurrency:
   group: skiptrace-sources-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  tables:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install -q httpx
+      - run: python skiptrace/tools/peek.py tables.json
+      - uses: actions/upload-artifact@v4
+        with: { name: tables, path: tables.json }
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 350
