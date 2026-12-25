@@ -10,7 +10,7 @@ assert.deepStrictEqual(p.missing, []); assert.deepStrictEqual(a.missing, []);
 assert.ok(/The purchase price is \$65,000\./.test(p.text)); assert.ok(/January 29, 2027/.test(p.text)); assert.ok(/Montgomery County/.test(p.text)); assert.ok(/before 1978/.test(p.text)); assert.ok(/pays it in cash at closing/.test(p.text)); assert.ok(!/Seller finances/.test(p.text));
 assert.ok(/fee of \$10,000/.test(a.text)); assert.ok(/pays \$75,000 in total/.test(a.text)); assert.ok(/dated December 28, 2026/.test(a.text));
 const sf = D.fill(D.DOCS.sf.text, Object.assign({}, deal, { pay: 'sf', sfDown: '5000', sfRate: '0', sfPay: '500', sfYears: '7', year: '1999', occupied: 'tenants', extra: 'One.\nTwo.' }));
-assert.deepStrictEqual(sf.missing, []); assert.ok(/other \$60,000 \(the "Seller Loan"\)/.test(sf.text) && /0% interest per year and is paid at \$500 per month/.test(sf.text) && /about \$18,000, on top/.test(sf.text)); assert.ok(!/before 1978/.test(sf.text)); assert.ok(/present tenants/.test(sf.text) && !/empty of people/.test(sf.text)); assert.ok(/One\.\n\nTwo\./.test(sf.text));
+assert.deepStrictEqual(sf.missing, []); assert.ok(/other \$60,000 \(the "Seller Loan"\)/.test(sf.text) && /0% interest per year and is paid at \$500 per month/.test(sf.text) && /about \$18,000, on top/.test(sf.text)); assert.ok(!/before 1978/.test(sf.text)); assert.ok(/\[x\] The Property is sold with its present tenants/.test(sf.text) && /\[ \] Seller hands over the Property empty/.test(sf.text) && /every lease/.test(sf.text)); assert.ok(/One\.\n\nTwo\./.test(sf.text));
 const empty = D.fill(D.DOCS.purchase.text, {}); ['seller name', 'your company', 'property address', 'purchase price', 'closing date', 'deposit', 'seller email'].forEach(x => assert.ok(empty.missing.includes(x), x));
 assert.ok(/_{20}/.test(D.fill(D.DOCS.purchase.text, {}, true).text));
 assert.strictEqual(D.badTemplate('purchase', D.DOCS.purchase.text), ''); assert.strictEqual(D.badTemplate('assignment', D.DOCS.assignment.text), '');
@@ -28,7 +28,7 @@ assert.strictEqual(D.carry(Object.assign({}, base, { pay: 'sf', sfPay: '5000' })
   assert.deepStrictEqual(t.missing.concat(as.missing), [], w); assert.deepStrictEqual(D.problems(d), [], w); assert.ok(!/[{}\u2014\u27e6]|undefined|null|NaN/.test(all), w); assert.ok(!/ {2}| \.|\.\.|,,/.test(all), w + (/.{30}( {2}| \.|\.\.|,,).{0,20}/.exec(all) || [''])[0]);
   assert.ok(!/royall|morby|\bstack\b|sub2|subto/i.test(all), 'no nicknames in a paper'); const nums = (t.text.match(/^## (\d+)\./gm) || []).map(x => +x.slice(3, -1)); assert.deepStrictEqual(nums, nums.map((x, i) => i + 1), w + ' sections count up');
   assert.strictEqual(/due-on-sale/.test(t.text), w === 'st' || w === 'hy'); assert.strictEqual(/promissory note/.test(t.text), w === 'sf' || w === 'hy' || w === 'ry'); assert.strictEqual(/lender must be told about the Seller Loan/.test(t.text), w === 'ry');
-  const rows = D.blocks(t.text).filter(b => b.k === 'rows'); assert.strictEqual(rows.length, 1, w + ' one summary table'); assert.ok(rows[0].r.length >= 9 && rows[0].r.every(r => r[0] && r[1]), w);
+  const rows = D.blocks(t.text).filter(b => b.k === 'rows'); assert.strictEqual(rows.length, 3, w + ' who, which house, price'); assert.ok(rows[2].r.length >= 6 && rows.every(x => x.r.every(r => r[0] && r[1])), w);
   assert.strictEqual(D.badTemplate(D.buyId(d), D.DOCS[D.buyId(d)].text), ''); assert.strictEqual(/in total, plus/.test(as.text), w === 'cash'); assert.strictEqual(/Assignee, and not Assignor/.test(as.text), w !== 'cash');
 }))));
 { const st = Object.assign({}, base, { pay: 'st' }), t = D.fill(D.DOCS.st.text, st).text; assert.ok(/pays Seller the other \$60,000 in cash/.test(t)); assert.deepStrictEqual(D.docsFor('purchase', st), ['notice', 'loan', 'purchase']); assert.deepStrictEqual(D.docsFor('purchase', Object.assign({}, st, { state: 'FL', pay: 'hy' })), ['loan', 'purchase']); assert.deepStrictEqual(D.docsFor('purchase', Object.assign({}, st, { state: 'FL', pay: 'ry' })), ['purchase']);
@@ -60,7 +60,14 @@ assert.strictEqual(D.bulk('Address\tCity\tState\tPrice\n1 A St\tAkron\tOH\t5').d
 /* ---------- PDF ---------- */
 global.window = undefined; const J = require('../vendor/jspdf.umd.min.js'), at = Date.parse('2026-12-28T15:00:00Z');
 const signs = D.signers('purchase', deal).map(s => Object.assign({ sig: s.name, at }, s)), out = D.pdf(J, [{ doc: 'notice', text: D.fill(D.DOCS.notice.text, deal).text, signs }, { doc: 'purchase', text: p.text, signs, hash: 'ab'.repeat(32) }], 'QS-1');
-assert.ok(out.getNumberOfPages() >= 4); if (process.env.PDF) fs.writeFileSync(process.env.PDF, Buffer.from(out.output('arraybuffer')));
+assert.ok(out.getNumberOfPages() >= 2); if (process.env.PDF) fs.writeFileSync(process.env.PDF, Buffer.from(out.output('arraybuffer')));
+/* any amount of text: no section runs over to the next page, the signatures share a full page with text, and signing changes no page */
+{ const line = 'Seller leaves the shed and Buyer pays for the survey that the county asks for. ', d0 = Object.assign({}, base, buy, { price: '150000', ryLoan: '112500' });
+  ['cash', 'st', 'ry'].forEach(pay => [0, 1, 6, 20, 90].forEach(n => ['purchase', 'assignment', 'loan', 'extension', 'cancel'].forEach(k => {
+    if (n && !/purchase|assign/.test(k)) return; const d = Object.assign({}, d0, { pay, newClose: '2027-03-01', extra: line.repeat(n), aExtra: line.repeat(n) }, n === 20 ? { seller2: 'Christopher Alexander Montgomery-Harrington III', legal: line.repeat(9) } : {}), id = k === 'purchase' ? D.buyId(d) : k;
+    const sg = D.signers(k, d), part = s => { const x = { doc: k, text: D.fill(D.DOCS[id].text, d, true).text, signs: s }; D.pdf(J, [x], 'QS-1'); return x; }, x = part(sg), y = part(sg.map(g => Object.assign({ sig: g.name, at }, g))), tag = [pay, k, n].join(' ');
+    if (n < 90) assert.strictEqual(x.cut, 0, tag); assert.ok(x.full.every(f => f <= 1.001 && f > .8), tag + ' ' + x.full); assert.deepStrictEqual(x.full, y.full, tag); assert.ok(x.size >= 8.5);
+  }))); const o = { doc: 'notice', text: D.fill(D.DOCS.notice.text, deal).text, signs }; D.pdf(J, [o], 'QS-1'); assert.ok(o.size >= 12, 'Ohio: 12 point or larger'); }
 assert.strictEqual(D.plain('Jos\u00e9 \u201cJ\u201d \u0141\u2026 \u0160'), 'Jos\u00e9 "J" ?... S');
 
 /* ---------- backend ---------- */
