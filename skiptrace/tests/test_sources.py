@@ -159,3 +159,17 @@ def test_whole_state_list_is_asked_by_place_but_matched_by_address():
     assert [x.data["apn"] for x in f] == ["1"] and asked[0]["geometryType"] == "esriGeometryEnvelope" and asked[0]["where"] == "1=1"
     away = make_addr("999 Maple St", "Sampleton", "NC", "27999")
     assert p.parcel(Ask(away, lat=35.1, lon=-78.2))[0] == []                # near the point is never enough
+
+
+def test_shipped_county_lists():
+    import json
+
+    from skiptrace.registry import data_file
+
+    def load(f):
+        return json.loads(data_file(f).read_text(encoding="utf-8"))
+    layers = {x["key"]: x for x in load("layers.json")}
+    assert not [k for k, x in layers.items() if "num" in x["cols"] and x.get("cls") == "Parcels" and not x.get("type") and "num_is_text" not in x]
+    for c in load("counties.json"):
+        assert all(layers[k]["state"] == c["state"] for k in c["sources"] if k in layers), c["fips"]
+        assert c["status"] != "tested" or c["sources"], c["fips"]

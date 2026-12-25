@@ -39,7 +39,7 @@ class Config:
         self.crm_api, self.crm_page = str(get("crm_api", CRM_API)), str(get("crm_page", CRM_PAGE))
         self.origins = [x for x in str(get("origins", "https://leomartinezqs.github.io")).split(",") if x]
         self.hosts = [x for x in str(get("hosts", f"127.0.0.1:{self.port},localhost:{self.port}")).split(",") if x]
-        self.workers = int(get("workers", 6))
+        self.workers = int(get("workers", 12))
         self.contact = str(get("contact", ""))                    # some official sites (SEC) want a contact address from programs that read them
 
 

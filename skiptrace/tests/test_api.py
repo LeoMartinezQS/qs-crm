@@ -217,6 +217,17 @@ def test_one_bad_line_does_not_stop_the_run(d, monkeypatch):
     assert st["counts"]["done"] == 2 and st["counts"]["failed"] == 1
 
 
+def test_one_slow_state_does_not_hold_up_the_others(d, monkeypatch):
+    gate, real = threading.Event(), d.e.research
+    monkeypatch.setattr(d.e, "research", lambda q, by: (gate.wait(20) if q["state"] == "FL" else 0) and None or real(q, by))
+    j = d("POST", "/jobs", files=csv([f"{n} Palm St,Slowtown,FL,33999,Slow" for n in range(100, 130)] + ["101 Maple St,Sampleton,OH,44999,Sample", "202 Oak Ave,Sampleton,OH,44999,Sample"]))["id"]
+    try:
+        assert until(lambda: d("GET", f"/jobs/{j}")["counts"]["done"] == 2, 10)         # Ohio is through while Florida still waits
+    finally:
+        gate.set()
+    assert until(lambda: (s := d("GET", f"/jobs/{j}"))["state"] == "done" and s, 20)["counts"]["done"] == 32
+
+
 def test_database_away_for_a_moment(d, monkeypatch):
     from sqlalchemy.exc import OperationalError
     jobs, n = d.app.state.jobs, {"n": 0}

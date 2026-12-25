@@ -39,8 +39,13 @@ def clean(row: dict) -> tuple[str, str]:
     return "", "no house number and street, and no parcel number with county and state" if not a.po_box else "a PO box is not a property"
 
 
+def where(row: dict) -> str:
+    """The state a line is in: lines of one state mostly ask the same site."""
+    return state2(row.get("state")) or parse_line(row.get("address", "")).state
+
+
 class Jobs:
-    def __init__(self, engine, workers: int = 6):
+    def __init__(self, engine, workers: int = 12):
         self.e, self.db, self.workers = engine, engine.db, workers
         self.me, self._stop, self._wake, self._threads = sha(str(time.time()))[:12], threading.Event(), threading.Event(), []
         self._take = threading.Lock()
@@ -137,7 +142,11 @@ class Jobs:
 
     def _next(self) -> int | None:
         with self._take, self.e._write, self.db() as s:
-            i = s.scalar(select(Item).join(Job, Item.job_id == Job.id).where(Item.state == "queued", Item.retry_at <= now(), Job.state.in_(("queued", "running"))).order_by(Item.job_id, Item.retry_at, Item.id).limit(1))
+            wait = select(Item).join(Job, Item.job_id == Job.id).where(Item.state == "queued", Item.retry_at <= now(), Job.state.in_(("queued", "running"))).order_by(Item.job_id, Item.retry_at, Item.id)
+            i = s.scalar(wait.limit(1))
+            busy = Counter(where(x) for x in s.scalars(select(Item.input).where(Item.state == "running")))
+            if i and busy[where(i.input)] >= max(1, self.workers // 4):          # a state whose site is slow must not hold up the others
+                i = next((x for x in s.scalars(wait.limit(300)) if busy[where(x.input)] < max(1, self.workers // 4)), i)
             if not i:
                 return None
             i.state, i.lease, i.tries = "running", self.me, i.tries + 1

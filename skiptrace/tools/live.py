@@ -56,7 +56,7 @@ def main(want: int, out: Path | None):
             homes.setdefault(a.key, (c, a, own))
     homes = list(homes.values())[:want]
     print(f"{len(homes)} homes from {len({h[0]['fips'] for h in homes})} counties in {len({h[0]['state'] for h in homes})} states. Not sampled: {dict(silent)}", flush=True)
-    jobs = Jobs(e, 6)
+    jobs = Jobs(e)
     jobs.start()
     t = time.time()
     j = jobs.create("live", [{"address": a.street, "city": a.city, "state": c["state"], "zip": a.zip, "county": c["name"]} for c, a, _ in homes], "live test")

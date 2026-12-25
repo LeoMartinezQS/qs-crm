@@ -147,6 +147,8 @@ class Engine:
 
     def _parcel(self, case: Case, sources):
         for src in sources:
+            if src.s.get("near") and any(g.src.origin == src.origin for g in case.parcels):       # another copy of the same list proves nothing and is slow to ask
+                continue
             found, why = self._try(case, src, src.parcel, case.ask, default=([], ""))
             case.how = case.how or why
             if len(found) == 1 or found and len({tuple(map(upper, f.data["owners"])) for f in found}) == 1:

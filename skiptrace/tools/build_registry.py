@@ -64,6 +64,12 @@ def main(names):
             r.setdefault("state", c["STATE"])
             r.setdefault("county", c["COUNTYNAME"])
     # A list that serves 20 counties or more holds millions of homes. Unless county_layers.py saw it answer a search by address text, it is asked by map place.
+    home = {}                                                                  # a list belongs to the state where most of it is used; a neighbour across the border is only a stray edge
+    for r in found.values():
+        for x in r["sources"]:
+            home.setdefault(x["url"], Counter())[r["state"]] += 1
+    for r in found.values():
+        r["sources"] = [x for x in r["sources"] if home[x["url"]].most_common(1)[0][0] == r["state"]]
     layers, uses = {}, Counter(s["url"] for r in found.values() for s in r["sources"])
 
     def who(s):
@@ -89,7 +95,7 @@ def main(names):
             layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
                          "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "edited": s["edited"] or "",
                          "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
-            layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text",)}
+            layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text", "num_is_text")}
         return layers[k]
 
     tables = {}

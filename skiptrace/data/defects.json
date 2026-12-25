@@ -103,5 +103,26 @@
   "cause": "The state column was only read when a city or ZIP stood beside it. Found by the live bulk test: 386 of 600 homes.",
   "fix": "The state is always read. Two homes with the same street in two counties are kept apart by the county.",
   "retest": "Unit test added. Live bulk test run again."
+ },
+ {
+  "severity": "high",
+  "what": "In 69 counties the owner was not found, although the test had found it.",
+  "cause": "Their lists keep the house number as a number. That note was lost when the county list was put together, so the question was asked as text. Found by the live bulk test.",
+  "fix": "The note is always kept.",
+  "retest": "A test checks every list that is shipped. Live bulk test run again."
+ },
+ {
+  "severity": "high",
+  "what": "Vermont homes were not found.",
+  "cause": "The state's list was filed under Massachusetts, because a county on the border used it first.",
+  "fix": "A list belongs to the state where most of it is used.",
+  "retest": "A test checks that every county only uses lists of its own state."
+ },
+ {
+  "severity": "medium",
+  "what": "One slow state could hold up a whole bulk run: 235 of 600 homes were not done after 25 minutes.",
+  "cause": "All workers waited for the same site.",
+  "fix": "One state gets a quarter of the workers at most, there are twelve instead of six, and a second copy of the same list is no longer asked.",
+  "retest": "Test with one slow state. Live bulk test run again."
  }
 ]
