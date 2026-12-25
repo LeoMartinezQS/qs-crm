@@ -12,6 +12,7 @@
 main{max-width:780px;margin:0 auto;padding:28px 18px 80px}h1.top{font-size:24px;line-height:1.25;margin:0 0 6px}.sub{color:var(--muted);margin:0 0 20px}
 .doc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:34px 38px;margin:0 0 14px}
 .cd{font-family:"Times New Roman",Times,serif;font-size:16.5px;line-height:1.5}.cd-b{font-weight:700}.cd h1{font-size:21px;text-align:center;margin:0 0 18px}.cd h2{font-size:16.5px;margin:18px 0 2px}.cd p{margin:0 0 10px;overflow-wrap:anywhere}
+.cd-t{width:100%;border-collapse:collapse;margin:4px 0 20px}.cd-t th,.cd-t td{border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);padding:5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.cd-t th{width:36%}
 .cd-s{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:26px 30px;margin-top:26px;font-weight:400}.cd-l{border-bottom:1px solid currentColor;height:40px;margin-bottom:4px;display:flex;align-items:flex-end}.cd-l span{font:italic 25px "Segoe Script","Bradley Hand","Snell Roundhand",cursive;white-space:nowrap;overflow:hidden}.cd-s small{color:var(--muted)}
 .box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px 22px;margin:0 0 34px}.box label{display:block;font-weight:600;margin-bottom:14px}.box input[type=text]{display:block;width:100%;margin-top:5px;font:inherit;font-weight:400;padding:11px 12px;border:1px solid #98A2B3;border-radius:6px;background:#fff;color:var(--ink)}
 .box .tick{display:flex;gap:10px;font-weight:400;align-items:flex-start}.tick input{width:20px;height:20px;margin:3px 0 0;flex:none}
@@ -22,7 +23,7 @@ button{font:inherit;font-weight:600;border:1px solid var(--blue);background:var(
 </head>
 <body>
 <main id="m"><p class="sub">Opening the contract...</p></main>
-<script src="contract-docs.js?v=76"></script>
+<script src="contract-docs.js?v=77"></script>
 <script>
 (function () {
   'use strict';
@@ -42,7 +43,7 @@ button{font:inherit;font-weight:600;border:1px solid var(--blue);background:var(
     el.innerHTML = '<h1 class="top">' + esc(what) + ' for ' + esc(C.address) + '</h1><p class="sub">' + (C.cancelled ? 'This contract was cancelled, so it cannot be signed.' : next < 0 ? (all ? 'Everyone has signed. Download your copy below and keep it.' : 'You have signed. This link will have the finished copy once everyone else has signed too.') : esc(C.name) + ', ' + esc(C.from) + ' sent you this to read and sign. Read all of it first. You can have an attorney look at it before you sign.') + '</p>' +
       C.docs.map(function (d, j) { var s = my(d);
         return '<div class="doc">' + CDOCS.html(d.doc, d.text, d.signs) + '</div>' + (s.at ? '<p class="ok">You signed this on ' + esc(CDOCS.stamp(s.at)) + '.</p>' : C.cancelled ? '' : j !== next ? '<p class="sub">Sign the document above first.</p>' : wait.length ? '<p class="sub">' + esc(wait.join(' and ')) + ' has to sign the notice before you can sign this. Open the same link again later.</p>' :
-          '<form class="box"><label>Type your full legal name<input type="text" id="n" autocomplete="name" maxlength="100" value="' + esc(typed) + '"></label><label class="tick"><input type="checkbox" id="a"><span>I have read this document. I agree to sign it electronically, and I understand that my typed name counts the same as my signature on paper.</span></label><button id="go">Sign ' + (d.doc === 'notice' ? 'the notice' : /^(purchase|assignment)$/.test(d.doc) ? 'the contract' : 'this document') + '</button><p class="err" id="e" role="alert"></p><p class="fine">You do not have to sign electronically. For a paper copy, or to take back your agreement to sign this way before you sign, write to ' + esc(C.reply || C.from) + '. You need a web browser and a way to keep a PDF.</p></form>'); }).join('') +
+          '<form class="box"><label>Type your full legal name<input type="text" id="n" autocomplete="name" maxlength="100" value="' + esc(typed) + '"></label><label class="tick"><input type="checkbox" id="a"><span>I am ' + esc(C.name) + ' and I have read this document. I agree to sign it electronically, and I understand that my typed name counts the same as my signature on paper.</span></label><button id="go">Sign ' + (/^(notice|loan)$/.test(d.doc) ? 'the notice' : /^(purchase|assignment)$/.test(d.doc) ? 'the contract' : 'this document') + '</button><p class="err" id="e" role="alert"></p><p class="fine">You do not have to sign electronically. For a paper copy, or to take back your agreement to sign this way before you sign, write to ' + esc(C.reply || C.from) + '. You need a web browser and a way to keep a PDF.</p></form>'); }).join('') +
       '<button class="two" id="p">Download PDF</button><p class="err" id="e2" role="alert"></p><p class="fine">Contract ' + esc(C.id) + '</p>';
     document.getElementById('p').onclick = function () { CDOCS.load().then(function (J) { CDOCS.pdf(J, C.docs.map(function (d) { return { doc: d.doc, text: d.text, signs: d.signs, hash: d.hash }; }), C.id).save((what + ' - ' + C.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf'); }).catch(function (e) { document.getElementById('e2').textContent = e.message; }); };
     var f = el.querySelector('form'); if (!f) return;
@@ -53,8 +54,14 @@ button{font:inherit;font-weight:600;border:1px solid var(--blue);background:var(
       call('signDoc', [token, { doc: d.doc, hash: d.hash, sig: n, agree: true, device: navigator.userAgent }]).then(function (r) { C = r; draw(); var x = el.querySelector('form') || el.querySelector('h1'); x.scrollIntoView({ block: 'center' }); }, function (e) { b.disabled = false; b.textContent = 'Try again'; er.textContent = e.message; });
     };
   }
+  /* Tells the sender once that the last page was reached, after the page was really scrolled. */
+  function reader() {
+    if (C.cancelled || C.docs.every(function (d) { return my(d).at; })) return; var moved = false, done = false;
+    var look = function () { var x = el.querySelectorAll('.doc'), l = x[x.length - 1]; if (done || !moved || !l || l.getBoundingClientRect().bottom > innerHeight + 60) return; done = true; call('signRead', [token]).catch(function () {}); };
+    ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function (e) { addEventListener(e, function () { moved = true; setTimeout(look, 400); }, { passive: true }); }); addEventListener('scroll', look, { passive: true });
+  }
   if (!/^[0-9a-f]{64}$/.test(token)) { el.innerHTML = '<h1 class="top">This link is not complete</h1><p class="sub">Open it again from the email, or ask the person who sent it for a new one.</p>'; return; }
-  call('signOpen', [token]).then(function (r) { r.docs.forEach(function (d) { if (!CDOCS.docOf(d.doc)) CDOCS.add(d.doc, r.name2 || 'Document', r.for); }); C = r; draw(); }, function (e) { el.innerHTML = '<h1 class="top">The contract did not open</h1><p class="sub">' + esc(e.message) + '</p>'; });
+  call('signOpen', [token]).then(function (r) { r.docs.forEach(function (d) { if (!CDOCS.docOf(d.doc)) CDOCS.add(d.doc, r.name2 || 'Document', r.for); }); C = r; draw(); reader(); }, function (e) { el.innerHTML = '<h1 class="top">The contract did not open</h1><p class="sub">' + esc(e.message) + '</p>'; });
 })();
 </script>
 </body>
