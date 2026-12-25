@@ -4,7 +4,7 @@
 // Quo.exe mic <seconds>             only opens the microphone
 // Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
 // Quo.exe page <seconds>            another program on the whole screen, half white and half dark
-// Quo.exe link <wav> <seconds> <openphone link> [now] [contact's name]   a window like Quo's: the link only fills in the number, its Call button calls
+// Quo.exe link <wav> <seconds> <openphone link> [now] [contact's name] [inside]   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -54,7 +54,7 @@ switch (args[0])
     }
     case "link":
     {
-        var ui = new Thread(() => Window(args[1], N(2, 10), args[3], args.Length > 4, args.Length > 5 ? args[5] : ""));
+        var ui = new Thread(() => Window(args[1], N(2, 10), args[3], args.Length > 4, args.Length > 5 ? args[5] : "", args.Length > 6));
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         ui.Join();
@@ -64,7 +64,7 @@ switch (args[0])
     case "mic": using (Mic()) Thread.Sleep(TimeSpan.FromSeconds(N(1, 10))); break;
 }
 
-static void Window(string wav, double seconds, string link, bool now, string name)
+static void Window(string wav, double seconds, string link, bool now, string name, bool inside)
 {
     Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
     var ten = Uri.UnescapeDataString(link.Split("number=")[1].Split('&')[0])[2..];
@@ -76,6 +76,13 @@ static void Window(string wav, double seconds, string link, bool now, string nam
     var bare = new Button { Text = "Call", Bounds = new Rectangle(20, 60, 300, 30), BackColor = Color.White };
     trap.Click += Wrong; bare.Click += Wrong;
     main.Controls.AddRange([trap, bare]);
+    void Run(Button end)
+    {
+        var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", wav, seconds.ToString("0")]))!;
+        end.Click += (_, _) => { if (!p.HasExited) p.Kill(); };
+        p.EnableRaisingEvents = true;
+        p.Exited += (_, _) => main.BeginInvoke(main.Close);
+    }
     var soon = new System.Windows.Forms.Timer { Interval = 900 };
     soon.Tick += (_, _) =>
     {
@@ -84,6 +91,16 @@ static void Window(string wav, double seconds, string link, bool now, string nam
         b.Click += (_, _) =>
         {
             b.Enabled = false;
+            if (inside)
+            {
+                /* The call on top of the open chat in the big window, no card. Other people's names are in the list next to it. */
+                var bar = new Panel { Bounds = new Rectangle(350, 60, 600, 60), BackColor = Color.FromArgb(0x1A, 0x1A, 0x21) };
+                var stop = new Button { Text = "End call", Bounds = new Rectangle(480, 12, 100, 32), BackColor = Color.FromArgb(0xFA, 0x32, 0x0A), ForeColor = Color.White };
+                bar.Controls.AddRange([new Label { Text = name == "" ? pretty : name, ForeColor = Color.White, AutoSize = true, Location = new Point(12, 12) }, stop]);
+                main.Controls.AddRange([bar, new Label { Text = "\ud83d\udd35 QS 9 Test Rd / 10 Test Rd", ForeColor = Color.White, AutoSize = true, Location = new Point(20, 200) }, new Label { Text = "(330) 555-0198", ForeColor = Color.White, AutoSize = true, Location = new Point(20, 240) }]);
+                Run(stop);
+                return;
+            }
             var card = new Form { TopLevel = false, Text = "Call in progress", FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(560, 60, 305, 150), BackColor = Color.FromArgb(0x1A, 0x1A, 0x21) };
             var end = new Button { Text = "End call", Bounds = new Rectangle(190, 100, 100, 32), BackColor = Color.FromArgb(0xFA, 0x32, 0x0A), ForeColor = Color.White };
             card.Controls.AddRange([new Label { Text = "Operations  0:05\n\n" + (name == "" ? pretty : ""), ForeColor = Color.White, AutoSize = true, Location = new Point(12, 12) }, end]);
@@ -96,10 +113,7 @@ static void Window(string wav, double seconds, string link, bool now, string nam
             var move = new System.Windows.Forms.Timer { Interval = 6000 };
             move.Tick += (_, _) => { move.Stop(); card.Location = new Point(660, 540); };
             move.Start();
-            var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", wav, seconds.ToString("0")]))!;
-            end.Click += (_, _) => { if (!p.HasExited) p.Kill(); };
-            p.EnableRaisingEvents = true;
-            p.Exited += (_, _) => main.BeginInvoke(main.Close);
+            Run(end);
         };
         main.Controls.Add(b);
         /* Somebody presses Call in Quo itself. */

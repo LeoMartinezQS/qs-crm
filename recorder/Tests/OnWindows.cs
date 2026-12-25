@@ -166,10 +166,10 @@ static class OnWindows
             }
 
             Console.WriteLine("\nCalls dialed in Quo itself");
-            foreach (var (number, name, both, what) in new[] { ("3305550143", "", true, "both sides are recorded at once, the number is on Quo's card"), ("3305550177", "", false, "only your side when the home of that number is in Pennsylvania"),
-                ("3305550144", "🔵 QS 12 Sample Ave", true, "both sides are recorded at once, a contact's name is on Quo's card"), ("3305550177", "⭐ QS 9 Test Rd / 10 Test Rd", false, "only your side when that contact's home is in Pennsylvania") })
+            foreach (var (number, name, both, what, more) in new[] { ("3305550143", "", true, "both sides are recorded at once, the number is on Quo's card", ""), ("3305550177", "", false, "only your side when the home of that number is in Pennsylvania", ""),
+                ("3305550144", "🔵 QS 12 Sample Ave", true, "both sides are recorded at once, a contact's name is on Quo's card", ""), ("3305550144", "🔵 QS 12 Sample Ave", true, "both sides are recorded at once, the call is inside Quo's big window", "inside"), ("3305550177", "⭐ QS 9 Test Rd / 10 Test Rd", false, "only your side when that contact's home is in Pennsylvania", "") })
             {
-                using var dialed = Go(quo, "link", them, "14", $"openphone://dial?number=%2B1{number}&action=call", "now", name);
+                using var dialed = Go(quo, ["link", them, "14", $"openphone://dial?number=%2B1{number}&action=call", "now", name, .. more == "" ? Array.Empty<string>() : [more]]);
                 T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["phone"]!.ToString().EndsWith(number), 12), "the number is read");
                 await Task.Delay(1000);
                 var s = await Status();
