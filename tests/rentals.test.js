@@ -36,3 +36,7 @@ const j = JSON.parse(fs.readFileSync(__dirname + '/../rental-leads.json', 'utf8'
 assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Object.keys(j.units).length && Object.keys(j.leads).every(k => j.leads[k].c >= 6 && j.leads[k].r >= 0));
 assert.ok(/coc:''/.test(html) && html.includes("chk('fcoc',f.coc,") && html.includes("$('#fcoc').onchange") && html.includes("$('#fcoc8').onchange") && html.includes("if(f.coc&&!fitsCoc(l,+f.coc))return false") && html.includes("RENTS.of(L,RL.units[L['Lead ID']])"));
 console.log('rentals: ok');
+// deleted leads are dropped from the page, and nothing under $75,000 shows in the boxes
+const gone = JSON.parse(fs.readFileSync(__dirname + '/../removed-leads.json', 'utf8')).ids;
+assert.ok(Array.isArray(gone) && gone.every(Number.isInteger));
+assert.ok(html.includes("filter(function(l){return !GONE[l['Lead ID']]});applyLeads()") && html.includes('var COC_MIN_PRICE=75000;'));
