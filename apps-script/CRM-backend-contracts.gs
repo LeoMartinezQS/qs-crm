@@ -200,11 +200,19 @@ function signRead(k, token) { ctMark_(token, 'read', 'Read to the end', 'contrac
 function ctMark_(token, what, log, subject, text) {
   var c = null, s = null, nm = '';
   ctLock_(function (ss) { var sh = ctSheet_(ss), g = ctOpen_(sh, token); if (g.s[what] || g.c.stage === 'Cancelled' || g.p.docs.every(function (x) { return g.s.signs[x]; })) return; g.s[what] = Date.now(); if (what === 'read' && !g.s.seen) g.s.seen = g.s.read; ctPut_(sh, g.c); nm = g.p.name || g.kind; ctLog_(ss, g.c, log, nm, g.s.name); c = g.c; s = g.s; });
-  if (c) ctTell_(c, s.name + '\'s ' + subject, (s.via === 'agent' ? 'Somebody with ' + s.name + '\'s link (it went to the agent, ' + s.sentTo + ')' : s.name) + ' ' + text + ctLow_(nm) + '.' + (what === 'seen' ? '\n\nNow and then a mail program opens a link by itself to check it. The next note, that it was read to the end, is the surer sign.' : ''));
+  if (c) ctTell_(c, what === 'read' ? 'READ' : 'OPENED', s.name + '\'s ' + subject, (s.via === 'agent' ? 'Somebody with ' + s.name + '\'s link (it went to the agent, ' + s.sentTo + ')' : s.name) + ' ' + text + ctLow_(nm) + '.' + (what === 'seen' ? '\n\nNow and then a mail program opens a link by itself to check it. The next note, that it was read to the end, is the surer sign.' : ''));
 }
 function ctLow_(t) { return t.charAt(0).toLowerCase() + t.slice(1); }
-/** A note to the CRM's own mailbox and to nobody else. */
-function ctTell_(c, subject, text) { try { GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), subject + ', ' + c.deal.address, text + '\n\nHouse: ' + [c.deal.address, c.deal.city, c.deal.state].filter(String).join(', ') + '\nContract: ' + c.id + '\n\nEverything is in the CRM under Contracts.'); } catch (e) {} }
+/** A note to the CRM's own mailbox and to nobody else: a colored bar with what happened in big bold letters, then who, which house and which contract. */
+function ctNote_(tag, color, subject, text, c) {
+  var e = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }, p = String(text).split('\n\n'), f = 'font-family:Arial,sans-serif;color:#0b1220;',
+    house = c ? [c.deal.address, c.deal.city, c.deal.state].filter(String).join(', ') : '', end = 'Everything is in the CRM under Contracts.';
+  GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), tag + ': ' + subject, text + (c ? '\n\nHouse: ' + house + '\nContract: ' + c.id : '') + '\n\n' + end, { name: 'QuickSell CRM',
+    htmlBody: '<div style="max-width:560px;' + f + '"><div style="background:' + color + ';color:#ffffff;padding:16px 20px;font-size:28px;line-height:34px;font-weight:bold">' + e(tag) + '</div><div style="border:2px solid ' + color + ';padding:18px 20px">'
+      + '<p style="margin:0 0 14px;font-size:20px;line-height:28px;font-weight:bold">' + e(p[0]).replace(/\n/g, '<br>') + '</p>' + (c ? '<p style="margin:0 0 14px;font-size:18px;line-height:26px;font-weight:bold">House: ' + e(house) + '<br>Contract: ' + e(c.id) + '</p>' : '')
+      + p.slice(1).map(function (t) { return '<p style="margin:0 0 14px;font-size:15px;line-height:22px">' + e(t) + '</p>'; }).join('') + '<p style="margin:0;font-size:15px;line-height:22px">' + end + '</p></div></div>' });
+}
+function ctTell_(c, tag, subject, text) { try { ctNote_(tag, { OPENED: '#1D4ED8', READ: '#1D4ED8', SIGNED: '#15803D' }[tag] || '#B91C1C', subject + ', ' + c.deal.address, text, c); } catch (e) {} }
 /**
  * Every 15 minutes while a link is waiting to be opened: looks in the CRM's own mailbox for "could not be delivered". Takes its own timer away
  * when nothing sent in the last 3 days is still unopened.
@@ -217,7 +225,7 @@ function contractBounces() {
     var hit = GmailApp.search('from:(mailer-daemon OR postmaster) "' + x.to + '" after:' + Math.floor(x.sent / 1000), 0, 5).some(function (t) { return t.getMessages().some(function (m) { return m.getDate().getTime() >= x.sent && /mailer-daemon|postmaster/i.test(m.getFrom()) && !/delay|temporary/i.test(m.getSubject()) && String(m.getPlainBody()).toLowerCase().indexOf(String(x.to).toLowerCase()) >= 0; }); });
     if (!hit) return; var c = null, name = '';
     ctLock_(function (ss) { var s2 = ctSheet_(ss), g; try { g = ctOpen_(s2, x.token); } catch (e) { return; } if (g.s.bounced || g.s.sent !== x.sent) return; g.s.bounced = Date.now(); ctPut_(s2, g.c); name = g.s.name; ctLog_(ss, g.c, 'Email bounced', name + ', ' + x.to, 'CRM'); c = g.c; });
-    if (c) ctTell_(c, 'Bounced: the link for ' + name, 'The email with the signing link could not be delivered to ' + x.to + '. Check the address and send it again.');
+    if (c) ctTell_(c, 'BOUNCED', 'the link for ' + name, 'The email with the signing link could not be delivered to ' + x.to + '. Check the address and send it again.');
   });
 }
 /** No CRM key. o = {doc, hash, sig, agree, device} */
@@ -248,14 +256,14 @@ function signDoc(k, token, o) {
     else if (f.p.docs.every(function (x) { return f.s.signs[x]; })) one = [c, f.s.name + ' signed', f.s.name + ' signed the ' + ctLow_(f.p.name || 'contract') + '. Somebody else still has to sign.'];
     return ctPublic_(ss, f);
   });
-  if (told) { ctAfter_(told.c, told.kind, told.name); } else if (one) ctTell_(one[0], one[1], one[2]);
+  if (told) { ctAfter_(told.c, told.kind, told.name); } else if (one) ctTell_(one[0], 'SIGNED', one[1], one[2]);
   return out;
 }
 /** Everyone signed: the lead moves on and the CRM's own mailbox gets a note. A problem here never undoes a signature. */
 function ctAfter_(c, kind, name) {
   name = ctLow_(name);
   try { ctLead_(kind === 'purchase' ? c : { leadId: c.leadId }, 'Everyone signed the ' + name + ' ' + c.id); } catch (e) {}
-  try { GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Signed: ' + name + ', ' + c.deal.address, 'Everyone signed the ' + name + ' for ' + c.deal.address + ', ' + c.deal.city + '.\n\nThe signed PDF and the dates are in the CRM under Contracts.'); } catch (e) {}
+  try { ctNote_('SIGNED BY EVERYONE', '#15803D', name + ', ' + c.deal.address, 'Everyone signed the ' + name + '.\n\nThe signed PDF and the dates are in the CRM.', c); } catch (e) {}
 }
 /** Writes on the lead's timeline, and moves an open lead to Under Contract. */
 function ctLead_(c, text) {
@@ -436,5 +444,5 @@ function contractReminders() {
   /* Out for 3 or 7 days and somebody has not signed. Nothing goes to them by itself. */
   ctRows_(sh).forEach(function (c) { if (['Closed', 'Cancelled'].indexOf(c.stage) >= 0) return; for (var x in c.sign) { var p = c.sign[x], left = p.who.filter(function (w) { return !p.docs.every(function (y) { return w.signs[y]; }); }), sent = Utilities.formatDate(new Date(p.at), CT_TZ, 'yyyy-MM-dd'); if (left.length && (sent === ctAdd_(today, -3) || sent === ctAdd_(today, -7))) lines.push(c.deal.address + ', ' + c.deal.city + ': ' + left.map(function (w) { return w.name; }).join(' and ') + ' has not signed the ' + (p.name || x).toLowerCase() + ' yet (made ' + sent + ')'); } });
   ctRows_(sh).forEach(function (c) { if (c.stage !== 'Signed' && c.stage !== 'Assigned') return; ctDates_(c).forEach(function (x) { if (!c.done[x[0]] && say[x[2]]) lines.push(c.deal.address + ', ' + c.deal.city + ': ' + x[1] + ' ' + say[x[2]] + ' (' + x[2] + ')'); }); });
-  if (lines.length) GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Contracts: ' + lines.length + (lines.length === 1 ? ' thing' : ' things') + ' to look at', lines.join('\n') + '\n\nEverything is in the CRM under Contracts.');
+  if (lines.length) ctNote_('CONTRACT DATES', '#B45309', lines.length + (lines.length === 1 ? ' thing' : ' things') + ' to look at', lines.join('\n'));
 }
