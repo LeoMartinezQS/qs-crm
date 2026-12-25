@@ -60,7 +60,7 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
 /* The page a seller or an end buyer signs on: agree to sign electronically, see the real pages, press the yellow Sign tags, make a signature, press Finish. */
 (function () {
   'use strict';
-  var real = false; // on a phone: the paper pages instead of the easy to read text
+  var net = null, real = false; // on a phone: the paper pages instead of the easy to read text
   var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
   var token = location.hash.replace(/^#/, ''), C = null, J = null, D = window.CDOCS, ready = false, mine = null, placed = {}, busy = false, small = matchMedia('(max-width:700px)');
   var $ = function (i) { return document.getElementById(i); }, m = $('m'), dlg = $('d');
@@ -84,12 +84,12 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
     $('h').innerHTML = '<div class="bar">' + (C.from ? '<div class="co">' + esc(C.from) + '</div>' : '') + '<div class="t"><b>' + (C.cancelled ? 'This was cancelled, so it cannot be signed' : C.declined ? 'You declined to sign' : all() ? 'Everyone has signed' : done() ? 'You have signed' : 'Please review and sign') + '</b><span class="lead">' + esc(C.from) + '</span><span class="sub lead2">' + esc(C.address) + '</span><small class="long">' + esc(what()) + ' for ' + esc(C.address) + '. Sent by ' + esc(C.sender || C.from) + '</small></div>' +
       '<div class="more"><button id="mo" aria-expanded="false" aria-haspopup="true" aria-label="Other actions">' + (small.matches ? '<svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><circle cx="4" cy="11" r="2"/><circle cx="11" cy="11" r="2"/><circle cx="18" cy="11" r="2"/></svg>' : 'Other actions') + '</button><div class="menu" id="mn" hidden><button id="p">Download PDF</button><button id="pr">Print</button>' + (closed ? '' : '<button id="la">Finish later</button><button id="no">Decline to sign</button>') + '</div></div>' + (closed ? '' : '<button class="pri" id="fi"' + (ready ? '' : ' hidden') + '>Finish</button>') + '</div>' +
       (ready || closed ? '' : '<div class="agree"><div class="bar"><label><input type="checkbox" id="a"><span>I am ' + esc(C.name) + ', and I agree to use electronic records and signatures. <a href="#" id="di">Read what that means</a></span></label><button class="pri" id="co">Continue</button></div></div>') + '<p class="err" id="e" role="alert"></p>';
-    var all1 = D.pages(J, P1(), C.id), pg = small.matches && !real ? null : all1, at = 0;
+    var all1 = D.pages(J, P1(), C.id, C.cert), pg = small.matches && !real ? null : all1, at = 0;
     m.innerHTML = (small.matches ? '<div class="view"><button id="v0" aria-pressed="' + !real + '">Easy to read</button><button id="v1" aria-pressed="' + real + '">Paper pages</button></div>' : '') + C.docs.map(function (d, i) {
       var x = PP[i], n = pg ? x.to - x.from + 1 : 1, h = '<p class="name">' + esc(called(d)) + (C.docs.length > 1 ? ' <span>' + (i + 1) + ' of ' + C.docs.length + '</span>' : '') + '</p>';
       if (!closed && w.length && d.doc === 'purchase') h += '<p class="wait">' + esc(w.join(' and ')) + ' has to sign the owner notice before you can sign this contract. Open the same link again after that.</p>';
       if (pg) for (var k = 0; k < n; k++, at++) h += '<div class="sheet pgs" data-d="' + i + '" data-p="' + k + '">' + pg[at] + '</div>'; else h += '<div class="sheet" data-d="' + i + '">' + D.html(d.doc, d.text, d.signs) + '</div>'; return h;
-    }).join('') + '<p class="fine">Contract ' + esc(C.id) + '</p>';
+    }).join('') + (C.cert ? '<p class="name">Signing certificate</p>' + all1.slice(PP[PP.length - 1].to).map(function (s) { return '<div class="sheet pgs">' + s + '</div>'; }).join('') : '') + '<p class="fine">Contract ' + esc(C.id) + '</p>';
     if (!closed) t.forEach(function (i) {
       var b = document.createElement('button'), on = placed[i]; b.className = 'tag' + (on ? ' set' : ''); b.dataset.i = i; b.innerHTML = on ? D.markSvg(mine) || esc(mine.sig) : 'Sign ' + ICON; b.setAttribute('aria-label', on ? 'Your signature on the ' + called(C.docs[i]) + '. Press to change it' : 'Sign the ' + called(C.docs[i]));
       if (pg) { var s = PP[i].spots.filter(function (q) { return q.role === C.role; })[0], el = m.querySelector('[data-d="' + i + '"][data-p="' + s.page + '"]'); b.style.cssText = 'left:' + s.x / 6.12 + '%;top:' + s.y / 7.92 + '%;width:' + s.w / 6.12 + '%;height:' + s.h / 7.92 + '%'; el.appendChild(b); }
@@ -131,8 +131,12 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
     $('di').onclick = function (e) { e.preventDefault(); terms(); };
     $('co').onclick = function () { if (!$('a').checked) { $('e').textContent = 'Tick the box first.'; $('a').focus(); return; } ready = true; draw(); flag(); scrollTo(0, 0); };
   }
-  function pdf() { return D.pdf(J, parts(), C.id); }
-  function save() { pdf().save((what() + ' - ' + C.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf'); }
+  function pdf() { return D.pdf(J, parts(), C.id, C.cert); }
+  /* Once everyone has signed it is the very file that was emailed, so the check page knows it. */
+  function save() {
+    var own = function () { pdf().save((what() + ' - ' + C.address).replace(/[\\\/:*?"<>|]/g, ' ') + '.pdf'); }; if (!C.pdf) return own();
+    call('signPdf', [token]).then(function (f) { if (!f) return own(); var b = atob(f.data), a = new Uint8Array(b.length), l = document.createElement('a'); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = f.name; l.click(); setTimeout(function () { URL.revokeObjectURL(l.href); }, 60000); }).catch(own);
+  }
   function show(h) { dlg.innerHTML = '<div class="dl">' + h + '</div>'; if (!dlg.open) dlg.showModal(); flag(); }
   dlg.addEventListener('close', function () { if (C) flag(); }); dlg.addEventListener('cancel', function (e) { if (busy) e.preventDefault(); });
   function say(t, h, b) { show('<h2>' + t + '</h2>' + h + '<div class="go"><button class="pri" id="ok">' + b + '</button></div>'); $('ok').onclick = function () { dlg.close(); }; }
@@ -153,14 +157,14 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
     function drawn() { var l = lines.filter(function (a) { return a.length > 1; }), t; do { t = 'd' + W + 'x170:' + l.map(function (a) { return a.map(function (p) { return p.join(','); }).join(' '); }).join(';'); if (t.length <= 2600) break; l = l.map(function (a) { return a.filter(function (p, k) { return k % 2 === 0 || k === a.length - 1; }); }); } while (l.some(function (a) { return a.length > 2; })); return t; }
     $('t1').onclick = function () { how = 'pick'; tabs(); }; $('t2').onclick = function () { how = 'draw'; tabs(); }; $('n').oninput = function () { if (how === 'pick') styles(); }; $('ca').onclick = function () { dlg.close(); }; tabs();
     $('ad').onclick = function () {
-      var n = $('n').value.replace(/\s+/g, ' ').trim(), len = lines.reduce(function (a, l) { return a + l.length; }, 0); if (n.length < 2) { $('e3').textContent = 'Type your full name first.'; $('n').focus(); return; } if (how === 'draw' && len < 6) { $('e3').textContent = 'Draw your signature in the box first.'; return; }
+      var n = $('n').value.replace(/\s+/g, ' ').trim(), len = lines.reduce(function (a, l) { return a + l.length; }, 0); if (n.length < 2) { $('e3').textContent = 'Type your full name first.'; $('n').focus(); return; } if (!D.nameOk(n, C.name)) { $('e3').textContent = 'This contract is for ' + C.name + ', so the first name has to match. If the name on the contract is wrong, do not sign it and ask ' + (C.sender || C.from) + ' for a new one.'; $('n').focus(); return; } if (how === 'draw' && len < 6) { $('e3').textContent = 'Draw your signature in the box first.'; return; }
       mine = { sig: n, look: how === 'draw' ? drawn() : look }; placed[i] = 1; dlg.close(); draw(); next(); flag();
     };
   }
   /* ---------- the end ---------- */
   function finish() {
     var t = todo(); if (busy || !t.length || open1().length) { if (!busy) next(); return; } busy = true; $('e').textContent = ''; ['fi', 'f2', 'mo'].forEach(function (i) { if ($(i)) $(i).disabled = true; }); $('f2').textContent = 'Finishing...';
-    t.reduce(function (p, i) { return p.then(function () { var d = C.docs[i]; return call('signDoc', [token, { doc: d.doc, hash: d.hash, sig: mine.sig, look: mine.look, agree: true, device: navigator.userAgent }]).then(function (r) { delete placed[i]; keep(r); }); }); }, Promise.resolve()).then(function () {
+    t.reduce(function (p, i) { return p.then(function () { var d = C.docs[i]; return call('signDoc', [token, { doc: d.doc, hash: d.hash, sig: mine.sig, look: mine.look, agree: true, device: navigator.userAgent, net: net }]).then(function (r) { delete placed[i]; keep(r); }); }); }, Promise.resolve()).then(function () {
       busy = false; draw(); flag(); scrollTo(0, 0);
       var last = all(); say(done() ? 'You are done signing' : 'Your signature is in', '<p>' + (last ? 'Everyone has signed. ' + (C.mail ? 'The signed PDF is on its way to your email.' : 'Download the signed PDF and keep it.') : done() ? 'Somebody else still has to sign. ' + (C.mail ? 'You get the signed PDF by email after that, and this' : 'This') + ' link will have it too.' : esc(wait().join(' and ')) + ' has to sign the owner notice now. After that, open the same link again to sign the contract.') + '</p><button id="dn">Download PDF</button>', 'Close'); $('dn').onclick = save;
     }, function (e) { busy = false; draw(); $('e').textContent = e.message; scrollTo(0, 0); });
@@ -174,12 +178,14 @@ footer .bar{flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 
   /* Tells the sender once that the last page was reached, after the page was really scrolled. */
   function reader() {
     if (C.cancelled || C.declined || done()) return; var moved = false, told = false;
-    var look = function () { var x = m.querySelectorAll('.sheet'), l = x[x.length - 1]; if (told || !moved || !l || l.getBoundingClientRect().bottom > innerHeight + 120) return; told = true; call('signRead', [token]).catch(function () {}); };
+    var look = function () { var x = m.querySelectorAll('.sheet'), l = x[x.length - 1]; if (told || !moved || !l || l.getBoundingClientRect().bottom > innerHeight + 120) return; told = true; call('signRead', [token, net]).catch(function () {}); };
     ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function (e) { addEventListener(e, function () { moved = true; setTimeout(look, 400); }, { passive: true }); }); addEventListener('scroll', look, { passive: true });
   }
   addEventListener('scroll', function () { if (C) flag(); }, { passive: true }); addEventListener('resize', function () { if (C) flag(); }); small.addEventListener('change', function () { if (C && !busy && !dlg.open) { draw(); flag(); } });
   if (!/^[0-9a-f]{64}$/.test(token)) { sorry('This link is not complete', 'Open it again from the email, or ask the person who sent it for a new one.'); return; }
-  Promise.all([call('signOpen', [token]), D.load()]).then(function (r) { J = r[1]; keep(r[0]); draw(); flag(); reader(); }).catch(function (e) { sorry('The document did not open', e.message); });
+  /* Cloudflare, where this page lives, tells a visitor their own internet address. Without it the certificate says "Not recorded". */
+  var where = /\.pages\.dev$/.test(location.hostname) ? Promise.race([fetch('/cdn-cgi/trace').then(function (q) { return q.text(); }).then(function (x) { var v = function (k) { var g = new RegExp('^' + k + '=(.+)$', 'm').exec(x); return g ? g[1].trim() : ''; }; net = { ip: v('ip'), land: v('loc') }; }, function () {}), new Promise(function (ok) { setTimeout(ok, 2500); })]) : Promise.resolve();
+  Promise.all([where.then(function () { return call('signOpen', [token, net]); }), D.load()]).then(function (r) { J = r[1]; keep(r[0]); draw(); flag(); reader(); }).catch(function (e) { sorry('The document did not open', e.message); });
 })();
 </script>
 </body>

@@ -257,6 +257,8 @@
   function noted(ids, doc) { callQ('contractNote', ids, nameOf(doc) + ' PDF').then(function () { T.log = null; }, function () {}); }
   function pdfOne() {
     var c = E.c, k = kind(), doc = E.doc, p = c && c.sign[k], d = dealNow();
+    /* Signed by everyone: the very file that was emailed, with its certificate page. */
+    if (p && p.pdf) { callQ('contractFileGet', p.pdf.fid).then(function (f) { var b = atob(f.data), a = new Uint8Array(b.length), l = document.createElement('a'); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = f.name; l.click(); setTimeout(function () { URL.revokeObjectURL(l.href); }, 60000); noted([c.id], doc); }).catch(function (e) { note(why(e), 1); }); return; }
     if (p && !(E.texts && E.texts.docs)) { note('One moment, the signed text is still loading.'); return; }
     D.load().then(function (J) {
       var x = p && E.texts.docs.filter(function (y) { return y.doc === doc; })[0];
