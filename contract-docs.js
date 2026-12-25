@@ -63,7 +63,7 @@
 '## 5. Closing',
 'Assignee will close on or before {{closedate}}. {{#emdback}}At closing Assignee also pays back the {{emd}} deposit Assignor made under the Original Agreement, if Assignor has already made it.{{/emdback}}',
 '## 6. What Assignor is selling',
-'Assignor does not own the Property. Assignor has a contract to buy it and is selling its interest in that contract. Assignor is acting for itself and not as anyone\'s agent or broker.',
+'Assignor is a wholesaler and does not own the Property. Assignor holds only an equitable interest, which is a contract to buy the Property, and is selling that interest to make a profit. Assignor may not be able to transfer title to the Property itself. Assignor is acting for itself and not as anyone\'s agent or broker.',
 '## 7. Assignee\'s own review',
 'Assignee has checked the Property, its title, its value and the cost of repairs, or had the chance to, and relies on its own review. Assignor makes no promise about the condition or the value of the Property. Assignor does state that the Original Agreement is in effect, that Assignor has not assigned it to anyone else, and that Assignor knows of no default under it.',
 '## 8. If someone does not perform',
@@ -84,6 +84,18 @@
 'The owner acknowledges that the person presenting this document is a wholesaler, as defined by section 5301.95 of the Revised Code, and that all buyers and sellers of real estate are entitled to seek legal or professional advice before entering into any agreement or contract regarding the purchase or sale of property, including an agreement with a wholesaler. A wholesaler is acting on the wholesaler\'s own behalf and does not represent the owner in this transaction. A wholesaler enters assignable contracts with owners and seeks to sell or assign the wholesaler\'s interest for a profit. The wholesaler may assign the wholesaler\'s interest in the purchase contract to a third party without the owner\'s consent before closing. The wholesaler may charge a fee to the third-party buyer separately for profit. The agreed purchase price between the owner and wholesaler may be below market value and is conveyed voluntarily.',
 'The owner acknowledges disclosure of the information provided in this form by signing and dating below:'
   ].join('\n\n');
+
+  /* For the other states that want the owner told in writing. Our own words: what each of those laws asks for, in one notice. */
+  var OWNER = [
+'# Notice to the Property Owner',
+'Property: {{fulladdress}}',
+'{{buyerfull}} ("Wholesaler") wants to sign a contract to buy this property. Please read this notice before you sign that contract.',
+'Wholesaler is a wholesale buyer. After the contract is signed, Wholesaler does not own the property. It holds only an equitable interest, which is the right to buy the property under the contract, and it may not be able to transfer title to anyone else.',
+'Wholesaler may assign the contract to another person or company without your consent. Wholesaler intends to market its interest in the contract before closing, and to make a profit from it that you do not share in.',
+'Wholesaler acts for itself. It is not your agent, broker or attorney. The price may be below what the property could sell for on the open market. You may talk to an attorney or a real estate agent before you sign anything.',
+'By signing below, the owner confirms receiving this notice before signing the contract.'
+  ].join('\n\n');
+  var TELL = 'If Wholesaler assigns the contract, it will tell you in writing, at least 3 business days ahead, the date the assignment takes effect.';
 
   var EXTEND = [
 '# Extension of the Closing Date',
@@ -112,7 +124,7 @@
   var ROLES = { purchase: { seller: 'Seller', seller2: 'Seller', buyer: 'Buyer' }, seller: { seller: 'Seller', seller2: 'Seller', buyer: 'Buyer' }, assignment: { buyer: 'Assignor', assignee: 'Assignee' }, assignee: { buyer: 'Assignor', assignee: 'Assignee' } };
   /* for = which contract the wording is for, or who signs it when it is an extra paper: 'seller' or 'assignee' (the end buyer). */
   var DOCS = {
-    notice: { name: 'Ohio notice', for: 'notice', text: OHIO, bold: true, size: 12, roles: { seller: 'Property owner', seller2: 'Property owner', buyer: 'Wholesaler' } },
+    notice: { name: 'Owner notice', for: 'notice', text: OHIO, bold: true, size: 12, roles: { seller: 'Property owner', seller2: 'Property owner', buyer: 'Wholesaler' } },
     purchase: { name: 'Purchase contract', for: 'purchase', text: PURCHASE, size: 11, roles: ROLES.purchase },
     assignment: { name: 'Assignment', for: 'assignment', text: ASSIGN, size: 11, roles: ROLES.assignment },
     extension: { name: 'Extension', for: 'seller', text: EXTEND, size: 11, roles: ROLES.seller },
@@ -129,47 +141,49 @@
   var MUST = { purchase: ['sellers', 'buyerfull', 'fulladdress', 'price', 'closedate'], assignment: ['buyerfull', 'assignee', 'sellers', 'fulladdress', 'price', 'fee'], extension: ['sellers', 'buyerfull', 'fulladdress', 'newclose'], cancel: ['sellers', 'buyerfull', 'fulladdress'], seller: [], assignee: [] };
 
   /* ---------- states ----------
-     Ohio was read in the law itself, Pennsylvania in 63 P.S. 455.610, Alabama in its 2023 SB 228,
-     Tennessee in the real estate commission's Spring 2025 newsletter, and Indiana in summaries of its 2024 HB 1068. The rest is DealMachine's list (dealmachine.com/blog/wholesaling-laws-by-state, updated Oct 21 2026)
-     and was not checked against each law. stop = a license or registration, so signing asks for a tick first. */
+     Checked on Dec 25 2026 in the law, the bill or the state's own page, except Tennessee (its real estate commission's newsletter), Indiana (summaries of HB 1068),
+     and NC, CA and NM (only DealMachine's list, dealmachine.com/blog/wholesaling-laws-by-state). stop = a license, a registration or a paper the CRM does not have, so signing asks for a tick first. */
   var LAWS = {
-    AL: ['Alabama wants the seller told in writing that you will market the contract before you market it, and told the assignment date at least 3 business days ahead. The end buyer must be told in writing that you only hold a contract. Breaking this is a crime there.'],
-    AZ: ['Arizona wants a written notice to the seller and to the end buyer, before the contract, that you are a wholesaler. Without it the seller can cancel until closing.'],
-    CT: ['Connecticut makes wholesalers register first, give a disclosure before the contract, and close within 90 days. The seller has 3 business days to cancel.', 1],
-    DE: ['Delaware has its own form for every wholesale deal, and the seller has 21 days to cancel. A license is needed from February 26, 2027.'],
+    AL: ['Alabama also wants the seller told the assignment date in writing at least 3 business days ahead. Breaking its notice rules is a crime there.'],
+    AZ: ['Arizona lets the seller, and the end buyer, cancel until closing if they were not told in writing first.'],
+    CT: ['Connecticut makes wholesalers register first, give the state\'s own disclosure report before the contract, and close within 90 days. The seller has 3 business days to cancel. The CRM does not have that report.', 1],
+    DE: ['Delaware wants its own approved wording in the contract, which the CRM does not have. The seller can cancel for 21 days or until closing, whichever comes first. A license is needed from about February 26, 2027.', 1],
     IL: ['Illinois wants a license from the second deal within 12 months.', 1],
     IN: ['Indiana wants every letter, ad or call asking to buy a single family home to say: This solicitation is not from a licensed real estate professional.'],
-    IA: ['Iowa wants a broker license, and the names of everyone in the deal disclosed.', 1],
+    IA: ['Iowa wants a broker license or a licensed broker who represents you, and everyone in the deal named in writing before the contract.', 1],
     KY: ['Kentucky wants a license to advertise your interest in a contract.', 1],
-    LA: ['Louisiana wants a disclosure and 1% of the price held in escrow. The seller has 5 days to cancel.'],
-    MD: ['Maryland wants a written notice to both the seller and the end buyer. Without it they can cancel.'],
-    MO: ['Missouri wants a separate disclosure 14 days before the seller signs. Without it the seller can cancel until closing.'],
+    LA: ['Louisiana wants a written disclosure before the contract, the state\'s cancellation form, and at least 1% of the price held in escrow. The seller has 5 days to cancel. The CRM does not have those papers.', 1],
+    MD: ['Maryland lets the seller, and the end buyer, cancel until closing if they were not told in writing first.'],
+    MO: ['Missouri wants its own bold notice signed by the seller and by you at least 14 days before the contract. Without it the seller can cancel until closing. The CRM does not make that notice.', 1],
     NE: ['Nebraska wants a license to advertise your interest in a contract.', 1],
-    ND: ['North Dakota wants a written disclosure to everyone in the deal. Without it the contract can be cancelled until closing.'],
-    OK: ['Oklahoma wants a license to market deals, a disclosure before the contract, and the deposit held in Oklahoma. The seller has 2 business days to cancel.', 1],
-    OR: ['Oregon makes wholesalers register first and give a bold disclosure. Either side has 3 business days to cancel.', 1],
+    ND: ['North Dakota lets the seller, and the end buyer, cancel until closing if they were not told in writing.'],
+    OK: ['Oklahoma wants a license to market deals, a written disclosure and the state\'s cancellation form with the contract, and the deposit held in Oklahoma. The seller has 2 business days to cancel. The CRM does not have those papers.', 1],
+    OR: ['Oregon makes wholesalers register first and give a bold disclosure, also in every ad. The seller and the buyer each have 3 business days to cancel. The CRM does not have that disclosure.', 1],
     PA: ['Pennsylvania wants a real estate license to wholesale homes, even for yourself. The contract must say so, and the seller can cancel for 30 days or until closing, whichever comes first. Philadelphia has its own license too.', 1],
     RI: ['Rhode Island wants a license from the second deal within 12 months, starting January 1, 2027. Both sides have 3 business days to cancel.', 1],
-    SC: ['South Carolina wants a license to advertise a contract, and people with a license may not wholesale.', 1],
-    TN: ['Tennessee wants the seller told that you plan to assign at least 3 days before you do, and the end buyer told in writing that you only hold a contract.'],
-    TX: ['Texas wants a written notice to the seller and the end buyer that you are selling a contract and not the house.'],
+    SC: ['South Carolina does not let you market a home you only have under contract and assign it for pay without a license.', 1],
+    TN: ['Tennessee also wants the seller told at least 3 days before you assign.'],
+    TX: ['Texas treats you as an unlicensed broker if the seller or the end buyer was not told in writing.'],
     VA: ['Virginia wants a license from the second deal within 12 months.', 1],
-    WI: ['Wisconsin wants a written notice that you are a wholesaler and may assign.'],
+    WI: ['Wisconsin lets the seller, and the end buyer, cancel until closing if they were not told in writing.'],
     NC: ['North Carolina has no wholesaling law, but it treats advertising the house itself as brokerage without a license.'],
     CA: ['California has no wholesaling law, but it treats advertising the house itself as brokerage without a license.'],
     NM: ['New Mexico has no wholesaling law, but you cannot advertise the house itself without a license.']
   };
+  /* The owner is told in writing before the contract. Ohio has its own form, the others take plain words. The backend keeps the same list (CT_NOTICE). */
+  var NOTICE = { OH: 'Ohio', AL: 'Alabama', AZ: 'Arizona', MD: 'Maryland', ND: 'North Dakota', TN: 'Tennessee', TX: 'Texas', WI: 'Wisconsin' };
+  function noticeText(d) { var s = stateOf(d); return s === 'OH' ? OHIO : s === 'AL' || s === 'TN' ? OWNER + '\n\n' + TELL : OWNER; }
   function stateOf(d) { return String(d.state || '').trim().toUpperCase(); }
   /* {t: text, stop: needs a tick before anyone signs} */
   function rules(d) {
     var s = stateOf(d), out = [], x = LAWS[s];
-    if (s === 'OH') out.push({ t: 'Ohio wants its own notice signed by the owner and by you before the contract. It is added for you, and the seller signs it first.' });
+    if (NOTICE[s]) out.push({ t: NOTICE[s] + ' wants the owner told in writing that you may assign the contract. That notice is added for you, and the seller signs it before the contract.' });
     if (x) out.push({ t: x[0] + ' Check this with an attorney before anyone signs.', stop: !!x[1] });
     var y = parseInt(d.year, 10);
     if (y > 1700 && y < 1978) out.push({ t: 'Built in ' + y + ', so federal law wants the seller to fill in the lead paint disclosure before the contract. The form is at epa.gov/lead.' });
     return out;
   }
-  function docsFor(kind, d) { return kind !== 'purchase' ? [kind] : (stateOf(d) === 'OH' ? ['notice', 'purchase'] : ['purchase']); }
+  function docsFor(kind, d) { return kind !== 'purchase' ? [kind] : (NOTICE[stateOf(d)] ? ['notice', 'purchase'] : ['purchase']); }
 
   /* ---------- numbers and dates ---------- */
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? null : n; }
@@ -319,6 +333,6 @@
   }
   function sample() { return csvOut([BULK.map(function (b) { return b[1]; }), ['123 Sample St', 'Dayton', 'OH', '45402', 'Montgomery', '', 'Pat Example', '', 'pat@example.com', '', '65000', '', '', '1950', '', '', '10000']]); }
 
-  var X = { DOCS: DOCS, docOf: docOf, add: add, STD: ['purchase', 'assignment', 'extension', 'cancel'], NAMES: NAMES, FLAGS: FLAGS, LAWS: LAWS, rules: rules, docsFor: docsFor, num: num, usd: usd, day: day, addDays: addDays, holiday: holiday, bizDays: bizDays, deadlines: deadlines, full: full, values: values, fill: fill, badTemplate: badTemplate, blocks: blocks, signers: signers, html: html, stamp: stamp, load: load, pdf: pdf, plain: plain, csv: csv, csvOut: csvOut, bulk: bulk, sample: sample };
+  var X = { DOCS: DOCS, docOf: docOf, add: add, STD: ['purchase', 'assignment', 'extension', 'cancel'], NAMES: NAMES, FLAGS: FLAGS, LAWS: LAWS, NOTICE: NOTICE, noticeText: noticeText, rules: rules, docsFor: docsFor, num: num, usd: usd, day: day, addDays: addDays, holiday: holiday, bizDays: bizDays, deadlines: deadlines, full: full, values: values, fill: fill, badTemplate: badTemplate, blocks: blocks, signers: signers, html: html, stamp: stamp, load: load, pdf: pdf, plain: plain, csv: csv, csvOut: csvOut, bulk: bulk, sample: sample };
   if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.CDOCS = X;
 })(typeof window === 'undefined' ? this : window);

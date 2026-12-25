@@ -21,6 +21,12 @@ assert.ok(!/<script/.test(D.html('purchase', '# T\n\n<script>x</script>', [{ rol
 assert.deepStrictEqual(D.docsFor('purchase', deal), ['notice', 'purchase']); assert.deepStrictEqual(D.docsFor('purchase', { state: 'FL' }), ['purchase']);
 assert.ok(D.rules({ state: 'pa' })[0].stop); assert.ok(!D.rules({ state: 'TX' })[0].stop); assert.deepStrictEqual(D.rules({ state: 'FL' }), []); assert.ok(D.DOCS.notice.bold && D.DOCS.notice.size >= 12, 'the Ohio law: bold, 12 point');
 
+Object.keys(D.NOTICE).forEach(s => { const dd = Object.assign({}, deal, { state: s }), t = D.fill(D.noticeText(dd), dd); assert.deepStrictEqual(t.missing, [], s); assert.ok(!/[{}\u2014]|undefined/.test(t.text)); assert.deepStrictEqual(D.docsFor('purchase', dd), ['notice', 'purchase']); assert.ok(/told in writing/.test(D.rules(dd)[0].t)); assert.strictEqual(/Ohio Wholesaler/.test(t.text), s === 'OH'); assert.strictEqual(/3 business days ahead/.test(t.text), s === 'AL' || s === 'TN');
+  if (s !== 'OH') ['wholesale buyer', 'equitable interest', 'may not be able to transfer title', 'assign the contract', 'market its interest', 'profit'].forEach(w => assert.ok(t.text.includes(w), s + ' ' + w)); });
+{ const gs = require('fs').readFileSync(require('path').join(__dirname, '../apps-script/CRM-backend-contracts.gs'), 'utf8'); assert.deepStrictEqual(JSON.parse(/CT_NOTICE = (\[.*?\])/.exec(gs)[1].replace(/'/g, '"')).sort(), Object.keys(D.NOTICE).sort(), 'page and backend agree on the states'); }
+assert.ok(/equitable interest/.test(a.text) && /may not be able to transfer title/.test(a.text), 'the end buyer is told too');
+Object.keys(D.LAWS).forEach(s => { if (/The CRM does not/.test(D.LAWS[s][0])) assert.ok(D.LAWS[s][1], s + ' needs the tick'); });
+
 /* ---------- dates ---------- */
 ['2026-12-25', '2027-01-01', '2027-01-18', '2027-05-31', '2027-07-05', '2027-11-25', '2027-12-24', '2027-12-31', '2027-06-18'].forEach(x => assert.ok(D.holiday(x), x)); ['2026-12-24', '2027-05-24', '2027-07-04', '2027-07-06'].forEach(x => assert.ok(!D.holiday(x), x));
 assert.strictEqual(D.bizDays('2026-12-24', 1), '2026-12-28'); assert.strictEqual(D.bizDays('2026-12-28', 10), '2027-01-12'); assert.strictEqual(D.bizDays('2026-12-28', 0), '2026-12-28');

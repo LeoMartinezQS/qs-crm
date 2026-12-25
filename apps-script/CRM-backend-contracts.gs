@@ -112,6 +112,8 @@ function ctBatch_(ss, batch) {
   return sh.getRange(2, 1, n, 5).getValues().filter(function (v) { return String(v[1]) === batch; }).map(function (v) { return { doc: String(v[2]), text: String(v[3]), hash: String(v[4]) }; });
 }
 var CT_MAIN = ['purchase', 'assignment'];
+/* States where the owner is told in writing before the contract. Same list as NOTICE in contract-docs.js. */
+var CT_NOTICE = ['OH', 'AL', 'AZ', 'MD', 'ND', 'TN', 'TX', 'WI'];
 /** What kind of paper this is: {name, for}. A second extension on the same contract is called extension:2. */
 function ctKind_(ss, kind) {
   var x = String(kind || ''), id = x.split(':')[0], std = ctOwn_({ purchase: ['Purchase contract', 'purchase'], assignment: ['Assignment', 'assignment'], extension: ['Extension', 'seller'], cancel: ['Cancellation', 'seller'] }, x === id || id === 'extension' ? id : '');
@@ -136,7 +138,7 @@ function startSigning(k, id, kind, o) {
     if ((kind === 'assignment' || /^(extension|cancel)/.test(kind)) && !c.signed) throw new Error('The seller has to sign the purchase contract first');
     if (own && String(c.deal.docs || '').split(',').indexOf(kind) < 0) throw new Error('That document is not on this contract');
     if (/^extension/.test(kind) && !/^\d{4}-\d{2}-\d{2}$/.test(c.deal.newClose || '')) throw new Error('Pick the new closing date first');
-    var docs = o.docs || [], want = own || kind === 'assignment' ? [kind] : String(c.deal.state).toUpperCase() === 'OH' ? ['notice', 'purchase'] : ['purchase'];
+    var docs = o.docs || [], want = own || kind === 'assignment' ? [kind] : CT_NOTICE.indexOf(String(c.deal.state).trim().toUpperCase()) >= 0 ? ['notice', 'purchase'] : ['purchase'];
     if (docs.map(function (x) { return x.doc; }).join() !== want.join()) throw new Error('The documents do not fit this contract. Refresh the page');
     docs.forEach(function (x) { if (!String(x.text || '').trim() || /\{\{|\u27e6|_{5}/.test(x.text)) throw new Error('Something in the contract is still empty'); });
     var sig = String(o.sig || '').trim().slice(0, 100); if (!sig) throw new Error('Type your name to sign');
@@ -204,10 +206,10 @@ function signDoc(k, token, o) {
     if (sig.length < 2) throw new Error('Type your full name');
     var t = ctBatch_(ss, f.p.batch).filter(function (x) { return x.doc === o.doc; })[0];
     if (!t || t.hash !== o.hash || ctHash_(t.text) !== t.hash) throw new Error('The document changed. Open the link again');
-    /* The Ohio notice has to be signed by everyone before anybody else signs the contract. */
+    /* The owner notice has to be signed by everyone before anybody else signs the contract. */
     if (o.doc === 'purchase' && f.p.docs[0] === 'notice') f.p.who.forEach(function (w) { if (!w.signs.notice) throw new Error(w === f.s ? 'Sign the notice first' : w.name + ' has to sign the notice first. Open this link again after that'); });
     f.s.signs[o.doc] = { sig: sig, at: Date.now(), device: String(o.device || '').slice(0, 200) };
-    ctLog_(ss, c, 'Signed', (o.doc === 'notice' ? 'Ohio notice' : f.p.name || o.doc) + ', typed "' + sig + '"', f.s.name);
+    ctLog_(ss, c, 'Signed', (o.doc === 'notice' ? 'Owner notice' : f.p.name || o.doc) + ', typed "' + sig + '"', f.s.name);
     var all = ctAll_(f.p);
     if (all && f.kind === 'purchase') { c.signed = ctToday_(); c.stage = 'Signed'; }
     if (all && f.kind === 'assignment') { c.assigned = ctToday_(); c.stage = 'Assigned'; }
