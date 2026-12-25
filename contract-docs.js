@@ -328,7 +328,7 @@ PLACE, rows,
     var p = num(d.price), down = num(d.sfDown), y = parseInt(d.year, 10), w = way(d), c = carry(d), bal = num(d.bal), rl = num(d.ryLoan), fee = num(d.fee);
     return {
       sellers: [d.seller, d.seller2].filter(Boolean).join(' and '), today: day(d.madeOn || new Date().toLocaleDateString('en-CA')), state: String(d.state || '').trim().toUpperCase(), street: d.address, cityline: [d.city, [String(d.state || '').trim().toUpperCase(), d.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), countyname: String(d.county || '').replace(/ county$/i, ''),
-      buyer: d.buyer, buyerfull: [d.buyer, d.buyerType].filter(Boolean).join(', '), fulladdress: d.address && d.city && d.state ? full(d) : '',
+      buyer: d.buyer, buyerfull: d.buyer, fulladdress: d.address && d.city && d.state ? full(d) : '',
       county: d.county ? (/county|parish|borough/i.test(d.county) ? d.county : d.county + (stateOf(d) === 'LA' ? ' Parish' : ' County')) : '', parcel: d.parcel, legal: d.legal, includes: d.includes,
       price: p > 0 ? usd(p) : '', emd: num(d.emd) === null ? '' : usd(d.emd), emddays: d.emdDays, emdfrom: d.emdAfter === 'sign' ? 'the Effective Date' : 'the inspection period ends', escrow: d.escrow || 'a title company or closing attorney that ' + (d.buyer || 'Buyer') + ' names in writing', inspdays: d.inspDays, closedate: day(d.closeDate),
       sfdown: usd(down), sfcarry: c.amount > 0 ? usd(c.amount) : '', sfrate: num(d.sfRate) === null ? '' : num(d.sfRate) + '%', sfpay: usd(d.sfPay), sfyears: d.sfYears, sfballoon: c.left ? usd(c.left) : '', paidin: c.early ? span(c.months) : '', early: !!c.early,
