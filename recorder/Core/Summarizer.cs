@@ -121,6 +121,58 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
     public Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default) => Chat<Raw>(Alone(lines) ? OneSide : Rules, Schema(), lines, known, stop);
 
+    public const string Machine = "No person answered. It was a recorded message or a phone menu.";
+
+    const string WhoSpoke = """
+        You read what was heard on the other end of a phone call, marked THEM. Decide if a live person talked there.
+        "machine": everything from THEM is a phone menu, an automated listing line, a voicemail greeting or another recorded message. It says things like "press 1", "enter the house number" or "leave a message", and it does not really answer what YOU say.
+        A voicemail greeting is a "machine" too, although it is a person's own voice, with a name and "I" in it: "Hi, this is Sam, I can't come to the phone, leave me a message and I'll call you back." What YOU say after it is the message YOU leave, not a conversation.
+        "person": at any moment a live person talked, answered YOU or asked YOU something in conversation. Also when a menu or a recording came first.
+        If you are not sure, "person".
+        """;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(press|enter|dial|pound|star key|options?|menu|mailbox|voice ?mail|tone|beep|leave (?:a|me a|us a|your)\b.{0,40}\b(?:message|number)|record(?:ed|ing)|automated|extension|please hold|not available|unavailable|(?:thank you|thanks) for calling|you(?:'ve| have) reached|house number|street number|active listing)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex MachineWords();
+
+    /// <summary>Their side has words a phone menu or a voicemail uses. People use them too, so this only decides if the model is asked.</summary>
+    public static bool MaybeMachine(List<Line> lines) => lines.Any(l => l.Who == "them" && MachineWords().IsMatch(l.Text));
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:(?:after|at) the (?:tone|beep)|leave (?:me |us )?(?:a |your )(?:\w+ ){0,3}(?:message|number)|(?:can't|cannot|can not|unable to) (?:come|get) to the phone)\b(?![^.!]*\?)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Greeting();
+
+    /// <summary>A greeting such as "leave a message after the tone", and nothing from their side once you started to talk: a voicemail. The model often takes a greeting for a person, because it is a person's voice.</summary>
+    public static bool Voicemail(List<Line> lines)
+    {
+        var last = lines.FindLastIndex(l => l.Who == "them" && Greeting().IsMatch(l.Text));
+        var you = last < 0 ? -1 : lines.FindIndex(last, l => l.Who == "you");
+        /* You can say "Hello?" into a greeting. With more than that before it, it was a conversation. */
+        return last >= 0 && lines.Take(last).Where(l => l.Who == "you").Sum(l => l.Text.Split(' ').Length) < 4 && (you < 0 || !lines.Skip(you).Any(l => l.Who == "them"));
+    }
+
+    public sealed class RawSpoke { public string Them { get; set; } = ""; }
+
+    /// <summary>True when nobody was reached: a phone menu, a voicemail or another recorded message. It has no outcome and no motivation, so nothing may be written about it.</summary>
+    public async Task<bool> NoPerson(List<Line> lines, CancellationToken stop = default)
+    {
+        if (Voicemail(lines)) return true;
+        if (!MaybeMachine(lines)) return false;
+        var schema = new JsonObject
+        {
+            ["type"] = "object", ["required"] = new JsonArray("them"),
+            ["properties"] = new JsonObject { ["them"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("person", "machine") } },
+        };
+        return (await Chat<RawSpoke>(WhoSpoke, schema, lines, "", stop)).Them == "machine";
+    }
+
+    /// <summary>Takes away what an earlier version wrote about a call where nobody was reached.</summary>
+    public static void Blank(CallRecord c)
+    {
+        c.Summary = c.Main = c.Next = c.Label = "";
+        c.Facts = new(); c.Report = null; c.SureLead = false;
+        Finish(c);
+        c.Error = Machine;
+    }
+
     /// <summary>Gives the memory back right away, about 3 GB. Nothing happens when Ollama is not there or the model is not loaded.</summary>
     public async Task Unload()
     {
