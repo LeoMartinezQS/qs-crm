@@ -1,0 +1,2357 @@
+{
+ "orgs": {
+  "04HiymDgLlsbhaV4": {
+   "name": "HDR ArcGIS Online",
+   "urlKey": "HDR"
+  },
+  "04ut98nBnbmQo8Q0": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "077PZZsPIOhJKfvk": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "0H6bQdxd9223gQB5": {
+   "name": "City of Midland-GIS ",
+   "urlKey": "comgis"
+  },
+  "0I2hlin9sDQmVvTO": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "0MSEUqKaxRlEPj5g": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "0NjdXxmJp53hZWPd": {
+   "name": "Canadian County, Oklahoma",
+   "urlKey": "canadiancounty"
+  },
+  "0OPQIK59PJJqLK0A": {
+   "name": "Arizona State University",
+   "urlKey": "asu"
+  },
+  "0Q1k8njAIO5iK52h": {
+   "name": "Village of Bradley, Illinois",
+   "urlKey": "bradleyil"
+  },
+  "0eQ6yjEtstKi5cDb": {
+   "name": "Sunrise Engineering, LLC",
+   "urlKey": "sunrise-eng"
+  },
+  "0f1lEgyGhvhdHiGE": {
+   "name": "Napa Communities Firewise Foundation",
+   "urlKey": "NapaFirewise"
+  },
+  "0t2RRKj2rssxv9dm": {
+   "name": "Highland Appraisal Inc,",
+   "urlKey": "hapi98"
+  },
+  "0xnwbwUttaTjns4i": {
+   "name": "UC Agriculture and Natural Resources",
+   "urlKey": "UCANR"
+  },
+  "0zSnoqwLCR3i1Yfw": {
+   "name": "Town of Summerville, SC",
+   "urlKey": "SummervilleSCgov"
+  },
+  "16eAx5Gb99bCfEGw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "1ImxIkTGl8I2AWzX": {
+   "name": "City of Coos Bay",
+   "urlKey": "Coos-Bay-GIS"
+  },
+  "234WKrCI77bh5yOY": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "23UqnR4HgyUvYRWd": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "2AGLxyiJoNiVHKwq": {
+   "name": "York County, SC - GIS Online",
+   "urlKey": "YorkCoSC"
+  },
+  "2P9mvTRBkjNHMsaa": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "2apYAev6EzpKDen5": {
+   "name": "Georgia College & State University: Geographic Research",
+   "urlKey": "gcsu"
+  },
+  "2gKap7KMz7fy1U4a": {
+   "name": "Mead & Hunt AGOL",
+   "urlKey": "MeadHunt"
+  },
+  "2yF1BNcZtu43QAOt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "2yQutf5QqkjGa5Rs": {
+   "name": "D. Woolley & Associates, Inc.",
+   "urlKey": "dwoolley"
+  },
+  "31BCS2lamGqYG8ea": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "33TOOklri9xpic7U": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "36I6IHIdr660pAyH": {
+   "name": "Rutherford County GIS",
+   "urlKey": "RCGIS"
+  },
+  "38PTfoP8IjlBsxZN": {
+   "name": "Lake County, Colorado GIS",
+   "urlKey": "lccgis"
+  },
+  "3BMWkdyrt45RNCrq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3OOxQa3Fy6OOVdwb": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3TIUdMHOqnLBrZEH": {
+   "name": "Miami Valley Regional Planning Commission",
+   "urlKey": "MVRPC"
+  },
+  "3Uashgo1dIULEkdu": {
+   "name": "The George Washington University",
+   "urlKey": "gwu"
+  },
+  "3Ukh5HzAdI6WZ3KP": {
+   "name": "County of Summit GIS",
+   "urlKey": "summitgis"
+  },
+  "3Y7J7SmaNLGLT6ec": {
+   "name": "The Democracy Labs",
+   "urlKey": "DemLabs"
+  },
+  "3c8lLdmDNevrTlaV": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3ddLCBXe1bRt7mzj": {
+   "name": "City of Fort Worth",
+   "urlKey": "CFW"
+  },
+  "3fRFeneg1DOOA8nd": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3jrXgwTUz4wJWaVP": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3lhSvleboHW33hAj": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3nCejBQQZoqtCK49": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3vf4sgqBAWcEpmNB": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3wpOgOChiWXPeFWB": {
+   "name": "City of Manassas GIS",
+   "urlKey": "cityofmanassas"
+  },
+  "3xFUgvJtcnrSnlvc": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "3xOwF6p0r7IHIjfn": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "41WMHWW0j78RwxIv": {
+   "name": "McHenry County GIS Community",
+   "urlKey": "mchgishub"
+  },
+  "49YxBsMNEjT1wN6z": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "4AaqjZXP6VsiwqAE": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "4PNQOtAivErR7nbT": {
+   "name": "Adams County Colorado Government",
+   "urlKey": "ADCOGOV"
+  },
+  "4Q5tnfM8I4zFzMlA": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "4Y5FNypV9g2Wgf92": {
+   "name": "Larimer County",
+   "urlKey": "larimer"
+  },
+  "4YineAQdtmx0tv46": {
+   "name": "The Sidwell Company",
+   "urlKey": "Sidwell"
+  },
+  "4aeqJB5xSs86LgEv": {
+   "name": "City of Effingham",
+   "urlKey": "EffinghamIL"
+  },
+  "4ezfu5dIwH83BUNL": {
+   "name": "University of Michigan",
+   "urlKey": "umich"
+  },
+  "4fG3YBzBoefRGq66": {
+   "name": "Timmons Group",
+   "urlKey": "Timmons-Group"
+  },
+  "4usxdjWKL0Lq9x6D": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "527lum9o4TRWxIoH": {
+   "name": "City of Dubuque, IA",
+   "urlKey": "Dubuque"
+  },
+  "56X77b9BeB5HaoOn": {
+   "name": "City of Shrewsbury",
+   "urlKey": "Shrewsburymo"
+  },
+  "58WV6GqBWodG9Kll": {
+   "name": "Vanderbilt University",
+   "urlKey": "vanderbilt"
+  },
+  "59960rq18IxUcAVI": {
+   "name": "Pickens County, SC Gov - GIS Mapping Dept",
+   "urlKey": "pickenscosc"
+  },
+  "5G7jKR52EkSIM2EV": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "5Gtv38l8677OspKm": {
+   "name": "Santee Cooper GIS Laboratory - College of Charleston",
+   "urlKey": "SCGIS"
+  },
+  "5SgLK7rhBciydlkM": {
+   "name": "City of Danville, Illinois",
+   "urlKey": "DanvilleIL"
+  },
+  "5TZBxaOzD8VbV4wB": {
+   "name": "Alleghany Highlands Economic Development Corporation",
+   "urlKey": "ahedc"
+  },
+  "5aVZxf6eblRfH5Yb": {
+   "name": "City of Richardson, Texas",
+   "urlKey": "richardson"
+  },
+  "5e8P2PHwGNSRUvq3": {
+   "name": "Savills - AGOL",
+   "urlKey": "savills-na"
+  },
+  "5fdnasK4g70Ve01j": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "5olyYd7fCfTTiVp8": {
+   "name": "City of Joplin",
+   "urlKey": "Joplinmo"
+  },
+  "65jtiGuzdaRB5FxF": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "67LSIn5CxTeTDnwV": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6BLwQZQlYNgkh7e7": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6DdnNWEqLRF18ltQ": {
+   "name": "City of Greenwood, IN",
+   "urlKey": "Greenwood"
+  },
+  "6FZQl5a5SiSFMv8P": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6FnscPPlUa9DXXOk": {
+   "name": "Rock Island County GIS",
+   "urlKey": "ricogis"
+  },
+  "6Miy5NqQWjMYTGFY": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6RcoyosSEOhbwUNg": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6WBCrIMyoycGocqb": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6a1bGmrcDyZ77wYt": {
+   "name": "Ohio Wesleyan University",
+   "urlKey": "owugis"
+  },
+  "6eabNhFouHU5vuYk": {
+   "name": "Hampton County South Carolina",
+   "urlKey": "hamptoncountysc"
+  },
+  "6gDz3aQl2Pya7uIo": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "6hR3ncgZytDB2gKA": {
+   "name": "Pursuant Energy Partners",
+   "urlKey": "pursuantenergypa"
+  },
+  "6iYC5AXXYapRVNzl": {
+   "name": "McHenry County GIS",
+   "urlKey": "Mchenrycountygis"
+  },
+  "72ZZon8FQb6nYtKt": {
+   "name": "DEVNET Incorporated AGOL",
+   "urlKey": "devnetinc"
+  },
+  "74bZbbuf05Ctvbzv": {
+   "name": "Houseal Lavigne",
+   "urlKey": "hlplanning"
+  },
+  "754BERmVIq3RqSf8": {
+   "name": "Trout Unlimited",
+   "urlKey": "trout"
+  },
+  "7DDWX4pfqGZbAswl": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "7DPiBDyCvtJlGoFZ": {
+   "name": "RPS",
+   "urlKey": "RPS-ASA"
+  },
+  "7DRakJXKPEhwv0fM": {
+   "name": "University of Texas at Austin",
+   "urlKey": "ut-austin"
+  },
+  "7ELQsoO4nWXrJNri": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "7ScJ8q0HhcQyXcHe": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "7ZWi1K9jN4pVNWq3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "7gW4JD8nsTXXXxZE": {
+   "name": "County of Augusta, VA",
+   "urlKey": "AugustaCountyVA"
+  },
+  "7h4RfkpNzKg2iVL3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "7sIUwVhkyg6dt7xT": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "82iS1Pc7dgs3LFZv": {
+   "name": "Intellisite",
+   "urlKey": "CCIM"
+  },
+  "8CXRnvSfSpwdf0R6": {
+   "name": "Lake County Indiana GIS",
+   "urlKey": "lakeingispro"
+  },
+  "8CpMUd3fdw6aXef7": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "8O9UlSTnqjKptoda": {
+   "name": "City of Lawrence, Kansas",
+   "urlKey": "lawrenceks"
+  },
+  "8df8p0NlLFEShl0r": {
+   "name": "University of Minnesota",
+   "urlKey": "UMN"
+  },
+  "8elMsMdCNxrVsIsD": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "8r0lsT7QHelkANsD": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "8vL8ZFWfQxhb4uIP": {
+   "name": "Austin Community College GIS",
+   "urlKey": "austincc"
+  },
+  "8xb9EjXemnmbZ7XM": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "8xg0ntvPHd0DEjki": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "92QfOMBKWMM8i1Q5": {
+   "name": "City of Andrews",
+   "urlKey": "cityofandrews"
+  },
+  "955aPCtCNgGL6h93": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "95PFahBF8eyGEfuc": {
+   "name": "Morgan County, Illinois Maps & Applications Portal",
+   "urlKey": "Morganmaps"
+  },
+  "96Dq0JXOtjNW10pz": {
+   "name": "City of Williamsburg, Virginia",
+   "urlKey": "Williamsburg"
+  },
+  "9ALftzD3ElQ7KAgT": {
+   "name": "COUNTY OF MIDLAND, MI",
+   "urlKey": "midlandcounty"
+  },
+  "9Qz94N8Zml9hnG84": {
+   "name": "Yakima County GIS",
+   "urlKey": "YakimaCounty"
+  },
+  "9RL0UDVaNxg1PvwI": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "9Z9r3rLUCq0SjsRb": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "9lDFdeC4JIBgML6L": {
+   "name": "VHB Maps Online",
+   "urlKey": "VHB"
+  },
+  "9p3aBE3k2FlEaI4c": {
+   "name": "Town of Nolensville",
+   "urlKey": "TON"
+  },
+  "9pNClJ36UGcgthXy": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "9tC74aDHuml0x5Yz": {
+   "name": "City of Oakland GIS",
+   "urlKey": "oakgis"
+  },
+  "9zdKz4c9IFXMrlCe": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "A5C0MR9xfkxVRwat": {
+   "name": "City of Murfreesboro",
+   "urlKey": "murfreesborotn"
+  },
+  "AEmQjtoRrdw8PP1H": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "AQDHTHDrZzfsFsB5": {
+   "name": "Fulton County, Georgia - GIS",
+   "urlKey": "fulcogis"
+  },
+  "AZVIEb4WFZST2UYx": {
+   "name": "Monroe County, IL",
+   "urlKey": "MonroeCountyIL"
+  },
+  "AcMIen1qI0AgetXf": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Ae2apjWUMm5bph7e": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "AkJuRTalqccxOHLu": {
+   "name": "City of Acworth GIS",
+   "urlKey": "Acworth"
+  },
+  "AledtxqV5ouP1iUf": {
+   "name": "Story County, Iowa GIS",
+   "urlKey": "StoryCoGIS"
+  },
+  "Am8FoweJdZRKFF1L": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "AtoBX9sHdZu4i3gx": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "AzdpqVmJ5GjGWCoI": {
+   "name": "County of Franklin, VA",
+   "urlKey": "FranklinCoVA"
+  },
+  "BLe9lNhgJ5d7eHXy": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "BN5dINZZvv0oeIev": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "BS7xAap9C8CqR5BC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "BXTAaNPMn1VANOeH": {
+   "name": "Adams County, Illinois",
+   "urlKey": "AdamsCountyILGIS"
+  },
+  "BdxVWim3RqQp6zGH": {
+   "name": "GIS Man Development",
+   "urlKey": "gis-man"
+  },
+  "BhTdzxiJkq4oXsPh": {
+   "name": "City of Santa Rosa",
+   "urlKey": "SantaRosa"
+  },
+  "Brg1qbmzmFn7JtpX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "BsoDXITBbyVjvV7L": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "BxhhNw1m7gGPYn2v": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "C34zQ7veRS0V1t04": {
+   "name": "Arizona Department of Water Resources",
+   "urlKey": "azwater"
+  },
+  "C97Ug2An2cCjc1ox": {
+   "name": "Queen Anne's County",
+   "urlKey": "QAC"
+  },
+  "CHfDbhB8W4B6faA4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "CNPdEkvnGl65jCX8": {
+   "name": "State of Idaho",
+   "urlKey": "idaho"
+  },
+  "COL6rRPkF9w28VGX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Cb0IBWD8pc1U8LHX": {
+   "name": "RDG Planning & Design",
+   "urlKey": "RDG"
+  },
+  "ChYV69FhfjwkvRmy": {
+   "name": "City of Alexandria GIS",
+   "urlKey": "AlexGIS"
+  },
+  "CkhxOCyQmitz4nLa": {
+   "name": "Sandoval County Assessor's Office",
+   "urlKey": "SC-Assessor"
+  },
+  "Csff1W9rNs7Zx9MT": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "CxYgmwdx507LY5lO": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Cyzfhi2HCw4wjLTS": {
+   "name": "One Shared Story",
+   "urlKey": "OSS"
+  },
+  "D4saGHECICkCeoJm": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "DAi79NctcAvQq1Gd": {
+   "name": "McKenna Associates",
+   "urlKey": "McKenna"
+  },
+  "DLryYCwhA8W7Jq7Q": {
+   "name": "City of SeaTac",
+   "urlKey": "cityofseatac"
+  },
+  "DN2fPfpggEPlLhP6": {
+   "name": "Stantec",
+   "urlKey": "stantec"
+  },
+  "DTccFR0HgNCXG62z": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Dc6hhMQCpvLlOmSY": {
+   "name": "Isle of Wight County, Virginia GIS Department",
+   "urlKey": "IOWGIS"
+  },
+  "DjfAyvUwdiY6gnFC": {
+   "name": "FLO Analytics",
+   "urlKey": "maulfoster"
+  },
+  "Dosymvda4OueTcnj": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Du5HbCSCJ3Dxz51s": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "DwYBkWQPdaJNWrPG": {
+   "name": "Jackson County GIS",
+   "urlKey": "JCGIS"
+  },
+  "EA1EEGoVxfa0dZ0y": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EAoy39bcmpweKJ4f": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EMZFDxQzNQloLbAf": {
+   "name": "Upper Cumberland Development District",
+   "urlKey": "UCDD"
+  },
+  "EPmd9E80DVjVOYp6": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EVxyUkKpll765a5X": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EihKxLqnR5WAQzqW": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EjsUJgMlkj0y13HQ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EkoWS5fMyN7E9uAW": {
+   "name": "City of DeKalb, IL",
+   "urlKey": "cityofdekalb"
+  },
+  "EmwrhKkmuQhTATzU": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "EryudxPhATqan49t": {
+   "name": "City of Battle Ground",
+   "urlKey": "COBG"
+  },
+  "Ev0M319ggvf3XvKr": {
+   "name": "Bradley County GIS",
+   "urlKey": "bradleygis"
+  },
+  "F73Ro8RvAKtwKSO4": {
+   "name": "Henrico Division of Fire",
+   "urlKey": "HenricoFire"
+  },
+  "F7SeTaZ2Nijdg6lG": {
+   "name": "Leelanau County, Michigan",
+   "urlKey": "Leelanau"
+  },
+  "F8Xig6Pjld0x0gpn": {
+   "name": "Elmore County GIS",
+   "urlKey": "elmorecounty"
+  },
+  "FDx86LYP2CDhYi9e": {
+   "name": "Summit Water Distribution Company",
+   "urlKey": "SummitWater"
+  },
+  "FJmWHEgB0dLklIoh": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "FNSBkbt9MsC1V9Cx": {
+   "name": "Lane County GIS",
+   "urlKey": "lcgisorg"
+  },
+  "FRsBDrFjzZkBiqMW": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "FV7KF2rCsQjt0P3e": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "FVmz1L0MP7r0hO4r": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Ff4u1o0TAdiPJay7": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "FhJ42byMw3LmPYCN": {
+   "name": "Pickaway County GIS",
+   "urlKey": "Pickaway-GIS"
+  },
+  "FmKMwUEmDSC75SQm": {
+   "name": "Osceola County",
+   "urlKey": "OsceolaCounty"
+  },
+  "FyuuHO4sqcgu4Cm1": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "FyvlHTnrGrMFAbTq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "G0z1RCvykC1mcsVI": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "G4S1dGvn7PIgYd6Y": {
+   "name": "ChescoMaps - Chester County, PA",
+   "urlKey": "Chesco"
+  },
+  "GHhNHT1xiCkCAXvo": {
+   "name": "City of Columbia, Missouri",
+   "urlKey": "gocolumbiamo"
+  },
+  "Ga5PFntoooL0Dlwu": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "GmW8M2Xtf4GOJzjA": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "GtNPpPrhcOMhYgh4": {
+   "name": "Harris County CSD",
+   "urlKey": "HCCSD"
+  },
+  "GuzKGtwBFbX83DiX": {
+   "name": "National Land Realty",
+   "urlKey": "NLRGIS"
+  },
+  "H1fomogcAqX4720J": {
+   "name": "City of Grand Island",
+   "urlKey": "CityofGI"
+  },
+  "H6Mh1bySxR4oHx6x": {
+   "name": "Klamath County GIS Department",
+   "urlKey": "KCGIS"
+  },
+  "H9ihyy27OU16MQR3": {
+   "name": "City of Clarksville",
+   "urlKey": "Clarksville-CSD"
+  },
+  "HClvrLZ0A9RUvy20": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "HESxeTbDliKKvec2": {
+   "name": "Lake County Illinois GIS",
+   "urlKey": "lakecountyil"
+  },
+  "HGQgPu4V7Rwvw86U": {
+   "name": "Goshen County, Wyoming",
+   "urlKey": "GoshenGIS"
+  },
+  "HM4C7tGF5KT34U6h": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "HND1NcQt6vgOGn1z": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "HRPe58bUyBqyyiCt": {
+   "name": "University of Wisconsin-Madison",
+   "urlKey": "UW-Mad"
+  },
+  "HXjsHxkFFcZquC8P": {
+   "name": "Douglas County, IL - GIS",
+   "urlKey": "DCIL"
+  },
+  "HbzrdBZjOwNHp70P": {
+   "name": "Montgomery Maps",
+   "urlKey": "MCPlanning"
+  },
+  "HdTo6HJqh92wn4D8": {
+   "name": "Nashville GIS",
+   "urlKey": "Nashville"
+  },
+  "Hg5aLg4LtSINzVWa": {
+   "name": "Fayette County, GA",
+   "urlKey": "fayettecounty"
+  },
+  "HoRra3ATPLGmyjn6": {
+   "name": "City of Spartanburg",
+   "urlKey": "CitySpartanburg"
+  },
+  "I6c0KK3K6U5XeoUz": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "I8pSJOemL3kCZnh8": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "IRwObajcV9nxQIrC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "IYiCpZoSIq9lAxi8": {
+   "name": "CoBMAP City of Berkeley",
+   "urlKey": "berkeley"
+  },
+  "IZ8QFYP84iubFqmi": {
+   "name": "AGOL Montgomery Co, VA GIS Services",
+   "urlKey": "MontVA-GIS"
+  },
+  "IraXXoIZz6j0jWVn": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "JCI9RmcEKdXcjJKx": {
+   "name": "Town of Buena Vista",
+   "urlKey": "TOBV"
+  },
+  "JL4BwWcjcPuWhBm9": {
+   "name": "UW",
+   "urlKey": "UW"
+  },
+  "JMIoqakAkedEx0oU": {
+   "name": "Dona Ana County",
+   "urlKey": "donaana"
+  },
+  "JWj1A2PtNVQG9vfS": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "JaquN3mTc4z0zOHu": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "JbKmzpUJDB0d0o8l": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "JuJ3otBHQoYlrmJI": {
+   "name": "Holmes County GIS",
+   "urlKey": "HolmesGIS"
+  },
+  "JvLU4FaQtqrjGWfU": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "K0qS4r8AEJxrE8em": {
+   "name": "Macomb County, Michigan   ",
+   "urlKey": "MCMAP"
+  },
+  "K2lG4DOeDaa3nZkf": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "KII0S5XRkpE66Ngk": {
+   "name": "City of Roanoke, VA",
+   "urlKey": "roanokeva"
+  },
+  "KIkCVymr8yFnmN2v": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "KK9EVAUoqJyQSD0q": {
+   "name": "Morton County",
+   "urlKey": "mortongisonline"
+  },
+  "KYBJaItvh9UgViWU": {
+   "name": "City of Ukiah",
+   "urlKey": "cou"
+  },
+  "KYvXadMcgf0K1EzK": {
+   "name": "East Baton Rouge GIS Map Portal",
+   "urlKey": "ebrgis"
+  },
+  "KbxwQRRfWyEYLgp4": {
+   "name": "Bureau of Land Management",
+   "urlKey": "BLM-EGIS"
+  },
+  "KkgpUIloCxkczPwY": {
+   "name": "Woolpert",
+   "urlKey": "woolpertinc"
+  },
+  "Kky1VmxJleu73HxO": {
+   "name": "Columbus State Community College",
+   "urlKey": "ColumbusState"
+  },
+  "KpMczgynHDNPRX7w": {
+   "name": "Region I Planning & Development Council",
+   "urlKey": "Region1"
+  },
+  "KuLOZPy3lKDA07LB": {
+   "name": "City of Green River, Wyoming",
+   "urlKey": "CGRGIS"
+  },
+  "KvhR4yxUNNPvtbwc": {
+   "name": "City of Washington, Illinois",
+   "urlKey": "WashingtonIL"
+  },
+  "KyZIQDOsXnGaTxj2": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "L7YSCDUQyC7Biss6": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "LBbVDC0hKPAnLRpO": {
+   "name": "University of Florida",
+   "urlKey": "ufl"
+  },
+  "LHv9vJs7EplGwleT": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "LK3Npbr2SGIhQvrH": {
+   "name": "gISU_CampusManagement",
+   "urlKey": "gISU-CampusMgmt"
+  },
+  "LORmbCB5yqZHgkD7": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "LRqASGpv7gPaTEUL": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "LWmmjE7U1dK9o0xX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "La9GNQ00FZxH6OOw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Leo27bLmBYQ9pcCt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "LjOIwJPFdUCsqx6B": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "LqsEzmrNtHlDCwkT": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Ls5quuABi3I5K4Lg": {
+   "name": "City of Robinson",
+   "urlKey": "RobinsonTexas"
+  },
+  "M0RcaZONLNmkvwdY": {
+   "name": "Little Traverse Conservancy",
+   "urlKey": "landtrust"
+  },
+  "M2dyOQipFC1IggF3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "M68M8H7oABBFs1Pf": {
+   "name": "Texas State University",
+   "urlKey": "TxSt"
+  },
+  "M8SoBoN6mM1nr9jz": {
+   "name": "Day Energy Land Management, LLC",
+   "urlKey": "dayenergyland"
+  },
+  "MES2ORwJqb7OUkpO": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "MHgWXRUAvYXYNlLz": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Mg5lKoVeyQMwwiX3": {
+   "name": "City of Coquille, Oregon",
+   "urlKey": "CityofCoquille"
+  },
+  "MgTN1xrZnaahv1AF": {
+   "name": "Coles County",
+   "urlKey": "coles"
+  },
+  "MhhE5pgCPypps4To": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "MnKqAnOKsQTKesd4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "MqzStQjDmKoNl0E6": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "NURlY7V8UHl6XumF": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "NYBb8GS1tDodacOa": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "NYSVwQ7Ci1T1U8La": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "NaE1rjvJf3JdTAkI": {
+   "name": "South Central Planning & Development Commission",
+   "urlKey": "SCPDC"
+  },
+  "NhRCDiozXxukD769": {
+   "name": "Brierley Associates  Corporation",
+   "urlKey": "gisunderground"
+  },
+  "NiLPE6S5bwjCDk9X": {
+   "name": "Bernalillo County AGOL",
+   "urlKey": "IPGR"
+  },
+  "NpTdr5u1ft9aY31O": {
+   "name": "City of Beaufort",
+   "urlKey": "cityofbeaufort"
+  },
+  "NqY8dnPSEdMJhuRw": {
+   "name": "City of Dublin, Ohio",
+   "urlKey": "DublinOhio"
+  },
+  "NtAn3q92p40X6z9O": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "NuWFvHYDMVmmxMeM": {
+   "name": "North Carolina Department of Transportation",
+   "urlKey": "NCDOT"
+  },
+  "NxZdAmj8rBzdRpTr": {
+   "name": "Town of Prescott Valley Online Maps",
+   "urlKey": "topvgis"
+  },
+  "NzmjpTC7TAwoloDt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "O9Z7JkIFFJ6nOIIq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "OAphVRUvJVpBRovs": {
+   "name": "City of Chesapeake, VA",
+   "urlKey": "chesva"
+  },
+  "OCHBpyHMBFOeBqny": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "OCY4MgI6bGqUzBPm": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "OHynDFZ1SVDsGFwm": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "OIAIimblRxPs0xxc": {
+   "name": "City of Chattanooga",
+   "urlKey": "CHATTGIS"
+  },
+  "OjHfU34Et3kVRT5y": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "P2ycm114aIMZgq9f": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "PEZ16KoOWXoETFQ5": {
+   "name": "Gila County, Arizona",
+   "urlKey": "GilaCountyAz"
+  },
+  "PRyeAMTgQS8gkd0F": {
+   "name": "City of Maize",
+   "urlKey": "MaizeKs"
+  },
+  "PaWckjuEwz6CBkgU": {
+   "name": "Auburn / DeKalb / Garrett / Butler",
+   "urlKey": "CoCiGIS"
+  },
+  "PhF2yf0tAxxqu16T": {
+   "name": "Iowa Environmental Council",
+   "urlKey": "iaenvironment"
+  },
+  "PhrOBa64VhLxWQwF": {
+   "name": "City of Wentzville",
+   "urlKey": "Wentzville"
+  },
+  "PkSd5H4bF0wttE05": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "PpbvckyUgaYqseNQ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Q2crTJYujvn27IJC": {
+   "name": "Island County GIS",
+   "urlKey": "IslandCountyGIS"
+  },
+  "Q6FQ3A85WKxefClk": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Q6vsXnxTnYcWB7qg": {
+   "name": "Guadalupe-Blanco River Authority",
+   "urlKey": "gbra"
+  },
+  "QClEuaPkoZwU6r3B": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "QECOH4AqBRtmcvcJ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "QHK2l9cSYhemgg5s": {
+   "name": "Virginia Institute of Marine Science",
+   "urlKey": "VIMS-WM"
+  },
+  "QHqdbIhWBJLlMbGN": {
+   "name": "City of DeSoto",
+   "urlKey": "CityofDesoto"
+  },
+  "QSBMiYcWqQVP5NZq": {
+   "name": "City of Bluffton",
+   "urlKey": "Bluffton"
+  },
+  "QdlehUncXjEmQYtI": {
+   "name": "Jones & Associates Consulting Engineers",
+   "urlKey": "j-a"
+  },
+  "QfD34vvHtHcH5kGh": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Qmnh5K1IrqlBQ9WP": {
+   "name": "Saint Mary's University of Minnesota",
+   "urlKey": "SMUMN"
+  },
+  "QmuNrTCnY2EFlCq9": {
+   "name": "AirWorks Solutions Ops",
+   "urlKey": "airworks-ops"
+  },
+  "Qqv4dYPC8Vv8e3c3": {
+   "name": "Idaho Transportation Department",
+   "urlKey": "IPLAN"
+  },
+  "Qzsv71UymdXsOPnR": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "RIfeUk3WiZQO2Wv1": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "RL8aZgZHmJOdyNXk": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ROSiDsWkQXhsUAs0": {
+   "name": "Ball State University ArcGIS Online ",
+   "urlKey": "BSUMaps"
+  },
+  "RS42cddEKpypuvEN": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "RWHujKM5TItecIqp": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "RfpmnkSAQleRbndX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "S0bgWxbY97XvuH2I": {
+   "name": "Design Workshop",
+   "urlKey": "designworkshop"
+  },
+  "S14quRRuDSaYoUKA": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "S3dLnd050JR6e9ve": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "SBVelvjTzPGISLro": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "SFuZL5t619NQWAos": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "SIYkiqjmENweC50g": {
+   "name": "San Diego State University",
+   "urlKey": "SDSUGeo"
+  },
+  "SXXjryU22GsO8OEC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "StAi8b3nr9wKIEGz": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "SzVJ1uMIzN11sEGj": {
+   "name": "GIS Gateway",
+   "urlKey": "wallertexas"
+  },
+  "T41lnV0E9RkwTsX0": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "T8dczfwPixv79EgZ": {
+   "name": "Lucas County Auditor",
+   "urlKey": "LucasCountyOhio"
+  },
+  "TL4SApMiX57zN87P": {
+   "name": "Area Development Partnership",
+   "urlKey": "TheADP"
+  },
+  "TL5Ii4EYksDBPH1o": {
+   "name": "    City of Lancaster",
+   "urlKey": "lancsc"
+  },
+  "TOaS7q0JIQzVlW4D": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TQ2Al5QIvv4tMBL7": {
+   "name": "Porter County GIS",
+   "urlKey": "PorterCoGov"
+  },
+  "TQnmvJ4NICOaocHd": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TcMG8mOoRrocfQUk": {
+   "name": "Clark Conservation District",
+   "urlKey": "ClarkCD"
+  },
+  "Tg1NKl9jSAarBGJc": {
+   "name": "City of Pullman",
+   "urlKey": "Pullman"
+  },
+  "Tkj64juGWKKHPp01": {
+   "name": "City of Newcastle",
+   "urlKey": "newcastleplan"
+  },
+  "TrAcCTE1L9gz9iDi": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TsynfzBSE6sXfoLq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TuMyQVg8YRPEnbjv": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TuQ8KXxdnKZCJwrs": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Tvwd4S8C7Vjm2T2j": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "TwBMgIvGpeiBjKXc": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "UBmWJoPi1Hv4I6Qk": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "UGpGSV1ugL0pHSgX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "USW2WbaCRNw6pgFD": {
+   "name": "City of Oak Grove, MO",
+   "urlKey": "Oakgrove"
+  },
+  "Ug5xGQbHsD8zuZzM": {
+   "name": "Georgia Association of Regional Commissions",
+   "urlKey": "GARC"
+  },
+  "UmBPy9qz6oUahNDU": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "UnTXoPXBYERF0OH6": {
+   "name": "University of Tennessee at Chattanooga",
+   "urlKey": "mymocs"
+  },
+  "Ur3TPhgM56qvxaar": {
+   "name": "Jefferson County, Missouri",
+   "urlKey": "jeffersoncomo"
+  },
+  "UrElc2PRESEUr5jw": {
+   "name": "Middlesex County, Virginia",
+   "urlKey": "Middlesex-County"
+  },
+  "V2PQwgZMTFfgM0Xu": {
+   "name": "Virginia Tech",
+   "urlKey": "virginiatech"
+  },
+  "V34P0GFhKji2Th5l": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "V4KtRsQj3LmLxN4o": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "VJvqwZ3JnU52C9ua": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "VPrBcXpTAXqMTZ3Y": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "VYrEjSsDHxMxl6fT": {
+   "name": "MG2A",
+   "urlKey": "MG2Agis"
+  },
+  "VZNJWadWsQAoxXba": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "VaGF8YQeOaymNNZ2": {
+   "name": "City of Borger, Texas",
+   "urlKey": "borger"
+  },
+  "VbP0KHITyLTMBTy3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "VfOwt1fngp5cVBlk": {
+   "name": "City of Eloy, Arizona",
+   "urlKey": "EloyAZ"
+  },
+  "VlZ73DcE2ya6FnSK": {
+   "name": "County of Roanoke",
+   "urlKey": "Roanoke-Virginia"
+  },
+  "Vm4J3EDyqMzmDYgP": {
+   "name": "City of Peoria Illinois",
+   "urlKey": "peoria-il"
+  },
+  "VyRjdyMziYNF5Bwe": {
+   "name": "Delaware County, Indiana",
+   "urlKey": "DelCoGIS"
+  },
+  "W8nsWsU3ZKxVPuk7": {
+   "name": "Henry County Water Authority",
+   "urlKey": "hcwa"
+  },
+  "WTeo28TIuKuIFAJu": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "WjqAE1SlQxuk7dsk": {
+   "name": "Individual",
+   "urlKey": "sagesgov"
+  },
+  "Wl3c8iIqFcIDE29g": {
+   "name": "EPR PC",
+   "urlKey": "EPRPC"
+  },
+  "Wwv1InPxRQv6NCzu": {
+   "name": "American Institutes for Research",
+   "urlKey": "AIR-ESRI"
+  },
+  "X3lKekbdaBmNjCHu": {
+   "name": "   Salisbury University",
+   "urlKey": "salisburyu"
+  },
+  "X42k956XlfnIoN3d": {
+   "name": "REGIS an Agency of the Grand Valley Metro Council",
+   "urlKey": "REGIS-GVMC"
+  },
+  "X6IADK3MAoq4CuNd": {
+   "name": "City of Hailey",
+   "urlKey": "cityofhailey"
+  },
+  "XMQKAgZWwkgJkYhx": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "XRrSFvEwSsReIxuA": {
+   "name": "Millcreek ",
+   "urlKey": "Millcrk"
+  },
+  "XUHAS9qNvO1kgyag": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "XUgqsPOnCjCOo7GW": {
+   "name": "TC Business LLC",
+   "urlKey": "TCBusiness"
+  },
+  "XdwPqILKwMlOaw4F": {
+   "name": "Homer Electric Association",
+   "urlKey": "HEA"
+  },
+  "XxHmL09eFqJWI0gE": {
+   "name": "City of Bismarck, ND",
+   "urlKey": "Bismarck"
+  },
+  "YHsqEaxGSqCBZLEH": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "YQLyddqtM8cTAr6Y": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Yxem0VOcqSy8T6TE": {
+   "name": "Cochise County GIS",
+   "urlKey": "cochise"
+  },
+  "Z09ape5S1CSNUwRl": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Z0kKj2K728ngqqrp": {
+   "name": "Madison County Government",
+   "urlKey": "MadCoIL"
+  },
+  "Z3MHTaTojSxUKayj": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Z4Q9ZsVmYEJy5ct5": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Z4v2bMJenWjCbO4R": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "Z8bz0UY32UcDoe6G": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ZEuF9401wMEdHLM6": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ZXAF35aJr7XcgDMv": {
+   "name": "Jefferson County Appraisal District",
+   "urlKey": "JCAD"
+  },
+  "ZY6RPCPg3T324XgF": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ZaepYkZEwJCIdB2c": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ZpzXpUOckwsAhLFh": {
+   "name": "City of Monroe, Ohio",
+   "urlKey": "comohio"
+  },
+  "ZrefO5k0ipEAOFhn": {
+   "name": "Santa Cruz County GIS",
+   "urlKey": "sccaz-GIS"
+  },
+  "ZvcJEU5PM6qt0B8f": {
+   "name": "SLR International Corporation",
+   "urlKey": "slrusa"
+  },
+  "aHxsJXn8GAlRIIIg": {
+   "name": "Brown County Illinois",
+   "urlKey": "browncountyil"
+  },
+  "aL7oFTnnlZAfBpP1": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "afGgcgqM3caiSYv7": {
+   "name": "GeoChico Online",
+   "urlKey": "geochicoOnline"
+  },
+  "afI6w4ZBSVtA8tmF": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "anr3PwUmzQdlCbyr": {
+   "name": "EDWARDS COUNTY ILLINOIS",
+   "urlKey": "edwardscounty"
+  },
+  "as6biEYkl7PaUM4Y": {
+   "name": "Teton County, Idaho GIS",
+   "urlKey": "tetonidaho"
+  },
+  "b1fZk1fY2MHCTEXz": {
+   "name": "Archuleta County",
+   "urlKey": "ArchuletaCo"
+  },
+  "b7ay1OgWNo9QMMMz": {
+   "name": "Danville GIS",
+   "urlKey": "DanvilleGIS"
+  },
+  "bRVJbF13Nwgn5oKx": {
+   "name": "City of Middletown - GIS Homepage",
+   "urlKey": "cityofmiddletown"
+  },
+  "bUKn95BqgpYYTnx3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ba4DH9pIcqkXJVfl": {
+   "name": "Kenai Peninsula Borough",
+   "urlKey": "KPB"
+  },
+  "bdDcylLoLBXonjZa": {
+   "name": "R2T, Inc.",
+   "urlKey": "R2TInc"
+  },
+  "beYj0ONLvCt8qxHA": {
+   "name": "Hamilton County, Indiana",
+   "urlKey": "Hamco"
+  },
+  "bgz8gagoCo8zWA4H": {
+   "name": "LTK GIS Consulting, LLC",
+   "urlKey": "LTKGIS"
+  },
+  "bkAz0G7Qq4dmkYCg": {
+   "name": "Clearwater County",
+   "urlKey": "ClearwaterCounty"
+  },
+  "bodWNkckm0c87R8U": {
+   "name": "Florence County ",
+   "urlKey": "FlorenceCounty"
+  },
+  "bqfNVPUK3HOnCFmA": {
+   "name": "City of Johns Creek, GA",
+   "urlKey": "JohnsCreekGA"
+  },
+  "buITjRsK0rZsAXbQ": {
+   "name": "City of Sandy Springs",
+   "urlKey": "COSS"
+  },
+  "bxGiocAXHsIv3mRb": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "c3cIZYSjaB1F0qF7": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "c9l1e4fKpsCnqD7H": {
+   "name": "Eaton County Michigan",
+   "urlKey": "ecGIS"
+  },
+  "cBq8sJQnlaTIjTBI": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "cEsSI6IR59h5UGE4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "cGI8zn9Oo7U9dF6z": {
+   "name": "Allegheny-Blue Ridge Alliance",
+   "urlKey": "abra"
+  },
+  "cJ9YHowT8TU7DUyn": {
+   "name": "U.S. EPA",
+   "urlKey": "EPA"
+  },
+  "cWVjJ3EL88oVeYPk": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "cYEfxjk21j8UlsTQ": {
+   "name": "Mississippi State University",
+   "urlKey": "msstate"
+  },
+  "caAn57sZq4ktyly4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "cfmdyB05xBau1dNQ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "cgb6W3Qqyxf54QST": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "cghC2lEIpJ2TRrs5": {
+   "name": "Navajo County",
+   "urlKey": "ncaz"
+  },
+  "cuQhNeNcUrgLmYGD": {
+   "name": "ArcGIS Instant Apps",
+   "urlKey": "webapps"
+  },
+  "dCoOyvPDl4j6iT0i": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "dIA9AjOhvJOMDUJZ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "dXKNoCSoFLBzx24o": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "dZSJY7MSQPhysZUz": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "dcmid0r7lFL6vKDX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "deoj2Y8l1tBr7P5X": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "dmNYNuTJZDtkcRJq": {
+   "name": "County of Summit",
+   "urlKey": "SummitCountyCO"
+  },
+  "dqsuVCxPy9LTxdOJ": {
+   "name": "Ruekert & Mielke, Inc.",
+   "urlKey": "R-M"
+  },
+  "e3KSI9Py4B7m3xu6": {
+   "name": "Harney County",
+   "urlKey": "HarneyCounty"
+  },
+  "e5t4ywWgRBNUuDeU": {
+   "name": "Cheyenne and Laramie County GIS Cooperative",
+   "urlKey": "CLCGISC"
+  },
+  "eIiwebkNsfh7iMGF": {
+   "name": "City of Meadows Place, Texas",
+   "urlKey": "meadowsplace"
+  },
+  "eNPJk90aMrXNOKF8": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "eNX73FDxjlKFtCtH": {
+   "name": "Jacobs ArcGIS Online",
+   "urlKey": "Jacobs"
+  },
+  "ePKBjXrBZ2vEEgWd": {
+   "name": "City of Boulder, Colorado",
+   "urlKey": "Boulder"
+  },
+  "eR5n9maFLflJFdXU": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "edGXqVKidagzAIPB": {
+   "name": "Spicer Group",
+   "urlKey": "sgi"
+  },
+  "ep2pgCIk48QobVh6": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "euhkr1dAJeQBIjV0": {
+   "name": "Oklahoma County",
+   "urlKey": "Ok-Co"
+  },
+  "f2ReLwn4VS4kHkuW": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "fRzYA77NIM7odeAM": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "fWUhmUATXl9W5CJW": {
+   "name": "City of Prattville",
+   "urlKey": "prattvilleal"
+  },
+  "faTiISwEuJk1lvB1": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "feRIyUBBx2zmJuIw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "fhBemP00ea7p7i0U": {
+   "name": "Wayne County-Richmond, Indiana GIS",
+   "urlKey": "WCRGIS"
+  },
+  "flyUGX8Cc15pog1V": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "fxYnXhgYKUlZqDAy": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "fzPZZJiNVtryYcsC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "g8SXAozbYSngoxcz": {
+   "name": "Lower Columbia Estuary Partnership",
+   "urlKey": "LCEP"
+  },
+  "gGn2SSF9F5roaYd2": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "gb3yKpyyBmugDAn1": {
+   "name": "Franklin County GIS ",
+   "urlKey": "franklincountyil"
+  },
+  "gbzZfTaSTnfRdQPt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "gnvxvf9aoRBjW15Q": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "gyfj2L6R5jrBGa0s": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "gyfpgFh2Wj2gglYD": {
+   "name": "Summit County, Utah",
+   "urlKey": "summitcounty"
+  },
+  "hEXJrPwm89CLXBYe": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hMpg7vsYb74pEKjX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hPGyuBCaFm583AVs": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hQMOi5waIF4eaK5p": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hQZvdtFxRzJpMtdS": {
+   "name": "Grant County, Washington",
+   "urlKey": "GrantCountyWA"
+  },
+  "hV86T7YzQOwBJqd5": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hXpEabPCti3ndOBX": {
+   "name": "Uintah County",
+   "urlKey": "Uintah"
+  },
+  "hYnqO6a7TkujNqEg": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hnXJHZmZ99edSw14": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "hwQMmmEzVzbTfv5U": {
+   "name": "Tyler",
+   "urlKey": "Tylertech"
+  },
+  "i0SsdDzLI3mLGmPR": {
+   "name": "Barry County Land Information Services",
+   "urlKey": "countyofbarry"
+  },
+  "i14SLLmXo7Hn9vNc": {
+   "name": "Linn County Iowa GIS",
+   "urlKey": "linncounty-gis"
+  },
+  "i2awudUyJK8gxxEe": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "i5xRZLABP6oUOcld": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "iBFmWI3dYPQqS1KF": {
+   "name": "City of Abilene, TX",
+   "urlKey": "abilene"
+  },
+  "iG8fhK5OCgXOEoXg": {
+   "name": "Candler County",
+   "urlKey": "CandlerCountyGA"
+  },
+  "iNiWkPUXraukkoTf": {
+   "name": "Castle Breckenridge",
+   "urlKey": "CBMMaint"
+  },
+  "iOG1OLysrxLAswZi": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "iUtb2L01aPkOaIXu": {
+   "name": "Licking County, Ohio",
+   "urlKey": "lickingcounty"
+  },
+  "igNkUJZ7SGoMjDNi": {
+   "name": "Eastern Washington University",
+   "urlKey": "ewu-eagles"
+  },
+  "ikurHvtarxfN6u3u": {
+   "name": "Valley County, Idaho GIS",
+   "urlKey": "valleycounty"
+  },
+  "iq8zYa0SRsvIFFKz": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "iqAQqfs1eYVq1Ugs": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ivsyBnYvCqD5QZwO": {
+   "name": "Bruce Harris & Associates, Inc.",
+   "urlKey": "bruceharris"
+  },
+  "j17GeHltWTMGRCBN": {
+   "name": "Union County, Ohio",
+   "urlKey": "UnionOH"
+  },
+  "j2GTvlDqmJmX3REZ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "jBeGgtzv02uT84fC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "jDGuO8tYggdCCnUJ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "jEWFLsriO24ArCMH": {
+   "name": "Bannock County GIS",
+   "urlKey": "bannock"
+  },
+  "jEYjQXUX2JTVoctH": {
+   "name": "City of Peachtree Corners",
+   "urlKey": "PeachtreeCorners"
+  },
+  "jUQNQLRsFay8U0v4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "jcAMaQSrhOYmQZ89": {
+   "name": "Thurston GeoData Center, WA, USA",
+   "urlKey": "thurston"
+  },
+  "jcrrmnzMsBOEAFJp": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "jjSk6t82vIntwDbs": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "jwbgoAzqzCbiJmg4": {
+   "name": "City of Novi, Michigan",
+   "urlKey": "novi"
+  },
+  "kDpbmuH4CGPPO6ob": {
+   "name": "New River Valley Regional GIS Resource",
+   "urlKey": "NRVPDC"
+  },
+  "kNS2ppBA4rwAQQZy": {
+   "name": "Missouri Spatial Data Information Service",
+   "urlKey": "MSDIS"
+  },
+  "kQPfxbSKhIDcSFXL": {
+   "name": "Golden Triangle Planning and Development District, Inc.",
+   "urlKey": "GTPDD"
+  },
+  "kVhBUtzgRFJZxuuX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "kXGqZY4GIOcEYxoF": {
+   "name": "City of Lewisville, Texas",
+   "urlKey": "Lewisville"
+  },
+  "kd9gaiUExYqUbnoq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "khVz7mitcPJHUnlM": {
+   "name": "Albemarle County, VA",
+   "urlKey": "albemarle"
+  },
+  "kpHNTxyC2khk5uUM": {
+   "name": "San Miguel County",
+   "urlKey": "SanMiguelCouny"
+  },
+  "l0M0OC6J9QAHCiGx": {
+   "name": "Whiteside County, IL GIS",
+   "urlKey": "whiteside"
+  },
+  "lAWlC1VwZYAIzeQJ": {
+   "name": "Northwestern Water & Sewer District",
+   "urlKey": "Nwwsd"
+  },
+  "lDFzr3JyGEn5Eymu": {
+   "name": "National Audubon Society",
+   "urlKey": "audubon"
+  },
+  "lNrzIHYICuzkgTNM": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "lqRTrQp2HrfnJt8U": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "m1Lq1oEh3jKn0dkI": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "m37BbrYBtVXq1nb8": {
+   "name": "Medina County",
+   "urlKey": "medinacounty"
+  },
+  "m85azVJmDlIH33l3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "mI6oAOl02j67RDtJ": {
+   "name": "Royal Engineers & Consultants",
+   "urlKey": "Royal"
+  },
+  "mOPnNh6CYCcVRvgf": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "mTpBDvIjv8OhMDVd": {
+   "name": "Pittsylvania County",
+   "urlKey": "Pittsylvania"
+  },
+  "mXosPCpkF9n8TYTE": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "mnor7LfdhlmgRtHt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "n1QQsnAVBkeegRxs": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "n6uYoouQZW75n5WI": {
+   "name": "WI Department of Administration",
+   "urlKey": "WI-DOA"
+  },
+  "n8rIEVmcasVbfDZP": {
+   "name": "Louisa County Historical Society",
+   "urlKey": "LCH"
+  },
+  "nG7uHX1mi3PRD2sK": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "nGsguNiHLn7MU4R4": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "nJbIFHiSnaX0z0hS": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "nMfXWhdCyTwElIOK": {
+   "name": "County of Highland",
+   "urlKey": "highlandcova"
+  },
+  "nV67H1IJR8GS6SAA": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "nWsjONL9B4B0DLnV": {
+   "name": "Rummel Klepper & Kahl",
+   "urlKey": "rkk"
+  },
+  "nY5zvXHAje4LAUxE": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "nbwtrV1EDhKfIQhm": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "neT9SoYxizqTHZPH": {
+   "name": "City of Washington, DC",
+   "urlKey": "DCGIS"
+  },
+  "nj9ncbfaytLCyS0D": {
+   "name": "City of Catoosa",
+   "urlKey": "CityofCatoosa"
+  },
+  "njFNhDsUCentVYJW": {
+   "name": "ArcGIS Online for Maryland",
+   "urlKey": "maryland"
+  },
+  "njrdXXbjWuwdufDW": {
+   "name": "City of Van Alstyne \u2013 Development Services",
+   "urlKey": "VanAlstyne-DS"
+  },
+  "nvrRG5StBhZeX6g9": {
+   "name": "Atlanta Habitat for Humanity",
+   "urlKey": "AtlantaHabitat"
+  },
+  "o5a9nldztUcivksS": {
+   "name": "Abonmarche",
+   "urlKey": "abonmarche"
+  },
+  "oEazpvC7G00gPDRM": {
+   "name": "University of South Carolina",
+   "urlKey": "southcarolina"
+  },
+  "oIhWXTph9P1clNT3": {
+   "name": "Cass County",
+   "urlKey": "Cass"
+  },
+  "oMyOi7kozGXYXHPr": {
+   "name": "St. Mary's Metropolitan Commission",
+   "urlKey": "MetCom"
+  },
+  "oOYhhFJlpjePln8M": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "oXYiywfeFWIPu8JL": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ojHXEqtO3LYLuF9P": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ok04TncNCviO7eie": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ozjL9SyfOUveN2Xq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "p00UmCdDVF6x4zOV": {
+   "name": "City of Stow OH",
+   "urlKey": "stowoh"
+  },
+  "p0Gk2nDbPs7KEqSZ": {
+   "name": "City of Santa Fe",
+   "urlKey": "TheCityDifferent"
+  },
+  "p5CKEkDVdYePfy0g": {
+   "name": "Mercer County",
+   "urlKey": "MERCER"
+  },
+  "p5Cexs4wkcaZvTjT": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "pEpADGtGAxLth6gk": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "pFngyvIqq2CUcLpI": {
+   "name": "City of White House, TN",
+   "urlKey": "WhiteHouseTN"
+  },
+  "pMlUMMROURtJLUZt": {
+   "name": "Haines Borough",
+   "urlKey": "hnsak"
+  },
+  "pPTAs43AFhhk0pXQ": {
+   "name": "Tri-County Regional Planning Commission",
+   "urlKey": "tcrpc"
+  },
+  "pX0X7EasRXJwbJnR": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "pX44G7gzoOvJ5JiJ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "pf67TISFO3iTjgFX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "pgpW6qJ4VMq85bSI": {
+   "name": "Matrix Design Group",
+   "urlKey": "matrixgis"
+  },
+  "pweYHqdOby1TE9DD": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "q5Jezm9AgzqyE7Q6": {
+   "name": "Parametrix",
+   "urlKey": "Parametrix"
+  },
+  "q8r0H9SbF6PzNpYE": {
+   "name": "Harford County Government",
+   "urlKey": "HarfordGIS"
+  },
+  "qKiA6JuCrE2l72iL": {
+   "name": "Stafford County, Virginia",
+   "urlKey": "staffordva-gis"
+  },
+  "qQ6tqy9VSUry3ySt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "qSbT66zM7qttH0fv": {
+   "name": "City of Goodlettsville",
+   "urlKey": "Goodlettsville"
+  },
+  "qTQ6qYkHpxlu0G82": {
+   "name": "University of Maryland",
+   "urlKey": "UofMD"
+  },
+  "qWymSnMRrQR7OiJ3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "qoizQNHtOUcG4soU": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "qr14biwnHA6Vis6l": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "qtsuHpPKHCUd5VFD": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "quVN97tn06YNGj9s": {
+   "name": "City of Portland, Oregon",
+   "urlKey": "PDX"
+  },
+  "qusulK7yjf2bvIrj": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "r3fID69a2yHQdVc4": {
+   "name": "EUP REGIONAL PLANNING",
+   "urlKey": "euprpdc"
+  },
+  "rJcpRneDUBgTeCT3": {
+   "name": "Lancaster County GIS",
+   "urlKey": "LANCOGIS"
+  },
+  "rL78m6Um8Cvlk1Aw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "rcKH2wbKX8W8gm9o": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "rctJwRL1kWp2v5Fa": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "rdQPhMjJQVUQCDzu": {
+   "name": "Centerville City",
+   "urlKey": "cc"
+  },
+  "rr5PkYU3R3HXxyDH": {
+   "name": "Graham County",
+   "urlKey": "GrahamCo"
+  },
+  "rt1leD4Hj3sLGHNL": {
+   "name": "City of Norman",
+   "urlKey": "normanok"
+  },
+  "rxjYSJmWllCcGWDd": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "s1zfHrONOpCVv7YC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "s8vOzt2hgxqrWawQ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "sFQLjv0V3W4Oeq4y": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "sYGZnQPdJ0azuLyn": {
+   "name": "Marion County Oregon",
+   "urlKey": "MarionCounty"
+  },
+  "sbDzK061dd6DNPHv": {
+   "name": "City of Independence",
+   "urlKey": "independence"
+  },
+  "seTexOicoRXDvRsJ": {
+   "name": "Douglas County, CO",
+   "urlKey": "dougco"
+  },
+  "siH1zzNIGH21Mr4c": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "tAhcHWpOD9ygNPbJ": {
+   "name": "Clinton County Ohio GIS",
+   "urlKey": "clintoncountygis"
+  },
+  "tEvkdB384rqq9Ook": {
+   "name": "City of Grand Forks",
+   "urlKey": "GFGIS"
+  },
+  "tIXNvLw6bzMyLMS6": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "tKsJAIiLjd90D5q2": {
+   "name": "Indiana University ",
+   "urlKey": "IU"
+  },
+  "tLBerFoAXhl0kjAy": {
+   "name": "City of Universal City Web Mapping Portal",
+   "urlKey": "Universal-City"
+  },
+  "tNgqqEFlzKrVeDPz": {
+   "name": "Fremont County Idaho",
+   "urlKey": "FremontIdaho"
+  },
+  "tYbyA2CnUcjfSnwp": {
+   "name": "KCI Asset Management / Geospatial Solutions",
+   "urlKey": "kci-am"
+  },
+  "tYzMC5F5v21mpREX": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "toubSXwoan3LMhOW": {
+   "name": "Yamhill County",
+   "urlKey": "yamco"
+  },
+  "tsh3MgS57Cs86wmq": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "tuaF829zGxPzrij9": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "tuxY7TQIaDhLWARO": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "tvgNL3LD8EYwagwG": {
+   "name": "Ward County",
+   "urlKey": "wardnd"
+  },
+  "uCLHikoEKcQwv9tD": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "uHAHKfH1Z5ye1Oe0": {
+   "name": "Michigan State University Online ArcGIS",
+   "urlKey": "msugis"
+  },
+  "uKh72TYBlxpm42Cm": {
+   "name": "Skamania County | ArcGIS Online",
+   "urlKey": "SkamaniaCoGIS"
+  },
+  "ue5fMdTkPeHLCobS": {
+   "name": "Civic Vanguard Inc",
+   "urlKey": "civicvanguard"
+  },
+  "umAze4B28rywBpwB": {
+   "name": "Town of Culpeper VA",
+   "urlKey": "culpeperva"
+  },
+  "utBig56dGaw25bwu": {
+   "name": "Washington College Geospatial Innovation Program",
+   "urlKey": "washcoll"
+  },
+  "uzb563eo87NppqyM": {
+   "name": "Amador Fire Safe Council",
+   "urlKey": "AmadorFSC"
+  },
+  "vGBb7WYV10mOJRNM": {
+   "name": "Lorain County Auditor GIS",
+   "urlKey": "LorainGIS"
+  },
+  "vNcmUmAYt8XVYvgf": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "vQ3OYhyPnynK3Zqb": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "vROErdrJCJ1A5ggw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "vUI8vIh3RxudIQFC": {
+   "name": "West Chester Township",
+   "urlKey": "WestChester"
+  },
+  "vVsGmpWOxUEQGPFl": {
+   "name": "Mendocino County Planning & Building",
+   "urlKey": "MendoPBS"
+  },
+  "vXSRPZbyyOmH9pek": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "vgwS5Le2XfU2EPjI": {
+   "name": "Evans County, GA",
+   "urlKey": "evansboc"
+  },
+  "vhybbSS0snCEf2Qb": {
+   "name": "Cheyenne County",
+   "urlKey": "cheyennecounty"
+  },
+  "vt06TugX2cjEwSJJ": {
+   "name": "Terry A. Hayes Associates",
+   "urlKey": "webtaha"
+  },
+  "vwXcbukl07DNCbkC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "w657bnjzrjguNyOy": {
+   "name": "Saint Louis County GIS Service Center",
+   "urlKey": "stlcogis"
+  },
+  "w7uyG2LQqtkWzBYM": {
+   "name": "Kanab City",
+   "urlKey": "kanabcity"
+  },
+  "wEula7SYiezXcdRv": {
+   "name": "Mariposa County, California, USA.",
+   "urlKey": "MariposaCounty"
+  },
+  "wI2OpgROmXYHVNiB": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wQmwBTDjgFbdIrkt": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wT31p93Iwgt6BVWn": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wZSvzjji3IxpK7fW": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wdIYdjK0MpdHUMcM": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wkH46IqOhYntFxVp": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wooIevDLYznutGEM": {
+   "name": "USACE Charleston District",
+   "urlKey": "cesac"
+  },
+  "wtKwyZlCD3bY8Zh4": {
+   "name": "City of Warner Robins Planning & Engineering",
+   "urlKey": "warnerrobins"
+  },
+  "wtSztI8X9HW88PUR": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "wyNGOB7qusRtCAPP": {
+   "name": "Fairfax High School",
+   "urlKey": "fairfaxhs"
+  },
+  "x7DNZL1YqNQVNykA": {
+   "name": "Multnomah County Maps",
+   "urlKey": "multco"
+  },
+  "x8AEw5lORjkBDhMg": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "xEHq4N54Na2L3oyh": {
+   "name": "Portland District ArcGIS Online Organization",
+   "urlKey": "CENWP"
+  },
+  "xGNWaeXY0POVazgT": {
+   "name": "Iron County GIS",
+   "urlKey": "IronGIS"
+  },
+  "xKb04wwgB8rcNNww": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "xg1QZ4hgUiwl9v6R": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "xspDrvtT9YMk2jZZ": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "xtfQPw7zwSRPkcfN": {
+   "name": "Hood River County GIS",
+   "urlKey": "HRCGIS"
+  },
+  "y8bkPZiS2xXhSsGl": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "yGWezgaq4oIlwApY": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "yKAN6qXNTxhi4ojw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "yRdXE3105FhxUFH6": {
+   "name": "Siena College",
+   "urlKey": "SienaArcGIS"
+  },
+  "yVGfJlcJzFU5V5RT": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "yfYmBB9VmvlusAVw": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "ykpntM6e3tHvzKRJ": {
+   "name": "Maricopa County Enterprise GIS",
+   "urlKey": "Maricopa"
+  },
+  "z04laB9joMn9C8en": {
+   "name": "CREC",
+   "urlKey": "crecportal"
+  },
+  "z5tlnpYHokW9isdE": {
+   "name": "gISU",
+   "urlKey": "ISU"
+  },
+  "zDNWy26tIMyYaGcC": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "zEXKj9GaZJZhjLD3": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "zEd0UM6DWpfqnURg": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "zF57IEmKEOzdoQDi": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "zH7gQ37AKcpvTX6d": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  },
+  "zPFLSOZ5HzUzzTQb": {
+   "name": "Macon-Bibb County Government",
+   "urlKey": "MaconBibb"
+  },
+  "zdB7qR0BtYrg0Xpl": {
+   "name": "geospatialDENVER: Putting Denver on the map.",
+   "urlKey": "geospatialDenver"
+  },
+  "zdj3Ms9rripySk0n": {
+   "error": "You do not have permissions to access this resource or perform this operation."
+  }
+ },
+ "tables": {
+  "ny-dos company by name": {
+   "tried": 8,
+   "found_again": 6
+  },
+  "co-sos company by name": {
+   "tried": 8,
+   "found_again": 7
+  },
+  "ct-sots company by name": {
+   "tried": 8,
+   "found_again": 7
+  },
+  "or-sos": {
+   "tried": 0,
+   "found_again": 0,
+   "note": "columns are missing: address_"
+  },
+  "tx-comptroller company by name": {
+   "tried": 8,
+   "found_again": 6
+  },
+  "tx-tdlr contact by person": {
+   "tried": 0,
+   "found_again": 0,
+   "note": "phone written as [''], found by number 0 of 0, names with comma 12 of 12"
+  },
+  "tx-tdlr contact by business": {
+   "tried": 0,
+   "found_again": 0,
+   "note": "phone written as [''], found by number 0 of 0, names with comma 11 of 12"
+  },
+  "wa-lni": {
+   "tried": 0,
+   "found_again": 0,
+   "note": "SourceError: data.wa.gov answered 400"
+  },
+  "nyc-acris deeds by lot": {
+   "tried": 5,
+   "found_again": 5
+  },
+  "cook-sales deeds by parcel": {
+   "tried": 6,
+   "found_again": 6
+  },
+  "phl-deeds deeds by parcel": {
+   "tried": 6,
+   "found_again": 6
+  },
+  "npi company by name": {
+   "tried": 1,
+   "found_again": true,
+   "note": "27 phones"
+  },
+  "nyc-hpd owner behind a building": {
+   "tried": 10,
+   "found_again": 9,
+   "note": "with a person named: 9"
+  }
+ },
+ "parcels": {
+  "cook-addresses": {
+   "probe": {
+    "count": 50672314,
+    "share": 23.033,
+    "sampled": 120,
+    "owner": 1.0,
+    "owners_differ": 0.992,
+    "site": 1.0,
+    "mail": 0.975,
+    "apn": 1.0,
+    "assessed": 0.0,
+    "market": 0.0,
+    "sale_date": 0.0,
+    "sale_price": 0.0,
+    "year_built": 0.0,
+    "sqft": 0.0,
+    "deed": 0.0,
+    "use": 0.0,
+    "newest_sale_seen": "",
+    "lookups": 3,
+    "lookups_ok": 3
+   },
+   "verdict": "tested"
+  },
+  "phl-opa": {
+   "probe": {
+    "count": 583772,
+    "share": 0.811,
+    "sampled": 120,
+    "owner": 1.0,
+    "owners_differ": 0.975,
+    "site": 1.0,
+    "mail": 1.0,
+    "apn": 1.0,
+    "assessed": 0.0,
+    "market": 1.0,
+    "sale_date": 1.0,
+    "sale_price": 1.0,
+    "year_built": 0.992,
+    "sqft": 0.992,
+    "deed": 0.0,
+    "use": 1.0,
+    "newest_sale_seen": "2026-02-09",
+    "lookups": 3,
+    "lookups_ok": 3
+   },
+   "verdict": "tested"
+  }
+ },
+ "census": [
+  "11001",
+  "36061",
+  "06075"
+ ],
+ "at": "2026-12-25"
+}
