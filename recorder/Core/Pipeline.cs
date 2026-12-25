@@ -142,13 +142,14 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         }
         try
         {
-            Summarizer.Raw raw;
+            Summarizer.Raw? raw = null;
             Summarizer.RawReport? more = null;
             for (var again = 0; ; again++)
             {
                 /* When memory is full Ollama can fail once and work a minute later. */
                 try
                 {
+                    if (await s.NoPerson(c.Lines, stop)) break;
                     raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
                     if (!Summarizer.Alone(c.Lines)) more = await s.AskReport(c.Lines, Summarizer.Known(c), stop);
                     break;
@@ -158,6 +159,12 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                     Log.Write($"Call {id}: the summary did not work, trying again in a minute ({e.Message})");
                     await Task.Delay(TimeSpan.FromMinutes(1), stop);
                 }
+            }
+            if (raw == null)
+            {
+                store.Update(id, x => { if (!x.Edited || byHand) { Summarizer.Blank(x); x.Edited = false; } else Summarizer.Finish(x); });
+                Log.Write($"Call {id}: no summary, a recorded message or a phone menu answered");
+                return;
             }
             store.Update(id, x =>
             {

@@ -257,6 +257,9 @@ static class Rules
         }
         c = new CallRecord(); Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error != ""), ("done", false, true), "a blank summary is not sent to the CRM");
         c = new CallRecord { Summary = "The roof is new." }; Summarizer.Finish(c); T.Eq((c.Status, c.CrmPending, c.Error), ("done", true, ""), "a summary with words is");
+        c = new CallRecord { Summary = "They are not selling.", Main = "Not selling", Label = "followup", Report = new() { Outcome = "Not Interested" }, Crm = "waiting", LeadId = "7", SureLead = true }; Summarizer.Blank(c);
+        T.Eq((c.Summary + c.Main + c.Label, c.Report, c.SureLead, c.CrmPending, c.Error), ("", null, false, true, Summarizer.Machine), "nobody was reached: no summary, no outcome, and the one waiting in the CRM is emptied");
+        T.Eq((Summarizer.MaybeMachine([new() { Who = "them", Text = "Please enter the house number, then press pound." }]), Summarizer.MaybeMachine([new() { Who = "you", Text = "Press one?" }]), Summarizer.MaybeMachine(lines)), (true, false, false), "words of a phone menu, on their side only");
         c = new CallRecord { Lines = work }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Seller wants $125k; no work needed yet" }); T.Eq(c.Main, "Seller wants $125k", "a no that nobody said is dropped");
         c = new CallRecord { Lines = [work[0], new() { T = 5, Who = "them", Text = "No, nothing." }] }; Summarizer.Apply(c, new Summarizer.Raw { Main = "No work needed" }); T.Eq(c.Main, "No work needed", "a no that was said stays");
         List<Line> deal = [new() { T = 1, Who = "them", Text = "It is available. The tenant is moving out in January." }, new() { T = 5, Who = "you", Text = "Alright. I'll email you a cash offer today." }, new() { T = 9, Who = "them", Text = "Sounds good." }];

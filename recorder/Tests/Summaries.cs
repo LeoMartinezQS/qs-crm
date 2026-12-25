@@ -40,6 +40,16 @@ static class Summaries
         T.Is(u.Report!.Outcome is "Not Qualified" or "Not Interested" && u.Report.Level == "Low" && u.Report.Price == "", "curious about the value is not a qualified lead");
         var y = await Do("only your side", Speech.Call.Where(l => l.Item1 == "you").ToArray(), "agent", "Pat Example");
         T.Is(y.Summary != "" && !new[] { "furnace", "2021", "January", "89" }.Any(w => (y.Summary + y.Main + y.Next + string.Join(" ", y.Facts.Select(f => f.Text))).Contains(w)), "only your side: a summary with nothing about their answers");
+        foreach (var (what, none, call) in new (string, bool, (string, string)[])[]
+        {
+            ("listing line", true, [("them", "Thank you for calling the property information line. Please enter the house number followed by the pound sign."), ("you", "Hello?"), ("them", "Sorry, I did not get that. Please enter the house number."), ("them", "The property you selected is not an active listing. To speak to an agent, press zero. Goodbye.")]),
+            ("voicemail", true, [("them", "Hi, you've reached Pat Example with Sample Realty. I can't come to the phone right now. Please leave a message after the tone and I'll call you back."), ("you", "Hi Pat, I'm calling about 45 Maple Drive. Please call me back.")]),
+            ("menu, then an agent", false, [("them", "Thank you for calling Sample Realty. Press one for sales."), ("them", "Sample Realty, this is Pat, how can I help?"), ("you", "Hi, is 45 Maple Drive still available?"), ("them", "It is. They want 125,000 for it and the roof is from 2021.")]),
+            ("a person who takes a message", false, [("you", "Hi, is Pat there?"), ("them", "She's not available right now. Do you want to leave a message, or should I have her call you?"), ("you", "Yes, it's about 45 Maple Drive."), ("them", "Okay, I'll tell her. What's your number?")]),
+            ("a person, active listing", false, [("you", "Hi, is the house on Oak Street still for sale?"), ("them", "No, it is not an active listing anymore. The owner took it off, but he might sell in spring."), ("you", "Okay, can I call you then?"), ("them", "Sure, call me in March.")]),
+        })
+            T.Eq(await s.NoPerson(L(call)), none, $"{what}: {(none ? "nobody was reached, so no summary" : "a person talked, so it gets a summary")}");
+        T.Eq(await s.NoPerson(L(Speech.Call)), false, "a normal call gets a summary");
         return T.Failed;
     }
 }

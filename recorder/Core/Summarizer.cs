@@ -121,6 +121,44 @@ public sealed partial class Summarizer(string model, string server = "http://127
     /// <param name="known">What the CRM already knows, for example "THEM is Pat, the listing agent."</param>
     public Task<Raw> Ask(List<Line> lines, string known = "", CancellationToken stop = default) => Chat<Raw>(Alone(lines) ? OneSide : Rules, Schema(), lines, known, stop);
 
+    public const string Machine = "No person answered. It was a recorded message or a phone menu.";
+
+    const string WhoSpoke = """
+        You read what was heard on the other end of a phone call, marked THEM. Decide if a live person talked there.
+        "machine": everything from THEM is a phone menu, an automated listing line, a voicemail greeting or another recorded message. It says things like "press 1", "enter the house number" or "leave a message", and it does not really answer what YOU say.
+        "person": at any moment a live person talked, answered YOU or asked YOU something in conversation. Also when a menu or a recording came first.
+        If you are not sure, "person".
+        """;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(press|enter|dial|pound|star key|options?|menu|mailbox|voice ?mail|tone|beep|leave (?:a|me a|us a|your)\b.{0,40}\b(?:message|number)|record(?:ed|ing)|automated|extension|please hold|not available|unavailable|(?:thank you|thanks) for calling|you(?:'ve| have) reached|house number|street number|active listing)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex MachineWords();
+
+    /// <summary>Their side has words a phone menu or a voicemail uses. People use them too, so this only decides if the model is asked.</summary>
+    public static bool MaybeMachine(List<Line> lines) => lines.Any(l => l.Who == "them" && MachineWords().IsMatch(l.Text));
+
+    public sealed class RawSpoke { public string Them { get; set; } = ""; }
+
+    /// <summary>True when nobody was reached: a phone menu, a voicemail or another recorded message. It has no outcome and no motivation, so nothing may be written about it.</summary>
+    public async Task<bool> NoPerson(List<Line> lines, CancellationToken stop = default)
+    {
+        if (!MaybeMachine(lines)) return false;
+        var schema = new JsonObject
+        {
+            ["type"] = "object", ["required"] = new JsonArray("them"),
+            ["properties"] = new JsonObject { ["them"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("person", "machine") } },
+        };
+        return (await Chat<RawSpoke>(WhoSpoke, schema, lines, "", stop)).Them == "machine";
+    }
+
+    /// <summary>Takes away what an earlier version wrote about a call where nobody was reached.</summary>
+    public static void Blank(CallRecord c)
+    {
+        c.Summary = c.Main = c.Next = c.Label = "";
+        c.Facts = new(); c.Report = null; c.SureLead = false;
+        Finish(c);
+        c.Error = Machine;
+    }
+
     /// <summary>Gives the memory back right away, about 3 GB. Nothing happens when Ollama is not there or the model is not loaded.</summary>
     public async Task Unload()
     {
