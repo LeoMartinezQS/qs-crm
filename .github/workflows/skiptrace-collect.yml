@@ -8,7 +8,7 @@ permissions:
   contents: write # only this branch
   actions: read
 jobs:
-  collect: # take 7
+  collect: # take 8
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
