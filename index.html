@@ -527,6 +527,7 @@ html[data-theme=dark] .down,html[data-theme=dark] .g-t{color:var(--green)!import
 .txl button:hover{background:var(--soft)}.txl button[aria-selected=true]{background:var(--blue-bg)}.txl b{display:block;font-weight:600}.txl span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);line-height:1.4}
 .txm{display:block;font-size:12px;font-weight:700;color:var(--muted)}.tx textarea,.txe input{display:block;width:100%;margin-top:3px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:14px;font-weight:400;line-height:1.5;color:var(--ink);background:var(--card);resize:vertical}
 .txw{color:#B54708;font-size:13px;margin:6px 0}.txw:empty{display:none}html[data-theme=dark] .txw,html[data-theme=dark] .txlate{color:#FDB022}.txlate{color:#B54708}.txp{margin-top:14px;font-size:13px;overflow-wrap:anywhere}.txp p{margin:6px 0;color:var(--muted)}.txp span{color:var(--ink)}
+.txs{border-radius:0}.osrow .txs{padding:10px 0 0;border:0;background:none}.tx .osrow{padding:10px 0}.txer{color:#B42318}html[data-theme=dark] .txer,html[data-theme=dark] .txs .when.bad{color:#FDA29B}html[data-theme=dark] .txs input{color-scheme:dark}
 .txe{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.txe textarea,.txe label{grid-column:1/-1}.txe label{font-size:12px;color:var(--muted)}#txAdd{margin-top:14px}#txErr{color:#B42318}html[data-theme=dark] #txErr{color:#FDA29B}
 @media(max-width:700px){.txg{grid-template-columns:1fr;gap:12px}.txg>div:last-child{order:-1}.tx .ofld{flex-direction:column}.tx .of{flex-wrap:wrap}.tx .of .city{flex:1 1 100%;order:-1}}
 /* a hidden message is fully gone, however long its text is */
@@ -605,7 +606,7 @@ main .tag.warn{background:var(--ta);color:var(--ta-i)}.card .note{margin:-6px 0 
   <div class="spacer"></div>
   <div class="sync" id="syncInfo"></div>
   <span class="bellw"><button class="thm" id="bell" title="Replies and sent offers" aria-label="Replies and sent offers"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></svg><span class="bcnt" id="bcnt" style="display:none"></span></button><div class="bpanel" id="bpanel"></div></span>
-  <span class="bellw"><button class="thm" id="osBtn" title="Scheduled offers" aria-label="Scheduled offers"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span class="bcnt" id="osCnt" style="display:none;background:#3F5FBF"></span></button><div class="bpanel" id="osPanel"></div></span>
+  <span class="bellw"><button class="thm" id="osBtn" title="Scheduled offers and texts" aria-label="Scheduled offers and texts"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span class="bcnt" id="osCnt" style="display:none;background:#3F5FBF"></span></button><div class="bpanel" id="osPanel"></div></span>
   <button class="thm" id="thm" title="Switch dark / light" aria-label="Switch dark / light"></button>
   <button class="btn sm" id="syncBtn" title="Pull today's list from the bot now">Sync</button>
 </div></header>
@@ -878,6 +879,8 @@ function nextStep(L,step){var s=L.Status||'New',ph=phoneDigits(L['Agent Phone'])
     return {t:'The agent replied '+String(em0.a.when).split(',')[0]+'. Read it and answer, then set the next date.',b:[['Read the reply','read']].concat(call,days,[['Pass','dead']])}}
   var tx=window.TEXTS&&TEXTS.lastText(L);
   if(tx&&tx.dir==='in'&&!(L['Follow Up']>S.today))return {t:'The agent texted back '+tx.when+'. Answer, then set the next date.',b:call.concat(days,[['Pass','dead']])};
+  var tq=window.TEXTS&&TEXTS.sched&&TEXTS.sched.waiting(L);
+  if(tq&&!isDue(L)&&!L['Follow Up'])return {t:'Your text to the agent goes out '+tzFmt(tq.send_at,'Africa/Cairo',1)+' Egypt time. When should you check back?',b:days};
   if(isDue(L))return {t:(L['Follow Up']&&L['Follow Up']<S.today?'Follow-up was due '+dayName(L['Follow Up']):'Follow-up is due today')+'. Call the agent'+(g?', '+g:'')+', then set the next date.',b:call.concat(days)};
   if(L['Follow Up'])return {t:'Nothing to do until '+dayName(L['Follow Up'])+'. It will show under Follow-ups that day.',b:[['Next lead','next']].concat(call)};
   if(offerOut(L))return {t:'Offer sent'+(g?', and '+g:'')+'. When should you follow up?',b:days};
@@ -2092,19 +2095,21 @@ function osWire(root,after){
     bx.onclick=function(ev){ev.stopPropagation()};
     $('.btn',bx).onclick=function(){var d=$('input[type=date]',bx).value.split('-'),t=$('input[type=time]',bx).value.split(':'),ms=wallToMs(+d[0],+d[1],+d[2],+t[0],+t[1],tz);
       osCall('rescheduleOffer',r.id,ms).then(function(x){toast('Moved to '+tzFmt(x.send_at,tz));return osTick()}).then(after).catch(function(x){toast('Error: '+(x.message||x))})}}})}
-function osTick(){if(!osUrl()||!osKey())return Promise.resolve();return osCall('listOffers').then(function(rows){OS.list=rows||[];var n=OS.list.filter(function(r){return r.status==='scheduled'}).length,bad=OS.list.filter(function(r){return r.status==='failed'||r.status==='missed'}).length,c=$('#osCnt');
-    if(c){c.textContent=n+(bad?'!':'');c.style.display=(n||bad)?'':'none';c.style.background=bad?'#B9503E':'#3F5FBF'}
+function txQ(){return window.TEXTS&&TEXTS.sched?TEXTS.sched.list:[]}
+function osBadge(){var all=OS.list.concat(txQ()),n=all.filter(function(r){return r.status==='scheduled'}).length,bad=all.filter(function(r){return r.status==='failed'||r.status==='missed'}).length,c=$('#osCnt');
+  if(c){c.textContent=n+(bad?'!':'');c.style.display=(n||bad)?'':'none';c.style.background=bad?'#B9503E':'#3F5FBF'}}
+function osTick(){if(!osUrl()||!osKey())return Promise.resolve();return osCall('listOffers').then(function(rows){OS.list=rows||[];osBadge();
     if($('#osPanel').classList.contains('on'))osDraw()}).catch(function(){})}
 function osDraw(){var p=$('#osPanel'),rk={failed:0,missed:0,sending:1,scheduled:2,sent:3,cancelled:4},L=OS.list.slice().sort(function(a,b){return (rk[a.status]-rk[b.status])||(a.status==='scheduled'?a.send_at-b.send_at:b.send_at-a.send_at)});
-  p.innerHTML='<div class="bh"><b>Scheduled offers</b></div>'+(!osUrl()?'<div class="bp" style="padding:16px">Set up schedule send in <b>Settings &gt; Offer schedule send</b>.</div>':
+  p.innerHTML=(txQ().length?'<div class="bh"><b>Scheduled texts</b></div>'+TEXTS.sched.html():'')+'<div class="bh"><b>Scheduled offers</b></div>'+(!osUrl()?'<div class="bp" style="padding:16px">Set up schedule send in <b>Settings &gt; Offer schedule send</b>.</div>':
    L.length?L.slice(0,40).map(osRow).join(''):'<div class="bp" style="padding:16px">No scheduled offers. In <b>Send offer</b>, press <b>Schedule send</b>.</div>');
-  osWire(p,function(){})}
+  osWire(p,function(){});if(txQ().length)TEXTS.sched.wire(p,osDraw)}
 function osLeadMount(L){var el=$('#osLead');if(!el||!osUrl())return;var id=String(L['Lead ID']);
   var draw=function(){if(!S.cur||String(S.cur['Lead ID'])!==id)return;var mine=OS.list.filter(function(r){return String(r.lead_id)===id&&r.status!=='cancelled'&&r.status!=='sent'});
     el.innerHTML=mine.length?'<div class="sec" style="padding:8px 14px"><div class="why" style="background:#EEF4FF;color:#3538CD"><b>Scheduled offer'+(mine.length>1?'s':'')+' for this lead</b></div>'+mine.map(osRow).join('')+'</div>':'';
     osWire(el,draw)};
   draw();osTick().then(draw)}
-$('#osBtn').onclick=function(e){e.stopPropagation();var p=$('#osPanel');p.classList.toggle('on');if(p.classList.contains('on')){osDraw();osTick()}};
+$('#osBtn').onclick=function(e){e.stopPropagation();var p=$('#osPanel');p.classList.toggle('on');if(p.classList.contains('on')){osDraw();osTick();if(window.TEXTS&&TEXTS.sched)TEXTS.sched.load().catch(function(){})}};
 document.addEventListener('click',function(e){var p=$('#osPanel');if(p&&p.classList.contains('on')&&!e.target.closest('.bellw'))p.classList.remove('on')});
 setTimeout(osTick,5000);setInterval(osTick,120000);
 
@@ -2318,7 +2323,7 @@ function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.
 if(KEY)boot();else askKey();
 </script>
 <script src="hood.js?v=32"></script>
-<script src="texts.js?v=36"></script>
+<script src="texts.js?v=72"></script>
 <script src="calls.js?v=43"></script>
 <script src="calculator.js?v=1"></script>
 </body>
