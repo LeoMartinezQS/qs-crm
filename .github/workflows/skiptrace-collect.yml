@@ -8,7 +8,7 @@ permissions:
   contents: write # only this branch
   actions: read
 jobs:
-  collect: # take 4
+  collect: # take 5
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,8 +21,7 @@ jobs:
           rm -rf got
           pip -q install httpx sqlalchemy rapidfuzz phonenumbers email-validator dnspython usaddress openpyxl
           pip -q install pyshp
-          timeout 420 python skiptrace/tools/statewide.py || true
-          timeout 420 python skiptrace/tools/county_layers.py 39035,48201,18003,48113,48257,48121,48367,48139 skiptrace/tools/found/hand-gh.json || true
+          timeout 600 python skiptrace/tools/county_layers.py WV skiptrace/tools/found/hand-wv.json || true
           timeout 600 python skiptrace/tools/publishers.py || echo "publishers did not finish"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
