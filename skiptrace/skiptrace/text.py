@@ -1,0 +1,348 @@
+"""Names and addresses in one shape, so two records can be compared. Pure functions, no network, no database."""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+SUFFIX = {
+    "ALLEY": "ALY", "ALY": "ALY", "AVENUE": "AVE", "AVE": "AVE", "AV": "AVE", "AVEN": "AVE", "BEND": "BND", "BND": "BND", "BLUFF": "BLF", "BLF": "BLF",
+    "BOULEVARD": "BLVD", "BLVD": "BLVD", "BLV": "BLVD", "BRANCH": "BR", "BYPASS": "BYP", "BYP": "BYP", "CAUSEWAY": "CSWY", "CSWY": "CSWY", "CENTER": "CTR", "CTR": "CTR",
+    "CIRCLE": "CIR", "CIR": "CIR", "CR": "CIR", "COURT": "CT", "CT": "CT", "COVE": "CV", "CV": "CV", "CREEK": "CRK", "CRK": "CRK", "CRESCENT": "CRES", "CRES": "CRES",
+    "CROSSING": "XING", "XING": "XING", "DRIVE": "DR", "DR": "DR", "DRV": "DR", "ESTATES": "ESTS", "ESTS": "ESTS", "EXPRESSWAY": "EXPY", "EXPY": "EXPY",
+    "FREEWAY": "FWY", "FWY": "FWY", "GARDENS": "GDNS", "GDNS": "GDNS", "GLEN": "GLN", "GLN": "GLN", "GREEN": "GRN", "GRN": "GRN", "GROVE": "GRV", "GRV": "GRV",
+    "HEIGHTS": "HTS", "HTS": "HTS", "HIGHWAY": "HWY", "HWY": "HWY", "HILL": "HL", "HL": "HL", "HILLS": "HLS", "HLS": "HLS", "HOLLOW": "HOLW", "HOLW": "HOLW",
+    "ISLAND": "IS", "JUNCTION": "JCT", "KNOLL": "KNL", "KNL": "KNL", "LAKE": "LK", "LANDING": "LNDG", "LNDG": "LNDG", "LANE": "LN", "LN": "LN", "LOOP": "LOOP", "MANOR": "MNR", "MNR": "MNR",
+    "MEADOWS": "MDWS", "MDWS": "MDWS", "MILL": "ML", "PARK": "PARK", "PARKWAY": "PKWY", "PKWY": "PKWY", "PKY": "PKWY", "PASS": "PASS", "PATH": "PATH", "PIKE": "PIKE",
+    "PLACE": "PL", "PL": "PL", "PLAZA": "PLZ", "PLZ": "PLZ", "POINT": "PT", "PT": "PT", "RIDGE": "RDG", "RDG": "RDG", "ROAD": "RD", "RD": "RD", "ROUTE": "RTE", "RTE": "RTE", "RT": "RTE",
+    "ROW": "ROW", "RUN": "RUN", "SPRINGS": "SPGS", "SQUARE": "SQ", "SQ": "SQ", "STATION": "STA", "STREET": "ST", "ST": "ST", "STR": "ST", "SUMMIT": "SMT", "TERRACE": "TER", "TER": "TER", "TERR": "TER",
+    "TRACE": "TRCE", "TRCE": "TRCE", "TRAIL": "TRL", "TRL": "TRL", "TR": "TRL", "TURNPIKE": "TPKE", "TPKE": "TPKE", "VALLEY": "VLY", "VIEW": "VW", "VW": "VW", "VILLAGE": "VLG", "WALK": "WALK", "WAY": "WAY", "WY": "WAY", "WALKWAY": "WALK",
+}
+DIR = {"NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W", "NORTHEAST": "NE", "NORTHWEST": "NW", "SOUTHEAST": "SE", "SOUTHWEST": "SW",
+       **{d: d for d in ("N", "S", "E", "W", "NE", "NW", "SE", "SW")}}
+UNIT = r"(?:APARTMENT|APT|UNIT|STE|SUITE|LOT|BLDG|BUILDING|FLOOR|FL|RM|ROOM|SPC|TRLR|#)"
+ORD = {"FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH", "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH"}
+STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split()
+STATE_NAMES = dict(zip(("ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|CONNECTICUT|DELAWARE|DISTRICT OF COLUMBIA|FLORIDA|GEORGIA|HAWAII|IDAHO|ILLINOIS|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|"
+    "MARYLAND|MASSACHUSETTS|MICHIGAN|MINNESOTA|MISSISSIPPI|MISSOURI|MONTANA|NEBRASKA|NEVADA|NEW HAMPSHIRE|NEW JERSEY|NEW MEXICO|NEW YORK|NORTH CAROLINA|NORTH DAKOTA|OHIO|OKLAHOMA|OREGON|PENNSYLVANIA|"
+    "RHODE ISLAND|SOUTH CAROLINA|SOUTH DAKOTA|TENNESSEE|TEXAS|UTAH|VERMONT|VIRGINIA|WASHINGTON|WEST VIRGINIA|WISCONSIN|WYOMING").split("|"), STATES))
+
+
+def squash(s) -> str:
+    return re.sub(r"\s+", " ", str("" if s is None else s)).strip()
+
+
+def upper(s) -> str:
+    s = unicodedata.normalize("NFKD", squash(s)).encode("ascii", "ignore").decode()
+    return s.upper()
+
+
+# ------------------------------------------------------------------ addresses
+@dataclass(frozen=True)
+class Addr:
+    number: str = ""
+    pre: str = ""
+    name: str = ""
+    suffix: str = ""
+    post: str = ""
+    unit: str = ""
+    city: str = ""
+    state: str = ""
+    zip: str = ""
+    po_box: str = ""
+
+    @property
+    def street(self) -> str:
+        if self.po_box:
+            return "PO BOX " + self.po_box
+        s = " ".join(x for x in (self.number, self.pre, self.name, self.suffix, self.post) if x)
+        return s + (" # " + self.unit if self.unit else "")
+
+    @property
+    def key(self) -> str:
+        """The same home always gives the same key, however its address was written."""
+        return "|".join((self.street, self.zip or (self.city + " " + self.state).strip()))
+
+    def line(self) -> str:
+        tail = " ".join(x for x in (self.state, self.zip) if x)
+        return ", ".join(x for x in (self.street, self.city, tail) if x)
+
+
+def parse_street(s: str) -> Addr:
+    t = upper(s)
+    m = re.search(r"\bP\.?\s*O\.?\s*(?:BOX|DRAWER)\s*#?\s*([A-Z0-9-]+)", t)
+    if m:
+        return Addr(po_box=m.group(1))
+    t = re.sub(r"[.,;]", " ", t)
+    unit = ""
+    m = re.search(r"(?:\s|^)" + UNIT + r"\s*#?\s*([A-Z0-9-]+)\s*$", t)
+    if m and m.start() > 0:
+        unit, t = m.group(1), t[:m.start()]
+    w = t.split()
+    while w and not re.match(r"^\d", w[0]):          # C/O lines, building names
+        w = w[1:]
+    if not w:
+        return Addr(name=" ".join(t.split()), unit=unit)
+    num = w.pop(0).lstrip("0") or "0"
+    if w and re.fullmatch(r"\d/\d", w[0]):
+        num += " " + w.pop(0)
+    pre = suf = post = ""
+    if len(w) > 1 and w[0] in DIR and not (len(w) == 2 and w[1] in SUFFIX):   # "12 North St": North is the name
+        pre = DIR[w.pop(0)]
+    if len(w) > 1 and w[-1] in DIR and len(w) > 1:
+        post = DIR[w.pop()]
+    if len(w) > 1 and w[-1] in SUFFIX:
+        suf = SUFFIX[w.pop()]
+    elif len(w) > 2 and w[-2] in SUFFIX and re.fullmatch(r"[A-Z]?\d*[A-Z]?", w[-1]) and w[-2] not in ("HWY", "HIGHWAY", "RT", "RTE", "ROUTE", "CR", "RD", "ROAD", "AVE", "AVENUE", "LOOP") and not unit:
+        unit = w.pop()
+        suf = SUFFIX[w.pop()]
+    w = [ORD.get(x, x) for x in w]
+    name = re.sub(r"[^A-Z0-9' /-]", "", " ".join(w)).replace("'", "").replace("-", " ")
+    name = re.sub(r"^SAINT ", "ST ", name)
+    name = re.sub(r"^(\d+)$", _ordinal, name)
+    for pat, kind in ((r"(?:COUNTY|CO|CNTY) (?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)|CR", "CR"), (r"(?:STATE|ST) (?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)|SR", "SR"),
+                      (r"U ?S (?:HIGHWAY|HWY|ROUTE|RTE|RT)|U ?S", "US"), (r"HIGHWAY|HWY|ROUTE|RTE|RT", "HWY")):       # County Road 9 and State Route 9 are two roads
+        name, hit = re.subn(rf"^(?:{pat}) (\d+\w?)$", rf"{kind} \1", name)
+        if hit:
+            break
+    return Addr(num, pre, squash(name), suf, post, unit.lstrip("0") or unit)
+
+
+def _ordinal(m) -> str:
+    n = int(m.group(1))
+    if not 0 < n < 400:
+        return m.group(1)
+    return f"{n}{'TH' if 10 <= n % 100 <= 20 else {1: 'ST', 2: 'ND', 3: 'RD'}.get(n % 10, 'TH')}"
+
+
+def zip5(z) -> str:
+    d = re.sub(r"[^\d-]", "", str("" if z is None else z)).split("-")[0]
+    if 0 < len(d) < 5 and len(d) >= 3:
+        d = d.zfill(5)
+    return d[:5] if len(d) in (5, 9) and int(d or 0) else ""
+
+
+def state2(s) -> str:
+    t = re.sub(r"[^A-Z ]", "", upper(s)).strip()
+    return t if t in STATES else STATE_NAMES.get(t, "")
+
+
+def make_addr(street, city="", state="", zipc="") -> Addr:
+    a = parse_street(street)
+    c = re.sub(r"[^A-Z0-9 ]", " ", upper(city))
+    c = re.sub(r"^(CITY|TOWN|VILLAGE|TOWNSHIP) OF ", "", squash(c))
+    c = re.sub(r"^SAINT ", "ST ", re.sub(r"^FORT ", "FT ", re.sub(r"^MOUNT ", "MT ", c)))
+    return Addr(a.number, a.pre, a.name, a.suffix, a.post, a.unit, c, state2(state), zip5(zipc), a.po_box)
+
+
+def parse_line(line: str) -> Addr:
+    """'12 Oak St, Akron, OH 44306' or, as many rolls write it, '12 OAK ST AKRON OH 44306'."""
+    t = squash(line)
+    m = re.search(r"[,\s]+([A-Za-z]{2})[.,\s]+(\d{5})(?:-?\d{4})?\s*$", t)
+    st, z = (state2(m.group(1)), m.group(2)) if m else ("", "")
+    if m and st:
+        t = t[:m.start()]
+    else:
+        z = ""
+    parts = [p.strip() for p in t.split(",") if p.strip()]
+    if len(parts) >= 2:
+        return make_addr(" ".join(parts[:-1]), parts[-1], st, z)
+    if st:                                           # no commas: the city is what follows the street suffix or the unit
+        w = t.split()
+        for i in range(len(w) - 1, 1, -1):
+            if upper(w[i - 1]).strip(".") in SUFFIX or re.fullmatch(r"(?i)(?:n|s|e|w|ne|nw|se|sw)", w[i - 1]) and i > 2:
+                return make_addr(" ".join(w[:i]), " ".join(w[i:]), st, z)
+        m = re.match(r"(?i)(p\.?\s*o\.?\s*box\s+\S+)\s+(.+)$", t)
+        if m:
+            return make_addr(m.group(1), m.group(2), st, z)
+    return make_addr(t, "", st, z)
+
+
+def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
+    """('exact' | 'close' | 'conflict' | 'different' | 'unknown', why). 'close' = the same unless one side left something out."""
+    if not (a.street and b.street):
+        return "unknown", "one address is empty"
+    if a.po_box or b.po_box:
+        same = a.po_box == b.po_box and _place(a, b) is not False
+        return ("exact", "same PO box") if same else ("different", "different PO box or a PO box against a street")
+    if a.number != b.number:
+        return "different", f"house number {a.number or 'missing'} against {b.number or 'missing'}"
+    if a.name.replace(" ", "") != b.name.replace(" ", ""):
+        return "different", f"street {a.name} against {b.name}"
+    if _place(a, b) is False:
+        return "different", "another ZIP and city"
+    for what, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)):
+        if x and y and x != y:
+            return "conflict", f"{what} {x} against {y}"
+    miss = [w for w, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)) if x != y]
+    if _place(a, b) is None:
+        miss.append("ZIP or city")
+    return ("close", ", ".join(miss) + " missing on one side") if miss else ("exact", "same address")
+
+
+def _place(a: Addr, b: Addr):
+    if a.state and b.state and a.state != b.state:
+        return False
+    if a.zip and b.zip:
+        return True if a.zip == b.zip or (a.city and a.city == b.city) else False
+    if a.city and b.city:
+        return a.city == b.city
+    return None
+
+
+# ------------------------------------------------------------------ names
+LEGAL = {"LLC": "LLC", "LC": "LLC", "LLP": "LLP", "LLLP": "LLLP", "LP": "LP", "INC": "INC", "INCORPORATED": "INC", "CORP": "CORP", "CORPORATION": "CORP",
+         "CO": "CO", "COMPANY": "CO", "LTD": "LTD", "LIMITED": "LTD", "PLLC": "PLLC", "PC": "PC", "PA": "PA"}
+_BIZ = (r"\b(L\s?L\s?C|L\s?L\s?P|LLLP|L\s?P|INC|INCORPORATED|CORP|CORPORATION|LTD|LIMITED|COMPANY|PLLC|HOLDINGS?|PROPERTIES|INVESTMENTS?|INVESTORS|VENTURES?|GROUP|PARTNERS(?:HIP)?|ENTERPRISES?|REALTY|"
+        r"CAPITAL|ASSOCIATES|ASSOCIATION|ASSN|FUND|BANK|MORTGAGE|LENDING|RENTALS?|HOMES|APARTMENTS|DEVELOPMENT|DEVELOPERS|BUILDERS|CONSTRUCTION|MANAGEMENT|MGMT|SERVICES|SOLUTIONS|CONDOMINIUMS?|HOA|"
+        r"HOMEOWNERS|LAND CO|REAL ESTATE|CREDIT UNION|SAVINGS|NATIONAL|FEDERAL|FARMS?|FOUNDATION|CLUB|ACQUISITIONS?|ASSETS?)\b")
+_GOV = r"\b(CITY OF|COUNTY OF|STATE OF|TOWN OF|VILLAGE OF|TOWNSHIP|COUNTY|BOARD OF|SCHOOL|HOUSING AUTH\w*|AUTHORITY|LAND BANK|UNITED STATES|USA|U S A|DEPT OF|DEPARTMENT OF|SECRETARY OF|HUD|REDEVELOPMENT|DISTRICT|COMMISSION)\b"
+_CHURCH = r"\b(CHURCH|MINISTR(?:Y|IES)|TEMPLE|SYNAGOGUE|MOSQUE|DIOCESE|PARISH OF|TABERNACLE|CONGREGATION)\b"
+_TRUST = r"\b(TRUST|TRUSTEES?|TRS|TTEE|REV(?:OCABLE)?\s+(?:LIVING\s+)?TR|LIVING TR|FAMILY TR|TR)\b"
+_ESTATE = r"\b(ESTATE OF|EST OF|EST|HEIRS?(?: OF)?|DECEASED|DECD|DEC'D)\b"
+GEN = {"JR": "JR", "SR": "SR", "II": "II", "III": "III", "IV": "IV", "2ND": "II", "3RD": "III"}
+PARTICLE = {"DE", "LA", "LOS", "LAS", "VAN", "VON", "DER", "DEN", "DEL", "ST", "DI", "DA", "DOS", "EL"}
+NICK = {}
+for grp in ("ROBERT BOB ROB BOBBY ROBBIE BERT", "WILLIAM BILL WILL BILLY WILLIE LIAM", "RICHARD RICK DICK RICH RICKY", "JAMES JIM JIMMY JAMIE", "JOHN JOHNNY JACK JON", "JOSEPH JOE JOEY", "MICHAEL MIKE MICKEY MICK",
+            "CHARLES CHARLIE CHUCK CHAS", "THOMAS TOM TOMMY THOS", "CHRISTOPHER CHRIS", "DANIEL DAN DANNY", "MATTHEW MATT", "ANTHONY TONY", "DONALD DON DONNIE", "STEVEN STEVE STEPHEN", "ANDREW ANDY DREW", "KENNETH KEN KENNY",
+            "JOSHUA JOSH", "EDWARD ED EDDIE TED NED", "RONALD RON RONNIE", "TIMOTHY TIM", "JEFFREY JEFF GEOFFREY", "GREGORY GREG", "SAMUEL SAM SAMMY", "BENJAMIN BEN", "PATRICK PAT", "ALEXANDER ALEX", "FRANCIS FRANK", "LAWRENCE LARRY LAURENCE",
+            "NICHOLAS NICK", "RAYMOND RAY", "GERALD JERRY GERRY", "WALTER WALT", "HENRY HANK HARRY", "PHILLIP PHILIP PHIL", "DAVID DAVE", "ALBERT AL BERT", "FREDERICK FRED FREDDY", "LEONARD LEN LENNY", "ELIZABETH LIZ BETH BETTY LIZZIE ELIZA BETSY",
+            "MARGARET PEGGY MAGGIE MEG MARGE", "PATRICIA PAT PATTY TRICIA PATTI", "JENNIFER JEN JENNY", "BARBARA BARB", "SUSAN SUE SUSIE SUZANNE", "KATHERINE KATHY KATE CATHERINE KATIE CATHY KATHRYN", "DEBORAH DEBBIE DEB DEBRA", "REBECCA BECKY",
+            "CYNTHIA CINDY", "PAMELA PAM", "VIRGINIA GINNY", "THERESA TERRY TERESA TERI", "DOROTHY DOT DOTTIE", "CHRISTINE CHRIS CHRISTINA TINA", "JUDITH JUDY", "SANDRA SANDY", "KIMBERLY KIM", "VICTORIA VICKI VICKY", "JACQUELINE JACKIE", "ABIGAIL ABBY", "SAMANTHA SAM"):
+    names = grp.split()
+    for n in names:
+        NICK.setdefault(n, set()).update(names)
+
+
+@dataclass(frozen=True)
+class Name:
+    first: str = ""
+    middle: str = ""
+    last: str = ""
+    gen: str = ""
+    order_known: bool = True      # False when the record could be read First Last or Last First
+
+    def display(self) -> str:
+        return " ".join(x.title() if len(x) > 1 and x not in ("II", "III", "IV") else x for x in (self.first, self.middle, self.last, self.gen) if x)
+
+
+@dataclass
+class Party:
+    raw: str
+    kind: str                     # person | business | trust | estate | government | church | unknown
+    people: list = field(default_factory=list)
+    business: str = ""            # normalized business name
+    care_of: str = ""
+
+
+def owner_kind(raw: str) -> str:
+    t = re.sub(r"[.,]", "", upper(raw))
+    if not t:
+        return "unknown"
+    if re.search(_GOV, t):
+        return "government"
+    if re.search(_BIZ, t) and not re.search(r"\b(ESTATE OF|EST OF)\b", t):
+        return "trust" if re.search(r"\bTRUST\b", t) and not re.search(r"\b(LLC|INC|CORP|BANK|NATIONAL)\b", t) else "business"
+    if re.search(_CHURCH, t):
+        return "church"
+    if re.search(_ESTATE, t):
+        return "estate"
+    if re.search(_TRUST, t):
+        return "trust"
+    return "person"
+
+
+def biz_key(raw: str) -> str:
+    """'Oak Tree Homes, L.L.C.' and 'OAK TREE HOMES LLC' give the same key."""
+    t = re.sub(r"\bL\.?\s?L\.?\s?C\b\.?", "LLC", upper(raw))
+    t = re.sub(r"\bL\.?\s?P\b\.?", "LP", t)
+    t = re.sub(r"&", " AND ", t)
+    t = re.sub(r"[^A-Z0-9 ]", "", re.sub(r"[-/]", " ", t))
+    w = [LEGAL.get(x, x) for x in t.split()]
+    while w and w[0] in ("THE", "A"):
+        w = w[1:]
+    return " ".join(w)
+
+
+def biz_core(raw: str) -> str:
+    return " ".join(x for x in biz_key(raw).split() if x not in set(LEGAL.values()))
+
+
+def _person(words: list[str], last_first: bool | None) -> Name | None:
+    gen = next((GEN[x] for x in words if x in GEN), "")
+    w = [x for x in words if x not in GEN]
+    if not w:
+        return None
+    if len(w) == 1:
+        return Name(last=w[0], gen=gen, order_known=False)
+    if last_first:
+        k = 0
+        while k < len(w) - 2 and w[k] in PARTICLE:
+            k += 1
+        last, rest = " ".join(w[:k + 1]), w[k + 1:]
+        return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is True)
+    last, rest = w[-1], w[:-1]
+    while len(rest) > 1 and rest[-1] in PARTICLE:
+        last, rest = rest[-1] + " " + last, rest[:-1]
+    return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is False)
+
+
+def parse_owner(raw: str, last_first: bool | None = True) -> Party:
+    """One owner field from a tax roll. last_first says how that roll writes people; None = not known."""
+    t = upper(raw)
+    care = ""
+    m = re.search(r"(?:\bC/O|%|\bATTN:?)\s*(.+)$", t)
+    if m:
+        care, t = m.group(1).strip(), t[:m.start()].strip()
+    kind = owner_kind(t)
+    p = Party(squash(raw), kind, care_of=care)
+    if kind in ("business", "government", "church"):
+        p.business = biz_key(t)
+        return p
+    if kind == "unknown":
+        return p
+    if kind == "trust":
+        p.business = biz_key(t)
+        named = re.sub(r"\b(U/?A(?:/?D)?|DTD|DATED|UTD|AGMT)\b.*$", " ", t)
+        for_trustee = re.search(r"\bTRUSTEES?\b|\bTTEE\b|\bTRS\b", named)
+        named = re.sub(r"\b(THE|REVOCABLE|IRREVOCABLE|REV|LIVING|FAMILY|TRUSTS?|TRUSTEES?|TTEE|TRS|TR|DECLARATION OF|SUCCESSOR|CO)\b", " ", named)
+        named = squash(re.sub(r"\d[\d/-]*", " ", named))
+        if len(named.replace("&", " ").split()) < 2:
+            return p
+        t = named
+        if not for_trustee and "," not in t:
+            last_first = None                      # "John A Smith Revocable Trust" and "Smith John A Trust" are both common
+    if kind == "estate":
+        given = re.search(r"\b(?:ESTATE|EST|HEIRS?) OF\b", t)
+        t = re.sub(r"\b(THE|ESTATE OF|EST OF|EST|HEIRS? OF|HEIRS?|DECEASED|DECD|DEC'D|ESTATE|UNKNOWN|ETAL|ET AL|AND)\b", " ", t)
+        if given and "," not in t:
+            last_first = None
+    t = re.sub(r"\b(?:ET\s?UX|ET\s?VIR)\b(?=\s+[A-Z])", " & ", t)
+    t = re.sub(r"\b(H/W|H&W|W/H|JTWROS|JTRS|JT TEN|JT|TEN COM|TIC|TBE|ET\s?AL|ET\s?UX|ET\s?VIR|LIFE ESTATE|LIFE EST|L/E|LE|REMAINDERMAN|REM|HUSBAND|WIFE|A MARRIED MAN|SURVIVOR|MR|MRS|MS|DR|FKA|AKA|NKA)\b", " ", t)
+    t = re.sub(r"\(.*?\)|\d+(?:\.\d+)?%|\b\d+/\d+\b", " ", t)
+    last = ""
+    for part in re.split(r"\s*(?:&|/|;|\+|\bAND\b)\s*", t):
+        part = squash(re.sub(r"[^A-Z,' -]", " ", part)).strip(" ,-")
+        if not part:
+            continue
+        if "," in part:
+            l, _, f = part.partition(",")
+            n = _person([squash(l).replace("'", "")] + f.replace(",", " ").replace("'", "").split(), True)
+        else:
+            w = part.replace("'", "").split()
+            if last and (len(w) == 1 or len(w) == 2 and len(w[1]) == 1):        # "SMITH JOHN & MARY B": Mary shares the last name
+                w = [last] + w if last_first is not False else w + [last]
+            n = _person(w, last_first)
+        if n and n.last:
+            if last and last_first and n.middle.split()[-1:] == [last]:        # "SMITH JOHN & MARY SMITH"
+                n = Name(n.last, " ".join(n.middle.split()[:-1]) or n.first, last, n.gen) if n.last != last else Name(n.first, " ".join(n.middle.split()[:-1]), last, n.gen)
+            elif last and last_first and n.first == last and n.last != last:       # "SMITH JOHN & MARY SMITH" with no middle name
+                n = Name(n.last, n.middle, last, n.gen)
+            last = n.last
+            if n not in p.people:
+                p.people.append(n)
+    if not p.people and kind == "person":
+        p.kind = "unknown"
+    return p
+
+

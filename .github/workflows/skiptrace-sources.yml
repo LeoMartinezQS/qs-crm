@@ -1,0 +1,31 @@
+name: SkipTrace county sources
+# Finds and tests the free parcel layers with owner names, county by county. Only addresses of services, column names and rates are kept.
+on:
+  workflow_dispatch:
+    inputs:
+      states: { description: 'Two-letter states, comma separated (empty = all)', default: '' }
+  push:
+    branches: ['claude/**']
+    paths: ['skiptrace/tools/discover.py', 'skiptrace/tools/known_layers.json']
+permissions:
+  contents: read
+concurrency:
+  group: skiptrace-sources-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        states: ['TX', 'GA,SC', 'VA,WV,DC,DE,MD', 'KY,TN', 'MO,IA', 'KS,NE', 'IL,IN', 'OH,MI', 'MN,WI', 'NC,FL', 'MS,AL,LA', 'OK,AR', 'PA,NY,NJ,CT,MA,RI,VT,NH,ME', 'CA,NV,AZ,HI,AK', 'ND,SD,MT,WY', 'CO,NM,UT,ID,WA,OR']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install -q httpx pyshp
+      - run: python skiptrace/tools/discover.py --states "${{ inputs.states || matrix.states }}" --minutes 320 --out found.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "found-${{ strategy.job-index }}", path: found.json }

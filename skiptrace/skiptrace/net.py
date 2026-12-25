@@ -1,0 +1,89 @@
+"""One polite HTTP client for every source: a gap between requests to the same host, a few retries, and it stops when a site says stop."""
+from __future__ import annotations
+
+import json
+import random
+import threading
+import time
+import urllib.parse
+
+import httpx
+
+from . import __version__
+
+UA = f"SkipTraceEngine/{__version__} (public property records lookup)"
+
+
+class SourceError(Exception):
+    """kind: blocked | limited | down | bad"""
+    def __init__(self, kind: str, message: str):
+        super().__init__(message)
+        self.kind = kind
+
+
+class Client:
+    def __init__(self, gap: float = 0.4, timeout: float = 40, per_host: int = 2, transport=None):
+        self.gap, self.gaps = gap, {}
+        self._next: dict[str, float] = {}
+        self._pause: dict[str, float] = {}
+        self._sem: dict[str, threading.Semaphore] = {}
+        self._per_host = per_host
+        self._lock = threading.Lock()
+        self.count = 0
+        self.http = httpx.Client(timeout=timeout, follow_redirects=True, headers={"User-Agent": UA}, transport=transport)
+
+    def set_gap(self, host: str, gap: float):
+        self.gaps[host] = max(gap, self.gaps.get(host, 0))
+
+    def _slot(self, host: str):
+        with self._lock:
+            if self._pause.get(host, 0) > time.time() + 90:
+                raise SourceError("limited", f"{host} asked us to slow down. It is left alone until {time.strftime('%H:%M', time.localtime(self._pause[host]))}")
+            at = max(time.time(), self._next.get(host, 0), self._pause.get(host, 0))
+            self._next[host] = at + self.gaps.get(host, self.gap)
+            sem = self._sem.setdefault(host, threading.Semaphore(self._per_host))
+        time.sleep(max(0, at - time.time()))
+        return sem
+
+    def request(self, method: str, url: str, *, params=None, data=None, headers=None, tries: int = 3, timeout=None) -> httpx.Response:
+        host = urllib.parse.urlparse(url).netloc.lower()
+        last = None
+        for n in range(tries):
+            sem = self._slot(host)
+            try:
+                with sem:
+                    self.count += 1
+                    r = self.http.request(method, url, params=params, data=data, headers=headers, **({"timeout": timeout} if timeout else {}))
+            except httpx.HTTPError as e:
+                last = SourceError("down", f"{host}: {type(e).__name__}")
+            else:
+                if r.status_code < 400:
+                    return r
+                if r.status_code in (401, 403):
+                    raise SourceError("blocked", f"{host} does not allow this request ({r.status_code})")
+                if r.status_code == 429 or r.status_code == 503 and r.headers.get("retry-after"):
+                    wait = r.headers.get("retry-after", "")
+                    wait = int(wait) if wait.isdigit() else 30 * (n + 1)
+                    with self._lock:
+                        self._pause[host] = time.time() + wait
+                    last = SourceError("limited", f"{host} asked us to slow down")
+                elif r.status_code >= 500:
+                    last = SourceError("down", f"{host} answered {r.status_code}")
+                else:
+                    raise SourceError("bad", f"{host} answered {r.status_code}")
+            if n + 1 < tries:
+                time.sleep(min(20, 1.5 * 2 ** n + random.random()))
+        raise last
+
+    def json(self, url: str, params=None, **kw):
+        long = params and sum(len(str(v)) for v in params.values()) > 1500
+        r = self.request("POST" if long else "GET", url, **({"data": params} if long else {"params": params}), **kw)
+        try:
+            j = r.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise SourceError("bad", f"{urllib.parse.urlparse(url).netloc} did not answer with data") from None
+        if isinstance(j, dict) and isinstance(j.get("error"), dict):
+            e = j["error"]
+            code = e.get("code")
+            raise SourceError("blocked" if code in (401, 403, 498, 499) else "limited" if code == 429 else "bad", str(e.get("message") or "error")[:200] + (" " + str(e["details"][0])[:150] if e.get("details") else ""))
+        return j
