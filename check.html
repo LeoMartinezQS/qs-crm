@@ -26,12 +26,17 @@ h1{font-size:27px;line-height:1.22;margin:0 0 10px}p{margin:0 0 18px;overflow-wr
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec', r = document.getElementById('r'), i = document.getElementById('i');
   function say(k, h, t) { r.className = k; r.innerHTML = '<h2></h2><p></p>'; r.firstChild.textContent = h; r.lastChild.textContent = t; }
+  function ask(h, n) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: '', fn: 'signCheck', args: [h] }) }).then(function (q) { return q.json(); }).catch(function (e) {
+      if (!n) throw e; return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { return ask(h, n - 1); });
+    });
+  }
   i.onchange = function () {
     var f = i.files[0]; i.value = ''; if (!f) return; say('', 'Checking...', f.name);
     f.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (d) {
       var h = Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
-      return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: '', fn: 'signCheck', args: [h] }) });
-    }).then(function (q) { return q.json(); }).then(function (j) {
+      return ask(h, 2);
+    }).then(function (j) {
       if (!j.ok) throw new Error(j.error); var x = j.data;
       if (x) say('y', 'This is the original, nothing was changed', x.name + ' for ' + x.address + ', contract ' + x.id + '. Everyone had signed by ' + new Date(x.at).toLocaleString('en-US', { timeZone: x.tz, year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) + '.');
       else say('n', 'This file is not the original', 'It was changed, saved again by another program, or it is not a signed PDF from here. Use the PDF from the email, or ask the sender for it.');
