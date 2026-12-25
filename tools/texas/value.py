@@ -6,7 +6,8 @@ the middle value per square foot of 8 or more homes in good or better condition,
 Against 817 homes for sale on Dec 25 2026 the asking price was 1.06 times this value in the middle, so it is a fair first screen,
 but it runs high in some neighborhoods (76119 is one): a home counts as checked only after its listing and nearby sales are read.
 Writes /mnt/files/tx/value.json: [{zpid, address, zip, sqft, year, condition, county_value, value, similar, deed}]. No owner names.
-The county files (280 MB) are kept in /home/user/cad and downloaded again when they are missing or over 30 days old.
+The county files (280 MB) are kept in /home/user/cad and downloaded again when they are missing or over 30 days old (they change about once a year). If a county
+refuses the download, the copy already there is used and the refusal is named under "problems".
 """
 import csv
 import io
@@ -28,6 +29,7 @@ FILES = {"tad.zip": "https://www.tad.org/content/data-download/PropertyData(Deli
          "tad_more.zip": "https://www.tad.org/content/data-download/PropertyDataSupplemental_R.ZIP",
          "dcad.zip": "https://www.dallascad.org/ViewPDFs.aspx?type=3&id=" + urllib.parse.quote(
              r"\\DCAD.ORG\WEB\WEBDATA\WEBFORMS\DATA PRODUCTS\DCAD%s_CURRENT.ZIP" % globals().get("DCAD_YEAR", 2026))}
+PROBLEMS = []
 GOOD = {"GOOD", "VERY GOOD", "EXCELLENT"}
 SUFFIX = set("ST STREET RD ROAD DR DRIVE LN LANE CT COURT AVE AVENUE AV BLVD BOULEVARD PL PLACE TRL TRAIL TR CIR CIRCLE CR WAY PKWY PARKWAY TER TERRACE "
              "PATH RUN COVE CV LOOP PT POINT UNIT APT PASS BND BEND XING PIKE HWY SQ".split())
@@ -47,6 +49,8 @@ def num(x):
 
 def table(name, part, cols, sep):
     """The wanted columns of one file inside a county zip, row by row."""
+    if not os.path.exists(CAD + name):
+        return
     z = zipfile.ZipFile(CAD + name)
     inner = next(i for i in z.namelist() if i.upper().startswith(part.upper()))
     r = csv.reader(io.TextIOWrapper(z.open(inner), encoding="latin1", newline=""), delimiter=sep, quoting=csv.QUOTE_NONE if sep == "|" else csv.QUOTE_MINIMAL)
@@ -61,8 +65,14 @@ def load():
     os.makedirs(CAD, exist_ok=True)
     for name, url in FILES.items():
         note(done=False, step="downloading " + name)
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=180) as r, open(CAD + name, "wb") as f:
-            shutil.copyfileobj(r, f, 1 << 20)
+        if os.path.exists(CAD + name) and time.time() - os.path.getmtime(CAD + name) < 30 * 86400:
+            continue
+        try:
+            with urllib.request.urlopen(url, timeout=180) as r, open(CAD + "part", "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            os.replace(CAD + "part", CAD + name)
+        except OSError as e:  # the county refused or is down: an older copy still serves, and without one that county is skipped
+            PROBLEMS.append(f"{name}: {e}")
     tmp = DB + ".new"
     if os.path.exists(tmp):
         os.remove(tmp)
@@ -128,8 +138,11 @@ def values():
                 out.append({"zpid": r["zpid"], "address": r["address"], "zip": r["zip"], "sqft": round(sf), "year": year, "condition": (cond or "").title(),
                             "county_value": round(value), "value": round(middle(like) * sf), "similar": len(like), "deed": deed})
                 break
+    fresh, ids = {x["zpid"] for x in out}, {r["zpid"] for r in rows}
+    if os.path.exists(TX + "value.json"):  # a home whose county file is missing today keeps the value it had
+        out += [x for x in json.load(open(TX + "value.json")) if "similar" in x and x["zpid"] in ids - fresh]
     json.dump(out, open(TX + "value.json", "w"))
-    note(done=True, homes=len(rows), valued=len(out))
+    note(done=True, homes=len(rows), valued=len(out), new_values=len(fresh), problems=PROBLEMS)
 
 
 def background_value():
