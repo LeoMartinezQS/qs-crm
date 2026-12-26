@@ -52,7 +52,7 @@
   function checks(L, f) {
     var all = signs(L).join(' '), fine = all.match(/\$[\d,]+(?= in unpaid city fines)/), a = (f['Check first'] || []).slice(), most = money(best(L));
     if (/lender has filed/i.test(all)) a.push('A lender has filed, so ask what is still owed. If it is more than ' + most + ', the sale cannot pay the loan off and there is no deal');
-    if (one(f, 'Look for the family of') || /\b(estate|heirs?|deceased)\b/i.test(one(f, 'Owner on record'))) a.push('The owner has died. Ask who can sign: the person the probate court named, or all the heirs');
+    if (one(f, 'Look for the family of') || /(lists|marks) the owner as (an estate|heirs|deceased|a personal representative)/.test(all)) a.push('The owner has died. Ask who can sign: the person the probate court named, or all the heirs');
     if (fine) a.push('The city is owed ' + fine[0] + ' in fines. Agree on who pays it before anyone signs');
     return a;
   }
@@ -109,11 +109,13 @@
     return { t: 'Call the owner' + ask, b: call.concat(run, pass) };
   }
   function signed(L, t) { var b = buyers(L); return b.length ? t.replace('Now find the end buyer.', 'Now send it to ' + b.join(' or ') + '.') : t; }
-  /* The seller's name goes in a contract by itself only when one living person or one company holds the home. An estate signs through whoever can act for it. */
+  /* The seller's name goes in a contract by itself only when one living person or one company holds the home. A company is the seller under its own name,
+     whoever signs for it. An estate signs through whoever can act for it. */
   function contract(L) {
     if (!is(L)) return {}; var f = facts(L), name = one(f, 'Owner on record'), who = one(f, 'Person to look up'), d = { parcel: one(f, 'Parcel') };
-    if (/\b(estate|heirs?|deceased|dec|representative|agent|executor)\b/i.test(name) || /[&;]/.test(name) || f['Second name on record']) return d;
-    d.seller = /,/.test(name) && who ? who : /\b(llc|inc|corp|lp|llp|trust)\b/i.test(name) ? name : ''; return d;
+    var firm = /\b(llc|inc|corp|lp|llp|lllp)\b/i.test(name);
+    if ((!firm && /\b(estate|heirs?|deceased|dec|representative|agent|executor)\b/i.test(name)) || /[&;]/.test(name) || f['Second name on record']) return d;
+    d.seller = firm ? name : /,/.test(name) && who ? who : /\btrust\b/i.test(name) ? name : ''; return d;
   }
   /* The first name for a text to the owner: only when one living person owns the home. */
   function first(L) { var f = facts(L), n = one(f, 'Person to look up').split(' ')[0]; return n.length > 1 && !one(f, 'Look for the family of') && !f['Second name on record'] && !FIRM.test(one(f, 'Owner on record')) ? n[0].toUpperCase() + n.slice(1).toLowerCase() : ''; }
