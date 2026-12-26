@@ -31,6 +31,8 @@ assert.equal((n.match(/id="omSec"/g)||[]).length,1);
 // Why they may sell, and what to settle first.
 const w=O.why(L);assert(/Strongest signs, 78 of 100/.test(w)&&/<li>The city's tax roll lists the owner as deceased<\/li>/.test(w)&&/person the probate court named/.test(w)&&/owed \$1,250 in fines/.test(w)&&!/still owed/.test(w));
 assert(/If it is more than \$70,300, the sale cannot pay the loan off/.test(O.why(lead({Reason:'Strength 60 of 100. Signs: A lender has filed on the owner (Zillow shows it as pre-foreclosure).'}))));
+const by=(owner,signs)=>O.why(lead({Reason:'Strength 60 of 100. Signs: '+signs+'.'},{'Owner on record':owner,'Look for the family of':[]}));
+assert(!/has died/.test(by('Sample Real Estate LLC','A company owns it'))&&/has died/.test(by('Doe Jane, personal representative','The county\'s tax roll lists the owner as a personal representative of the estate'))&&/has died/.test(by('Doe Rick','The town\'s tax roll lists the owner as heirs')));
 assert(!/short sale/i.test(src),'these words would drop the lead in the backend if they ever reached it');
 
 // The owner: a relative when he died, the company search when a company holds it, one person's pages when he is known.
@@ -55,6 +57,8 @@ assert.equal(O.signed(L,'Signed. Now find the end buyer.'),'Signed. Now send it 
 // A contract gets the seller's name only when one living person or one company holds the home.
 const ct=(owner,x)=>O.contract(own(owner,x));
 assert(!O.contract(L).seller&&O.contract(L).parcel==='01234567.'&&ct('Doe, Jane',{'Person to look up':'Jane Doe'}).seller==='Jane Doe'&&ct('Sample Homes LLC').seller==='Sample Homes LLC'&&!ct('Doe, Jane & Roe, Rick',{'Person to look up':'Jane Doe'}).seller&&!ct('Doe Jane').seller);
+// A company is the seller under its own name, also with a comma in it or "Real Estate", and nobody has died there.
+assert(ct('Sample Homes, LLC.',{'Person to look up':'Jane Doe'}).seller==='Sample Homes, LLC.'&&ct('Sample Real Estate LLC').seller==='Sample Real Estate LLC'&&!ct('Doe Jane, personal representative',{'Person to look up':'Jane Doe'}).seller);
 assert.deepEqual(Object.keys(O.contract({Tier:'E'})),[]);
 
 // The page: names, boxes, filters and the places an agent would be. The scripts load before the page's own.
