@@ -52,10 +52,22 @@ def test_two_lines_of_a_mailing_address():
     assert read("12 OAK ST", "APT 4", "AKRON") == read("12 OAK ST", "12 OAK ST APT 4", "AKRON") == "12 OAK ST # 4, AKRON" and read("PO BOX 9 , AKRON, OH 44306", "9", "AKRON") == "PO BOX 9, AKRON, OH 44306"
 
 
+@pytest.mark.parametrize("lead,line,how", [
+    ("12 13th Avenue Cir", "12 13TH AVE CIR", "exact"), ("12 41st Street Sample", "12 41ST ST SAMPLE", "exact"), ("12 Pine Ridge Dr", "12 PINE RDG DR", "exact"), ("12 Mount Sample Rd", "12 MT SAMPLE RD", "exact"), ("12 5th St", "12 05TH ST", "exact"),
+    ("12 Lakeview Dr", "12 LAKE VIEW DR", "exact"), ("12 Avenue D", "12 AVE D", "exact"), ("12 Oak Rd Unit A", "12 OAK RD A", "exact"), ("12 Sample Road 9", "12 SAMPLE RD 009", "exact"), ("12 Dr Martin Luther King Jr Blvd", "12 M L KING BLVD", "exact"),
+    ("12 County Road H", "12 CTH H", "exact"), ("12 Ohio Highway 9", "12 SR 9", "exact"), ("12 NW 14th Ct", "12 NW 14CT", "exact"), ("12 NW 21st St", "12 NW 21ST", "close"), ("12 N Sample Hwy", "12 N SAMPLEHWY", "exact"), ("12 W 26 Mile Rd", "12 W TWENTY SIX MILE", "close"),
+    ("12 S 94th East Ave", "12 S 94 AV E", "exact"), ("12 S 94th East Ave", "12 S 94TH WEST AVE", "conflict"), ("12 S 400 E", "12 S 400 W", "conflict"), ("12 S 400 E", "12 S 400", "close"), ("12 N Oak St", "12 OAK ST N", "exact"),
+    ("12 Pebble Creek Dr", "12 PEBBLE CREEK", "close"), ("12 Pebble Creek Dr", "12 PEBBLE CREEK LN", "conflict"), ("12 Pebble Creek Dr", "12 PEBBLE", "different"), ("12 N Center St", "12 N CENTER", "close"), ("12 North St", "12 N ST", "different")])
+def test_how_lists_shorten_a_street(lead, line, how):
+    a, b = (make_addr(x, "Akron", "OH", "44306") for x in (lead, line))
+    assert compare_addr(a, b)[0] == compare_addr(b, a)[0] == how, compare_addr(a, b)
+    assert all(make_addr(x.street, "Akron", "OH", "44306") == x for x in (a, b))                       # a register's line is kept in this form and read again
+
+
 def test_roads_with_a_number():
     name = lambda t: parse_street(t).name
     assert name("12 COUNTY ROAD 9") == name("12 CO RD 9") == name("12 CR9") == "CR 9" and name("12 STATE HWY 9") == name("12 GA HIGHWAY 9") == name("12 SH 9") == "SR 9" and name("12 COUNTY ROAD V") == name("12 CO RD V") == "CR V"
-    assert name("12 FM1050") == name("12 FARM TO MARKET RD 1050") == "FM 1050" and name("12 IH 35") == name("12 INTERSTATE 35 N") == "I 35" and name("12 ROAD 9") == "RD 9" and name("12 I ST") == "I" and name("12 OLD HWY 50") == "OLD HWY 50"
+    assert name("12 FM1050") == name("12 FARM TO MARKET RD 1050") == "FM 1050" and name("12 IH 35") == name("12 INTERSTATE 35 N") == "I 35" and name("12 ROAD 9") == "RD 9" and name("12 I ST") == "I" and name("12 OLD HWY 50") == name("12 OLD HIGHWAY 50") != "HWY 50"
     how = lambda a, b: compare_addr(*(make_addr(x, "Akron", "OH", "44306") for x in (a, b)))[0]
     assert how("12 HWY 9", "12 STATE ROUTE 9") == how("12 US 9", "12 HIGHWAY 9") == how("12 ROAD 9", "12 CR 9") == "close"                 # one side does not say which road of that number
     assert how("12 US 9", "12 SR 9") == how("12 HWY 9", "12 CR 9") == how("12 HWY 9", "12 HWY 19") == "different"

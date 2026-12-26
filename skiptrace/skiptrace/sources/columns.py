@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import re
 
-from ..text import parse_owner, parse_street, squash, upper
-from .arcgis import NO_OWNER, R
+from ..text import DIR, SUFFIX, parse_owner, parse_street, squash, upper
+from .arcgis import NO_OWNER, Layer, R
 
 STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 BOX = R(r"\bP\.? ?O\.? ?(BOX|DRAWER)\b|^BOX \d")
@@ -18,6 +18,8 @@ NOT_MAIL = R(r"LEGAL(?!_?OWN)|LGL|LEGL|DESC|NOTE|EDIT|LINK|URL|_ID$|^ID$")
 NOT_OWNER = R(r"SELL|GRANTOR|PREV|PRIOR|OLD|SUBD|LEGAL|AGENT|BUYER|DEV|SCHOOL|ZON|DIST|CITY|DESC|USE(?!R)|PLAT|STREET|ROAD|(^|_)ST_?NAME|^SUB|EDIT|CREAT|NEIGH|NBHD|MAIL|NOTE|COMM")
 LAST = R(r"^(CUR\w*_?|TAX\w*_?)?OWN\w*_?LAS|^LAST_?NA?ME?_?1?$|^OWN\w*LNAME")
 FIRST = R(r"^(CUR\w*_?|TAX\w*_?)?OWN\w*_?FIR|^FIRST_?NA?ME?_?1?$|^OWN\w*FNAME")
+KIND, SIDE, BEHIND = R(r"TYP|SUF|SFX|TAG|DESIG|_MD$|_S$|DESC$"), R(r"DIR|PRE(?!S)|PFX|PFIX|POST|SUF|SFX|_P$"), R(r"POS|SUF|SFX|_S$")      # ST, AVE; N, SW in front of the street's name; and behind it
+NO_PART = R(r"NUM|RANGE|RNG|TOWN|TWP|TSHP|SEC|LEGAL|BLDG|BUILD|CROSS|INTER|ALT")                     # the letter in front of a house number, the range of a survey, the next corner, another address
 HOUSE_NO, ROAD = R(r"(HOUSE|STR(EET)?|ST|SITUS|ADDR?)_?(NUM|NO|NBR)"), R(r"^(SITUS_?)?(STR(EET)?|ST|ROAD)_?NA?ME?")
 
 
@@ -57,6 +59,35 @@ def equal(homes: list[str], mails: list[str]) -> tuple[float, int]:
         return (a.number, a.name.split(" ")[0]) if a.number and a.name else None
     both = [(a, b) for a, b in zip(map(door, homes), map(door, mails)) if a and b]
     return share(sum(a == b for a, b in both), len(both)), len(both)
+
+
+def parts(spec: dict, fields: list[str], rows: list[dict]) -> dict:
+    """The direction and the kind of street, where the home addresses of a list leave them out and it has columns for them: without them 100 120TH is east or west, and 12 OAK is Oak St or Oak Ave.
+    The owners who live in their home show which columns are the right ones, because their mail goes to the whole address. Without them the name of the column decides."""
+    c, y = spec["cols"], Layer({"url": "", **spec}, None)
+    val = {f: [upper(squash(r.get(f))) for r in rows] for f in fields}
+    home, bill = [y.site(r) for r in rows], [parse_street(squash(r.get(c.get("mail")))) for r in rows]
+    mine = [i for i, a in enumerate(home) if a.name]
+    lives = {i for i in mine if home[i].number not in ("", "0") and home[i].number == bill[i].number and (bill[i].name + " ").startswith(home[i].name + " ")}
+    out, at = {}, fields.index(c.get("street") or c["site"])
+    for what, attr, words in (("type", "suffix", SUFFIX), ("dir", "pre", DIR), ("post", "post", DIR)):
+        found = []
+        for j, f in enumerate(fields if not c.get(what) and len(mine) > 11 else []):
+            full = [i for i in mine if val[f][i] not in ("", "0")]
+            new = [i for i in full if not getattr(home[i], attr)]                                       # the lines that leave it out
+            if f in c.values() or f in out.values() or NO_PART.search(f) or MAIL.search(f) and not HOME.search(f) or not new:
+                continue
+            if sum(val[f][i] in words for i in full) < len(full) * .8 or len({val[f][i] for i in full}) < 2:
+                continue
+            told = [(words.get(val[f][i]), getattr(bill[i], attr)) for i in new if i in lives]
+            both, same = sum(bool(y) for _, y in told), sum(x == y for x, y in told)                      # many a bill leaves out the direction as well: that says nothing about a column called STREETDIR
+            named = (KIND if what == "type" else SIDE).search(f) and (what == "type" or bool(BEHIND.search(f)) == (what == "post")) and (abs(j - at) <= 8 or HOME.search(f))
+            proven = both > 5 and same * 2 >= len(told)
+            if (proven or named) and same >= both * .85:
+                found.append((proven, bool(named), len(new), -abs(j - at), f))
+        if found:
+            out[what] = max(found)[-1]
+    return out
 
 
 def blocks(fields: list[str], rows: list[dict], state: str) -> list[dict]:
@@ -121,7 +152,7 @@ def better(spec: dict, fields: list[str], rows: list[dict], real=False) -> dict 
             out.update({"num": best[2], "street": best[1]} if best[2] else {"site": best[1]})
             why.append(f"home address, {best[0][0]:.2f} of {best[0][1]} get the bill at the home")
         else:
-            out = {k: v for k, v in out.items() if k not in ("num", "dir", "street", "type", "unit")}
+            out = {k: v for k, v in out.items() if k not in ("num", "dir", "street", "type", "post", "unit")}
             why.append("no home address")
     else:                                                                             # 3. A column with the whole address is better than one with the street's name only, and STNAME can be the name of the state
         held = [x for x in val(c["street"]) if x] if c.get("street") else []
@@ -135,6 +166,9 @@ def better(spec: dict, fields: list[str], rows: list[dict], real=False) -> dict 
         if whole:
             out["site"] = max(whole, key=lambda x: (x[0], bool(re.search("FULL", x[1], re.I))))[1]
             why.append(f"whole home address, {has:.2f} before and {max(whole)[0]:.2f} now")
+    if (out.get("street") or out.get("site")) in fields and (more := parts({**spec, "cols": out}, fields, rows)):
+        out.update(more)
+        why.append("direction and kind of street from their own columns")
     # 4. The owner
     if c.get("owner") and any(val(c["owner"])) and names(val(c["owner"])) < .6:
         last = next((f for f in fields if LAST.search(f) and not NOT_OWNER.search(f)), None)

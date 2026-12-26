@@ -296,5 +296,29 @@
   "fix": "A town that is cut off counts when the street in front of it is complete. A home under another town's name also counts when its owner gets mail at the very address that is looked for.",
   "retest": "Tests with both. Then 320 homes with a known owner in seven states: the same owner for 302, several owners for 14, not found 3, and for 1 the person who owns the other half of it.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "In 195 county lists many homes were read without the kind of street or the direction: 12 OAK for 12 Oak Ave, 100 120TH for 100 E 120th Ave.",
+  "cause": "These lists keep them in columns of their own, and the program did not read those.",
+  "fix": "The columns are read now. The mail of the owners who live in their home shows which columns are the right ones, and a list nobody has read is checked the same way at its first use.",
+  "retest": "3,032 lines of such lists whose owner lives in the home: it reads exactly like the owner's mailing address for 2,756, before for 105.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "12 S 400 E and 12 S 400 W, two homes in Utah, counted as the same address.",
+  "cause": "Only the first direction was compared.",
+  "fix": "Both are compared.",
+  "retest": "Test with both directions.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "One street in two spellings counted as two streets: Lakeview and LAKE VIEW, 13th Avenue Cir and 13TH AVE CIR, Seven Mile Rd and 7 MILE, Valley View Dr and VLY VW, 14th Ct and 14CT.",
+  "cause": "Only the word at the end of a street was made the same, and the list was asked for the longest word as it stands in the lead.",
+  "fix": "About 80 words with their usual short forms are made the same wherever they stand, and the list is asked in a way that finds the joined and the split name.",
+  "retest": "Tests with every form. 680 homes against the official spelling of the US Census: 496 known there, 457 the same, the other 39 gone through one by one. On 390 leads the first list alone finds 273 homes, before 271, and sends no more lines.",
+  "at": "2026-12-26"
  }
 ]

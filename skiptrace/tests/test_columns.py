@@ -13,6 +13,7 @@ from skiptrace import scoring
 from skiptrace.db import Property, Score, Setting
 from skiptrace.engine import Case
 from skiptrace.net import SourceError
+from skiptrace.sources.arcgis import Layer
 from skiptrace.sources.base import Ask, Found
 from skiptrace.sources.columns import better, equal, names, person
 from skiptrace.sources.others import Census, Parcels
@@ -73,6 +74,34 @@ def test_whole_home_address_and_street_that_is_the_state():
     assert b["cols"]["site"] == "SitusFullAddress"
     b = fix({"owner": "OWNER", "num": "SADDNO", "street": "STNAME"}, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SADDNO": home.split()[0], "SADDSTNAME": home.split(" ", 1)[1], "STNAME": "NC"}, state="NC")
     assert b["cols"]["street"] == "SADDSTNAME"
+
+
+def test_direction_and_kind_of_street_in_their_own_columns():
+    """100 OAK is east or west, street or avenue. The mail of the owners who live there shows which columns say it."""
+    side = lambda i: "EW"[i % 2]
+    line = lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "ROLLTYPE": "S", "POOL": "NY"[i % 2], "NO": home.split()[0], "FLAG": side(i // 2), "PFX": side(i), "ROAD": home.split()[1], "KIND": home.split()[2], "STYLE": ("CT", "ST")[i % 2],
+                                                     "MAIL_ADDRESS": home.replace(" ", f" {side(i)} ", 1) if m == home else m, "MAIL_CITY": c, "MAIL_STATE": s, "MAIL_ZIP": z}
+    cols = {"owner": "OWNER", "num": "NO", "street": "ROAD", "mail": "MAIL_ADDRESS", "mail_city": "MAIL_CITY", "mail_state": "MAIL_STATE", "mail_zip": "MAIL_ZIP"}
+    b = fix(cols, line)
+    assert b["cols"] == {**cols, "dir": "PFX", "type": "KIND"} and b["sure"]
+    y = Layer({**SPEC, "cols": b["cols"]}, None)
+    assert [y.site(r).street for r in rows(line)[:3]] == ["100 E MAPLE ST", "101 W OAK AVE", "102 E PINE RD"] and y.site({"NO": "9", "ROAD": "SAMPLE STREET", "KIND": "ST"}).street == "9 SAMPLE ST"
+    assert fix(b["cols"], line) is None                                                                # and nothing more to find
+    bare = lambda i, last, first, home, *m: {"OWNER": f"{last} {first}", "MAIL_ST_TYPE": "DR", "ST_NO": home.split()[0], "ST_DIR": side(i), "ST_NAME": home.split()[1], "ST_TYPE": home.split()[2], "ST_NUM_PREFIX": "N"}
+    assert fix({"owner": "OWNER", "num": "ST_NO", "street": "ST_NAME"}, bare)["cols"] == {"owner": "OWNER", "num": "ST_NO", "dir": "ST_DIR", "street": "ST_NAME", "type": "ST_TYPE"}      # no mail to compare with: the names of the columns say it
+
+
+def test_a_whole_address_without_the_kind_of_street():
+    """12 OAK on the line and AVE in a column of its own. Columns that only look right (N for no, the direction to the next corner) are left alone."""
+    side = lambda i: "EW"[i % 2]
+    line = lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SITUS": home.rsplit(" ", 1)[0] if i % 3 else home, "SITUS_SUFF": home.split()[-1], "SITUS_DIR": side(i), "CROSS_DIR": side(i // 2), "PRESENTVAL": "NNNNNY"[i % 6], "STYLEDIR": "NS"[i // 2 % 2],
+                                                     "MAIL_ADDRESS": home if m == home else m, "MAIL_CITY": c, "MAIL_STATE": s, "MAIL_ZIP": z}
+    cols = {"owner": "OWNER", "site": "SITUS", "mail": "MAIL_ADDRESS", "mail_city": "MAIL_CITY", "mail_state": "MAIL_STATE", "mail_zip": "MAIL_ZIP"}
+    assert fix(cols, line)["cols"] == {**cols, "type": "SITUS_SUFF", "dir": "SITUS_DIR"}                 # the mail leaves the direction out, and that is no reason against SITUS_DIR
+    y = Layer({**SPEC, "cols": {"owner": "OWNER", "site": "SITUS", "type": "KIND", "dir": "PRE", "post": "POST"}}, None)
+    read = lambda situs, kind="", pre="", post="": y.site({"SITUS": situs, "KIND": kind, "PRE": pre, "POST": post}).street
+    assert [read("12 OAK", "AVE"), read("12 OAK ST", "ST", "N"), read("12 OAK", "AVENUE", "", "NW"), read("12 N OAK ST", "ST", "N"), read("12 OAK CIRN", "CIR")] == ["12 OAK AVE", "12 N OAK ST", "12 OAK AVE NW", "12 N OAK ST", "12 OAK CIR N"]
+    assert [read("12 COUNTY ROAD 5", "RD"), read("12 OAK", "77"), read("", "ST", "N")] == ["12 CR 5", "12 OAK", ""]
 
 
 def test_owner_columns():
@@ -209,13 +238,13 @@ def test_without_a_map_point():
 
 def test_what_lies_under_the_map_point():
     """The list spells the street its own way. Or it has another home there, or a record that does not say its address: then nobody is called the owner, because the free map is a house or two off."""
-    at = lambda street, **more: Parcels({**PLAIN, "cols": {**PLAIN["cols"], "mail": "MAIL"}}, client(Web([{**TWINS[0], "SITUS": street, "MAIL": None, **more}]))).parcel(ask("12 Martin Luther King Dr", lat=40.9, lon=-81.5))
-    assert at("12 M L KING DR")[1] == "found under the map point, house number matches"
-    for street in ("12 OAK ST", "14 M L KING DR", None):
+    at = lambda street, **more: Parcels({**PLAIN, "cols": {**PLAIN["cols"], "mail": "MAIL"}}, client(Web([{**TWINS[0], "SITUS": street, "MAIL": None, **more}]))).parcel(ask("12 General Sample Dr", lat=40.9, lon=-81.5))
+    assert at("12 GEN SAMPLE DR")[1] == "found under the map point, house number matches"
+    for street in ("12 OAK ST", "14 GEN SAMPLE DR", None):
         assert at(street) == ([], "no parcel with this address")
-    f, why = at(None, MAIL="12 MARTIN LUTHER KING DR")                                                # it lies there and its tax bill goes there
+    f, why = at(None, MAIL="12 GENERAL SAMPLE DR")                                                # it lies there and its tax bill goes there
     assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and "its owner gets mail at this one" in why
-    assert at("14 OAK ST", MAIL="12 MARTIN LUTHER KING DR")[0] == []                                   # another home of the same owner
+    assert at("14 OAK ST", MAIL="12 GENERAL SAMPLE DR")[0] == []                                   # another home of the same owner
 
 
 def test_the_county_has_another_name_for_the_town():
@@ -264,12 +293,14 @@ def test_a_list_that_only_says_where_the_owners_get_their_mail():
 
 
 def test_one_street_in_every_way_a_list_writes_it():
-    """A lead says 2nd St. A list says 2ND ST, 2 ST or SECOND ST."""
+    """A lead says 2nd St or Lakeside Dr. A list says 2ND ST, 2 ST or SECOND ST, and LAKE SIDE DR."""
     spec = {**SPEC, "seen": "2026-12-26", "cols": {"owner": "OWNER", "apn": "PIN", "site": "SITUS", "site_city": "TOWN", "mail": "MAILADD", "mail_city": "TOWN"}}
     homes = [{"PIN": x, "OWNER": "EXAMPLE JOHN", "SITUS": x, "MAILADD": x, "TOWN": "SAMPLETON", "X": -81.5, "Y": 40.9} for x in
-             ("203 SECOND ST", "204 2 ST", "205 2ND ST", "206 E TWELFTH AVE", "207 MC SAMPLE RD", "208 MCSAMPLE RD", "209 2ND ST", "209 SECOND AVE", "210 COUNTY ROAD 9")]
+             ("203 SECOND ST", "204 2 ST", "205 2ND ST", "206 E TWELFTH AVE", "207 MC SAMPLE RD", "208 MCSAMPLE RD", "209 2ND ST", "209 SECOND AVE", "210 COUNTY ROAD 9",
+              "211 LAKE SIDE DR", "212 O'SAMPLE ST", "213 SAMPLE'S CT", "214 AVE Z", "215 VLY VW DR", "216 MLK BLVD", "217 CTH H", "218 N ST", "219 E SEVEN MILE", "220 PEBBLE CREEK", "221 \"B\" ST")]
     look = lambda street, spec=spec: [x.data["apn"] for x in Parcels(spec, client(Web(homes))).parcel(ask(street, lat=40.901, lon=-81.501))[0]]
-    for street, pin in (("203 2nd St", 0), ("204 Second St", 1), ("205 Second St", 2), ("206 E 12th Ave", 3), ("207 McSample Rd", 4), ("208 McSample Rd", 5), ("209 Second St", 6), ("209 2nd Ave", 7)):
+    for street, pin in (("203 2nd St", 0), ("204 Second St", 1), ("205 Second St", 2), ("206 E 12th Ave", 3), ("207 McSample Rd", 4), ("208 McSample Rd", 5), ("209 Second St", 6), ("209 2nd Ave", 7),
+                        ("211 Lakeside Dr", 9), ("212 OSample St", 10), ("213 Samples Ct", 11), ("214 Avenue Z", 12), ("215 Valley View Dr", 13), ("216 Martin Luther King Jr Blvd", 14), ("217 County Rd H", 15), ("218 N St", 16), ("219 E 7 Mile Rd", 17), ("220 Pebble Creek Dr", 18), ("221 B St", 19)):
         assert look(street) == [homes[pin]["PIN"]], street
     bills = {**spec, "cols": {k: v for k, v in spec["cols"].items() if not k.startswith("site")}}      # where the owners get their mail is asked the same way
     assert [look(x, bills) for x in ("203 2nd St", "207 McSample Rd", "210 County Rd 9", "210 2nd St")] == [["203 SECOND ST"], ["207 MC SAMPLE RD"], ["210 COUNTY ROAD 9"], []]

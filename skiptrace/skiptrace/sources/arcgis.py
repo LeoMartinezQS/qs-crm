@@ -7,9 +7,10 @@ Used by the engine and by tools/discover.py, so what was tested is what runs."""
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from ..net import Client, SourceError
-from ..text import ORD, ROAD_KINDS, Addr, compare_addr, parse_street, read_line, same_place, squash, two_lines, upper, zip5
+from ..text import DIR, ORD, ROAD_KINDS, SUFFIX, WORDS, Addr, compare_addr, parse_street, read_line, same_place, squash, two_lines, upper, zip5
 
 R = lambda p: re.compile(p, re.I)
 BAD_OWNER = R(r"ADD|ADR|CITY|STATE|_ST$|ZIP|TYPE|CODE|CD$|PCT|PERC|DATE|DT$|CARE|C_?O$|NUM|(?<!R)ID$|SHIP|OCC|PHONE|EMAIL|CLASS|FLAG|COUNT|LINK|URL|YEAR|AGENCY|MANAG|INTEREST|PREV|PRIOR|OLD|CNTRY|COUNTRY|STREET|UNIT|STATUS|LAST$|FIRST$|MAIL")
@@ -135,9 +136,16 @@ class Layer:
         st = self.s.get("state", "")
         street = self.get(row, "site")
         if (not street or not re.match(r"^\s*\d", street)) and self.c.get("street"):
-            num = re.sub(r"\.0+$", "", self.get(row, "num"))
-            street = " ".join(x for x in (num, self.get(row, "dir"), self.get(row, "street"), self.get(row, "type"), ("# " + self.get(row, "unit")) if self.get(row, "unit") else "") if x and x != "0")
-        return read_line(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"), maybe)
+            num, road, kind = re.sub(r"\.0+$", "", self.get(row, "num")), self.get(row, "street"), self.get(row, "type")
+            if " " in road and upper(kind) in SUFFIX and SUFFIX.get(upper(road.split()[-1])) == SUFFIX[upper(kind)]:                 # OAK ST and then ST once more
+                kind = ""
+            street = " ".join(x for x in (num, self.get(row, "dir"), road, kind, self.get(row, "post"), ("# " + self.get(row, "unit")) if self.get(row, "unit") else "") if x and x != "0")
+        a = read_line(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"), maybe)
+        if a.name and not a.suffix and a.name.split()[0] not in ROAD_KINDS:                                      # the whole address leaves out the kind of street, which has its own column
+            a = replace(a, suffix=SUFFIX.get(upper(self.get(row, "type")), ""))
+        if a.name and not (a.pre or a.post):
+            a = replace(a, pre=DIR.get(upper(self.get(row, "dir")), ""), post=DIR.get(upper(self.get(row, "post")), ""))
+        return a
 
     # -------------------------------------------------------------- searches
     @staticmethod
@@ -148,10 +156,24 @@ class Layer:
     @staticmethod
     def _like(col: str, a: Addr, start: str = "") -> str:
         """The question for lines that begin with start and hold the word that says most about the street, in the ways lists write it."""
-        word = max((w for w in a.name.split() if w not in ROAD_KINDS), key=len, default=a.name)
-        ways = [re.sub(r"^(\d+)(ST|ND|RD|TH)$", r"\1", word), *(x for x, n in ORD.items() if n == word)]       # 5 ST, 5TH ST and FIFTH ST
-        ways[0] = re.sub(r"^MC(?=[A-Z]{3})", "MC%", ways[0])                                                    # MC DONALD
-        return " OR ".join(f"UPPER({col}) LIKE '{start}%{q(w)}%'" for w in ways)
+        words = [w for w in a.name.split() if w not in ROAD_KINDS] or [a.name]
+        word = max((w for w in words if w not in WORDS), key=len, default="")
+        kind = max((w for w in words if w in WORDS), key=len, default="")
+        short = [kind, *WORDS.get(kind, "").split()]
+        if a.name.startswith("MARTIN LUTHER KING"):                                     # M L KING, MLK
+            ways = ["%M%L%K%"]
+        elif re.fullmatch(r"\d+(ST|ND|RD|TH)", word):                                   # 5 ST, 5TH ST and FIFTH ST
+            ways = [f"%{x}%" for x in (word[:-2], *(x for x, n in ORD.items() if n == word))]
+        elif len(word) > 4:                                                             # LAKEVIEW and LAKE VIEW, OBRIEN and O'BRIEN, MCDONALD and MC DONALD, KINGS and KING'S
+            ways = [f"%{word[0]}%{word[1]}%" + re.sub("S$", "%S", word[-3:]) + "%"]
+        elif len(word) == 1 and word == words[-1] and not word.isdigit():               # AVENUE Z and AVE Z, N ST and 'N' ST
+            front = f"%{'%'.join(min(short, key=len))}%" if kind else "%"
+            ways = [f"{front} {word}", f"{front} {word} %", f"{front}'{word}'%", f'{front}"{word}"%', *([] if kind else [word, f"{word} %"])]
+        elif len(word) > 2 or word.isdigit() or not kind:
+            ways = [f"%{word}%"]
+        else:                                                                           # VALLEY VIEW and VLY VW
+            ways = [f"%{x}%" for x in short if not any(y != x and y in x for y in short)]
+        return " OR ".join(f"UPPER({col}) LIKE '{start}{q(w)}'" for w in ways)
 
     def by_address(self, a: Addr, geom: dict | None = None) -> list[dict]:
         """geom: only homes that lie there (see box)."""
