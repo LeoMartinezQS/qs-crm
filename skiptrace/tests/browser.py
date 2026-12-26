@@ -1,4 +1,4 @@
-"""The 12 acceptance tests in a real browser: the CRM page as it is, the CRM backend files as they are (Google's sheets faked in memory), the engine as
+"""The acceptance tests in a real browser: the CRM page as it is, the CRM backend files as they are (Google's sheets faked in memory), the engine as
 it is, and made-up county and register records.
 
     python tests/browser.py OUT_FOLDER        pictures and results.json go there"""
@@ -97,6 +97,7 @@ def main():
             body = lambda: pg.locator("#skB")
 
             def go(name):
+                pg.evaluate("document.querySelector('.sk-more').open = true")      # the pages the daily work does not need are under More
                 pg.locator(".sk-nav button", has_text=re.compile("^" + re.escape(name))).click()
                 expect(pg.locator(".sk-h")).to_have_text(name)
                 expect(body()).not_to_contain_text("Loading...")
@@ -121,29 +122,29 @@ def main():
             shot("00-not-connected")
             pg.goto("about:blank")                                                 # the program opens this link in a tab of its own
             pg.goto(BASE + f"#st={PORT}-{eng.e.cfg.token}")
-            expect(pg.locator("#v-skip")).to_contain_text("Homes researched")
-
-            @test(1, "A property from the CRM gets its owner records")
-            def _():
-                pg.click(".tab[data-v=leads]")
-                pg.locator("tbody tr", has_text="101 Maple St").first.click()
-                s = pg.locator("#skSec")
-                s.locator("#skDo").click()
-                expect(s).to_contain_text("EXAMPLE JOHN Q")
-                s.scroll_into_view_if_needed()
-                shot("01-lead-owner")
-                expect(s).to_contain_text("Verified")
-                return "Owner EXAMPLE JOHN Q with parcel, mailing address, score and sources on the lead"
-
-            pg.locator("#dx").click()
-            pg.click(".tab[data-v=skip]")
+            expect(pg.locator("#v-skip")).to_contain_text("Address of the home")    # the page opens on the search, nothing in front of it
 
             def look(addr, *want):
-                go("Single property lookup")
+                go("Property research")
                 pg.fill("#skF input", addr)
                 pg.click("#skF button")
                 for w in want:
                     expect(body().locator("#skR")).to_contain_text(w)
+
+            @test(1, "A property from the CRM gets its owner records")
+            def _():
+                look("101 Maple St, Sampleton, OH 44999", "EXAMPLE JOHN Q")
+                pg.click(".tab[data-v=leads]")
+                pg.locator("tbody tr", has_text="101 Maple St").first.click()
+                s = pg.locator("#skSec")
+                expect(s).to_contain_text("EXAMPLE JOHN Q")
+                expect(s).to_contain_text("Verified")
+                s.scroll_into_view_if_needed()
+                shot("01-lead-owner")
+                return "Owner EXAMPLE JOHN Q with parcel, mailing address, score and sources on the lead"
+
+            pg.locator("#dx").click()
+            pg.click(".tab[data-v=skip]")
 
             @test(2, "A company-owned property leads to the registered company")
             def _():
@@ -204,7 +205,7 @@ def main():
 
             @test(7, "A list of 522 lines runs in bulk")
             def _():
-                go("Bulk skip tracing")
+                go("Bulk research")
                 world.delay = 0.03
                 pg.set_input_files("#skFile", str(csv))
                 expect(pg.locator("#skMap")).to_contain_text("522 lines")
@@ -225,7 +226,7 @@ def main():
                 from skiptrace.db import Item, Property
                 pg.click("#skTry")
                 expect(pg.locator("#v-skip")).to_contain_text("Homes researched")
-                go("Bulk skip tracing")
+                go("Bulk research")
                 world.delay = 0
                 expect(pg.locator(".sk-j").first).to_contain_text("Finished", timeout=120000)
                 with eng.e.db() as s:
@@ -238,7 +239,7 @@ def main():
 
             @test(8, "Results wait in the review queue")
             def _():
-                go("Bulk skip tracing")
+                go("Bulk research")
                 pg.click("#skL")
                 expect(pg.locator(".sk-j").first).to_contain_text("CRM leads")
                 expect(pg.locator(".sk-j").first).to_contain_text("Finished", timeout=60000)
@@ -300,7 +301,7 @@ def main():
 
             @test(12, "The coverage and test report")
             def _():
-                go("Source coverage")
+                go("Sources and coverage")
                 body().locator("tr", has_text="OH").first.click()
                 expect(body()).to_contain_text("Available and tested")
                 expect(body()).to_contain_text("Manual lookup required")
@@ -310,10 +311,10 @@ def main():
                 shot("12-qa")
                 return "Coverage by county with its status, and the QA page. The written report is separate"
 
-            @test(13, "All 14 pages open in light, dark and on a phone with no error")
+            @test(13, "All 15 pages open in light, dark and on a phone with no error")
             def _():
                 names = [x for x in pg.locator(".sk-pick option").all_inner_texts()]
-                assert len(names) == 14, names
+                assert len(names) == 15, names
                 bad = []
                 for mode, size in (("light", (1440, 900)), ("dark", (1280, 800)), ("phone", (390, 844))):
                     pg.set_viewport_size({"width": size[0], "height": size[1]})
@@ -337,91 +338,99 @@ def main():
             def at(i, w=1440, h=900):
                 pg.set_viewport_size({"width": w, "height": h})
                 pg.evaluate("i => { document.querySelectorAll('.sk-ov').forEach(o => o.shut()); openLead(i); }", i)
-                expect(pg.locator("#skLead")).to_be_visible()
+                expect(pg.locator(BTN)).to_have_count(1)                             # once on every lead: beside the next step, or as the next step itself
 
             pop = lambda: pg.locator(".sk-pop")
+            BTN = "#skLead:visible, #nxt [data-n=phone]:visible"
 
             @test(15, "The button on a lead brings the number up right there, and the text goes to it")
             def _():
                 at("1002")
+                expect(pg.locator("#skLead")).to_have_text("Find owner's phone number")
                 home = pg.url
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("(305) 262-1212")
                 expect(pop()).to_contain_text("SAMPLE RENTALS LLC")
                 expect(pop()).to_contain_text("Drew Managerson")
+                expect(pop()).to_contain_text("Medium confidence")
+                expect(pop()).to_contain_text("Sample licences, dated Feb 1, 2026, read ")
+                expect(pop()).to_contain_text("Not checked against the Do Not Call list")
+                expect(pop()).to_contain_text("cost $0")
                 assert pg.url == home and pg.locator("#drawer.on").count() == 1, "it left the lead"
+                expect(pop()).to_contain_text("On this lead")                     # one press: the number is on the lead, with its source in the log
                 shot("15-number-on-the-lead")
-                assert "262-1212" not in str(sheet("Leads")[1]["Extra Phones"]), "showing a number must not save it"
+                was = lambda: str(sheet("Leads")[1]["Extra Phones"])
+                assert "(305) 262-1212" in was()
+                assert any(x["Field"] == "phone" and x["Lead ID"] == "1002" for x in sheet("Skip Trace Changes")), "its source is in the log"
+                pop().locator(".sk-num").first.locator("summary", has_text="Evidence and checks").click()
+                for w in ("not tested", "not known", "not confirmed by the owner yet"):
+                    expect(pop()).to_contain_text(w)
+                shot("15-evidence")
+                pop().get_by_role("button", name="Take off the lead").click()
+                expect(pop().get_by_role("button", name="Save to the lead")).to_be_visible()
+                assert "262-1212" not in was()
+                pop().locator("[data-x]").click()
+                pg.click(BTN)
+                expect(pop()).to_contain_text("(305) 262-1212")
+                time.sleep(1)
+                assert "262-1212" not in was(), "a number he took off stays off"
                 pop().get_by_role("button", name="Text this number").click()
                 expect(pg.locator("#txMsg")).to_have_value(re.compile("^Hi Drew, is this the owner of 202 Oak Ave\\?"))
                 expect(pg.locator(".txl button")).to_have_count(1)
                 expect(pg.locator("#txKeep")).to_contain_text("also saves the number")
                 shot("15-text")
-                assert not tabs()["quo"] and "262-1212" not in str(sheet("Leads")[1]["Extra Phones"]), "nothing goes out or is saved before he presses Send"
+                assert not tabs()["quo"] and "262-1212" not in was(), "nothing goes out before he presses Send"
                 pg.click("#txGo")
                 expect(pg.locator("#txBox")).to_have_count(0)
                 q = tabs()["quo"]
                 assert len(q) == 1 and q[0]["to"] == ["+13052621212"], q
-                assert "(305) 262-1212" in sheet("Leads")[1]["Extra Phones"]
-                assert any(x["Field"] == "phone" and x["Lead ID"] == "1002" for x in sheet("Skip Trace Changes")), "its source is in the log"
+                assert "(305) 262-1212" in was()
                 expect(pg.locator("#drawer")).to_contain_text("Text sent to +13052621212")
                 return "Number, owner and manager came up over the lead. One text, only after Send, to the number he picked, and the number was saved with its source"
 
-            @test(16, "No number: it says so and still shows who owns the home, also when it is not listed")
+            @test(16, "No number: it says so, still shows who owns the home, and a number he has can be typed in")
             def _():
                 at("1007")
                 expect(pg.locator("#textOw")).to_have_count(0)
-                pg.click("#skLead")
-                expect(pop()).to_contain_text("No phone number was found.")
+                pg.click(BTN)
+                expect(pop()).to_contain_text("No verified phone number was found.")
                 expect(pop()).to_contain_text("DUMMY WILLIAM T")
                 expect(pop()).to_contain_text(re.compile("PO BOX 12", re.I))
                 shot("16-no-number")
-                expect(pop()).to_contain_text("Look for William T Dummy in Sampleton, OH")
-                assert "truepeoplesearch.com/results?name=William%20Dummy" in pop().get_by_role("link", name="Open TruePeopleSearch").get_attribute("href")
+                links = [a.get_attribute("href") for a in pop().locator("a").all()]
+                assert not links, links                                          # nothing sends him to another site
                 box = pop().get_by_placeholder("(313) 262-0100")
                 box.fill("12345")
                 box.press("Enter")
                 expect(pg.locator("#toast")).to_contain_text("not a US phone number")
                 box.fill("330 262 7070")
                 box.press("Enter")
-                expect(pop()).to_contain_text("(330) 262-7070")
-                assert sheet("Leads")[6]["Extra Phones"] == ""
-                pop().get_by_role("button", name="Save to the lead").click()
-                expect(pop()).to_contain_text("On this lead")
+                expect(pg.locator("#toast")).to_contain_text("(330) 262-7070 is saved on the lead")
                 assert sheet("Leads")[6]["Extra Phones"] == "(330) 262-7070"
                 expect(pg.locator("#textOw")).to_have_count(1)
                 shot("16-typed-number")
-                found = []                                                     # a number he saves on a people-search site comes into the open window
-                pg.route("**/pf", lambda q: q.fulfill(json={"ok": True, "data": {"owner": {}, "phones": found}}))
-                pg.evaluate("localStorage.setItem('qs_pf_url', '/pf'); localStorage.setItem('qs_pf_key', 'x')")
-                at("1006")
-                pg.click("#skLead")
-                expect(pop()).to_contain_text("No phone number was found.")
-                found.append({"number": "3302626060", "person": "Ann M Fixture", "grade": "B"})
-                expect(pop()).to_contain_text("(330) 262-6060", timeout=15000)
-                expect(pop()).to_contain_text("B: good")
-                shot("16-came-in")
-                pg.evaluate("localStorage.removeItem('qs_pf_url')")
-                found.clear()
                 at("1008", 390, 844)                                          # two homes share the address, the lead's parcel number settles it
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("UNIT ONE OWNER")
-                expect(pop()).to_contain_text("(330) 262-5050")
+                n = pop().locator(".sk-num", has_text="(330) 262-5050")               # the number the lead had before: shown, and said to be unproven
+                expect(n).to_contain_text("On this lead")
+                expect(n).to_contain_text("no public record that was asked ties the number to the owner")
                 assert pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1
                 shot("16-phone-screen")
                 pop().get_by_role("button", name="Do not contact").click()
                 pg.click("#skBlk")
-                expect(pop()).to_contain_text("No phone number was found.")
+                expect(pop()).to_contain_text("No verified phone number was found.")
                 assert sheet("Leads")[7]["Extra Phones"] == ""
-                return "The owner and mailing address without a number, a parcel number that settles a shared address, and a number that is never to be contacted is off the lead"
+                return "The owner and mailing address without a number, no way out to another site, a typed number on the lead, a parcel number that settles a shared address, and a number that is never to be contacted is off the lead"
 
             @test(17, "Closed, moved on, not running: the search never gets lost and never shows on another lead")
             def _():
                 at("1006")
-                pg.click("#skLead")
+                pg.click(BTN)
+                expect(pop()).to_contain_text("FIXTURE ANN MARIE")
                 world.delay = 1
                 pop().get_by_role("button", name="Search again").click()
-                expect(pop()).to_contain_text("Asking the public records")
+                expect(pop()).to_contain_text("Looking in the official records")
                 shot("17-waiting")
                 pop().locator("[data-x]").click()
                 expect(pg.locator("#skLead")).to_have_text("Searching...")
@@ -432,7 +441,7 @@ def main():
                 expect(pop()).to_have_count(0)
                 world.delay = 0
                 eng.kill()
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("The skip trace program is not running")
                 shot("17-not-running")
                 eng.start()
@@ -443,6 +452,101 @@ def main():
                 expect(pop()).to_have_count(0)
                 expect(pg.locator("#drawer.on")).to_have_count(1)
                 return "It opens again on its own lead, says it in one line on another lead, and Try again works after the program is started"
+
+            @test(18, "What he finds out about a number is kept, and a wrong one leaves the lead and stays away")
+            def _():
+                was = lambda: str(sheet("Leads")[0]["Extra Phones"])
+                at("1001")
+                pg.click(BTN)
+                n = pop().locator(".sk-num", has_text="(330) 262-4411")
+                expect(n).to_contain_text("On this lead")
+                assert not re.search(r"262-(9876|7777)", was()), "a namesake or a relative is never put on the lead"
+                expect(pop().locator("summary", has_text="could not be tied to the owner")).to_be_visible()
+                expect(pop().locator(".sk-num", has_text="(330) 262-7777")).to_be_hidden()   # John R at the home of John Q
+                n.locator("select").select_option("correct")
+                expect(n).to_contain_text("Verified by the owner")
+                shot("18-confirmed")
+                n.locator("select").select_option("wrong_person")
+                expect(pop()).to_contain_text("1 ruled out by you")
+                expect(pop()).to_contain_text("No verified phone number was found.")
+                assert was() == "(330) 262-0001", was()                          # it is off the lead, the number that was there before stays
+                pop().locator("[data-x]").click()
+                pg.click(BTN)
+                expect(pop()).to_contain_text("1 ruled out by you")
+                time.sleep(.6)
+                assert was() == "(330) 262-0001", "it does not come back by itself"
+                pop().locator("summary", has_text="ruled out by you").click()
+                shot("18-ruled-out")
+                pop().get_by_role("button", name="Take it back").click()
+                expect(pop().locator(".sk-num", has_text="(330) 262-4411")).to_contain_text("Medium confidence")
+                pop().locator("[data-x]").click()
+                return "Correct makes it Verified, Wrong person takes it off the lead and keeps it away, and both can be taken back"
+
+            @test(19, "Any typed address: the same press, the same answer")
+            def _():
+                pg.evaluate("closeLead()")
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                pg.click(".tab[data-v=skip]")
+                go("Find a phone number")
+                R = body().locator("#skR")
+
+                def find(a):
+                    pg.fill("#skF input", a)
+                    pg.click("#skF button")
+
+                before = json.dumps(sheet("Leads"))
+                find("204 Oak Ave, Sampleton, OH 44999")                         # not a lead
+                expect(R).to_contain_text("(305) 262-1212")
+                expect(R).to_contain_text("This home is not a lead")
+                assert R.get_by_role("button", name=re.compile("Text this|Save to")).count() == 0
+                shot("19-typed-address")
+                find("12 Nowhere Pl, Sampleton, OH 44999")
+                expect(R).to_contain_text("The county's list has no match for this address")
+                find("Oak Ave, Sampleton, OH")
+                expect(R).to_contain_text("needs a house number")
+                find("204 Oak Ave")
+                expect(R).to_contain_text("Add the state")
+                assert json.dumps(sheet("Leads")) == before, "a typed address changes no lead"
+                find("303 Pine Rd, Sampleton, OH 44999")
+                expect(R).to_contain_text("This home is a lead. Open it")
+                expect(R).to_contain_text("PLACEHOLDER")
+                R.get_by_role("button", name="This home is a lead. Open it").click()
+                expect(pg.locator("#drawer.on")).to_contain_text("303 Pine Rd")
+                pg.evaluate("closeLead()")
+                return "A home that is no lead gets the same answer without a way to save it, bad addresses say what is missing, and a home that is a lead is recognised"
+
+            @test(20, "The page is newer than the program: it updates the program and goes on by itself")
+            def _():
+                left, asked = {"lookup": 1, "marks": 2}, []
+
+                def old(q):
+                    a = q.request.url.split("?")[0].rsplit("/", 1)[1]
+                    asked.append(a)
+                    if left.get(a):
+                        left[a] -= 1
+                        return q.fulfill(status=404, json={"error": "Not Found"}) if a == "lookup" else q.abort()
+                    q.continue_()
+
+                pg.route(re.compile(r"/api/skiptrace/(lookup|marks)"), old)
+                said = {"said": "installs"}
+                pg.route(re.compile(rf":{PORT}/updates$"), lambda q: q.fulfill(json=said))
+                at("1006")
+                pg.click(BTN)
+                pop().get_by_role("button", name="Search again").click()
+                expect(pop()).to_contain_text("updating itself")
+                shot("20-updating")
+                expect(pop()).to_contain_text("FIXTURE ANN MARIE", timeout=40000)
+                assert asked[:1] == ["lookup"] and asked[-1] == "lookup" and asked.count("marks") >= 3, asked
+                left["lookup"], said["said"] = 1, "waits"
+                pop().get_by_role("button", name="Search again").click()
+                expect(pop()).to_contain_text("when the list that is running is done")
+                pg.unroute(re.compile(r"/api/skiptrace/(lookup|marks)"))
+                pg.unroute(re.compile(rf":{PORT}/updates$"))
+                pg.click("#skTry")
+                expect(pop()).to_contain_text("FIXTURE ANN MARIE")
+                pg.keyboard.press("Escape")
+                assert not errors, errors
+                return "One press was enough: the program was told to update itself, the page waited and the search went on. While a list runs it says so"
 
             pg.evaluate("closeLead()")
 

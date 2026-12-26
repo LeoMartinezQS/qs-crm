@@ -100,7 +100,8 @@ def test_voter_file(e):
         assert not {"party", "birth", "birth_year", "race"} & set(s.scalars(select(Listed)).first().__table__.columns.keys())
     f = c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE")))
     assert [(x.data["phone"], x.data["address"].key, x.as_of) for x in f] == [("9192624411", HOME.key, "2020-01-02")]
-    assert [x.data["phone"] for x in c.contacts(Ask(HOME, person=Name("LOPEZ", "ANA M", "MARTINEZ")))] == ["9192624414"]
+    got = c.contacts(Ask(HOME, person=Name("LOPEZ", "ANA M", "MARTINEZ")))
+    assert [x.data["phone"] for x in got] == ["9192624411", "9192624414"]                              # whoever is registered at the home comes back too. Whose number it is gets decided later
     with pytest.raises(SourceError):
         voters(e, status=503).load("Alamance")
     with pytest.raises(Exception):
@@ -124,10 +125,10 @@ def test_shipped_results(tmp_path, db_url):
     for _ in range(2):
         x = Engine(Config(tmp_path, **({"db": db_url} if db_url else {})), client(lambda r: httpx.Response(404)))
         with x.db() as s:
-            n = s.scalar(select(func.count()).select_from(Benchmark)), s.scalar(select(func.count()).select_from(Defect))
+            n = s.scalar(select(func.count()).select_from(Benchmark)), s.scalar(select(func.count()).select_from(Defect)), s.scalar(select(func.count()).select_from(Defect).where(Defect.state == "open", Defect.at == "2026-12-26"))
         t = x.calibration("phone")
         x.eng.dispose()
-    assert n[0] == 4 and n[1] >= 10 and t["ranges"] and x.calibration("email") is None
+    assert n[0] == 5 and n[1] >= 25 and n[2] == 1 and t["ranges"] and x.calibration("email") is None
 
 
 def parcels(spec, fn):
@@ -173,3 +174,21 @@ def test_shipped_county_lists():
     for c in load("counties.json"):
         assert all(layers[k]["state"] == c["state"] for k in c["sources"] if k in layers), c["fips"]
         assert c["status"] != "tested" or c["sources"], c["fips"]
+
+
+def test_a_county_list_is_fetched_when_a_home_there_is_looked_up(e):
+    from dataclasses import replace
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    c, who = voters(e), Name("JOHN", "", "EXAMPLE")
+    ask = Ask(replace(HOME, state="NC"), "Alamance County", person=who)
+    assert [x.data["phone"] for x in c.contacts(ask)] == ["9192624411"] and c.http.count == 1
+    assert c.contacts(ask) and c.http.count == 1                                                      # kept, not fetched again
+    assert c.contacts(Ask(replace(HOME, state="VA"), "Wake", person=who)) and c.contacts(Ask(replace(HOME, state="NC"), "Nowhere", person=who)) and c.http.count == 1
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot="2024-01-01"))
+        s.commit()
+    old = voters(e, status=404)
+    assert [x.data["phone"] for x in old.contacts(ask)] == ["9192624411"] and old.contacts(ask) and old.http.count == 1      # the state does not answer: the old copy serves, and it is not asked again at once
+    with pytest.raises(SourceError):
+        old.contacts(Ask(replace(HOME, state="NC"), "Durham", person=who))

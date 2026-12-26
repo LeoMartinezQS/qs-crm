@@ -93,7 +93,7 @@ def main(names):
             place = r["county"] + ", " + r["state"] if not many else r["state"]
             kind, words = license_of(s.get("license_text") or "") if s["license"] != "restricted" else ("restricted", s["license_text"])
             layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
-                         "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "edited": s["edited"] or "",
+                         "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "cost": "free", "edited": s["edited"] or "",
                          "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text", "num_is_text")}
         return layers[k]

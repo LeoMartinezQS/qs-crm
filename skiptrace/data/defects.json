@@ -159,5 +159,54 @@
   "cause": "The statewide list is slow. When it did not answer, another copy of the roll, often an older one, named the owner, and the result did not say so.",
   "fix": "The result says which list did not answer, the score is 20 points lower, and in a bulk run the line is tried again until the better list answers or the tries are used up.",
   "retest": "Test with a main list that is down and an older copy, then up again."
+ },
+ {
+  "severity": "high",
+  "what": "The button found the owner of a home but no phone number, on nearly every home outside North Carolina.",
+  "cause": "County lists print no phone. No free official list covers private people across the country, and the voter lists of most states leave the phone out, cost money or may not be used for this.",
+  "fix": "15 more free registers are asked, the owner the CRM has is used where no county names one, and the answer says plainly that no verified number was found. A state's own list can be loaded when it is given out for free, as Florida does on request.",
+  "retest": "602 homes picked at random in 13 places, December 26: a usable number for 9, of them 4 of 40 in North Carolina, where 10 more had one on an old form.",
+  "state": "open",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "The window sent people to people-search sites and waited for a number copied there or saved with a browser add-on.",
+  "cause": "Those sites were the way numbers were found before the program existed.",
+  "fix": "The links, the add-on, its copy watcher and what it saved are gone from the CRM, the owner script and the daily bot.",
+  "retest": "A test looks through every file and fails when such a site is named again.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "One slow office held up the whole search, up to a minute and more.",
+  "cause": "The answer waited until every source had spoken.",
+  "fix": "The sources are asked side by side with a time limit. Who did not answer in time is named in the answer.",
+  "retest": "Test with one office that is slow on purpose.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "A number of a relative at the owner's address, or of a namesake in another town, looked almost as good as the owner's own.",
+  "cause": "Name and address were only added up to points.",
+  "fix": "Every number carries a class: Verified, High, Medium, Low or Unverified. A relative's or a namesake's number is Unverified and never goes on a lead by itself.",
+  "retest": "Tests for every class, and for a father and son at one address.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "Where no free county list names the owner, the search ended with an error instead of using the owner the CRM has. Found before it went live.",
+  "cause": "The first record of the county list was read although there was none.",
+  "fix": "The name in the CRM is used, marked as not confirmed by any list.",
+  "retest": "Test with a county without a list, and with one that does not answer.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "Homes owned by a trust: for a record like \"DOE JANE TRUSTEE OF THE DOE FAMILY TRUST\" the trust's own name was read as part of the person's, so the trustee's number was not recognised. Found before it went live.",
+  "cause": "The words around the name were taken out, the repeated last name stayed.",
+  "fix": "The person before or after the word trustee is read on its own. Which of the two words is the last name is told from the name of the trust.",
+  "retest": "Tests with eight ways to write it, and a whole search for a home in a trust.",
+  "at": "2026-12-26"
  }
 ]

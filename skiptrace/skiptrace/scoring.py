@@ -4,6 +4,7 @@ A score is a sum of named points and every point is shown. It is a measure of ho
 What was measured on known cases is kept beside it (see benchmark.py), and where nothing was measured the engine says so."""
 from __future__ import annotations
 
+import re
 from datetime import date
 
 MODEL = "2026-12"
@@ -43,12 +44,13 @@ def _fresh(s: Sum, as_of: str, what: str, table):
     return a
 
 
-def owner(records: list[dict], ruling: str = "", late: str = "") -> dict:
+def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = False) -> dict:
     """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|point}. The first 'agrees' record is the one the owner was read from.
-    ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do."""
+    ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do.
+    told: no list names an owner, and the name is the one the CRM has."""
     ok = [r for r in records if r["stance"] == "agrees"]
     if not ok:
-        return {"value": 0, "band": "not_found", "why": [{"points": 0, "text": "no record names the owner"}]}
+        return {"value": 25, "band": "uncertain", "why": [{"points": 25, "text": "the CRM has this name for the owner. No free county list that was asked names one"}]} if told else {"value": 0, "band": "not_found", "why": [{"points": 0, "text": "no record names the owner"}]}
     s, top = Sum(), max(ok, key=lambda r: r["reliability"])
     s.add(top["reliability"] * 0.6, f"{top['source']} names this owner")
     how = {r.get("how") for r in ok}
@@ -101,6 +103,7 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
         return {"value": 0, "band": "uncertain", "why": [{"points": 0, "text": f"not a usable {word}: {check.get('why', '')}"}]}
     if verdict in ("wrong", "disconnected"):
         return {"value": 0, "band": "conflicting", "why": [{"points": 0, "text": "the team marked it " + ("as somebody else's" if verdict == "wrong" else "disconnected")}]}
+    claims = [r for r in claims if r["match"] in ("same", "review")]
     if not claims and verdict != "owner":
         return {"value": 0, "band": "not_found", "why": [{"points": 0, "text": f"no record ties this {word} to the owner"}]}
     if claims:
@@ -138,6 +141,70 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
     else:
         band = "probable" if v >= 60 and same else "uncertain"
     return {"value": v if same else min(v, WEAK), "band": band, "why": s.why}
+
+
+GRADES = ("VERIFIED", "HIGH", "MEDIUM", "LOW", "UNVERIFIED")
+GOOD = ("VERIFIED", "HIGH", "MEDIUM")             # goes on the lead by itself. Everything below waits for a person
+OLD = 8                                           # years. Older than this and the record is called old: 75 of 100 such numbers were still right in the test on known people
+SHARED = {"office": "an office line, which other people answer too", "agent": "the line of the registered agent, who does not have to be the owner"}
+CLASH = re.compile(r"^different middle names|\b(?:Jr|Sr|II|III|IV|Ii|Iii|Iv) against ", re.I)       # what same_person says when a part of the name speaks against it
+DEAD = {"incorrect": "the team marked it as wrong", "wrong_person": "the team reached somebody else on it", "disconnected": "the team found it disconnected"}
+HOW_LONG = [(2, 88), (OLD, 80), (99, 75)]         # what the test above CONTACT_AGE found, by the age of the form
+
+
+def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), mark: str = "") -> tuple[str, str]:
+    """The word next to a number, and why in one line.
+
+    VERIFIED    the owner personally confirmed it to the team. No record can earn this
+    HIGH        two or more separate offices give the same number for this owner, and nothing speaks against it
+    MEDIUM      one good record ties it to this owner by name and address. Nobody else confirms it
+    LOW         it is this owner's record but old, shared or given to somebody else as well, or the whole name fits in the same town at another address
+    UNVERIFIED  the number is real, but the record does not show that it is the owner's: a relative at the address, or only a name that fits"""
+    word = "number" if kind == "phone" else "email"
+    if mark == "correct":
+        return "VERIFIED", "the owner confirmed it to the team"
+    if mark in DEAD:
+        return "UNVERIFIED", DEAD[mark]
+    if not check.get("ok"):
+        return "UNVERIFIED", f"not a usable {word}: {check.get('why', '')}"
+    if mark == "shared":
+        return "LOW", "the team found out that the whole household uses it"
+    same = [r for r in claims if r["match"] == "same" and not r.get("crm")]
+    if not same:
+        near = [r for r in claims if r["match"] in ("household", "nearby")]
+        may = max((r for r in claims if r["match"] == "review" and not r.get("crm")), key=lambda r: r["match_score"], default=None)
+        clash = next((w for w in (may or {}).get("why", []) if CLASH.search(w)), "")
+        if clash:                                         # John Q and John R at one address: father and son, more often than a slip of the pen
+            return "UNVERIFIED", f"the name fits only in part, {clash}, so it can be a relative or another person"
+        if may and may["match_score"] >= 60 and not near:
+            return "LOW", "the name fits and it is the same town, but the record has another address, so it can be another person with this name"
+        if near:
+            return "UNVERIFIED", f"it belongs to {near[0]['named'].title()}, " + ("who is registered at the same address with the same family name. No record says the owner uses it" if near[0]["match"] == "household" else "who is registered where the company gets its mail. No record says that this person owns the company")
+        if may:
+            return "UNVERIFIED", "only the name fits. Nothing else ties this record to the owner"
+        return "UNVERIFIED", f"it is on the lead already, and no public record that was asked ties the {word} to the owner" if claims else f"no record ties this {word} to the owner"
+    newest = max((r["as_of"] for r in same if r["as_of"]), default="")
+    if others:
+        later = max((r.get("as_of") or "" for r in others), default="") > newest
+        return "LOW", f"{'a newer' if later else 'another'} record gives the same {word} to somebody else: {others[0]['name'].title()}"
+    kinds = {r.get("role") or "self" for r in same}
+    origins = sorted({r["origin"] for r in same if (r.get("role") or "self") not in SHARED})
+    if len(origins) > 1:
+        return "HIGH", "separate offices give it for this owner: " + " and ".join(origins)
+    if kinds <= set(SHARED):
+        return "LOW", SHARED[sorted(kinds)[0]]
+    years = age(newest)
+    if years is not None and years > OLD:
+        return "LOW", f"the record is this owner's own, but it is {years:.0f} years old"
+    return "MEDIUM", "one official record ties it to this owner by name and address" + ("" if years is not None else ". The record has no date of its own")
+
+
+def lasting(as_of: str) -> str:
+    """What the test on people who moved says about a number of this age."""
+    a = age(as_of)
+    if a is None:
+        return ""
+    return f"In a test on 13,706 North Carolina voters who filled in a new form, {next(p for y, p in HOW_LONG if a <= y)} of 100 numbers this old were still theirs."
 
 
 def measured(kind: str, value: int, table: dict | None) -> str:

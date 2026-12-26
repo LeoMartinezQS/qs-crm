@@ -1,6 +1,6 @@
 """A real bulk run against the real county, state and city sites. It takes homes from the counties marked as tested, hands the engine nothing but their addresses, and compares.
 
-    python tools/live.py [homes] [OUT.json]
+    python tools/live.py [homes] [OUT.json] [STATE]
 
 Prints and writes counts only: no name, address or phone. "Same owner" means the engine, starting from the address alone, came back with the owner that stands on the county's own row."""
 import json
@@ -24,11 +24,13 @@ from skiptrace.resolve import name_strength                          # noqa: E40
 from skiptrace.text import biz_core, parse_owner, upper              # noqa: E402
 
 
-def main(want: int, out: Path | None):
+def main(want: int, out: Path | None, state: str = ""):
     rnd = random.Random(11)
     e = Engine(Config(tempfile.mkdtemp()))
-    tested = [c for c in json.loads((HERE / "data/counties.json").read_text()) if c["status"] == "tested"]
+    tested = [c for c in json.loads((HERE / "data/counties.json").read_text()) if c["status"] == "tested" and state in ("", c["state"])]
     rnd.shuffle(tested)
+    if state:                                                          # one state: fewer counties and more homes in each, so that a county's voter list is fetched for a good number of them
+        tested = tested[:12]
     per = max(2, -(-want * 15 // 10 // len(tested)))
 
     def take(c):
@@ -92,9 +94,11 @@ def main(want: int, out: Path | None):
                 n["another owner, flagged as unsure"] += not sure
                 other[f"{c['state']}: {'same' if plain(apn) == plain(p.apn) else 'another'} parcel, {'same' if name in srcs else 'another'} list"] += 1
             n["with mailing address"] += bool(p.mailing)
+            n["owned by a person"] += p.owner_kind == "person"
             for k in ("phone", "email"):
                 sc = [v for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == k)) if v.value >= 50]
                 n["with " + k + " 50 or more"] += bool(sc)
+                n["with " + k + " 60 or more"] += any(v.value >= 60 and v.band != "conflicting" for v in sc)
     res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "another owner because": dict(other), "not sampled": dict(silent), "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
     print(json.dumps(res, indent=1), flush=True)
     if out:
@@ -103,4 +107,4 @@ def main(want: int, out: Path | None):
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 600, Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+    main(int(sys.argv[1]) if len(sys.argv) > 1 else 600, Path(sys.argv[2]) if len(sys.argv) > 2 else None, sys.argv[3] if len(sys.argv) > 3 else "")
