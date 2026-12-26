@@ -68,8 +68,8 @@ Z = {k: i for i, k in enumerate(FIELDS)}
 WORDS = {  # changing a list here makes the next run ask about every home again
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units"],
-    "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "rental income", "twin home",
-              "villa", "attached villa", "patio home"],
+    "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "both sides", "each side",
+              "rental income", "twin home", "villa", "attached villa", "patio home"],
     "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
     "good": ["turnkey", "turn key", "move-in ready", "rent ready", "fully updated", "recently updated", "updated kitchen", "updated bathroom", "new roof",
              "new hvac", "new furnace", "new flooring", "fresh paint", "freshly painted", "new kitchen", "new windows", "new plumbing", "well maintained",
@@ -85,7 +85,8 @@ WORDS = {  # changing a list here makes the next run ask about every home again
 }
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
-OLD_DUPLEXES = ("OH", "MI")                         # states where a small duplex is an old house with two floors, sold as a whole
+OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
+TWIN_HOMES = ("KS", "FL")                           # where one side is often sold on its own, and its text talks about "each side" too
 MEMO_DAYS = 14
 HOA = [1, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000]
 BOX = .00003                                        # half the side of the little square drawn round each home, in degrees (about 3 meters)
@@ -367,22 +368,32 @@ def listed(homes):
     return out
 
 
+def unit_address(address):
+    """"one": '101 Lake Hunter Drive #11' is a unit in a building. "whole": '30-32 Main St', '30 Main St #A & B' and '514 Bucyrus St #516' are not."""
+    address = address.lower()
+    two = re.match(r"(\d+)\b.*\s#(\d{2,})$", address)
+    if (re.match(r"\d+\s*(?:[-&/]|and)\s*\d+", address) or re.search(r"(#|unit)\s*\w+\s*(?:[-&/,]|and)\s*\w+$", address)
+            or two and any(str(int(two[1]) + k).endswith(two[2]) for k in (-4, -3, -2, -1, 1, 2, 3, 4))):
+        return "whole"
+    return "one" if re.search(r"(#|\bunit|\bapt|\bste|\bsuite)\s*\w+$|\s[a-z]\d{2,}$", address) else ""
+
+
+def may_be_one_side(h):
+    return h["beds"] <= 5 and unit_address(h["address"]) != "whole"
+
+
 def one_side(h, said, units):
     """Is this "multi-family" only one side of a duplex, or one unit in a building? Its text rarely says so, but the text of a whole one nearly
-    always names the other unit, or its address has two numbers. Right for all 12 single sides that were read and wrong for 3 of 256 whole ones."""
-    address, said = h["address"].lower(), set(said)
-    single = re.search(r"(#|\bunit|\bapt|\bste|\blot)\s*\w+$|\s[a-z]\d{2,}$", address)
-    other = re.match(r"(\d+)\b.*\s#(\d{4,})$", address)  # '5608 8th Ave #5610'
-    if (not 0 < h["beds"] <= 4 or re.match(r"\d+\s*(?:[-&/]|and)\s*\d+", address) or re.search(r"#\s*\w+\s*(?:[-&/]|and)\s*\w+$", address)
-            or other and other[1] != other[2]):
+    always names the other unit, or its address has two numbers. Right for all 12 single sides that were read and wrong for 3 of 256 whole ones.
+    A listing without its number of beds has to name the other unit too, except in the states with old duplexes."""
+    said = set(said) - ({"both sides", "each side"} if h["state"] in TWIN_HOMES else set())
+    if not may_be_one_side(h) or said - {"rental income", "twin home", "villa", "attached villa", "patio home"}:
         return False
-    if said - {"rental income", "twin home", "villa", "attached villa", "patio home"}:
-        return False
-    if single or h["new"] or h["state"] == "KS":
+    if unit_address(h["address"]) == "one" or h["new"] and h["beds"] <= 4 or h["state"] == "KS":
         return True
     if units or h["state"] in OLD_DUPLEXES or said == {"rental income"}:
         return False
-    return h["beds"] < 4 or bool(said & {"villa", "attached villa"})
+    return h["beds"] < 4 or h["beds"] == 4 and bool(said & {"villa", "attached villa"})
 
 
 def county_of(homes):
@@ -392,11 +403,14 @@ def county_of(homes):
         some = [h for h in homes if h["state"] == state and h["lat"]]
         if not some:
             continue
-        try:
-            with urllib.request.urlopen(OUTLINES.format(number), timeout=60) as r:
-                shapes = json.load(r)["features"]
-        except Exception:  # the ZIP code's county stays, and tomorrow's run asks again
-            continue
+        shapes = []  # when the map does not load, the ZIP code's county stays and tomorrow's run asks again
+        for _ in range(3):
+            try:
+                with urllib.request.urlopen(OUTLINES.format(number), timeout=20) as r:
+                    shapes = json.load(r)["features"]
+                break
+            except Exception:
+                time.sleep(2)
         for shape in shapes:
             g = shape["geometry"]
             rings = [ring for part in ([g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]) for ring in part]
@@ -455,7 +469,7 @@ def run():
     words([h for h in homes if KIND[h["type"]] in MULTI], "units")
     words([h for h in homes if h["byLease"]], "rented")
     homes = ready(homes)
-    words([h for h in homes if KIND[h["type"]] in MULTI and 0 < h["beds"] <= 4], "sides")
+    words([h for h in homes if KIND[h["type"]] in MULTI and may_be_one_side(h)], "sides")
     half = {h["zpid"] for h in homes if KIND[h["type"]] in MULTI and one_side(h, said(h, "sides"), h["units"])}
     know([h for h in homes if KIND[h["type"]] not in MULTI or h["zpid"] in half], "hoa", hoa)
     for h in homes:

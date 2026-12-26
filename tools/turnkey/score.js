@@ -38,7 +38,7 @@ function money(h, v) {
 }
 
 function paper(h) {
-  if (!h.zip || /undisclosed/i.test(h.address)) return null;
+  if (!h.zip || /undisclosed|^(0+|tbd|lot)\b|\blot \d+$/i.test(h.address)) return null; /* no address, or a piece of land */
   var v = numbers(h, multi(h) ? 2 : 0), low;
   if (!(v.asking > 0) || !(v.rent > 0)) return null;
   low = (1 - CUT) * v.asking;
