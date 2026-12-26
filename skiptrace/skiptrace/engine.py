@@ -707,9 +707,9 @@ class Engine:
                 if dec in ("household", "nearby"):
                     living[d["address"].key].add(d["named"])
                 elif g.src.key != "crm":
-                    self._match(s, p.id, p.owner or party.raw, f"{d['named']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V(dec, score, why))
+                    self._match(s, p.id, p.owner or party.raw, f"{d['named']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V("review" if dec == "home" else dec, score, why))
                 b = book.setdefault((kind, chk["norm"]), {"check": chk, "claims": [], "verdict": "", "type": ""})
-                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": d.get("role") or "self", "doubt": d.get("doubt") or "", "url": g.f.url, "org": d.get("org") or ""})
+                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or "", "url": g.f.url, "org": d.get("org") or ""})
                 b["type"] = b["type"] or d.get("line_type", "")
                 if d.get("verdict"):
                     b["verdict"] = d["verdict"]
@@ -819,7 +819,7 @@ class Engine:
         return not party.people or any(name_strength(a, b)[0] >= 0.45 for a in party.people for b in q.people)
 
     def _whose(self, party, places, officers, d, as_of="", sold=""):
-        """(decision, score, reasons, who): is the person or company on this record the owner?"""
+        """(decision, score, reasons, who): is the person or company on this record the owner? same, review, different, household, nearby, or home: a register's own line for this home that names somebody else."""
         best = ("different", 0, ["different name"], "")
         rank = {"different": 0, "review": 1, "same": 2}
         there = [x for x in [d["address"], *(d.get("more") or [])] if x]
@@ -850,6 +850,10 @@ class Engine:
                     best = (v.decision, min(v.score, 85), v.why + [f"{n.display()} is {role}"], n.display())
         if best[0] != "same" and party.business and d.get("says_owner") and d.get("site") and compare_addr(d["site"], places[0])[0] in ("exact", "close") and as_of and (as_of >= sold if sold else as_of >= (date.today() - timedelta(days=1100)).isoformat()):
             return "same", 78, [f"the register for this very home names them as its owner, {as_of}" + (", after the last sale" if sold else "")], name.display() if name else squash(d["named"])      # the person who signs for the company
+        if best[0] != "same" and d.get("home"):                                 # a register's own line for this home, under a name the tax roll does not have, or under none
+            if d["home"] == "owner" and not d["named"] and any(compare_addr(d["address"], y)[0] in ("exact", "close") for y in places):
+                return "same", 80, ["the register gives it for the owner of this very home, at the address where the tax bill goes"], party.people[0].display() if len(party.people) == 1 else ""
+            return "home", 50, ["the register names them as the " + d["home"] + " for this very home" if d["named"] else "the register gives it for the owner of this very home, without a name"], name.display() if name else ""
         if best[0] == "different" and name and d["address"]:
             lives = lambda where: any(compare_addr(d["address"], y)[0] in ("exact", "close") for y in where if y.number)
             if any(set(name.last.split()) & set(n.last.split()) for n in party.people) and lives(places):

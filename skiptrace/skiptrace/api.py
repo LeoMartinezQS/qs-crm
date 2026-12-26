@@ -19,7 +19,7 @@ from .db import (Address, Audit, Benchmark, Business, Change, Claim, Contact, Co
 from .engine import FLAGS, Engine
 from .jobs import Jobs
 from .net import SourceError
-from .registry import STATUS, cost
+from .registry import LISTS, STATUS, cost
 from .review import CrmError, Reviews
 from .scoring import BANDS, measured
 from .sources.others import NC_COUNTIES
@@ -536,7 +536,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
     def files(u=see):
         out = []
         with db() as s:
-            keys = [(x.key, x.name, x.config.get("cls")) for x in s.scalars(select(Source).where(Source.kind.in_(("contact", "file")))) if x.config.get("cls") in ("NcVoters", "StateLists", "FileList")]
+            keys = [(x.key, x.name, x.config.get("cls")) for x in s.scalars(select(Source).where(Source.kind.in_(("contact", "file")))) if x.config.get("cls") in LISTS]
         for k, name, cls in keys:
             out += [{"source": k, "name": name, **r} for r in e.reg.get(k).loaded()]
         with db() as s:

@@ -27,9 +27,9 @@ from skiptrace.text import biz_core, parse_owner, upper              # noqa: E40
 def main(want: int, out: Path | None, state: str = ""):
     rnd = random.Random(11)
     e = Engine(Config(tempfile.mkdtemp()))
-    with e.db() as s:                                                  # Florida's license lists say nothing about who owns a home, and the state need not send 80 MB for every test
+    with e.db() as s:                                                  # Florida's license lists and Dayton's rental register do not say who owns a home, and the offices need not send them for every test
         for x in s.scalars(select(Source).where(Source.kind == "contact")):
-            x.enabled = int(x.config.get("cls") != "StateLists")
+            x.enabled = int(x.config.get("cls") not in ("StateLists", "RentalRegister"))
         s.commit()
     tested = [c for c in json.loads((HERE / "data/counties.json").read_text()) if c["status"] == "tested" and state in ("", c["state"])]
     rnd.shuffle(tested)

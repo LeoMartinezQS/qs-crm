@@ -13,6 +13,21 @@ def test_addresses(a, b, how):
     assert compare_addr(parse_line(a), parse_line(b))[0] == how
 
 
+@pytest.mark.parametrize("a,b,how", [
+    ("120 132 Grove Ave, Akron, OH 44306", "120 Grove Ave, Akron, OH 44306", "close"), ("220-222 W Oak Ave, Akron, OH 44306", "222 W Oak Ave, Akron, OH 44306", "close"), ("5010-12 Oak Pl, Akron, OH 44306", "5012 Oak Pl, Akron, OH 44306", "close"),
+    ("211& 213 Oak St, Akron, OH 44306", "211 213 OAK ST, AKRON, OH 44306", "exact"), ("63 61 Oak St, Akron, OH 44306", "61-63 Oak St, Akron, OH 44306", "exact"), ("61 61 Oak St, Akron, OH 44306", "61 Oak St, Akron, OH 44306", "exact"),
+    ("120 132 Grove Ave, Akron, OH 44306", "126 Grove Ave, Akron, OH 44306", "different"), ("120 132 Grove Ave, Akron, OH 44306", "120 Oak Ave, Akron, OH 44306", "different"), ("10-300 Oak St, Akron, OH 44306", "300 Oak St, Akron, OH 44306", "different"),
+    ("91-103 Oak St, Ewa Beach, HI 96706", "91 Oak St, Ewa Beach, HI 96706", "different"), ("41-43 45th St, Sunnyside, NY 11104", "43 45th St, Sunnyside, NY 11104", "different")])
+def test_two_house_numbers(a, b, how):
+    """A two-family home has two numbers in one line at the county and one of them on the listing."""
+    assert compare_addr(parse_line(a), parse_line(b))[0] == compare_addr(parse_line(b), parse_line(a))[0] == how
+
+
+def test_a_number_that_is_the_street():
+    get = lambda t: (lambda a: (a.number, a.name))(parse_line(t + ", Akron, OH 44306"))
+    assert get("123 125 Ave NE") == ("123", "125TH") and get("12 14 Mile Rd") == ("12", "14 MILE") and get("1500 1510 St") == ("1500", "1510") and get("120 132 Grove Ave") == ("120-132", "GROVE") and get("12 1/2 Oak St") == ("12 1/2", "OAK")
+
+
 @pytest.mark.parametrize("raw,kind,people", [
     ("EXAMPLE JOHN Q & MARY", "person", ["John Q Example", "Mary Example"]), ("DE LA CRUZ MARIA", "person", ["Maria De La Cruz"]), ("OAK TREE HOMES, L.L.C.", "business", []), ("CITY OF SAMPLETON", "government", []),
     ("EXAMPLE JOHN Q ET UX MARY", "person", ["John Q Example", "Mary Example"]), ("ESTATE OF HAROLD SPECIMEN", "estate", ["Harold Specimen"]), ("", "unknown", [])])

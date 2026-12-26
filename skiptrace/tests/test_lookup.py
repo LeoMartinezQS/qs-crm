@@ -78,6 +78,41 @@ def test_a_state_list_that_comes_whole(d):
     d("DELETE", "/files/permits/All", status=404), d("DELETE", "/files/build/All", "key-maker", 403)
 
 
+def test_a_countys_register_of_rental_homes(d):
+    """The register has a line for each home, with the owner or the owner's agent. What it says about this very home is shown for what it is, also when the name is another one than on the tax roll."""
+    from test_sources import REG, rental
+    here, late, afar = ("SAMPLETON", "OH", "44999"), "06-MAY-26", ("9", "", "DISTANT", "ST", "")
+    rows = [rental("10-001", "EXAMPLE;JOHN Q", "330-262-8801", town=here, day=late), rental("10-001", "POE, ANN - POE REALTY (FOR EXAMPLE, JOHN Q)", "330-262-8802", "IN STATE AGENT", ("9", "", "OFFICE", "RD", ""), here, late),
+            rental("77-001", "EXAMPLE;JOHN Q", "330-262-8803", town=here, day="01-JAN-26"), rental("77-002", "EXAMPLE;JOHN", "330-262-8804", at=afar, town=("FARVILLE", "OH", "43999"), day=late),
+            rental("10-002", "", "305-262-8805", "OUT OF STATE OWNER", ("900", "", "HARBOR", "BLVD", "STE 4"), ("ELSEWHERE", "FL", "33999"), "01-JAN-26"), rental("10-003", "MANAGERSON;DREW", "305-262-8809", "OUT OF STATE OWNER", ("1", "", "OTHER", "PLZ", ""), ("ELSEWHERE", "FL", "33999"), late),
+            rental("10-006", "OTHERMAN;LEE", "330-262-8806", at=afar, town=here, day="06-MAY-19"), rental("10-010", "", "330-262-8807", at=afar, town=here, day=late), rental("10-009", "POE REALTY LLC", "330-262-8808", "IN STATE AGENT", ("9", "", "OFFICE", "RD", ""), here, late)]
+    text = "\n".join(",".join(f'"{x}"' for x in r) for r in [["HEADING"] * 23, *rows])
+    d.e.http.http._transport = httpx.MockTransport(lambda r: (httpx.Response(200, text=text) if r.url.path == "/reg_A01.csv" else httpx.Response(404)) if r.url.host == "county.test" else d.e.world(r))
+    d.e.http.http._mounts.clear()
+    d.e.reg.seed([*SOURCES, {**REG, "kind": "contact", "does": ["contacts"], "origin": "Sample County auditor", "reliability": 74, "license": "public", "cost": "free", "states": ["OH"], "fips": ["39999"], "page": "https://county.test/list"}], [LAYER], COUNTIES)
+    ask = lambda a: {k: (v["confidence"], v["fit"], v["why"]) for k, v in phones(d("POST", "/api/skiptrace/lookup", json={"address": a + ", Sampleton, OH 44999"})).items() if k[6:11] == "262-8"}
+    one, undated, agent, reg = "one official record ties it to this owner", ". The record has no date of its own", "the line of the agent on the county's register of rental homes, who does not have to be the owner", "the county's register of rental homes gives it for the owner of this very home, "
+    assert ask("101 Maple St") == {"(330) 262-8801": ("MEDIUM", "same", one + " by name and address"), "(330) 262-8803": ("MEDIUM", "same", one + " by name and address" + undated), "(330) 262-8802": ("LOW", "same", agent),
+                                   "(330) 262-8804": ("UNVERIFIED", "review", "only the name fits. Nothing else ties this record to the owner")}
+    assert ask("202 Oak Ave")["(305) 262-8805"] == ("MEDIUM", "same", one + ": the register gives it for the owner of this very home, at the address where the tax bill goes" + undated)
+    assert ask("204 Oak Ave")["(305) 262-8809"] == ("MEDIUM", "same", one + ": the register for this very home names them as its owner, 2026-05-06, after the last sale")
+    assert ask("505 Cedar Ln") == {"(330) 262-8806": ("LOW", "home", reg + "under the name Lee Otherman, which is not the name on the tax roll, so it can be an earlier owner's")}
+    assert ask("808 Spruce Way") == {"(330) 262-8807": ("LOW", "home", reg + "without a name, so it can be an earlier owner's")}
+    assert ask("707 Ash Dr") == {"(330) 262-8808": ("LOW", "home", agent)} and ask("303 Pine Rd") == {}
+    assert [(x["source"], x["part"], x["people"]) for x in d("GET", "/files")["rows"]] == [("reg", "Sample County", 9)]
+
+
+def test_a_two_family_home(e):
+    """The county writes both house numbers in one line, the listing one of them. Where each half has its own parcel and owner, nobody is picked."""
+    cols = list(HOMES[0])
+    e.world.lite.executemany(f"insert into parcels values ({','.join('?' * len(cols))})", [[h[c] for c in cols] for h in (
+        home("10-031", "TWOFOLD OWEN", "120 122 CEDAR ST"), home("10-032", "TWOFOLD OLGA", "140-142 CEDAR ST"), home("10-033", "HALF HENRY", "160 CEDAR ST"), home("10-034", "OTHERHALF OTTO", "162 CEDAR ST"), home("10-035", "WHOLE WANDA", "180 CEDAR ST"))])
+    who = lambda a: (lambda r: (r["status"] in ("several", "no owner") and r["status"]) or r["owner"]["name"])(e.lookup({"address": a + ", Sampleton, OH 44999"}))
+    assert [who(a) for a in ("120 Cedar St", "122 Cedar St", "120-122 Cedar St", "140 Cedar St", "142 Cedar St", "142 Cedar St Apt 2")] == ["TWOFOLD OWEN"] * 3 + ["TWOFOLD OLGA"] * 3
+    assert who("160-162 Cedar St") == "several" and who("160 Cedar St") == "HALF HENRY" and who("180-182 Cedar St") == "WHOLE WANDA"
+    assert who("121 Cedar St") == who("124 Cedar St") == who("22 Cedar St") == "no owner"
+
+
 def test_a_source_that_is_switched_off_is_not_asked(d):
     row = next(r for r in d("GET", "/sources?n=200")["rows"] if r["key"] == "permits")
     d("POST", f"/sources/{row['id']}", json={"enabled": 0})
@@ -285,6 +320,11 @@ OTHER = [{"name": "STRANGER KIM", "as_of": "2026-05-05", "origin": "Office B"}]
     ("UNVERIFIED", [claim(match="review", match_score=55)], (), ""),
     ("UNVERIFIED", [claim(match="review", match_score=60, why=["different middle names (Q, R)"])], (), ""),
     ("UNVERIFIED", [claim(match="review", match_score=60, why=["Jr against Sr"])], (), ""),
+    ("LOW", [claim(match="home", match_score=50, named="LEE OTHERMAN")], (), ""),   # the register's own line for this home, under another name
+    ("LOW", [claim(match="home", match_score=50, named="")], (), ""),
+    ("LOW", [claim(match="home", match_score=50, role="manager"), claim(match="review", match_score=55)], (), ""),
+    ("MEDIUM", [claim(match="home", match_score=50, named=""), claim()], (), ""),
+    ("UNVERIFIED", [claim(match="home", match_score=50)], (), "wrong_person"),
     ("UNVERIFIED", [claim(match="household")], (), ""),
     ("UNVERIFIED", [claim(match="nearby")], (), ""),
     ("UNVERIFIED", [claim(match="different", crm=True)], (), ""),

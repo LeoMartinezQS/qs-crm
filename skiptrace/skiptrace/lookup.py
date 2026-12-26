@@ -56,7 +56,7 @@ def number(s, x: Score) -> dict:
     mark = s.scalar(select(Mark).where(Mark.property_id == x.property_id, Mark.kind == x.kind, Mark.norm == x.subject).order_by(Mark.id.desc()))
     dead = mark or s.scalar(select(Mark).where(Mark.kind == x.kind, Mark.norm == x.subject, Mark.mark == "disconnected").order_by(Mark.id.desc()))
     claims, chk = b.get("claims", []), b.get("check", {})
-    rank = {"same": 0, "review": 1, "household": 2, "nearby": 3, "different": 4}
+    rank = {"same": 0, "home": 1, "review": 2, "household": 3, "nearby": 4, "different": 5}
     claims = sorted(claims, key=lambda c: (c["crm"], rank.get(c["match"], 9), "" if not c["as_of"] else str(9999 - int(c["as_of"][:4] or 0))))
     top = claims[0] if claims else {}
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]

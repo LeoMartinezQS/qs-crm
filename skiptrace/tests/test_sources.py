@@ -8,7 +8,7 @@ import pytest
 from skiptrace.net import Client, SourceError
 from skiptrace.sources.arcgis import RowsLayer
 from skiptrace.sources.base import Ask
-from skiptrace.sources.others import Edgar, FileList, Hpd, NcVoters, Npi, Parcels, StateLists
+from skiptrace.sources.others import Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, StateLists
 from skiptrace.text import Name, make_addr
 
 HOME = make_addr("101 Maple St", "Sampleton", "NC", "27999")
@@ -194,6 +194,69 @@ def test_state_lists_are_fetched_again_when_they_are_old(e):
     assert [x.data["phone"] for x in old.contacts(who)] == ["9192624411"] and old.http.count == 2 and old.contacts(who) and old.http.count == 2      # the state does not answer: the old copy serves
     c._tried = 0
     assert [x.data["phone"] for x in c.contacts(who)] == ["9192624499"] and c.http.count == 3
+
+
+# ---------------------------------------------------------------- a county's register of its rental homes
+REG = {"key": "reg", "cls": "RentalRegister", "name": "Register", "url": "https://county.test/", "title": "the county's register of rental homes", "either": 1, "part": "Sample County", "file": "https://county.test/reg_{}.csv", "of": "A01 B02 C03", "undated": "2026-01-01",
+       "cols": {"lot": 2, "says": 9, "name": 10, "at": [[11, 12, 13, 14, 15], 16, 17, 18], "phone": 19, "date": 21}, "owner": ["SAME AS OWNER", "OUT OF STATE OWNER"], "agent": ["IN STATE AGENT"]}
+
+
+def rental(lot, name, phone, says="SAME AS OWNER", at=(" 101", "", "MAPLE", "ST", ""), town=("SAMPLETON", "NC", "27999"), day="06-MAY-25"):
+    return ["A01", "SAMPLE", lot, "", "", "", "", "", "", says, name, *at, *town, phone, "     1", day, ""]
+
+
+def register(e, files):
+    import csv
+
+    def web(r):
+        got = files.get(r.url.path.strip("/").removeprefix("reg_").removesuffix(".csv"), 404)
+        f = io.StringIO()
+        csv.writer(f).writerows([] if isinstance(got, int) else [["HEADING"] * 23, *got])
+        return httpx.Response(got) if isinstance(got, int) else httpx.Response(200, content=f.getvalue().encode("utf-8"))
+    return RentalRegister(REG, client(web), e.db)
+
+
+@pytest.mark.parametrize("text,people,org,agent", [
+    ("EXAMPLE;JOHN Q", ["John Q Example"], "", ""), ("EXAMPLE, JOHN Q - SAMPLE RENTALS LLC", ["John Q Example"], "SAMPLE RENTALS LLC", ""), ("EXAMPLE, JOHN-SAMPLE RENTALS", ["John Example"], "SAMPLE RENTALS", ""), ("EXAMPLE;JOHN & MARY", ["John Example", "Mary Example"], "", ""),
+    ("POE, ANN - POE REALTY (FOR EXAMPLE, JOHN Q)", ["John Q Example"], "", "Ann Poe"), ("SAMPLE HOMES INC FOR OAK TREE HOLDINGS LLC", [], "OAK TREE HOLDINGS LLC", "SAMPLE HOMES INC"), ("POE, ANN (FOR EXAMPLE, JOHN OF OAK TREE HOLDINGS LLC)", ["John Example"], "OAK TREE HOLDINGS LLC", "Ann Poe"),
+    ("DOE-POE;ANN", ["Ann Doe-Poe"], "", ""), ("OAK TREE HOLDINGS LLC", [], "OAK TREE HOLDINGS LLC", ""), ("", [], "", "")])
+def test_names_on_a_rental_register(text, people, org, agent):
+    who, firm, answers = RentalRegister.names(text)
+    assert ([x.display() for x in who], firm, answers) == (people, org, agent)
+
+
+def test_rental_register(e):
+    """The home's own line is found by its parcel number, whoever it names. The owner's other homes are found by the name."""
+    a01 = [rental("A01 00101 0001", "EXAMPLE;JOHN Q", "919-262-4411"), rental("A01 00101 0001", "POE, ANN - POE REALTY (FOR EXAMPLE, JOHN Q)", "919-262-4412", "IN STATE AGENT", ("9", "", "OFFICE", "RD", "")), rental("A01 00101 0002", "", "919-262-4413", at=("", "", "P.O. BOX 77", "", "")),
+           rental("A01 00101 0003", "EXAMPLE;JOHN", "", day="01-JAN-26"), rental("A01 00101 0003", "EXAMPLE;JOHN", "919-262-4419", "VACANT"), rental("", "EXAMPLE;JOHN", "919-262-4419")]
+    c03 = [rental(f"C03 00{i} 0001", "EXAMPLE;JOHN Q", "919-262-4414", at=(" 5", "N", "OTHER", "ST", ""), day="01-JAN-26") for i in range(100, 140)]
+    c = register(e, {"A01": a01, "C03": c03})                                                          # B02 has no list any more
+    f = c.contacts(Ask(HOME, apn="A01-00101-0001", person=Name("JOHN", "Q", "EXAMPLE")))
+    look = [(x.data["phone"], x.data["named"], x.data["name"].display(), x.data["title"], x.data["role"], x.data.get("home"), x.as_of) for x in f]
+    assert look == [("9192624411", "John Q Example", "John Q Example", "owner on the county's register of rental homes", "self", "owner", "2025-05-06"),
+                    ("9192624412", "Ann Poe", "John Q Example", "agent on the county's register of rental homes", "manager", "agent", "2025-05-06"),
+                    ("9192624414", "John Q Example", "John Q Example", "owner on the county's register of rental homes", "self", None, "")]      # forty homes, one line, and no date where the whole list was moved
+    assert f[0].data["says_owner"] and not f[1].data["says_owner"] and f[2].data["address"].line() == "5 N OTHER ST, SAMPLETON, NC 27999" and c.http.count == 3
+    f = c.contacts(Ask(HOME, apn="A0100101 0002", business="Unknown Homes LLC"))
+    assert [(x.data["phone"], x.data["named"], x.data["name"], x.data["address"].po_box) for x in f if x.data.get("home") == "owner"] == [("9192624413", "", None, "77")] and c.http.count == 3
+    there = make_addr("9 Distant St", "Farville", "NC", "27888")
+    assert c.contacts(Ask(there, apn="A01 00101 0003", person=Name("LEE", "", "NOBODY"))) == [] and c.contacts(Ask(there, person=Name("LEE", "", "NOBODY"))) == []      # no phone, another kind of line, no parcel number
+    assert [(x["part"], x["people"]) for x in c.loaded()] == [("Sample County", 43)] and c.check() == ""
+
+
+def test_rental_register_keeps_the_old_copy(e):
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    who, john = Ask(HOME, apn="A01 00101 0001", person=Name("JOHN", "Q", "EXAMPLE")), [rental("A01 00101 0001", "EXAMPLE;JOHN Q", "919-262-4411")]
+    with pytest.raises(SourceError):
+        register(e, {"A01": john, "B02": 403}).prepare(who)                                            # a district that is refused is not taken for an empty one
+    assert [x.data["phone"] for x in register(e, {"A01": john}).contacts(who)] == ["9192624411"]
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot="2026-01-01"))
+        s.commit()
+    new = [rental("A01 00101 0001", "EXAMPLE;JOHN Q", "919-262-4499")]
+    assert [x.data["phone"] for x in register(e, {"A01": new, "B02": 403}).contacts(who)] == ["9192624411"]
+    assert [x.data["phone"] for x in register(e, {"A01": new}).contacts(who)] == ["9192624499"]
 
 
 def test_shipped_results(tmp_path, db_url):

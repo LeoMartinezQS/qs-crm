@@ -61,6 +61,17 @@ class Addr:
         return s + (" # " + self.unit if self.unit else "")
 
     @property
+    def numbers(self) -> tuple[str, ...]:
+        """The house numbers this address answers to. A two-family home is 120-122 on the deed and 120 or 122 on the door. What lies in between is not taken for it.
+        Hawaii, Queens and Fair Lawn write a single number with a dash."""
+        m = re.fullmatch(r"(\d+)-(\d+)", self.number)
+        if not m or self.state == "HI" or self.zip[:3] in ("110", "111", "113", "114", "116") or self.zip == "07410":
+            return (self.number,)
+        a, b = m.groups()
+        b = a[:max(0, len(a) - len(b))] + b                 # 5010-12
+        return (a, b) if 0 < int(b) - int(a) <= 100 else (self.number,)
+
+    @property
     def key(self) -> str:
         """The same home always gives the same key, however its address was written."""
         return "|".join((self.street, self.zip or (self.city + " " + self.state).strip()))
@@ -76,6 +87,7 @@ def parse_street(s: str) -> Addr:
     if m:
         return Addr(po_box=m.group(1))
     t = re.sub(UNITS, "", re.sub(r"[.,;]", " ", t))
+    t = re.sub(r"^\s*(\d{2,})\s*(?:-|&|/|AND\b)\s*(\d{2,})(?=\s)", r"\1-\2", t)             # 211 & 213 Oak St
     unit = ""
     m = re.search(r"(?:\s|^)" + UNIT + r"\s*#?\s*([A-Z0-9-]+)\s*$", t)
     if m and m.start() > 0:
@@ -88,6 +100,8 @@ def parse_street(s: str) -> Addr:
     num = w.pop(0).lstrip("0") or "0"
     if w and re.fullmatch(r"\d/\d", w[0]):
         num += " " + w.pop(0)
+    elif w and _two_doors(num, w):                   # 120 122 GROVE AVE: Ohio's rolls write the two numbers of a two-family home side by side
+        num = "-".join(sorted({num, w.pop(0)}, key=int))
     pre = suf = post = ""
     if len(w) > 1 and w[0] in DIR and not (len(w) == 2 and w[1] in SUFFIX):   # "12 North St": North is the name
         pre = DIR[w.pop(0)]
@@ -108,6 +122,15 @@ def parse_street(s: str) -> Addr:
         if hit:
             break
     return Addr(num, pre, squash(name), suf, post, unit.lstrip("0") or unit)
+
+
+def _two_doors(num: str, w: list[str]) -> bool:
+    """Is the word behind the house number the house number of the second door? Not in 123 125 AVE NE or 12 14 MILE RD, where it is the street."""
+    if not (num.isdigit() and w[0].isdigit() and len(num) == len(w[0]) > 1 and abs(int(num) - int(w[0])) <= 100 and (int(num) - int(w[0])) % 2 == 0):
+        return False
+    rest = w[1:-1] if w[-1] in DIR else w[1:]
+    rest = rest[:-1] if rest and rest[-1] in SUFFIX else rest
+    return bool(rest) and rest[0] != "MILE"
 
 
 def _ordinal(m) -> str:
@@ -175,7 +198,8 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     if a.po_box or b.po_box:
         same = a.po_box == b.po_box and _place(a, b) is not False
         return ("exact", "same PO box") if same else ("different", "different PO box or a PO box against a street")
-    if a.number != b.number:
+    doors = a.number != b.number                             # one record covers both doors of a two-family home, the other names one of them
+    if doors and not set(a.numbers) & set(b.numbers):
         return "different", f"house number {a.number or 'missing'} against {b.number or 'missing'}"
     if a.name.replace(" ", "") != b.name.replace(" ", ""):
         return "different", f"street {a.name} against {b.name}"
@@ -187,7 +211,8 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     miss = [w for w, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)) if x != y]
     if _place(a, b) is None:
         miss.append("ZIP or city")
-    return ("close", ", ".join(miss) + " missing on one side") if miss else ("exact", "same address")
+    why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
+    return ("close", ", ".join(why)) if why else ("exact", "same address")
 
 
 def _place(a: Addr, b: Addr):

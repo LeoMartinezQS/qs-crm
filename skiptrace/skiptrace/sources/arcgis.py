@@ -94,7 +94,7 @@ class Layer:
         self.http = client
         self.url = spec["url"].rstrip("/")
 
-    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None):
+    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None, tries=3):
         if self.s.get("where"):
             where = f"({where}) AND ({self.s['where']})"
         p = {"f": "json", "where": where, "returnGeometry": "false"}
@@ -108,7 +108,7 @@ class Layer:
                 p["returnCentroid"] = "true"
                 p["outSR"] = "4326"
         p.update(geom or {})
-        j = self.http.json(self.url + "/query", p, timeout=timeout)
+        j = self.http.json(self.url + "/query", p, timeout=timeout, tries=tries)
         return j.get("count", 0) if count else [f.get("attributes") or {} for f in j.get("features", [])]
 
     def get(self, row: dict, what: str) -> str:
@@ -141,16 +141,22 @@ class Layer:
             return []
         word = max((w for w in a.name.split() if w not in ("CR", "SR", "US", "HWY")), key=len, default=a.name)
         word = re.sub(r"^(\d+)(ST|ND|RD|TH)$", r"\1", word)       # some rolls write 5 ST, others 5TH ST
-        rows = []
+        rows, doors = [], [q(n) for n in a.numbers]
         if self.c.get("site"):
             s = self.c["site"]
-            rows = self.query(f"UPPER({s}) LIKE '{q(a.number)} %{q(word)}%'", n=200)
+            ask = lambda pats, **k: self.query(" OR ".join(f"UPPER({s}) LIKE '{x}%{q(word)}%'" for x in pats), n=200, **k)
+            rows = ask([n + x for n in doors for x in " -/&"])                          # 120 CEDAR ST, and both doors of a two-family home: 120 122, 120-122, 120/122, 120& 122
             if not rows and self.s.get("padded"):
-                rows = self.query(f"UPPER({s}) LIKE '%{q(a.number)} %{q(word)}%'", n=200)
+                rows = ask(["%" + n + " " for n in doors])
+            if not rows and not self.s.get("statewide"):                                # its second door is in the middle of the line, which is slow to look for: once, and not for long
+                try:
+                    rows = ask(["%" + x + doors[-1] + " " for x in " -/&"], timeout=10, tries=1)
+                except SourceError:                                                     # the first question was answered, so the county works. The map point is asked next
+                    rows = []
         if not rows and self.c.get("street") and self.c.get("num"):
             quote = self.s.get("num_is_text", True)
-            num = f"'{q(a.number)}'" if quote else (a.number if a.number.isdigit() else "0")
-            rows = self.query(f"{self.c['num']} = {num} AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", n=200)
+            num = ", ".join(f"'{n}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
+            rows = self.query(f"{self.c['num']} IN ({num}) AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", n=200)
         return rows
 
     def by_apn(self, apn: str) -> list[dict]:
@@ -210,17 +216,17 @@ class Layer:
 class RowsLayer(Layer):
     """A parcel table on an open-data site (Socrata or Carto) read the same way as a map layer. order: newest first, so of several years only the newest counts."""
 
-    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None):
+    def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None, tries=3):
         if geom:
             return []
         if self.s.get("where"):
             where = f"({where}) AND ({self.s['where']})"
         by, carto = self.s.get("order", ""), self.s["type"] == "carto"
         if carto:
-            j = self.http.json(self.url, {"q": f"SELECT {'count(*) AS n' if count else '*'} FROM {self.s['table']} WHERE {where}" + ("" if count else (f" ORDER BY {by}" if by else "") + f" LIMIT {n} OFFSET {offset or 0}")}, timeout=timeout)
+            j = self.http.json(self.url, {"q": f"SELECT {'count(*) AS n' if count else '*'} FROM {self.s['table']} WHERE {where}" + ("" if count else (f" ORDER BY {by}" if by else "") + f" LIMIT {n} OFFSET {offset or 0}")}, timeout=timeout, tries=tries)
             rows = j.get("rows", [])
         else:
-            rows = self.http.json(self.url, {"$where": where, **({"$select": "count(*) as n"} if count else {"$limit": n, "$offset": offset or 0, **({"$order": by} if by else {})})}, timeout=timeout)
+            rows = self.http.json(self.url, {"$where": where, **({"$select": "count(*) as n"} if count else {"$limit": n, "$offset": offset or 0, **({"$order": by} if by else {})})}, timeout=timeout, tries=tries)
         if count:
             return int(rows[0]["n"]) if rows else 0
         if by:

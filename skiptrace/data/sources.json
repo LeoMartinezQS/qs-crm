@@ -1152,6 +1152,73 @@
   }
  },
  {
+  "key": "oh-montgomery-rentals",
+  "cls": "RentalRegister",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Montgomery County, Ohio, register of rental homes",
+  "url": "https://go.mcohio.org/applicationS/auditor/rentalreg/data/",
+  "origin": "Montgomery County Auditor, OH",
+  "reliability": 74,
+  "license": "public",
+  "terms": "https://www.mcohio.org/663/Rental-Registration",
+  "states": [
+   "OH"
+  ],
+  "fips": [
+   "39113"
+  ],
+  "home_state": "OH",
+  "title": "the county's register of rental homes",
+  "page": "https://go.mcohio.org/ApplicationS/auditor/rentalreg/RENTAL_REGISTRATION_LIST.CFM",
+  "file": "https://go.mcohio.org/applicationS/auditor/rentalreg/data/rental_reg_{}.csv",
+  "part": "Montgomery County",
+  "of": "A01 A011 B02 C04 C05 C06 C08 C09 C10 D13 D14 D15 D18 E20 E21 F22 F23 F24 F25 G27 G28 G29 G31 H33 H332 H333 H334 I39 I391 I392 I393 I394 J44 J441 J442 K45 K452 K46 K47 K48 K482 K50 K51 L52 L53 L531 L54 L55 M57 M58 M581 M60 M601 N64 N65 O67 O68 P70 Q71 R72 R721 R722 R723 R724 R725 R726 R727",
+  "cols": {
+   "lot": 2,
+   "says": 9,
+   "name": 10,
+   "at": [
+    [
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    16,
+    17,
+    18
+   ],
+   "phone": 19,
+   "date": 21
+  },
+  "owner": [
+   "SAME AS OWNER",
+   "OUT OF STATE OWNER",
+   "EXCEPTION"
+  ],
+  "agent": [
+   "IN STATE AGENT"
+  ],
+  "undated": "2026-01-01",
+  "either": 1,
+  "cost": "free",
+  "about": {
+   "page": "https://go.mcohio.org/ApplicationS/auditor/rentalreg/RENTAL_REGISTRATION_LIST.CFM",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The county names no limit on use",
+   "keep": "No limit stated",
+   "limits": "67 files, 4 MB together, new twice a month. All are fetched the first time a home in this county is looked up, and again when they are a month old",
+   "phones": "Yes, the phone of the owner or of the agent who answers for the owner",
+   "covers": "Dayton and the rest of Montgomery County, Ohio: homes that are rented out"
+  }
+ },
+ {
   "key": "fl-broward",
   "cls": "Table",
   "type": "arcgis",
