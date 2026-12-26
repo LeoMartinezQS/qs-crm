@@ -210,7 +210,8 @@ def smaller(job, n):
 
 
 def pull():
-    """Every home, one a line in pulled.jsonl, and Zillow's own totals next to what was found. The homes themselves are too much for the memory."""
+    """Every home, one a line in pulled.jsonl.gz, and Zillow's own totals next to what was found. The homes themselves are too much for the memory,
+    and /tmp is memory too."""
     jobs = [(s, k, g, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True) for g in GROUPS]
     found, total, count, calls, start, first_round = set(), {}, {}, 0, time.time(), True
     note(step="pull", calls=0)
@@ -222,7 +223,7 @@ def pull():
         if kind not in MULTI:
             f.update(bedrooms={"min": 3}, bathrooms={"min": 1})
         return ask(f, {"propertySearchRegions": [{"name": TOP[state][0], "regionDisplayName": TOP[state][0]}]})
-    with ThreadPoolExecutor(THREADS, OURS) as pool, open(f"{LOCAL}/pulled.jsonl", "w") as f:
+    with ThreadPoolExecutor(THREADS, OURS) as pool, gzip.open(f"{LOCAL}/pulled.jsonl.gz", "wt") as f:
         while jobs:
             again = []
             for job, (n, homes) in zip(jobs, pool.map(one, jobs)):
@@ -243,7 +244,8 @@ def pull():
                     note(step="pull", calls=calls, homes=len(found), of=sum(total.values()), seconds=round(time.time() - start))
             jobs, first_round = again, False
             give_back()
-    shutil.copyfile(f"{LOCAL}/pulled.jsonl", f"{DIR}/pulled.jsonl")
+    shutil.copyfile(f"{LOCAL}/pulled.jsonl.gz", f"{DIR}/pulled.jsonl.gz")  # DIR refuses files over about 20 MB
+    os.remove(f"{LOCAL}/pulled.jsonl.gz")
     out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "homes": len(found),
            "short": {k: [n, count.get(k, 0)] for k, n in total.items() if n - count.get(k, 0) > max(2, .005 * n)}}
     save("pull", out)
@@ -252,7 +254,7 @@ def pull():
 
 def pulled():
     """The homes of the pull, one by one."""
-    with open(f"{DIR}/pulled.jsonl") as f:
+    with gzip.open(f"{DIR}/pulled.jsonl.gz", "rt") as f:
         for line in f:
             yield dict(zip(FIELDS, json.loads(line)))
 
