@@ -6,20 +6,23 @@ Runs in the Composio workbench, not here: it needs run_composio_tool, which only
 free and needs no account; it never opens a Zillow page.
   1. pull    every house, townhouse and condo with 3 beds and 1 bath or more, and every multi-family, from $75,000 up. For sale by an
              agent, the owner or a builder, so no auctions, foreclosures or bank sales; no pending or under-contract homes. A search shows
-             100 homes, so each state is asked day by day and a day that is still too full is cut in two by price. TOP is where a state
-             stops: above it no home there reaches 5%, even at 15% under asking with a $5,000 fee (worked out with score.js for every ZIP).
+             100 homes, so a search that matches more is cut up by price until every home is seen, and the number pulled is compared with
+             Zillow's own total. TOP is where a state stops: above it no home there reaches 5%, even at 15% under asking with a $5,000 fee
+             (worked out with score.js for every ZIP code).
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
              a lease in the listing that is above the careful rent.
   3. look    the search also looks through the listing text. WORDS are asked for the homes that are left, so every home gets the words its
              listing holds: condition, tenants, number of units, court sales, packages. It is a loose search, close words count too.
-  4. finish  exact county, HOA fee and units, and the calculator again.
+  4. finish  the day each home was listed, its HOA fee and its exact county.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
 Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
 import gzip
 import io
+import itertools
 import json
+import math
 import os
 import re
 import subprocess
@@ -44,8 +47,8 @@ TOP = {  # the highest price worth asking for: houses, townhouses and condos (mu
 NO_TOP = 60_000_000
 TYPES = {"singleFamily": "single_family", "townhome": "townhomes", "condo": "condos", "multiFamily": "multi_family", "apartment": "apartment"}
 MULTI = ("multiFamily", "apartment")
-BANDS = [(d, d) for d in range(30, 91)] + [(d, d + 6) for d in range(91, 182, 7)] + [(d, d + 27) for d in range(182, 378, 28)] + [(378, 547), (548, 730), (731, None)]
-FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "days_to", "lat", "lng", "url", "new")
+GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three boxes
+FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "lat", "lng", "url", "new")
 Z = {k: i for i, k in enumerate(FIELDS)}
 
 WORDS = {
@@ -134,15 +137,27 @@ def row(home, state, kind, days, new):
     if not zpid or a.get("stateOrProvince") != state or not price:
         return None
     return (zpid, a.get("line1", ""), a.get("city", ""), state, a.get("postalCode", ""), int(price), home.get("bedroomCount") or 0,
-            home.get("bathroomCount") or 0, home.get("livingAreaSquareFeet") or 0, TYPES[kind], days[0], days[1] if days[1] is not None else 9999,
+            home.get("bathroomCount") or 0, home.get("livingAreaSquareFeet") or 0, TYPES[kind], days[0],
             g.get("latitude") or 0, g.get("longitude") or 0, home["homeDetailsPageUrl"].split("?")[0], int(new))
 
 
+def smaller(job, n):
+    """The same search in parts that fit in one answer: by price, and by days when the homes all have one price. None = cannot be cut."""
+    state, kind, (first, last), (low, high), new = job
+    if high > low:
+        k = min(40, high - low + 1, max(2, math.ceil(n / 70)))
+        edge = sorted({low, *(round(low * (high / low) ** (i / k)) for i in range(1, k)), high + 1})
+        return [(state, kind, (first, last), (a, b - 1), new) for a, b in zip(edge, edge[1:])]
+    if last is None:
+        return [(state, kind, (first, 2 * first), (low, high), new), (state, kind, (2 * first + 1, None), (low, high), new)] if first < 2000 else None
+    mid = (first + last) // 2
+    return [(state, kind, (first, mid), (low, high), new), (state, kind, (mid + 1, last), (low, high), new)] if last > first else None
+
+
 def pull():
-    """Every home. A band with more homes than one search shows is cut in two by price until all of it is seen."""
-    jobs = [(s, k, b, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True)
-            for b in (BANDS if k != "apartment" else [(30, 60), (61, 90), (91, None)])]
-    found, calls, missed, start = {}, 0, 0, time.time()
+    """Every home, and Zillow's own totals next to what was found."""
+    jobs = [(s, k, g, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True) for g in GROUPS]
+    found, total, calls, start, first_round = {}, {}, 0, time.time(), True
 
     def one(job):
         state, kind, days, price, new = job
@@ -155,39 +170,28 @@ def pull():
         while jobs:
             again = []
             for job, (n, homes) in zip(jobs, pool.map(one, jobs)):
-                state, kind, days, (low, high), new = job
+                state, kind, days, _, new = job
                 calls += 1
+                if first_round:
+                    total[f"{state} {TYPES[kind]}{' new' if new else ''} {days[0]}+"] = n
                 for h in homes:
                     r = row(h, state, kind, days, new)
                     if r:
                         found.setdefault(r[0], r)
                 if n > len(homes):
-                    if high > low:
-                        mid = (low + high) // 2 if high < NO_TOP else max(2 * low, 400_000)
-                        again += [(state, kind, days, (low, mid), new), (state, kind, days, (mid + 1, high), new)]
-                    else:
-                        missed += n - len(homes)
+                    again += smaller(job, n) or []
                 if calls % 25 == 0:
-                    note(step="pull", calls=calls, homes=len(found), seconds=round(time.time() - start))
-            jobs = again
-    rows = sorted(found.values(), key=lambda r: int(r[0]))
-    save("pull", {"checked": datetime.now(timezone.utc).date().isoformat(), "calls": calls, "not_shown": missed, "fields": FIELDS, "rows": rows})
-    return rows
-
-
-def totals():
-    """Zillow's own count for the same homes, to compare with what was pulled: {"MI single_family 30-60": n}."""
-    jobs = [(s, k, new, g) for s in TOP for k in TYPES for new in (False, True) for g in ((30, 60), (61, 90), (91, None))]
-
-    def one(job):
-        s, k, new, days = job
-        f = {"homeTypes": [k], "homeStatuses": ["newConstruction"] if new else ["fsba", "fsbo"], "salePrice": {"min": LOW, "max": NO_TOP if k in MULTI else TOP[s][1]},
-             "daysOnZillow": {"min": days[0], **({"max": days[1]} if days[1] else {})}}
-        if k not in MULTI:
-            f.update(bedrooms={"min": 3}, bathrooms={"min": 1})
-        return ask(f, {"propertySearchRegions": [{"name": TOP[s][0], "regionDisplayName": TOP[s][0]}]})[0]
-    with ThreadPoolExecutor(THREADS) as pool:
-        return [[*j[:3], j[3][0], n] for j, n in zip(jobs, pool.map(one, jobs))]
+                    note(step="pull", calls=calls, homes=len(found), of=sum(total.values()), seconds=round(time.time() - start))
+            jobs, first_round = again, False
+    rows, count = sorted(found.values(), key=lambda r: int(r[0])), {}
+    for r in rows:
+        first = max(g[0] for g in GROUPS if g[0] <= r[Z["days"]])
+        k = f"{r[3]} {r[Z['type']]}{' new' if r[Z['new']] else ''} {first}+"
+        count[k] = count.get(k, 0) + 1
+    out = {"checked": datetime.now(timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "fields": FIELDS, "rows": rows,
+           "short": {k: [n, count.get(k, 0)] for k, n in total.items() if n - count.get(k, 0) > max(2, .005 * n)}}
+    save("pull", out)
+    return out
 
 
 # ---------- 2. score ----------
@@ -211,16 +215,16 @@ def counties():
     return {z: v[1] for z, v in best.items()}
 
 
-def score(mode, homes):
-    """Runs the CRM's calculator on the homes [{...}]: see score.js for what comes back."""
+def score(homes):
+    """The homes that can reach 5% cash on cash, by the CRM's own calculator (score.js). Takes them one by one: the sandbox is short of memory."""
     for p in ("index.html", "rent-rates.js", "rents.js", "cost-rates.js", "tax-places.js", "costs.js", "tools/rentals/build.js", "tools/turnkey/score.js"):
         if not os.path.exists(f"{LOCAL}/crm/{p}"):
             fetch(p)
-    out = []
-    for i in range(0, len(homes), 20_000):  # in parts: the sandbox has 1 GB of memory
+    out, homes = [], iter(homes)
+    while part := list(itertools.islice(homes, 10_000)):
         with open(f"{LOCAL}/in.json", "w") as f:
-            json.dump(homes[i:i + 20_000], f, separators=(",", ":"))
-        subprocess.run(["node", f"{LOCAL}/crm/tools/turnkey/score.js", mode, f"{LOCAL}/in.json", f"{LOCAL}/out.json"], check=True, capture_output=True, text=True)
+            json.dump(part, f, separators=(",", ":"))
+        subprocess.run(["node", f"{LOCAL}/crm/tools/turnkey/score.js", "paper", f"{LOCAL}/in.json", f"{LOCAL}/out.json"], check=True, capture_output=True, text=True)
         with open(f"{LOCAL}/out.json") as f:
             out += json.load(f)
     return out
@@ -276,41 +280,61 @@ def match(homes, filters):
     return got
 
 
+def matches(homes, filters):
+    """match() for any number of homes."""
+    with ThreadPoolExecutor(THREADS) as pool:
+        return set().union(*pool.map(lambda c: match(c, filters), chunks(homes)))
+
+
 def look(homes, words, what):
-    """{word: [zpids]} for these homes. A word that Zillow would not answer is in "failed"."""
-    groups, out, failed, done, start = chunks(homes), {w: [] for w in words}, [], 0, time.time()
-    jobs = [(w, c) for w in words for c in groups]
+    """({word: [zpids]}, [searches Zillow would not answer, asked twice])"""
+    groups, out, start = chunks(homes), {w: [] for w in words}, time.time()
+    jobs, failed = [(w, c) for w in words for c in groups], []
 
     def one(job):
         try:
-            return match(job[1], job[0] if isinstance(job[0], dict) else {"keywords": job[0]})
-        except RuntimeError as e:
-            return e
-    with ThreadPoolExecutor(THREADS) as pool:
-        for (w, c), got in zip(jobs, pool.map(one, jobs)):
-            done += 1
-            if isinstance(got, RuntimeError):
-                failed.append([w, [h["zpid"] for h in c], str(got)[:120]])
-            else:
-                out[w] += sorted(got)
-            if done % 20 == 0:
-                note(step=what, calls=done, of=len(jobs), seconds=round(time.time() - start))
-    return out, failed
+            return match(job[1], {"keywords": job[0]})
+        except RuntimeError:
+            return None
+    for left in (jobs, failed):
+        failed = []
+        with ThreadPoolExecutor(THREADS) as pool:
+            for i, ((w, c), got) in enumerate(zip(left, pool.map(one, left)), 1):
+                if got is None:
+                    failed.append((w, c))
+                else:
+                    out[w] += sorted(got)
+                if i % 20 == 0:
+                    note(step=what, calls=i, of=len(left), seconds=round(time.time() - start))
+    return out, [[w, [h["zpid"] for h in c]] for w, c in failed]
 
 
 def hoa(homes):
-    """{zpid: (from, to)} monthly HOA fee band. A home whose listing gives no HOA data is not in it; no fee is (0, 0)."""
-    known, start = set(), time.time()
-    for c in chunks(homes):
-        known |= match(c, {"exclude": ["noHoaData"]})
-    out, left = {z: [0, 0] for z in known}, [h for h in homes if h["zpid"] in known]
+    """{zpid: [from, to]} monthly HOA fee. A home whose listing gives no HOA data is not in it; no fee is [0, 0]."""
+    out, start = {z: [0, 0] for z in matches(homes, {"exclude": ["noHoaData"]})}, time.time()
+    left = [h for h in homes if h["zpid"] in out]
     for i, low in enumerate(HOA):
         note(step="HOA fees", fee=low, homes=len(left), seconds=round(time.time() - start))
-        with ThreadPoolExecutor(THREADS) as pool:
-            got = set().union(*pool.map(lambda c: match(c, {"exclude": ["noHoaData"], "hoaFeesPerMonth": {"min": low}}), chunks(left))) if left else set()
-        for z in got:
-            out[z] = [low, (HOA[i + 1] - 1) if i + 1 < len(HOA) else 9999]
+        got = matches(left, {"exclude": ["noHoaData"], "hoaFeesPerMonth": {"min": low}})
+        out.update((z, [low, HOA[i + 1] - 1 if i + 1 < len(HOA) else 9999]) for z in got)
         left = [h for h in left if h["zpid"] in got]
+    return out
+
+
+def listed(homes):
+    """{zpid: days listed}: to the day up to 90 days, to the week up to half a year, then to the month and to three months."""
+    out, todo = {}, [(g[0], g[1] or 1023, [h for h in homes if h["days"] == g[0] and h["lat"]]) for g in GROUPS]
+    while todo:
+        low, high, some = todo.pop()
+        if not some:
+            continue
+        if high - low < (1 if low <= 90 else 7 if low <= 180 else 28 if low <= 365 else 90):
+            out.update((h["zpid"], low) for h in some)
+            continue
+        mid = 180 if low <= 180 < high else 365 if low <= 365 < high else (low + high) // 2
+        note(step="days listed", days=[low, high], homes=len(some))
+        got = matches(some, {"daysOnZillow": {"min": low, "max": mid}})
+        todo += [(low, mid, [h for h in some if h["zpid"] in got]), (mid + 1, high, [h for h in some if h["zpid"] not in got])]
     return out
 
 
@@ -330,19 +354,15 @@ def county(h):
 # ---------- the whole run ----------
 def run():
     start = time.time()
-    p = saved("pull")
-    rows = p["rows"] if p else pull()
-    checked = p["checked"] if p else datetime.now(timezone.utc).date().isoformat()
-    s = saved("paper")
-    if not s:
+    p = saved("pull") or pull()
+    homes = saved("paper")
+    if homes is None:
         note(step="score")
         where = counties()
-        homes = [dict(zip(FIELDS, r), county=where.get(r[Z["zip"]], "")) for r in rows]
-        s = {"scored": len(homes), "homes": score("paper", homes)}
-        save("paper", s)
-    homes = s["homes"]
+        homes = score(dict(zip(FIELDS, r), county=where.get(r[Z["zip"]], "")) for r in p["rows"])
+        save("paper", homes)
     t = saved("words")
-    if not t:
+    if t is None:
         t = {"words": {}, "failed": []}
 
         def more(some, words, what):
@@ -350,8 +370,7 @@ def run():
             for w, ids in got.items():
                 t["words"][w] = sorted(set(t["words"].get(w, [])) | set(ids))
             t["failed"] += failed
-        units = [w for ws in UNITS.values() for w in ws]
-        more([h for h in homes if h["type"] in ("multi_family", "apartment")], ["duplex", "two units"] + units, "units")
+        more([h for h in homes if KIND[h["type"]] in MULTI], ["duplex", "two units"] + [w for ws in UNITS.values() for w in ws], "units")
         # A home that pays only with a lease in its listing is worth a look only when the listing says it is rented.
         more([h for h in homes if h["byLease"]], WORDS["rented"], "rented")
         many = {z for ws in UNITS.values() for w in ws for z in t["words"][w]}
@@ -362,25 +381,25 @@ def run():
         for group in ("good", "vacant", "bad", "legal", "package", "rules"):
             more(keep, WORDS[group], group)
         save("words", t)
-    keep = [h for h in homes if h["zpid"] in set(t["keep"])]
-    for h in keep:
-        h["words"] = []
-    by = {h["zpid"]: h for h in keep}
-    for w, ids in t["words"].items():
-        for z in ids:
-            if z in by:
-                by[z]["words"].append(w)
-    fees = saved("hoa")
-    if not fees:
+    ids = set(t["keep"])
+    keep, by = [h for h in homes if h["zpid"] in ids], {}
+    for w, zs in t["words"].items():
+        for z in zs:
+            by.setdefault(z, []).append(w)
+    fees, days = saved("hoa"), saved("days")
+    if fees is None:
         fees = hoa(keep)
         save("hoa", fees)
+    if days is None:
+        days = listed(keep)
+        save("days", days)
     note(step="counties")
     with ThreadPoolExecutor(THREADS) as pool:
-        for h, c in zip(keep, pool.map(county, keep)):
-            h["county"], h["county_exact"] = c or h["county"], bool(c)
-    for h in keep:
-        h["hoa"] = fees.get(h["zpid"])
-    summary = {"checked": checked, "pulled": len(rows), "can_pay": len(homes), "kept": len(keep), "failed_searches": len(t["failed"]), "seconds": round(time.time() - start)}
+        exact = list(pool.map(county, keep))
+    for h, c in zip(keep, exact):
+        h.update(words=by.get(h["zpid"], []), hoa=fees.get(h["zpid"]), days=days.get(h["zpid"], h["days"]), county=c or h["county"], county_exact=bool(c))
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": len(p["rows"]), "short": p["short"], "can_pay": len(homes), "kept": len(keep),
+               "failed_searches": len(t["failed"]), "seconds": round(time.time() - start)}
     save("homes", {"summary": summary, "homes": keep})
     return summary
 
