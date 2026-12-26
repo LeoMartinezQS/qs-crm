@@ -467,7 +467,7 @@ class RentalRegister(StateLists):
         key, rows, out, had = lot(a.apn), self.lines(a), [], set()
         if key and self.db:
             with self.db() as s:
-                rows = s.scalars(select(Listed).where(Listed.source == self.key, Listed.ref > key + "/", Listed.ref < key + "0")).all() + rows
+                rows = s.scalars(select(Listed).where(Listed.source == self.key, Listed.ref.like(key + "/%")).order_by(Listed.ref)).all() + rows
         for v in rows:
             who = (v.first, v.last, v.org, v.phone, v.number, v.street, v.mail)
             if who in had:                                             # one owner writes the same line for each of forty homes
