@@ -944,7 +944,7 @@ function nextDraw(L){var el=$('#nxt');if(!el)return;var n=nextStep(L,S.step.k),d
     if(b[1]==='next'&&last)return '<button class="'+c+'" data-n="back">Back to '+VIEWS[S.view]+'</button>';
     return '<button class="'+c+'" data-n="'+b[1]+'"'+(b[1]==='dead'?' title="Marks the lead Dead. You can change it back under Status."':b[1][0]==='d'?' title="Sets the follow-up date"':'')+'>'+b[0]+'</button>'}).join('')+'</div>';
   $$('#steps button').forEach(function(b){b.classList.toggle('done',!!dn[b.dataset.s])});
-  var has=n.b.map(function(b){return b[1]});$('#sendOffer').style.display=offM(L)||has.indexOf('offer')>=0?'none':'';var ca=$('#callAg');if(ca)ca.style.display=has.indexOf('call')>=0?'none':'';
+  var has=n.b.map(function(b){return b[1]});$('#sendOffer').style.display=offM(L)||has.indexOf('offer')>=0?'none':'';var ca=$('#callAg');if(ca)ca.style.display=has.indexOf('call')>=0?'none':'';var sk=$('#skLead');if(sk)sk.style.display=has.indexOf('phone')>=0?'none':'';
   $$('[data-log]',el).forEach(function(a){a.onclick=function(){logFrom(a.dataset.log)}});
   $$('[data-n]',el).forEach(function(b){b.onclick=function(){var k=b.dataset.n;
     if(k==='numbers')stepShow(L,'numbers');else if(k==='phone'){if(window.SKIP&&!TEAM)SKIP.press(L);else goSec('pfSec')}else if(k==='sum')goSec('callSec');else if(k==='fix'){goSec('conSec');$('#cEmail').focus({preventScroll:true})}else if(k==='read'){

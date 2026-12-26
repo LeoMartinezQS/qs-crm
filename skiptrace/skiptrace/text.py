@@ -285,6 +285,8 @@ def _person(words: list[str], last_first: bool | None) -> Name | None:
         return None
     if len(w) == 1:
         return Name(last=w[0], gen=gen, order_known=False)
+    if last_first is None and len(w) > 2 and len(w[-1]) == 1:                # "DOE JANE M": nobody's last name is one letter
+        last_first = True
     if last_first:
         k = 0
         while k < len(w) - 2 and w[k] in PARTICLE:
@@ -295,6 +297,28 @@ def _person(words: list[str], last_first: bool | None) -> Name | None:
     while len(rest) > 1 and rest[-1] in PARTICLE:
         last, rest = rest[-1] + " " + last, rest[:-1]
     return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is False)
+
+
+_TTEE = r"(?:AS\s+)?(?:(?:CO|SUCCESSOR)[\s-]+)?(?:TRUSTEES?|TTEES?|TRS?)"
+
+
+def _trustee(t: str, last_first: bool | None) -> tuple[str, bool | None]:
+    """The person in the name of a trust, without the trust's own name, which often repeats the last name: "DOE JANE TRUSTEE OF THE DOE FAMILY TRUST",
+    "DOE FAMILY TRUST, JANE DOE TRUSTEE". The second value says how that person is written; None = it cannot be told."""
+    m, back = re.match(rf"(.*?[A-Z].*?)(,?)\s+{_TTEE}\s+(?:OF|FOR|UNDER)\b(.*)$", t), False
+    if m:
+        who, own = m.group(1), m.group(3)
+    else:
+        m, back = re.match(rf"(.*?)\bTRUST\b[\s,;-]+(\S+\s+.+?)(,?)\s+{_TTEE}\s*$", t), True
+        if not m:
+            return re.sub(rf"\bAS\s+(?={_TTEE}\b)", " ", t), last_first
+        who, own = m.group(2), m.group(1)
+    w, own = who.replace("&", " ").split(), set(re.findall(r"[A-Z']+", own))
+    if "," not in who and len(w) > 1 and (w[0] in own) != (w[-1] in own):     # the word the trust is named after is the last name
+        last_first = w[0] in own
+    elif "," not in who and (back or m.group(2) == ","):                     # written like a sentence, not like the rest of the roll
+        last_first = None
+    return who + " TRUSTEE", last_first
 
 
 def parse_owner(raw: str, last_first: bool | None = True) -> Party:
@@ -314,6 +338,7 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
     if kind == "trust":
         p.business = biz_key(t)
         named = re.sub(r"\b(U/?A(?:/?D)?|DTD|DATED|UTD|AGMT)\b.*$", " ", t)
+        named, last_first = _trustee(named, last_first)
         for_trustee = re.search(r"\bTRUSTEES?\b|\bTTEE\b|\bTRS\b", named)
         named = re.sub(r"\b(THE|REVOCABLE|IRREVOCABLE|REV|LIVING|FAMILY|TRUSTS?|TRUSTEES?|TTEE|TRS|TR|DECLARATION OF|SUCCESSOR|CO)\b", " ", named)
         named = squash(re.sub(r"\d[\d/-]*", " ", named))
@@ -331,8 +356,10 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
     t = re.sub(r"\b(?:ET\s?UX|ET\s?VIR)\b(?=\s+[A-Z])", " & ", t)
     t = re.sub(r"\b(H/W|H&W|W/H|JTWROS|JTRS|JT TEN|JT|TEN COM|TIC|TBE|ET\s?AL|ET\s?UX|ET\s?VIR|LIFE ESTATE|LIFE EST|L/E|LE|REMAINDERMAN|REM|HUSBAND|WIFE|A MARRIED MAN|SURVIVOR|MR|MRS|MS|DR|FKA|AKA|NKA)\b", " ", t)
     t = re.sub(r"\(.*?\)|\d+(?:\.\d+)?%|\b\d+/\d+\b", " ", t)
-    last = ""
-    for part in re.split(r"\s*(?:&|/|;|\+|\bAND\b)\s*", t):
+    last, parts = "", re.split(r"\s*(?:&|/|;|\+|\bAND\b)\s*", t)
+    if last_first is None and "," not in parts[0] and len(parts[0].split()) in (2, 3) and any(re.fullmatch(r"[A-Z'-]{2,}(?: [A-Z])?", x.strip()) for x in parts[1:]):
+        last_first = True                          # "DOE JANE & JOHN": written the other way round it would be "JANE & JOHN DOE"
+    for part in parts:
         part = squash(re.sub(r"[^A-Z,' -]", " ", part)).strip(" ,-")
         if not part:
             continue

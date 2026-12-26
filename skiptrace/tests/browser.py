@@ -338,16 +338,17 @@ def main():
             def at(i, w=1440, h=900):
                 pg.set_viewport_size({"width": w, "height": h})
                 pg.evaluate("i => { document.querySelectorAll('.sk-ov').forEach(o => o.shut()); openLead(i); }", i)
-                expect(pg.locator("#skLead")).to_be_visible()
+                expect(pg.locator(BTN)).to_have_count(1)                             # once on every lead: beside the next step, or as the next step itself
 
             pop = lambda: pg.locator(".sk-pop")
+            BTN = "#skLead:visible, #nxt [data-n=phone]:visible"
 
             @test(15, "The button on a lead brings the number up right there, and the text goes to it")
             def _():
                 at("1002")
                 expect(pg.locator("#skLead")).to_have_text("Find owner's phone number")
                 home = pg.url
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("(305) 262-1212")
                 expect(pop()).to_contain_text("SAMPLE RENTALS LLC")
                 expect(pop()).to_contain_text("Drew Managerson")
@@ -369,7 +370,7 @@ def main():
                 expect(pop().get_by_role("button", name="Save to the lead")).to_be_visible()
                 assert "262-1212" not in was()
                 pop().locator("[data-x]").click()
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("(305) 262-1212")
                 time.sleep(1)
                 assert "262-1212" not in was(), "a number he took off stays off"
@@ -391,7 +392,7 @@ def main():
             def _():
                 at("1007")
                 expect(pg.locator("#textOw")).to_have_count(0)
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("No verified phone number was found.")
                 expect(pop()).to_contain_text("DUMMY WILLIAM T")
                 expect(pop()).to_contain_text(re.compile("PO BOX 12", re.I))
@@ -409,7 +410,7 @@ def main():
                 expect(pg.locator("#textOw")).to_have_count(1)
                 shot("16-typed-number")
                 at("1008", 390, 844)                                          # two homes share the address, the lead's parcel number settles it
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("UNIT ONE OWNER")
                 n = pop().locator(".sk-num", has_text="(330) 262-5050")               # the number the lead had before: shown, and said to be unproven
                 expect(n).to_contain_text("On this lead")
@@ -425,7 +426,7 @@ def main():
             @test(17, "Closed, moved on, not running: the search never gets lost and never shows on another lead")
             def _():
                 at("1006")
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("FIXTURE ANN MARIE")
                 world.delay = 1
                 pop().get_by_role("button", name="Search again").click()
@@ -440,7 +441,7 @@ def main():
                 expect(pop()).to_have_count(0)
                 world.delay = 0
                 eng.kill()
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("The skip trace program is not running")
                 shot("17-not-running")
                 eng.start()
@@ -456,7 +457,7 @@ def main():
             def _():
                 was = lambda: str(sheet("Leads")[0]["Extra Phones"])
                 at("1001")
-                pg.click("#skLead")
+                pg.click(BTN)
                 n = pop().locator(".sk-num", has_text="(330) 262-4411")
                 expect(n).to_contain_text("On this lead")
                 assert not re.search(r"262-(9876|7777)", was()), "a namesake or a relative is never put on the lead"
@@ -470,7 +471,7 @@ def main():
                 expect(pop()).to_contain_text("No verified phone number was found.")
                 assert was() == "(330) 262-0001", was()                          # it is off the lead, the number that was there before stays
                 pop().locator("[data-x]").click()
-                pg.click("#skLead")
+                pg.click(BTN)
                 expect(pop()).to_contain_text("1 ruled out by you")
                 time.sleep(.6)
                 assert was() == "(330) 262-0001", "it does not come back by itself"
@@ -530,7 +531,7 @@ def main():
                 said = {"said": "installs"}
                 pg.route(re.compile(rf":{PORT}/updates$"), lambda q: q.fulfill(json=said))
                 at("1006")
-                pg.click("#skLead")
+                pg.click(BTN)
                 pop().get_by_role("button", name="Search again").click()
                 expect(pop()).to_contain_text("updating itself")
                 shot("20-updating")

@@ -200,5 +200,13 @@
   "fix": "The name in the CRM is used, marked as not confirmed by any list.",
   "retest": "Test with a county without a list, and with one that does not answer.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "Homes owned by a trust: for a record like \"DOE JANE TRUSTEE OF THE DOE FAMILY TRUST\" the trust's own name was read as part of the person's, so the trustee's number was not recognised. Found before it went live.",
+  "cause": "The words around the name were taken out, the repeated last name stayed.",
+  "fix": "The person before or after the word trustee is read on its own. Which of the two words is the last name is told from the name of the trust.",
+  "retest": "Tests with eight ways to write it, and a whole search for a home in a trust.",
+  "at": "2026-12-26"
  }
 ]

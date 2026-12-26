@@ -14,7 +14,7 @@ from skiptrace.registry import cost, data_file
 from skiptrace.sources.base import Ask, Table, _names
 from skiptrace.text import Name, make_addr, parse_line
 from test_api import Crm, Door
-from world import AD, COUNTIES, LAYER, SOURCES, World, engine
+from world import AD, COUNTIES, HOMES, LAYER, SOURCES, World, engine, home
 
 HOME = "101 Maple St, Sampleton, OH 44999"
 FIRM = "202 Oak Ave, Sampleton, OH 44999"
@@ -155,6 +155,34 @@ def test_whom_to_ask_for(e):
     e.reg.seed(SOURCES + [{**SOURCES[2], "key": "late", "url": "https://data.sample.test/resource/late.json", "contacts": [{"by": "person", "name": "n", "person": "n", "phone": "tel", "addr": AD, "ref": "n", "as_of": "d", "title": "phone", "name_order": "last"}]}], [LAYER], COUNTIES)
     r = e.lookup({"address": "404 Birch Ct, Sampleton, OH 44999"})
     assert r["owner"]["kind"] == "estate" and all(p["first"] == "" for p in r["phones"]), r["phones"]   # nobody writes "Hi Harold" to the family
+
+
+def test_a_home_held_in_a_trust(e):
+    """The trustee's number is the owner's. A trust that names nobody gets none, also not the one of whoever lives there."""
+    cols = list(HOMES[0])
+    e.world.lite.executemany(f"insert into parcels values ({','.join('?' * len(cols))})", [[h[c] for c in cols] for h in (
+        home("10-021", "PRETEND PAULA TRUSTEE OF THE PRETEND FAMILY TRUST", "909 WILLOW WAY"), home("10-022", "PRETEND FAMILY TRUST", "911 WILLOW WAY"))])
+    table(e.world, "clubs", [dict(n="PRETEND PAULA", tel="(330) 262-6262", street="909 WILLOW WAY", city="SAMPLETON", state="OH", zip="44999", d="2026-01-02"),
+                             dict(n="PRETEND PETER", tel="(330) 262-6363", street="911 WILLOW WAY", city="SAMPLETON", state="OH", zip="44999", d="2026-01-02")])
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "clubs", "url": "https://data.sample.test/resource/clubs.json", "contacts": [{"by": "person", "name": "n", "person": "n", "phone": "tel", "addr": AD, "ref": "n", "as_of": "d", "title": "phone", "name_order": "last"}]}], [LAYER], COUNTIES)
+    r = e.lookup({"address": "909 Willow Way, Sampleton, OH 44999"})
+    assert r["status"] == "found" and r["owner"]["kind"] == "trust" and "trustee" in r["owner"]["review"]
+    assert phones(r)["(330) 262-6262"]["confidence"] == "MEDIUM" and phones(r)["(330) 262-6262"]["first"] == "Paula"
+    r = e.lookup({"address": "911 Willow Way, Sampleton, OH 44999"})
+    assert r["status"] == "none" and r["owner"]["name"] == "PRETEND FAMILY TRUST" and r["phones"] == []
+
+
+def test_a_site_that_asks_to_slow_down_is_left_alone(e, monkeypatch):
+    """Answer 429: it is asked a little later, and when it wants more time than that, not at all until then. Nobody else is asked in its place."""
+    from skiptrace import net
+    monkeypatch.setattr(net.time, "sleep", lambda s: None)
+    n = lambda: sum("gis.sample.test" in x for x in e.world.asked)
+    e.world.down["gis.sample.test"] = lambda: httpx.Response(429, headers={"retry-after": "3600"})
+    r = e.lookup({"address": HOME})
+    assert r["status"] == "later" and r["phones"] == [] and any("slow down" in a["error"] for a in r["asked"]), r["asked"]
+    seen = n()
+    e.world.down.clear()
+    assert e.lookup({"address": FIRM})["status"] == "later" and n() == seen                      # it answers again, but the hour is not over
 
 
 def test_the_crm_names_the_owner_where_no_free_list_does(e):
