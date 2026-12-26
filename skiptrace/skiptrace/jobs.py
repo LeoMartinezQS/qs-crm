@@ -121,6 +121,11 @@ class Jobs:
         self._wake.set()
         return self.status(job_id)
 
+    def busy(self) -> bool:
+        """A list is being worked on, or waits for its next try."""
+        with self.db() as s:
+            return bool(s.scalar(select(func.count()).select_from(Job).where(Job.state.in_(("queued", "running")))))
+
     # ------------------------------------------------------------- working
     def start(self):
         self._stop.clear()

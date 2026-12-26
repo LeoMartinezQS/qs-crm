@@ -1,4 +1,4 @@
-"""python -m skiptrace [run | open | pair | check | nc COUNTY]"""
+"""python -m skiptrace [run | open | pair | check | nc COUNTY | install (used by updates)]"""
 from __future__ import annotations
 
 import logging
@@ -32,6 +32,9 @@ def main():
     if what == "pair-link":                                              # for a computer without a browser, such as a container
         print(link)
         return
+    if what == "install":                                                # this is the copy of the old version that puts the new one in place
+        from .updates import install
+        sys.exit(0 if install(cfg, *sys.argv[2:6]) else 1)
     if what in ("open", "run") and running(cfg.port):                    # one is enough: two would work on the same list
         logging.info("already running")
         if what == "open":
@@ -61,7 +64,10 @@ def main():
                 time.sleep(0.25)
         threading.Thread(target=show, daemon=True).start()
     try:
-        uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_config=None, access_log=False)
+        app = create_app(cfg)
+        server = uvicorn.Server(uvicorn.Config(app, host=cfg.host, port=cfg.port, log_config=None, access_log=False, timeout_graceful_shutdown=20))
+        app.state.updates.leave = lambda: setattr(server, "should_exit", True)
+        server.run()
     except Exception:
         logging.exception("the program stopped")
         raise
