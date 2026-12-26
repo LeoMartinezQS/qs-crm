@@ -11,8 +11,12 @@
       under60: 'Is there anything unexpected I should know about before I walk the property?' },
     { name: 'Mortgage', text: 'Before I send my offer, is there a mortgage or any liens on it? About how much is left?' },
     { name: 'Best email', text: 'What is the best email to send an offer to?' },
-    { name: 'Offer sent', text: 'I sent my offer for {address}. Let me know what the seller says.' }
+    { name: 'Offer sent', text: 'I sent my offer for {address}. Let me know what the seller says.' },
+    /* A text with {owner} in it is for the owner of a home, and shows only when the owner is texted. */
+    { name: 'Owner, first text', text: "Hi {owner}, is this the owner of {address}? I'm looking to buy a house in the area. Would you consider selling?" }
   ];
+  function forOwner(t) { return /\{owner\}/.test(t.text); }
+  function pickList(all, own) { var r = all.filter(function (t) { return forOwner(t) === !!own; }); return r.length ? r : DEF.filter(function (t) { return forOwner(t) === !!own; }); }
   /* Days listed was right on the day the listing was last seen, so the days since then are added. */
   function days(L, today) {
     var d = L['Days on Market']; if (d === '' || d == null || isNaN(d)) return null;
@@ -20,9 +24,9 @@
     return +d + (gap > 0 && (L['Listing Status'] || 'Active') === 'Active' ? gap : 0);
   }
   /* Anything the lead does not have stays in {braces}, and a text with braces is never sent. */
-  function fill(t, L, today) {
+  function fill(t, L, today, owner) {
     var d = days(L, today), s = t.under60 && !(d >= 60) ? t.under60 : t.text;
-    var v = { address: String(L.Address || '').trim(), city: String(L.City || '').trim(), agent: String(L['Agent Name'] || '').trim().split(/\s+/)[0], days: d === null ? '' : String(d) };
+    var v = { address: String(L.Address || '').trim(), city: String(L.City || '').trim(), agent: String(L['Agent Name'] || '').trim().split(/\s+/)[0], days: d === null ? '' : String(d), owner: owner || '' };
     return s.replace(/\{(\w+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(v, k) && v[k] ? v[k] : m; });
   }
   function hasPrice(s) { return /\$\s*\d|\b\d{1,3}(?:,\d{3})+\b|\b\d+(?:\.\d+)?\s?k\b/i.test(s); }
@@ -49,12 +53,12 @@
     var w = wall(now - 7 * 36e5, EG), d = new Date(Date.UTC(w.y, w.m - 1, w.d + 1));
     return toMs(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 16, 0, EG);
   }
-  var X = { standardAt: standardAt, DEF: DEF, days: days, fill: fill, hasPrice: hasPrice, phones: phones, lastText: lastText };
+  var X = { pickList: pickList, standardAt: standardAt, DEF: DEF, days: days, fill: fill, hasPrice: hasPrice, phones: phones, lastText: lastText };
   if (typeof module !== 'undefined' && module.exports) { module.exports = X; return; }
   root.TEXTS = X;
 
   var ST = { setup: null, pick: 0 };
-  function list() { return ST.setup && ST.setup.templates || DEF; }
+  function all() { return ST.setup && ST.setup.templates || DEF; }
   function setup() { return callQ('textSetup').then(function (r) { ST.setup = r; return r; }); }
   function why(e) { var m = String(e && e.message || e); return /unknown (action|function)/i.test(m) ? 'Texting is not switched on in the CRM backend yet.' : m; }
   function line() { var ls = ST.setup ? ST.setup.lines : [], s = ''; try { s = localStorage.getItem('qs_text_line') || ''; } catch (e) {} return ls.filter(function (l) { return l.id === s; })[0] || ls[0]; }
@@ -104,11 +108,16 @@
   }
   setTimeout(function () { Q.load().then(after).catch(function () {}); }, 6000); setInterval(function () { Q.load().catch(function () {}); }, 600000);
 
-  root.openText = function (L) {
+  /* o = {to, name, keep} texts the owner instead of the agent: the number that was picked, a first name when one is sure, and keep() saves the number on the lead. */
+  root.openText = function (L, o) {
     var ov = $('#ofr'); if (!ov) { ov = document.createElement('div'); ov.id = 'ofr'; document.body.appendChild(ov); }
-    var to = phones(L), sending = false, live = function () { return ov.classList.contains('on') && $('#txBox'); };
+    var own = !!o, who = own ? 'owner' : 'agent', name = o && o.name || '', list = function () { return pickList(all(), own); }, put1 = function (t) { return fill(t, L, S.today, name); };
+    var to = own ? phones({ 'Extra Phones': [o.to, offM(L) ? L['Extra Phones'] : ''].join(',') }).map(function (p) { return { to: p.to, label: p.label.split(',')[0] }; }) : phones(L), sending = false, live = function () { return ov.classList.contains('on') && $('#txBox'); };
     var close = function () { if (sending) return; ov.classList.remove('on'); ov.innerHTML = ''; };
-    ov.classList.add('on');
+    ST.pick = 0; ov.classList.add('on');
+    function onLead(n) { return phones(L).some(function (p) { return p.to === n; }); }
+    /* The backend texts only numbers that are saved on the lead. */
+    function ready(n) { return !own || onLead(n) ? Promise.resolve() : o.keep().then(function (l) { L = Object.assign({}, L, { 'Extra Phones': l['Extra Phones'] }); }); }
     function shell(title, body, foot) {
       ov.innerHTML = '<div class="obox tx" id="txBox" role="dialog" aria-label="' + title + '"><div class="oh"><b>' + title + '</b><span class="city">' + esc(L.Address) + ', ' + esc(L.City) + '</span><button class="btn sm" id="txX">Close</button></div><div class="ob">' + body + '</div><div class="of">' + foot + '</div></div>';
       $('#txX').onclick = close;
@@ -118,18 +127,18 @@
       var now = tzWall(Date.now(), stateTz(L.State)), late = now.h < 8 || now.h >= 20;
       var clock = new Date().toLocaleTimeString('en-US', { timeZone: stateTz(L.State), hour: 'numeric', minute: '2-digit' });
       var past = (L.activity || []).filter(function (a) { return a.type === 'Text'; }).slice(0, 3);
-      shell('Text agent',
+      shell('Text ' + who,
         '<div class="ofld"><label>To<select id="txTo">' + to.map(function (p) { return '<option value="' + p.to + '">' + esc(p.label) + '</option>'; }).join('') + '</select></label><label id="txFromL">From<select id="txFrom"><option>Loading...</option></select></label></div>' +
         '<div class="txg"><div class="txl" role="listbox" aria-label="Templates"></div><div><label class="txm">Message<textarea id="txMsg" rows="6" maxlength="1600"></textarea></label><p class="txw" id="txNote"></p>' +
-        '<p class="city' + (late ? ' txlate' : '') + '">It is ' + esc(clock) + ' for the agent' + (late ? ', outside 8 AM to 8 PM.' : '.') + '</p>' +
-        '<div id="txQ"></div>' + (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
+        '<p class="city' + (late ? ' txlate' : '') + '">It is ' + esc(clock) + ' for the ' + who + (late ? ', outside 8 AM to 8 PM.' : '.') + '</p>' +
+        (own ? '<p class="city" id="txKeep"></p>' : '') + '<div id="txQ"></div>' + (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
         '<button class="btn" id="txEd">Edit templates</button><span class="city" id="txErr"></span><button class="btn" id="txSch" disabled>Schedule</button><button class="btn pri" id="txGo" disabled>Send text</button>');
       var sb = document.createElement('div'); sb.className = 'osch txs'; sb.style.display = 'none'; $('#txBox .of').before(sb);
       var msg = $('#txMsg');
       function draw() {
         var t = list(); if (ST.pick >= t.length) ST.pick = 0;
-        $('.txl').innerHTML = t.map(function (x, i) { return '<button role="option" aria-selected="' + (i === ST.pick) + '" data-t="' + i + '"><b>' + esc(x.name) + '</b><span>' + esc(fill(x, L, S.today)) + '</span></button>'; }).join('');
-        $$('.txl button').forEach(function (b) { b.onclick = function () { ST.pick = +b.dataset.t; msg.value = fill(list()[ST.pick], L, S.today); draw(); }; });
+        $('.txl').innerHTML = t.map(function (x, i) { return '<button role="option" aria-selected="' + (i === ST.pick) + '" data-t="' + i + '"><b>' + esc(x.name) + '</b><span>' + esc(put1(x)) + '</span></button>'; }).join('');
+        $$('.txl button').forEach(function (b) { b.onclick = function () { ST.pick = +b.dataset.t; msg.value = put1(list()[ST.pick]); draw(); }; });
         check();
       }
       function check() {
@@ -144,7 +153,8 @@
         if (ST.setup && !ls.length) $('#txErr').textContent = 'Quo has no phone number on this key.';
       }
       $('#txFrom').onchange = function () { try { localStorage.setItem('qs_text_line', this.value); } catch (e) {} };
-      msg.oninput = check; msg.value = text == null ? fill(list()[ST.pick] || list()[0], L, S.today) : text; var start = msg.value;
+      if (own) { $('#txTo').onchange = function () { $('#txKeep').textContent = onLead(this.value) ? '' : 'Sending or scheduling this text also saves the number on the lead.'; }; $('#txTo').onchange(); }
+      msg.oninput = check; msg.value = text == null ? put1(list()[ST.pick] || list()[0]) : text; var start = msg.value;
       if (!to.length) $('#txErr').textContent = 'No US phone number on this lead. Add one under Contacts.';
       function queue() {
         if (!msg.isConnected) return; var mine = Q.list.filter(function (r) { return r.lead_id === String(L['Lead ID']) && r.status !== 'sent'; }), el = $('#txQ');
@@ -152,15 +162,16 @@
       }
       queue(); Q.load().then(queue).catch(function () {});
       lines(); draw();
-      setup().then(function () { if (msg.isConnected) { if (msg.value === start && text == null) msg.value = fill(list()[ST.pick] || list()[0], L, S.today); lines(); draw(); } })
+      setup().then(function () { if (msg.isConnected) { if (msg.value === start && text == null) msg.value = put1(list()[ST.pick] || list()[0]); lines(); draw(); } })
         .catch(function (e) { if (msg.isConnected) { $('#txErr').textContent = why(e); if (!ST.setup) $('#txFromL').style.display = 'none'; } });
       $('#txEd').onclick = function () { edit(msg.value); };
       $('#txSch').onclick = function () {
         if (sb.style.display !== 'none') { sb.style.display = 'none'; return; }
         sb.style.display = ''; when(sb, standardAt(Date.now(), tzWall, wallToMs), stateTz(L.State), 'Schedule text', function (ms, go) {
           if (sending) return; sending = true; check(); go.textContent = 'Scheduling...'; $('#txErr').textContent = '';
-          callQ('scheduleText', L['Lead ID'], { to: $('#txTo').value, from: line().id, text: msg.value.trim(), at: ms, address: L.Address + ', ' + L.City + ', ' + L.State }).then(function (r) {
-            sending = false; close(); put(r); snd('ok'); toast('Text scheduled for ' + eg(r.send_at));
+          var num = $('#txTo').value, ln = line(), v = msg.value.trim(), was = onLead(num), id = String(L['Lead ID']);
+          ready(num).then(function () { return callQ('scheduleText', L['Lead ID'], { to: num, from: ln.id, text: v, at: ms, address: L.Address + ', ' + L.City + ', ' + L.State }); }).then(function (r) {
+            sending = false; close(); if (!was && S.lc[id] && S.cur && String(S.cur['Lead ID']) === id) S.lc[id].then(drawLead); put(r); snd('ok'); toast('Text scheduled for ' + eg(r.send_at));
           }).catch(function (e) { sending = false; go.textContent = 'Schedule text'; check(); $('#txErr').textContent = /unknown (action|function)/i.test(String(e && e.message)) ? 'Scheduling is not switched on in the CRM backend yet.' : why(e); Q.load().then(queue).catch(function () {}); });
         });
         sb.scrollIntoView({ block: 'nearest' });
@@ -168,7 +179,7 @@
       $('#txGo').onclick = function () {
         var b = this, v = msg.value.trim(), num = $('#txTo').value, ln = line(); if (sending || b.disabled) return;
         sending = true; check(); b.textContent = 'Sending...'; $('#txErr').textContent = '';
-        callQ('sendText', L['Lead ID'], { to: num, from: ln.id, text: v }).then(function (r) {
+        ready(num).then(function () { return callQ('sendText', L['Lead ID'], { to: num, from: ln.id, text: v }); }).then(function (r) {
           sending = false; close(); var n = r.lead, id = String(L['Lead ID']);
           if (n) { syncLocal(n); S.lc[id] = Promise.resolve(n); cset('L' + id, n); if (S.cur && String(S.cur['Lead ID']) === id) { S.step = { id: id, k: 'follow' }; drawLead(n); } } else delete S.lc[id];
           snd('ok'); toast(r.logged ? 'Text sent' : 'Text sent, but it did not save to the timeline', r.logged ? 0 : 6000);
@@ -180,10 +191,10 @@
       setTimeout(function () { if (msg.isConnected) msg.focus(); }, 50);
     }
     function edit(back) {
-      var rows = list().map(function (t) { return { name: t.name, text: t.text, under60: t.under60 || '' }; });
+      var rows = (own && !all().some(forOwner) ? all().concat(DEF.filter(forOwner)) : all()).map(function (t) { return { name: t.name, text: t.text, under60: t.under60 || '' }; });
       function read() { $$('.txe').forEach(function (r, i) { rows[i].name = $('input', r).value; rows[i].text = $('.t1', r).value; var u = $('.t2', r); if (u) rows[i].under60 = u.value; }); }
       function draw() {
-        shell('Edit templates', '<p class="city">{address}, {city}, {agent} and {days} fill in from the lead.</p>' + rows.map(function (t, i) {
+        shell('Edit templates', '<p class="city">{address}, {city}, {agent} and {days} fill in from the lead. A text with {owner} in it shows only when you text an owner, with the owner\'s first name.</p>' + rows.map(function (t, i) {
           return '<div class="txe"><input aria-label="Template name" placeholder="Name" value="' + esc(t.name) + '"><button class="btn sm" data-rm="' + i + '">Remove</button><textarea class="t1" rows="4" aria-label="Text" placeholder="Text">' + esc(t.text) + '</textarea>' +
             (t.under60 ? '<label>When listed under 60 days<textarea class="t2" rows="3">' + esc(t.under60) + '</textarea></label>' : '') + '</div>'; }).join('') + '<button class="btn sm" id="txAdd">Add a template</button>',
           '<button class="btn" id="txDef">Use the original texts</button><span class="city" id="txErr"></span><button class="btn" id="txBack">Cancel</button><button class="btn pri" id="txSave">Save templates</button>');

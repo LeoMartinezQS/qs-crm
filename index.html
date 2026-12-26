@@ -617,6 +617,8 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 @media(max-width:1100px){.sk-v{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sk-v .sk-b{grid-column:1/-1;justify-content:flex-start}.sk-mo>div{right:auto;left:0}}
 @media(max-width:900px){.sk{display:block;border-top:0}.sk-nav{display:none}.sk>.sk-pick{display:block}}
 @media(max-width:700px){.sk-v{grid-template-columns:minmax(0,1fr)}.sk-t tbody tr{display:block;padding:10px 0}.sk-t td{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:3px 0}.sk-t td:before{content:attr(data-h);color:var(--muted);font-size:13px}.sk-t td[data-h=""]:before{content:""}.sk-t td>*{grid-column:2;justify-self:start}.sk-t tbody tr:hover,.sk-t tbody tr{background:none}}
+/* the answer that pops up on a lead */
+.sk-pop .obox{width:min(620px,100%)}.sk-pop .sk-num:first-child{padding-top:0}.sk-pop .sk-num .sk-ch>b{font-size:20px;font-variant-numeric:tabular-nums}.sk-pop .card{margin:0}.sk-wait{display:flex;gap:10px;align-items:center}.sk-wait i{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:skw 1s linear infinite}@keyframes skw{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.sk-wait i{animation:none}}
 /* the menu has eight pages now: closer together where the window is narrow */
 @media(min-width:1201px) and (max-width:1500px){.top .tabs{gap:16px}}@media(min-width:1071px) and (max-width:1200px){.top .in{flex-wrap:wrap;height:auto;padding:10px 20px 0 56px}.top .tabs{order:3;width:100%;height:38px;margin:0;gap:20px}}
 </style>
@@ -657,7 +659,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <script src="tax-places.js?v=32"></script>
 <script src="costs.js?v=35"></script>
 <script src="equity.js?v=88"></script>
-<script src="offmarket.js?v=91"></script>
+<script src="offmarket.js?v=92"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 /* A team link (#t=...) opens Contracts and nothing else. It never replaces the CRM's own key on this device. The backend refuses every other request from it. */
@@ -944,7 +946,7 @@ function nextDraw(L){var el=$('#nxt');if(!el)return;var n=nextStep(L,S.step.k),d
   var has=n.b.map(function(b){return b[1]});$('#sendOffer').style.display=offM(L)||has.indexOf('offer')>=0?'none':'';var ca=$('#callAg');if(ca)ca.style.display=has.indexOf('call')>=0?'none':'';
   $$('[data-log]',el).forEach(function(a){a.onclick=function(){logFrom(a.dataset.log)}});
   $$('[data-n]',el).forEach(function(b){b.onclick=function(){var k=b.dataset.n;
-    if(k==='numbers')stepShow(L,'numbers');else if(k==='phone')goSec('pfSec');else if(k==='sum')goSec('callSec');else if(k==='fix'){goSec('conSec');$('#cEmail').focus({preventScroll:true})}else if(k==='read'){
+    if(k==='numbers')stepShow(L,'numbers');else if(k==='phone'){if(window.SKIP&&!TEAM)SKIP.press(L);else goSec('pfSec')}else if(k==='sum')goSec('callSec');else if(k==='fix'){goSec('conSec');$('#cEmail').focus({preventScroll:true})}else if(k==='read'){
       var un=NT.list.filter(function(r){return String(r.id)===String(L['Lead ID'])&&!r.read});if(un.length){un.forEach(function(r){r.read=true});callQ('readNotes',un.map(function(r){return r.row})).catch(function(){});notesBadge();softRender()}
       openEm(mailActs(L)[0],L)}else if(k==='offer')openOffer(L);else if(k==='contract')CONTRACTS.open(L);else if(k==='next')navLead(1);else if(k==='back')closeLead();
     else{var ch=k==='dead'?{Status:'Dead','Follow Up':''}:k==='closed'?{Status:'Closed','Follow Up':''}:{'Follow Up':addDays(+k.slice(1))};
@@ -1338,7 +1340,7 @@ function drawLead(L){if($('#cpg'))$('#v-calc').innerHTML=''; /* one calculator o
    '<div class="facts">'+(own?OFFM.head(L):'<div>List price <b>'+money(L['List Price'])+'</b></div><div>Days listed <b>'+esc(L['Days on Market'])+'</b></div>')+
     '<div>Type <b>'+ltBadge(L.Tier)+(L.FSBO==='Yes'&&L.Tier!=='F'?' '+ltBadge('F'):'')+'</b></div><div>Listing <b>'+esc(L['Listing Status']||'Active')+'</b></div><div class="hd-top" id="hdTop" title="Open the neighborhood details"></div></div>'+
    '<div class="nxt" id="nxt"></div>'+
-   '<div class="actions">'+(!own&&(ph||L['Extra Phones'])?'<button class="btn sm txbtn" id="textAg" title="Pick a text, the address fills in, and send it">Text agent</button>':'')+'<button class="btn sm" id="sendOffer">Send offer</button>'+
+   '<div class="actions">'+(own&&ph?'<button class="btn sm txbtn" id="textOw" title="Pick a text, the address fills in, and send it">Text owner</button>':'')+(!own&&(ph||L['Extra Phones'])?'<button class="btn sm txbtn" id="textAg" title="Pick a text, the address fills in, and send it">Text agent</button>':'')+(window.SKIP&&!TEAM?'<button class="btn sm'+(own&&!ph?' txbtn':'')+'" id="skLead" title="Look up the owner and a phone number in public records. The answer opens right here">Skip trace</button>':'')+'<button class="btn sm" id="sendOffer">Send offer</button>'+
     (ph?'<a class="btn sm" id="callAg" href="tel:'+ph+'" data-log="Call">Call '+(own?'owner':'agent')+'</a>':'')+dispoBar(L)+
     (own?'':'<button class="btn sm" id="cpy">Copy email text</button>')+(L['Listing URL']?'<a class="btn sm" href="'+esc(L['Listing URL'])+'" target="_blank">Open listing</a>':'')+
    '</div><nav class="steps" id="steps" role="tablist" aria-label="Steps for this lead">'+STEPS.map(function(x){return '<button role="tab" data-s="'+x[0]+'"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 6.5 2.7 2.7L10 3.4"/></svg>'+x[1]+'</button>'}).join('')+'</nav></div>'+
@@ -1384,7 +1386,7 @@ function drawLead(L){if($('#cpg'))$('#v-calc').innerHTML=''; /* one calculator o
   calcMount(L);costMount(L);stWatch(L);if($('#ryOpen'))$('#ryOpen').onclick=function(){CK.tab='ry';calcRender();goSec('calcSec')};compMount(L);pfMount(L);if(window.SKIP)SKIP.mount(L);osLeadMount(L);emMount(L);if(window.HOOD)HOOD.mount(L);
   if(window.CALLS)CALLS.lead(L);if(window.CONTRACTS)CONTRACTS.lead(L);
   stepShow(L,S.step&&S.step.id===String(L['Lead ID'])?S.step.k:stepHome(L));
-  $('#sendOffer').onclick=function(){openOffer(L)};if($('#textAg'))$('#textAg').onclick=function(){openText(L)};wireDispo(L);
+  $('#sendOffer').onclick=function(){openOffer(L)};if($('#textAg'))$('#textAg').onclick=function(){openText(L)};if($('#textOw'))$('#textOw').onclick=function(){openText(L,{to:ph,name:OFFM.first(L)})};wireDispo(L);
   if($('#cpy'))$('#cpy').onclick=function(){navigator.clipboard.writeText('Subject: '+subj+'\n\n'+body).then(function(){toast('Email text copied')})};
   $$('[data-copy]',d).forEach(function(a){a.addEventListener('click',function(){try{navigator.clipboard.writeText(a.dataset.copy)}catch(e){}toast('Address copied. Paste it into Zillow, then Continue')})});
   $$('.actions [data-log]',d).forEach(function(a){a.addEventListener('click',function(){logFrom(a.dataset.log)})});
@@ -2385,12 +2387,12 @@ function bootTeam(){document.body.classList.add('team');VIEWS={contracts:'Contra
 if(!KEY)askKey();else if(!TEAM)boot();
 </script>
 <script src="hood.js?v=32"></script>
-<script src="texts.js?v=72"></script>
+<script src="texts.js?v=92"></script>
 <script src="calls.js?v=43"></script>
 <script src="calculator.js?v=1"></script>
 <script src="contract-docs.js?v=85"></script>
 <script src="contracts.js?v=88"></script>
-<script src="skiptrace.js?v=87"></script>
+<script src="skiptrace.js?v=92"></script>
 <script>if(TEAM)bootTeam()</script>
 </body>
 </html>

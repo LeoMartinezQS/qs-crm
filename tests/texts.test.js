@@ -8,6 +8,8 @@ assert.ok(/for 61 days/.test(T.fill(cond, H, today)));
 [59, '', null].forEach(function (d) { var s = T.fill(cond, { Address: 'x', 'Days on Market': d }, today); assert.strictEqual(s, cond.under60); });
 assert.ok(/for 60 days/.test(T.fill(cond, { 'Days on Market': 60 }, today)));
 assert.ok(/\{address\}/.test(T.fill(first, {}, today)), 'a missing address stays visible');
+var ow = T.pickList(T.DEF, 1); assert.ok(ow.length && ow.every(function (t) { return /\{owner\}/.test(t.text); })); assert.ok(!T.pickList(T.DEF).some(function (t) { return /\{owner\}/.test(t.text); }), 'agents never get the owner text');
+assert.strictEqual(T.fill(ow[0], H, today, 'Pat').indexOf('Hi Pat, is this the owner of 12 Oak St?'), 0); assert.ok(/\{owner\}/.test(T.fill(ow[0], H, today)), 'no name is never guessed'); assert.deepStrictEqual(T.pickList([{ name: 'a', text: 'b' }], 1), ow, 'saved agent texts keep the owner text there');
 T.DEF.forEach(function (t) { [t.text, t.under60 || ''].forEach(function (s) { assert.ok(!T.hasPrice(T.fill({ text: s }, H, today)), t.name); assert.ok(!/thank you|\u2014/i.test(s)); }); });
 ['$90', 'I can do 60K', '55,000 cash'].forEach(function (s) { assert.ok(T.hasPrice(s), s); }); assert.ok(!T.hasPrice('Is 15807 Harvard Ave still available?'));
 assert.deepStrictEqual(T.phones(H).map(function (p) { return p.to; }), ['+13305550100', '+13305550101']);
