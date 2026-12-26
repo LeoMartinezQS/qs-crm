@@ -1,5 +1,5 @@
 name: Phone sources, metadata only
-# places again: the column of the kind of business was renamed
+# counts only: phone columns in county parcel lists, people with a phone in the FCC licence files
 on:
   push:
     branches: [claude/project-thread-ubqmc3]
@@ -19,6 +19,16 @@ jobs:
       - run: python skiptrace/tools/phone_tables.py ${{ matrix.kind }} ${{ matrix.kind }}.json
       - uses: actions/upload-artifact@v4
         with: { name: '${{ matrix.kind }}', path: '${{ matrix.kind }}.json' }
+  fields:
+    if: contains(github.event.head_commit.message, '[fields]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { kind: [parcels, fcc] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q httpx && python skiptrace/tools/phone_fields.py ${{ matrix.kind }}
   places:
     if: contains(github.event.head_commit.message, '[places]')
     runs-on: ubuntu-latest
