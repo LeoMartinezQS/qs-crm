@@ -16,13 +16,14 @@ function page(addr, list, readyAfter) {
   email.labels = [new El('Email address')];
   let opts = [];
   go.on.click = () => S.pressed++;
-  setTimeout(() => {              // Zillow's page has started: typed text is wiped, and only now is typing heard
+  const start = () => {           // Zillow's page has started: typed text is wiped, and only now is typing heard
     box.value = '';
     box.on.input = () => {
       opts = []; if (!box.value) return;
       setTimeout(() => { opts = list.map(t => { const o = new El(t); o.on.click = () => { S.picked = box.value = t; opts = []; }; return o; }); }, 200);
     };
-  }, readyAfter);
+  };
+  if (readyAfter) setTimeout(start, readyAfter); else start();
   const document = {
     body: { appendChild: n => { S.note = n; } }, createElement: () => new El(), getElementById: () => S.note,
     querySelectorAll: q => /combobox/.test(q) ? [box] : /option/.test(q) ? opts : /type="text"/.test(q) ? [box, email] : q === 'button' ? [go] : []
