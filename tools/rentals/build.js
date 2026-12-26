@@ -60,7 +60,7 @@ function build(rows, day) {
   return { updated: day || new Date().toISOString().slice(0, 10), units: units, leads: leads, near: near };
 }
 
-module.exports = { build: build, parse: parse };
+module.exports = { build: build, parse: parse, page: page };
 if (require.main === module) {
   var src = process.argv[2]; if (!src) { console.error('usage: node tools/rentals/build.js path/to/latest.csv'); process.exit(1); }
   var out = build(parse(fs.readFileSync(src, 'utf8'))), was = null, same = function (a, b) { return JSON.stringify([a.units, a.leads, a.near]) === JSON.stringify([b.units, b.leads, b.near]); };
