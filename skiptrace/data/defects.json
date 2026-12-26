@@ -208,5 +208,117 @@
   "fix": "The person before or after the word trustee is read on its own. Which of the two words is the last name is told from the name of the trust.",
   "retest": "Tests with eight ways to write it, and a whole search for a home in a trust.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "low",
+  "what": "The Delete button beside a loaded list in the settings only gave an error, and the list stayed.",
+  "cause": "The list was replaced by an empty one, and an empty list is refused so that a broken file can't wipe a good one.",
+  "fix": "Deleting is a step of its own. How many lines went is kept in the history.",
+  "retest": "Test that loads a list, deletes it and looks at what is left.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "In many county lists a column was not what its name says: the home's address was where the owner gets mail, the mailing address was only its street, or the owner stood in two columns.",
+  "cause": "The columns were picked by their names, and every county names them in its own way.",
+  "fix": "1,538 of the 1,756 lists were read and compared line by line. 525 got better columns, and 21 were taken out because they can't say who owns a home. The other lists are checked by the program itself the first time it uses them.",
+  "retest": "Tests with made-up lists for every kind of mistake, and the same comparison again on the real lists.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "More than half of the county lists do not say in which town a home is, so 12 Oak St could be the Oak St of another town.",
+  "cause": "Such a list was searched by street and house number only.",
+  "fix": "The map decides: the home close to the map point counts. When nothing is found there, the search goes on in a wider circle, because the free map is more than 200 metres off for one or two homes in ten. One with the same street and number somewhere else is marked as not sure.",
+  "retest": "174 homes from 60 real lists: 162 right, none wrong, 6 with several owners, 6 not found. With a map point 5 km off, 157 of them were still found, all marked as not sure. Asked in another county's list, none came up.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "A number could count as good although it was not sure that its person owns the home.",
+  "cause": "The class looked at the number and at the person, not at the ownership.",
+  "fix": "When another record names somebody else as the owner, or nobody is sure, the number is Low with that reason. A record from this very home still counts when no other owner is named.",
+  "retest": "Test with a sure, an unsure and a disputed owner.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "Homes in 97 counties, most of them in Texas, were answered with \"not found\" although they are on the county's list.",
+  "cause": "133 lists write the town, the state and the ZIP into the line of the street, some without a comma, and the program took all of it for the street's name. 184 lists do the same with the owner's mailing address.",
+  "fix": "The line is read from both ends: the ZIP, the state, and the town that is looked for or that stands behind the word that ends a street. Numbered highways, county roads, Utah's grid, units and PO boxes are read too.",
+  "retest": "95,451 lines whose street and town are known were glued together and read again: right for 95 of 100 without a comma and for 99.9 of 100 with one. On 60 Texas leads the owner is found for 41, before it was 27.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "The owner of the parcel under the map point could be called the owner of the home, marked as not sure, when no record had the address. Found before it did harm.",
+  "cause": "The free map puts a home next to its parcel more often than on it: of 86 homes with a parcel right under the point, it was another home's for 67.",
+  "fix": "The point alone names nobody any more. A parcel there counts only when its house number and street fit, or when it has no address of its own and its owner gets mail at the home.",
+  "retest": "Tests with a neighbour's parcel under the point.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "A county's server that was switched off counted as \"this home is not on the list\".",
+  "cause": "The server says so in an answer that looks like a good one, and the program read it as an empty list.",
+  "fix": "Such an answer is no answer now: the result names the list that is silent, and the home is asked again later.",
+  "retest": "Test with both kinds of answers.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "The lists of San Antonio and of about 30 smaller counties gave no owner, or were thrown out.",
+  "cause": "They only say where the owners get their mail, not where the homes are.",
+  "fix": "They are asked last, close to the map point, and only for the home where the owner gets mail. Owners who live elsewhere are not found there, and the coverage page says so.",
+  "retest": "260 homes whose owner is known, from 110 lists: it named somebody for 101, and that was the owner for 97. In San Antonio the owner is found for 9 of 29 leads, before for none.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "low",
+  "what": "A home was not found when the county calls its town by another name than the post office does, such as the township.",
+  "cause": "The town was compared word for word.",
+  "fix": "The same street and house number counts within about 500 metres of the map point, and the result says that the list has another town's name.",
+  "retest": "Test with a township, and with the same street in the next town.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "Homes on streets with a number were often answered with \"not found\": a lead says 2nd St, the county's list Second St.",
+  "cause": "The list was asked for \"2\" only. Of 545 lists with such streets, 132 write them in words and 65 both ways.",
+  "fix": "The list is asked for all the ways at once: 2, 2ND and SECOND, up to the 20th street. The same goes for MC DONALD and MCDONALD.",
+  "retest": "282 homes from 169 real lists that write such a street in words. Right before: 5. Now: 250, and 6 more on another parcel of the same owner. 23 have several owners at the address, 3 are not found.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "low",
+  "what": "A home was not found when the county's column is too short for the name of the town, or when the county files it under the next town and the map does not know the address.",
+  "cause": "OCEAN SHOR was read as a part of the street's name. And only the map could tell that a home under another town's name is the one that is looked for.",
+  "fix": "A town that is cut off counts when the street in front of it is complete. A home under another town's name also counts when its owner gets mail at the very address that is looked for.",
+  "retest": "Tests with both. Then 320 homes with a known owner in seven states: the same owner for 302, several owners for 14, not found 3, and for 1 the person who owns the other half of it.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "In 195 county lists many homes were read without the kind of street or the direction: 12 OAK for 12 Oak Ave, 100 120TH for 100 E 120th Ave.",
+  "cause": "These lists keep them in columns of their own, and the program did not read those.",
+  "fix": "The columns are read now. The mail of the owners who live in their home shows which columns are the right ones, and a list nobody has read is checked the same way at its first use.",
+  "retest": "3,032 lines of such lists whose owner lives in the home: it reads exactly like the owner's mailing address for 2,756, before for 105.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "12 S 400 E and 12 S 400 W, two homes in Utah, counted as the same address.",
+  "cause": "Only the first direction was compared.",
+  "fix": "Both are compared.",
+  "retest": "Test with both directions.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "One street in two spellings counted as two streets: Lakeview and LAKE VIEW, 13th Avenue Cir and 13TH AVE CIR, Seven Mile Rd and 7 MILE, Valley View Dr and VLY VW, 14th Ct and 14CT.",
+  "cause": "Only the word at the end of a street was made the same, and the list was asked for the longest word as it stands in the lead.",
+  "fix": "About 80 words with their usual short forms are made the same wherever they stand, and the list is asked in a way that finds the joined and the split name.",
+  "retest": "Tests with every form. 680 homes against the official spelling of the US Census: 496 known there, 457 the same, the other 39 gone through one by one. On 390 leads the first list alone finds 273 homes, before 271, and sends no more lines.",
+  "at": "2026-12-26"
  }
 ]

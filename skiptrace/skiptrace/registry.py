@@ -15,6 +15,7 @@ from .sources import others
 from .sources.base import Table
 
 CRM = {"key": "crm", "cls": "FileList", "does": [], "name": "QuickSell CRM", "kind": "crm", "url": "", "origin": "CRM", "reliability": 60, "license": "open", "license_text": "your own records", "cost": "free"}
+LISTS = ("NcVoters", "StateLists", "RentalRegister", "FileList")      # fetched whole or loaded by the team, and kept in the database
 OWN_HOSTS = {"geocoding.geo.census.gov"}        # the Census address service, free and without a key, is part of the engine and not a source of its own
 # Lists that hold a whole state, asked when the county's own list is missing, silent or does not know the home
 WHOLE = {"NC": ("p-9154437749", "p-9e1393f460"), "FL": ("p-05dd5a596d",), "NY": ("p-f37052d259",), "MA": ("p-8fa39b1bd3",), "WI": ("p-f21909f32d",), "WV": ("p-924a542c6b",), "VT": ("p-3ec2469b2a",), "CT": ("p-4e684f51c6",), "MS": ("p-84598f78fe",),
@@ -102,8 +103,10 @@ class Registry:
         cls = spec.get("cls", "Parcels")
         if cls == "Table":
             c = Table(spec, self.http)
-        elif cls in ("NcVoters", "FileList"):
+        elif cls in LISTS:
             c = getattr(others, cls)(spec, self.http, self.db)
+        elif cls == "Parcels":
+            c = others.Parcels(spec, self.http, self.db)
         else:
             c = getattr(others, cls)({**spec, "contact": self.contact}, self.http)
         return c

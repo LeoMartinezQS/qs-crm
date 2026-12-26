@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from difflib import SequenceMatcher
 
 SUFFIX = {
     "ALLEY": "ALY", "ALY": "ALY", "AVENUE": "AVE", "AVE": "AVE", "AV": "AVE", "AVEN": "AVE", "BEND": "BND", "BND": "BND", "BLUFF": "BLF", "BLF": "BLF",
@@ -11,19 +12,34 @@ SUFFIX = {
     "CIRCLE": "CIR", "CIR": "CIR", "CR": "CIR", "COURT": "CT", "CT": "CT", "COVE": "CV", "CV": "CV", "CREEK": "CRK", "CRK": "CRK", "CRESCENT": "CRES", "CRES": "CRES",
     "CROSSING": "XING", "XING": "XING", "DRIVE": "DR", "DR": "DR", "DRV": "DR", "ESTATES": "ESTS", "ESTS": "ESTS", "EXPRESSWAY": "EXPY", "EXPY": "EXPY",
     "FREEWAY": "FWY", "FWY": "FWY", "GARDENS": "GDNS", "GDNS": "GDNS", "GLEN": "GLN", "GLN": "GLN", "GREEN": "GRN", "GRN": "GRN", "GROVE": "GRV", "GRV": "GRV",
-    "HEIGHTS": "HTS", "HTS": "HTS", "HIGHWAY": "HWY", "HWY": "HWY", "HILL": "HL", "HL": "HL", "HILLS": "HLS", "HLS": "HLS", "HOLLOW": "HOLW", "HOLW": "HOLW",
+    "HEIGHTS": "HTS", "HTS": "HTS", "HGTS": "HTS", "HIGHWAY": "HWY", "HWY": "HWY", "HILL": "HL", "HL": "HL", "HILLS": "HLS", "HLS": "HLS", "HOLLOW": "HOLW", "HOLW": "HOLW",
     "ISLAND": "IS", "JUNCTION": "JCT", "KNOLL": "KNL", "KNL": "KNL", "LAKE": "LK", "LANDING": "LNDG", "LNDG": "LNDG", "LANE": "LN", "LN": "LN", "LOOP": "LOOP", "MANOR": "MNR", "MNR": "MNR",
     "MEADOWS": "MDWS", "MDWS": "MDWS", "MILL": "ML", "PARK": "PARK", "PARKWAY": "PKWY", "PKWY": "PKWY", "PKY": "PKWY", "PASS": "PASS", "PATH": "PATH", "PIKE": "PIKE",
     "PLACE": "PL", "PL": "PL", "PLAZA": "PLZ", "PLZ": "PLZ", "POINT": "PT", "PT": "PT", "RIDGE": "RDG", "RDG": "RDG", "ROAD": "RD", "RD": "RD", "ROUTE": "RTE", "RTE": "RTE", "RT": "RTE",
     "ROW": "ROW", "RUN": "RUN", "SPRINGS": "SPGS", "SQUARE": "SQ", "SQ": "SQ", "STATION": "STA", "STREET": "ST", "ST": "ST", "STR": "ST", "SUMMIT": "SMT", "TERRACE": "TER", "TER": "TER", "TERR": "TER",
     "TRACE": "TRCE", "TRCE": "TRCE", "TRAIL": "TRL", "TRL": "TRL", "TR": "TRL", "TURNPIKE": "TPKE", "TPKE": "TPKE", "VALLEY": "VLY", "VIEW": "VW", "VW": "VW", "VILLAGE": "VLG", "WALK": "WALK", "WAY": "WAY", "WY": "WAY", "WALKWAY": "WALK",
 }
+SUFFIX |= {short: short for short in SUFFIX.values()}
+PLAIN = {"ALY", "AVE", "BLVD", "CIR", "CT", "DR", "EXPY", "FWY", "HWY", "LN", "LOOP", "PATH", "PIKE", "PKWY", "PL", "PLZ", "RD", "ROW", "RUN", "SQ", "ST", "TER", "TPKE", "TRL", "WAY"}      # the usual kinds, no part of a name by themselves
+LAST = {"LA": "LN", "LP": "LOOP", "PK": "PARK", "HW": "HWY", "CI": "CIR", "CRCL": "CIR", "CRT": "CT", "WA": "WAY", "TRC": "TRCE", "BV": "BLVD", "TL": "TRL", "HY": "HWY", "PW": "PKWY", "PY": "PKWY"}       # only as the last word: 12 OAK LA, and not LA PORTE or PK RIDGE
+WORDS = {          # what one list writes in full and another one short inside a street's name: PINE RDG DR, 13TH AVE CIR, 41ST ST ENSLEY. The first form is kept
+    "ALLEY": "ALY", "AVENUE": "AV AVE AVEN", "BEACH": "BCH", "BEND": "BND", "BLUFF": "BLF", "BOULEVARD": "BLVD", "BRANCH": "BR", "BRIDGE": "BRG", "BROOK": "BRK", "BYPASS": "BYP", "CANYON": "CYN", "CAUSEWAY": "CSWY",
+    "CENTER": "CTR CENTRE", "CIRCLE": "CIR", "COMMON": "CMN", "CORNER": "COR", "COUNTRY": "CTRY CNTRY", "COURT": "CT CRT", "COVE": "CV", "CREEK": "CRK", "CRESCENT": "CRES", "CROSSING": "XING", "DR": "DRIVE DOCTOR",
+    "ESTATE": "EST", "ESTATES": "ESTS", "EXPRESSWAY": "EXPY", "EXT": "EXTENSION EXTENDED EXTN", "FERRY": "FRY", "FORT": "FT", "FREEWAY": "FWY", "GARDEN": "GDN", "GARDENS": "GDNS", "GATEWAY": "GTWY", "GLEN": "GLN",
+    "GREEN": "GRN", "GROVE": "GRV", "HARBOR": "HBR HARBOUR", "HEIGHTS": "HTS HGTS", "HIGHWAY": "HWY", "HILL": "HL", "HILLS": "HLS", "HOLLOW": "HOLW", "ISLAND": "IS ISL", "JR": "JUNIOR", "JUNCTION": "JCT", "KNOLL": "KNL",
+    "LAKE": "LK", "LANDING": "LNDG", "LANE": "LN", "MANOR": "MNR", "MEADOW": "MDW", "MEADOWS": "MDWS", "MILL": "ML", "MOUNT": "MT", "MOUNTAIN": "MTN", "PARK": "PK", "PARKWAY": "PKWY PKY", "PLACE": "PL", "PLAZA": "PLZ",
+    "POINT": "PT PTE", "RIDGE": "RDG", "RIVER": "RIV RVR", "ROAD": "RD", "SHORE": "SHR", "SHORES": "SHRS", "SPRING": "SPG", "SPRINGS": "SPGS", "SQUARE": "SQ", "ST": "SAINT STREET STR", "STATION": "STA", "STREAM": "STRM",
+    "SUMMIT": "SMT", "TERRACE": "TER TERR", "TRACE": "TRCE TRC", "TRAIL": "TRL", "TURNPIKE": "TPKE", "VALLEY": "VLY", "VIEW": "VW", "VILLAGE": "VLG", "VISTA": "VIS", "WELLS": "WLS", "WOODS": "WDS"}
+_SHORT = {x: word for word, short in WORDS.items() for x in short.split()}
 DIR = {"NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W", "NORTHEAST": "NE", "NORTHWEST": "NW", "SOUTHEAST": "SE", "SOUTHWEST": "SW",
        **{d: d for d in ("N", "S", "E", "W", "NE", "NW", "SE", "SW")}}
 UNIT = r"(?:APARTMENTS?|APTS?|UNITS?|STES?|SUITES?|LOT|BLDG|BUILDING|FLOOR|FL|RM|ROOM|SPC|TRLR|#)"
 UNITS = (r"\s(?:(?:APARTMENTS?|APTS?|UNITS?|STES?|SUITES?)\s*#?|#)\s*(?:[A-Z0-9]{1,4}\s*(?:&|/|\bAND\b|\bTO\b|\bTHRU\b)\s*#?\s*)+[A-Z0-9]{1,4}\s*$"      # "Units 1 & 2": the whole house, so no unit
          r"|\s(?:APARTMENTS|APTS|UNITS|STES|SUITES)\s*[A-Z0-9]{1,4}\s*-\s*[A-Z0-9]{1,4}\s*$")
-ORD = {"FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH", "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH"}
+ORD = {"FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH", "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH", "ELEVENTH": "11TH", "TWELFTH": "12TH",
+       "THIRTEENTH": "13TH", "FOURTEENTH": "14TH", "FIFTEENTH": "15TH", "SIXTEENTH": "16TH", "SEVENTEENTH": "17TH", "EIGHTEENTH": "18TH", "NINETEENTH": "19TH", "TWENTIETH": "20TH"}
+_MILE = {n: i for i, n in enumerate("ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN SEVENTEEN EIGHTEEN NINETEEN TWENTY".split(), 1)} | {"THIRTY": 30}
+_MILES = re.compile(rf"^((?:(?:{'|'.join(_MILE)}) )+)(?=MILE\b)")                       # SEVEN MILE RD, TWENTY SIX MILE RD
 STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split()
 STATE_NAMES = dict(zip(("ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|CONNECTICUT|DELAWARE|DISTRICT OF COLUMBIA|FLORIDA|GEORGIA|HAWAII|IDAHO|ILLINOIS|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|"
     "MARYLAND|MASSACHUSETTS|MICHIGAN|MINNESOTA|MISSISSIPPI|MISSOURI|MONTANA|NEBRASKA|NEVADA|NEW HAMPSHIRE|NEW JERSEY|NEW MEXICO|NEW YORK|NORTH CAROLINA|NORTH DAKOTA|OHIO|OKLAHOMA|OREGON|PENNSYLVANIA|"
@@ -61,6 +77,17 @@ class Addr:
         return s + (" # " + self.unit if self.unit else "")
 
     @property
+    def numbers(self) -> tuple[str, ...]:
+        """The house numbers this address answers to. A two-family home is 120-122 on the deed and 120 or 122 on the door. What lies in between is not taken for it.
+        Hawaii, Queens and Fair Lawn write a single number with a dash."""
+        m = re.fullmatch(r"(\d+)-(\d+)", self.number)
+        if not m or self.state == "HI" or self.zip[:3] in ("110", "111", "113", "114", "116") or self.zip == "07410":
+            return (self.number,)
+        a, b = m.groups()
+        b = a[:max(0, len(a) - len(b))] + b                 # 5010-12
+        return (a, b) if 0 < int(b) - int(a) <= 100 else (self.number,)
+
+    @property
     def key(self) -> str:
         """The same home always gives the same key, however its address was written."""
         return "|".join((self.street, self.zip or (self.city + " " + self.state).strip()))
@@ -70,44 +97,78 @@ class Addr:
         return ", ".join(x for x in (self.street, self.city, tail) if x)
 
 
+_BOX = re.compile(r"(?:\b(?:P\.?\s*O\.?\s*(?:BOX|DRAWER)|POB|POST OFFICE BOX)|^BOX(?=\s*#?\s*\d))\s*#?\s*([A-Z0-9-]+)", re.I)
+_WAY = r"(?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)"
+_ROADS = ((rf"(?:COUNTY|CO|CNTY)(?: TRUNK)? {_WAY}|CR|CTH", "CR"), (rf"(?:STATE|ST|{'|'.join([*STATES, *STATE_NAMES])}) {_WAY}|SR|SH", "SR"), (rf"U ?S {_WAY}|U ?S", "US"), (r"FARM TO MARKET(?: (?:ROAD|RD))?|FM(?: (?:ROAD|RD))?", "FM"),
+          (rf"RANCH(?: (?:TO MARKET|{_WAY}))?|RM|RR", "RM"), (rf"(?:PRIVATE|PVT) {_WAY}|PR", "PR"), (rf"(?:TOWNSHIP|TWP) {_WAY}|TWP|TR", "TR"), (r"INTERSTATE|I ?H?", "I"), (r"HIGHWAY|HWY|ROUTE|RTE|RT", "HWY"), (r"ROAD|RD", "RD"))                             # County Road 9 and State Route 9 are two roads
+ROAD_KINDS = tuple(kind for _, kind in _ROADS)
+
+
 def parse_street(s: str) -> Addr:
     t = upper(s)
-    m = re.search(r"\bP\.?\s*O\.?\s*(?:BOX|DRAWER)\s*#?\s*([A-Z0-9-]+)", t)
-    if m:
+    if m := _BOX.search(t):
         return Addr(po_box=m.group(1))
     t = re.sub(UNITS, "", re.sub(r"[.,;]", " ", t))
+    t = re.sub(r"^\s*(\d{2,})\s*(?:-|&|/|AND\b)\s*(\d{2,})(?=\s)", r"\1-\2", t)             # 211 & 213 Oak St
     unit = ""
     m = re.search(r"(?:\s|^)" + UNIT + r"\s*#?\s*([A-Z0-9-]+)\s*$", t)
-    if m and m.start() > 0:
+    if m and any(x not in DIR for x in t[:m.start()].split()[1:]):                          # and not 1200 N RM 620, a road in Texas
         unit, t = m.group(1), t[:m.start()]
     w = t.split()
-    while w and not re.match(r"^\d", w[0]):          # C/O lines, building names
+    while w and not re.match(r"\d|[NSEW]\d+(?:[NSEW]\d+)?$", w[0]):          # C/O lines, building names. Wisconsin has house numbers like N4808 and N60W13839
         w = w[1:]
     if not w:
         return Addr(name=" ".join(t.split()), unit=unit)
     num = w.pop(0).lstrip("0") or "0"
     if w and re.fullmatch(r"\d/\d", w[0]):
         num += " " + w.pop(0)
+    elif w and _two_doors(num, w):                   # 120 122 GROVE AVE: Ohio's rolls write the two numbers of a two-family home side by side
+        num = "-".join(sorted({num, w.pop(0)}, key=int))
+    w = re.sub(r"\b(\d+)(AVE?|CIR|CT|DR|LN|PL|RD|ST|TER|WAY)\b|([A-Z]{4,})(BLVD|HWY)\b", _unglue, " ".join(w)).split()
+    if len(w) > 1 and w[-1] not in SUFFIX and (m := re.fullmatch(r"(?!STE$|STN$)(AVE|BLVD|CIR|CT|DR|LN|PKWY|RD|STR?)([NEW]|[NS][EW])", w[-1])):       # CIRN is Cir N in Adams County
+        w[-1:] = m.groups()
     pre = suf = post = ""
-    if len(w) > 1 and w[0] in DIR and not (len(w) == 2 and w[1] in SUFFIX):   # "12 North St": North is the name
+    if len(w) > 1 and w[0] in DIR and not (len(w) == 2 and SUFFIX.get(w[1]) in PLAIN):       # "12 North St": North is the name. In "12 N Park" it is Park
         pre = DIR[w.pop(0)]
     if len(w) > 1 and w[-1] in DIR and len(w) > 1:
         post = DIR[w.pop()]
-    if len(w) > 1 and w[-1] in SUFFIX:
-        suf = SUFFIX[w.pop()]
-    elif len(w) > 2 and w[-2] in SUFFIX and re.fullmatch(r"[A-Z]?\d*[A-Z]?", w[-1]) and w[-2] not in ("HWY", "HIGHWAY", "RT", "RTE", "ROUTE", "CR", "RD", "ROAD", "AVE", "AVENUE", "LOOP") and not unit:
+    lettered = len(w) > 2 and w[-2] in ("RD", "ROAD", "AVE", "AVENUE") and re.fullmatch("[A-Z]", w[-1]) and w[-3] not in ("COUNTY", "CO", "CNTY", "CTY", "STATE", "ST", "TOWNSHIP", "TWP", "TOWN", "PRIVATE", "PVT", "ACCESS")       # OAK RD A, and not COUNTY RD A
+    if len(w) > 1 and (w[-1] in SUFFIX or w[-1] in LAST):
+        suf = SUFFIX.get(w[-1]) or LAST[w[-1]]
+        w.pop()
+    elif len(w) > 2 and w[-2] in SUFFIX and re.fullmatch(r"[A-Z]?\d*[A-Z]?", w[-1]) and (lettered or w[-2] not in ("HWY", "HIGHWAY", "RT", "RTE", "ROUTE", "CR", "RD", "ROAD", "AVE", "AVENUE", "LOOP")) and not unit:
         unit = w.pop()
         suf = SUFFIX[w.pop()]
     w = [ORD.get(x, x) for x in w]
     name = re.sub(r"[^A-Z0-9' /-]", "", " ".join(w)).replace("'", "").replace("-", " ")
-    name = re.sub(r"^SAINT ", "ST ", name)
-    name = re.sub(r"^(\d+)$", _ordinal, name)
-    for pat, kind in ((r"(?:COUNTY|CO|CNTY) (?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)|CR", "CR"), (r"(?:STATE|ST) (?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)|SR", "SR"),
-                      (r"U ?S (?:HIGHWAY|HWY|ROUTE|RTE|RT)|U ?S", "US"), (r"HIGHWAY|HWY|ROUTE|RTE|RT", "HWY")):       # County Road 9 and State Route 9 are two roads
-        name, hit = re.subn(rf"^(?:{pat}) (\d+\w?)$", rf"{kind} \1", name)
-        if hit:
+    name = re.sub(r"^0*(\d+)(?=$| (?:AVE?|AVENUE|ST|STREET|CT|COURT|PL|PLACE|TER|TERR|TERRACE|LN|LANE)\b)", _ordinal, name)                       # 134 AVE RD
+    name = re.sub(r"\b0+(?=\d+(?:ST|ND|RD|TH)?\b)", "", name)                                   # 05TH ST, LEE RD 0599
+    name = _MILES.sub(lambda m: f"{sum(_MILE[x] for x in m.group(1).split())} ", name)
+    if not post and (m := re.match(rf"(\d+(?:ST|ND|RD|TH)) ({'|'.join(DIR)})$", name)):          # Tulsa's 194TH EAST AVE is 194 AVE E on the county's list
+        name, post = m.group(1), DIR[m.group(2)]
+    name = re.sub(r"^(?:DR |REV )?(?:MARTIN (?:LUTHER|L)|M ?L) ?KING(?: JR| JUNIOR)?$|^MLK(?: JR)?$", "MARTIN LUTHER KING", name)
+    for pat, kind in _ROADS:
+        if m := re.match(rf"(?:{pat})(?: ?(\d+\w?)| ([A-Z]{{1,2}}))$", name):
+            name = f"{kind} {m.group(1) or m.group(2)}"
             break
+    else:
+        name = " ".join(_SHORT.get(x, x) for x in name.split())
     return Addr(num, pre, squash(name), suf, post, unit.lstrip("0") or unit)
+
+
+def _unglue(m) -> str:
+    """14CT and 16ST are 14 CT and 16 ST in Broward County, and 21ST is the 21st."""
+    n, kind, word, road = m.groups()
+    return f"{word} {road}" if word else m.group(0) if _ordinal(m) == m.group(0) else f"{n} {kind}"
+
+
+def _two_doors(num: str, w: list[str]) -> bool:
+    """Is the word behind the house number the house number of the second door? Not in 123 125 AVE NE or 12 14 MILE RD, where it is the street."""
+    if not (num.isdigit() and w[0].isdigit() and len(num) == len(w[0]) > 1 and abs(int(num) - int(w[0])) <= 100 and (int(num) - int(w[0])) % 2 == 0):
+        return False
+    rest = w[1:-1] if w[-1] in DIR else w[1:]
+    rest = rest[:-1] if rest and rest[-1] in SUFFIX else rest
+    return bool(rest) and rest[0] != "MILE"
 
 
 def _ordinal(m) -> str:
@@ -168,29 +229,163 @@ def parse_line(line: str) -> Addr:
     return make_addr(t, "", st, z)
 
 
+_ANY_STATE = re.compile(r"[\s,]+(" + "|".join(sorted(STATE_NAMES, key=len, reverse=True)) + r"|[A-Z]{2})\.?$", re.I)
+_ANY_ZIP = re.compile(r"[\s,]+(\d{5})(?:[- ]?\d{4})?$")
+_PLACE = re.compile(r"\D*?[A-Z]{3}\D*[\s,]+[A-Z]{2}[\s,.]+\d{5}(?:-?\d{4})?(?: \d{4})?", re.I)          # AKRON OH 44306
+_ENDS = {"ST", "AVE", "RD", "DR", "LN", "CT", "BLVD", "CIR", "PL", "WAY", "TRL", "PKWY", "TER", "HWY", "LOOP", "SQ", "CV", "XING"}      # words that end a street and hardly ever begin the name of a town
+_NUMBERED = {"CR", "RD", "ROAD", "HWY", "HIGHWAY", "FM", "RM", "RR", "SH", "SR", "US", "ROUTE", "RTE", "RT", "I", "IH", "INTERSTATE"}         # 12 COUNTY ROAD 39
+_UNIT = re.compile(UNIT)
+_UNIT_NO = re.compile(r"#?(?:\d[A-Z0-9-]*|[A-Z]\d*|[A-Z]-\d+)")
+
+
+def _street_end(w: list[str]) -> int:
+    """How many words of 12 OAK ST NW APT 4 NEW PARIS are the street? 0 when nothing says so."""
+    end = lambda i: i < len(w) and SUFFIX.get(w[i].strip(".")) in _ENDS
+    weak = lambda i: w[i] in SUFFIX and i + 1 < len(w) and not any(end(j) for j in range(i + 1, i + 4))            # 12 FOX RUN AKRON, and not 12 FOX RUN RD AKRON
+    way = lambda i: i < len(w) and w[i] in DIR
+    unit = lambda i: i < len(w) and (w[i][0] == "#" and len(w[i]) > 1 or i + 1 < len(w) and _UNIT.fullmatch(w[i]) and _UNIT_NO.fullmatch(w[i + 1]) is not None)      # APT 4, and not STE GENEVIEVE
+    road = lambda i: w[i - 1] in _NUMBERED and re.fullmatch(r"\d+[A-Z]?", w[i]) or len(w[i]) < 3 and (w[i - 1] in ("HWY", "HIGHWAY") or w[i - 1] in ("RD", "ROAD") and w[i - 2] in ("COUNTY", "CO", "CNTY"))      # CR 39, HWY F
+    saint = lambda i: w[i] == "ST" and i + 1 < len(w) and not (end(i + 1) or way(i + 1) or unit(i + 1))
+    first = 2 if w and re.match(r"[NSEW]?\d", w[0]) else 1                                                                    # the word behind the house number is not the end of the street yet
+    for i in range(1, len(w)):
+        if i >= first and (end(i) or weak(i)) and not (w[i - 1] in DIR and (end(i + 1) or saint(i) and any(end(j) and w[j] != "ST" for j in (i + 2, i + 3)))) \
+                or i > 1 and way(i) and (w[i - 1].isdigit() or i > 2 and w[i] in ("NW", "SW", "SE")) or road(i) or w[i - 1] in ("AVENUE", "AVE") and len(w[i]) == 1:       # OAK ST and neither W COURT ST nor N ST CLAIR AVE, 1400 S in Utah, AVENUE D
+            break
+        if i > 1 and unit(i):                                                                                      # 12 BROADWAY APT 4
+            i -= 1
+            break
+    else:
+        return 0
+    i += 1
+    while i < len(w) and (end(i) and not saint(i) or road(i) or way(i) and (len(w[i]) < 3 or i + 1 == len(w) or end(i + 1) or way(i + 1) or unit(i + 1))):      # PARK PLACE DR, US HWY 90 E, OAK ST NW. OAK ST WEST SALEM is in West Salem, OAK AVE ST PAUL in St Paul
+        i += 1
+    return i + (0 if not unit(i) else 1 if w[i][0] == "#" and len(w[i]) > 1 else 2)
+
+
+def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe: str = "") -> Addr:
+    """An address as a county's list writes it. town, state and zipc come from the columns the list has for them. Many lists write them into the street line too, or only there: 12 OAK ST AKRON OH 44306.
+    maybe: the town that is looked for. It counts only where the line itself ends with it."""
+    t = re.sub(r'\s*[;~"|\r\n]+\s*', ", ", str("" if line is None else line))
+    t = re.sub(r"(\s*,)+", ",", squash(re.sub(r"\([^)]*\)", " ", t))).strip(" ,")                 # 12 OAK ST (REAR)
+    t = re.sub(r"[\s,]+(USA|UNITED STATES( OF AMERICA)?)$", "", t, flags=re.I)
+    t = re.sub(r"\b([A-Z]{2})[\s,]+\1(?=$|[\s,]+\d{5})", r"\1", t)                              # LAREDO, TX TX
+    t = re.sub(r"[\s,]+NONE(?=$|,)", "", t, flags=re.I)
+    if re.search(r"[A-Za-z]{3}.*[\s,]\d{5}(-?\d{4})?$", zipc):                                 # the column of the ZIP has the town too
+        town, zipc = zipc, ""
+    if re.search(r"[A-Za-z]{2}[\s,.]+\d{5}(-?\d{4})?$", town):                                # one column with town, state and ZIP
+        p = parse_line("1 X ST, " + town)
+        town, state, zipc = p.city, state2(state) or p.state, zip5(zipc) or p.zip
+    elif (m := re.search(r"[\s,]+([A-Za-z]{2})[\s,]*$", town)) and state2(m.group(1)) and state2(state) in ("", state2(m.group(1))):      # AKRON OH
+        town, state = town[:m.start()], m.group(1)
+    c, st, z = upper(town), "", ""
+    if not c and maybe and re.search(rf"[\s,]{re.escape(upper(maybe))}([\s,]+[A-Z]{{2}})?([\s,]+\d{{5}}(-?\d{{4}})?)?$", upper(t)):
+        c = upper(maybe)
+    ends = lambda x: bool(c) and re.search(rf"[\s,]{re.escape(c)}$", upper(x)) is not None
+    words = lambda x: upper(x).replace(",", " ").split()
+    split = lambda x: 0 < _street_end(words(x)) < len(words(x))                                # a street, and more words behind it
+    whole = lambda x: len(words(x)) > 2 and _street_end(words(x)) == len(words(x))
+    town = upper(maybe)
+    if not c:                                                                                  # a column too short for it: 12 OAK ST OCEAN SHOR. North Miami is not a short North Miami Beach
+        n = next((n for n in range(len(town) - 1, max(4, len(town) // 2), -1) if town[n] != " " and re.search(rf"[\s,]{re.escape(town[:n])}$", upper(t)) and whole(t[:-n].strip(" ,"))), 0)
+        t, c = (t[:-n].strip(" ,"), town) if n else (t, c)
+    is_state = lambda m, x: bool(state2(m.group(1))) and (upper(m.group(1)) not in ("CT", "NE") or ends(x) or "," in m.group(0) or split(x) or re.search(r"\d.*,[^\d,]+$", x) is not None)       # 12 OAK CT and 12 OAK ST NE are streets
+    if m := _ANY_ZIP.search(t):
+        head = t[:m.start()]
+        w, s = upper(head).split(), _ANY_STATE.search(head)
+        behind_street = whole(head) and (w[-1] not in _NUMBERED or w[-1] in ("RD", "ROAD") and w[-2] not in ("COUNTY", "CO", "CNTY", "STATE", "PRIVATE"))       # 12 OAK ST 44306, and not 12 COUNTY ROAD 44500
+        if s and (is_state(s, head[:s.start()]) or upper(s.group(1)) == "NE" == state2(state)) or m.group(1) == zip5(zipc) or "," in m.group(0) or ends(head) or behind_street or not c and not zip5(zipc) and (split(head) or _BOX.match(head)):
+            t, z = head, m.group(1)
+    m = _ANY_STATE.search(t)
+    if m and (is_state(m, t[:m.start()]) or z and upper(m.group(1)) == "NE" == state2(state)) and (z or state2(m.group(1)) == state2(state) or ends(t[:m.start()]) or "," in m.group(0) or split(t[:m.start()])):
+        t, st = t[:m.start()], state2(m.group(1))
+    w = upper(t).split()
+    if ends(t):
+        head = t[:-len(c)]
+        w = upper(head).strip(" ,").split()
+        if re.search(r"\d\S*\s+\S", head) and (z or st or "," in head[-2:] or whole(head.strip(" ,"))):
+            t = head.rstrip(" ,")
+    elif (z or st) and "," in t and not re.search(rf"\d|^\s*{UNIT}\b", upper(t.rsplit(",", 1)[1])):                 # the line names the town, under the name of the column or another one
+        t, x = (y.strip() for y in t.rsplit(",", 1))
+        c = c or upper(x)
+    elif (z or st) and not c:
+        i = _street_end(w)
+        box = _BOX.match(t)
+        if box and t[box.end():].strip():
+            t, w = t[:box.end()], w[len(t[:box.end()].split()):]
+            c = " ".join(w[_street_end(w) if w[0][0].isdigit() else 0:])                         # PO BOX 9 12 OAK ST AKRON
+        elif 0 < i < len(w):
+            t, c = " ".join(w[:i]), " ".join(w[i:])
+    if z or zip5(zipc):
+        t = re.sub(rf"(?<=\D)[\s,]+{z or zip5(zipc)}(-?\d{{4}})?$", "", t)                          # 12 OAK ST 44306, AKRON OH 44306
+    first = [x.strip() for x in t.split(",")]                                                    # JOE DOE, 2ND FLOOR, 12 OAK ST
+    i = next((i for i, x in enumerate(first) if re.match(rf"\d\S*\s+(?!{UNIT}$)\S", upper(x))), 0)
+    if i and not re.search(r"\bBOX\b", upper(t)):
+        t = ", ".join(first[i:])
+    return make_addr(t, c, *((st, z) if st and z else (state2(state) or st, zip5(zipc) or z)))    # what stands behind the town belongs to it, and some lists have another ZIP in the column
+
+
+def two_lines(first: str, second: str, town: str = "") -> str:
+    """One line out of the two that a list has for a mailing address. In many lists one of them has all of it, and the other the street once more or the town."""
+    a, b = (re.sub(r"(\s*,)+", ",", re.sub(r'\s*[;~"|]+\s*', ", ", squash(x))).strip(" ,") for x in (first, second))
+    if not a or not b:
+        return a or b
+    for x, y in ((a, b), (b, a)):
+        at = y.upper().rfind(x.upper())
+        if at >= 0 and re.search(r"\d", x):                                                     # 12 OAK ST, and 12 OAK ST AKRON OH 44306
+            rest = y[at + len(x):].strip(" ,")
+            return f"{x}, {rest}" if _PLACE.fullmatch(rest) and re.search(r"\d\S*\s+\S|BOX", upper(x)) else y
+    return f"{a}, {b}" if _PLACE.fullmatch(b) or town and upper(b).startswith(upper(town)) else f"{a} {b}"
+
+
 def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     """('exact' | 'close' | 'conflict' | 'different' | 'unknown', why). 'close' = the same unless one side left something out."""
     if not (a.street and b.street):
         return "unknown", "one address is empty"
     if a.po_box or b.po_box:
-        same = a.po_box == b.po_box and _place(a, b) is not False
+        same = a.po_box == b.po_box and same_place(a, b) is not False
         return ("exact", "same PO box") if same else ("different", "different PO box or a PO box against a street")
-    if a.number != b.number:
+    doors = a.number != b.number                             # one record covers both doors of a two-family home, the other names one of them
+    if doors and not set(a.numbers) & set(b.numbers):
         return "different", f"house number {a.number or 'missing'} against {b.number or 'missing'}"
-    if a.name.replace(" ", "") != b.name.replace(" ", ""):
+    if _bare(a, b):
+        b = replace(b, name=a.name, suffix="")
+    elif _bare(b, a):
+        a = replace(a, name=b.name, suffix="")
+    loose = a.name.replace(" ", "") != b.name.replace(" ", "")
+    if loose and not _same_road(a.name, b.name):
         return "different", f"street {a.name} against {b.name}"
-    if _place(a, b) is False:
+    if same_place(a, b) is False:
         return "different", "another ZIP and city"
-    for what, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)):
+    ways = [(a.pre, b.pre), (a.post, b.post)] if a.pre and b.pre or a.post and b.post else [(a.pre or a.post, b.pre or b.post)]       # 12 N OAK ST and 12 OAK ST N are one home, 12 S 400 E and 12 S 400 W are two
+    pairs = [("street type", a.suffix, b.suffix), *(("direction", x, y) for x, y in ways), ("unit", a.unit, b.unit)]
+    for what, x, y in pairs:
         if x and y and x != y:
             return "conflict", f"{what} {x} against {y}"
-    miss = [w for w, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)) if x != y]
-    if _place(a, b) is None:
+    miss = ["kind of road"] * loose + list(dict.fromkeys(w for w, x, y in pairs if x != y))
+    if same_place(a, b) is None:
         miss.append("ZIP or city")
-    return ("close", ", ".join(miss) + " missing on one side") if miss else ("exact", "same address")
+    why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
+    return ("close", ", ".join(why)) if why else ("exact", "same address")
 
 
-def _place(a: Addr, b: Addr):
+def _bare(a: Addr, b: Addr) -> bool:
+    """Is b from a list that leaves out the kinds of streets? Its 12 PEBBLE CREEK reads like a creek called Pebble, and is Pebble Creek Dr."""
+    x, y = a.name.replace(" ", ""), b.name.replace(" ", "")
+    return bool(b.suffix) and len(x) > len(y) and x.startswith(y) and SUFFIX.get(x[len(y):]) == b.suffix
+
+
+def _same_road(a: str, b: str) -> bool:
+    """HWY 9 can be State Route 9 or US 9, and RD 9 County Road 9."""
+    (x, _, n), (y, _, m) = a.partition(" "), b.partition(" ")
+    return n == m and n[:1].isdigit() and any(x != y and {x, y} <= kinds and {x, y} & {"HWY", "RD"} for kinds in ({"HWY", "SR", "US"}, {"RD", "CR"}))
+
+
+def alike(a: str, b: str) -> bool:
+    """Can two street names be one street, spelt in two ways? 12 and COUNTY ROAD 12, GEN SAMPLE and GENERAL SAMPLE."""
+    return bool(set(a.split()) & set(b.split())) or SequenceMatcher(None, a, b).ratio() >= 0.5
+
+
+def same_place(a: Addr, b: Addr):
     if a.state and b.state and a.state != b.state:
         return False
     if a.zip and b.zip:

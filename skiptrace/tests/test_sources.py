@@ -8,7 +8,7 @@ import pytest
 from skiptrace.net import Client, SourceError
 from skiptrace.sources.arcgis import RowsLayer
 from skiptrace.sources.base import Ask
-from skiptrace.sources.others import Edgar, FileList, Hpd, NcVoters, Npi, Parcels
+from skiptrace.sources.others import Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, StateLists
 from skiptrace.text import Name, make_addr
 
 HOME = make_addr("101 Maple St", "Sampleton", "NC", "27999")
@@ -116,6 +116,149 @@ def test_own_list(e):
     assert len(f) == 1 and f[0].data["org"] == "SAMPLE RENTALS" and c.contacts(Ask(HOME, business="OTHER LLC")) == []
 
 
+# ---------------------------------------------------------------- a state's lists of licences
+RENT = {"key": "rent", "name": "Rental licences", "url": "https://state.test/", "title": "phone on a licence", "either": 1, "files": [{"part": "North", "url": "https://state.test/north.csv", "head": 1}, {"part": "South", "url": "https://state.test/south.csv", "head": 1}],
+        "cols": {"name": 2, "at": [[16, 17], 19, 20, 21], "mail": [[6, 7], 9, 10, 11], "phones": [12, 24], "ref": 27, "ends": 30}}
+BUILD = {"key": "build", "name": "Builders", "url": "https://state.test/", "title": "phone on an application", "files": [{"part": "Builders", "url": "https://state.test/build.csv"}], "cols": {"people": [2, 3, 4, 5], "at": [[6, 7], 9, 10, 11], "phones": [13]}}
+
+
+def line(**k):
+    """One licence. Only what the test names is filled in."""
+    v = {"street": "101 MAPLE ST", "city": "SAMPLETON", "state": "NC", "zip": "27999", "ends": "12/01/2099", **k}
+    r, at = [""] * 32, {"name": 2, "mail": 6, "mail_unit": 7, "mail_city": 9, "mail_state": 10, "mail_zip": 11, "phone": 12, "street": 16, "unit": 17, "city": 19, "state": 20, "zip": 21, "phone2": 24, "no": 27, "ends": 30}
+    for key, x in v.items():
+        r[at[key]] = x
+    return r
+
+
+def state_lists(e, files, spec=RENT):
+    import csv
+
+    def web(r):
+        got = files.get(r.url.path.strip("/").removesuffix(".csv"), 404)
+        if isinstance(got, int):
+            return httpx.Response(got)
+        f = io.StringIO()
+        csv.writer(f).writerows(([["HEADING"] * 32] if spec is RENT else []) + got)
+        return httpx.Response(200, content=f.getvalue().encode("utf-8"))
+    return StateLists(spec, client(web), e.db)
+
+
+def test_state_lists(e):
+    from skiptrace.db import Listed
+    from sqlalchemy import select
+    north = [line(name="JOHN Q EXAMPLE", phone="919.262.4411", phone2="9192624411", no="R1"), line(name="EXAMPLE JOHN", phone="1 919 262 4412", no="R2", unit="B", ends="01/01/2020", mail="9 OFFICE RD", mail_unit="STE 4", mail_city="ELSEWHERE", mail_state="FL", mail_zip="339991234"),
+             line(name="EXAMPLE, JANE & PEÑA, LUIS", phone="9192624413", no="R3", street="5 OTHER ST", unit="UNIT 7"), line(name="JOHN EXAMPLE", phone="", no="R4"), line(name="JOHN EXAMPLE", phone="000-000-0000", no="R5")]
+    south = [line(name="SAMPLE STAYS, LLC", phone="9192624420", phone2="9192624421", no=f"S{i}", street=f"{i} BEACH RD") for i in range(100, 160)]
+    c = state_lists(e, {"north": north, "south": south})
+    who = Ask(HOME, person=Name("JOHN", "", "EXAMPLE"))
+    f = c.contacts(who)
+    assert c.http.count == 2 and c.contacts(who) and c.http.count == 2                                 # both lists, fetched once
+    assert [(x.data["named"], x.data["phone"], x.data["address"].line(), x.data["title"], x.as_of) for x in f[:2]] == [("John Q Example", "9192624411", "101 MAPLE ST, SAMPLETON, NC 27999", "phone on a licence", ""), ("Example John", "9192624412", "101 MAPLE ST # B, SAMPLETON, NC 27999", "phone on a licence, which has run out", "2020-01-01")]
+    assert f[1].data["more"][0].line() == "9 OFFICE RD # 4, ELSEWHERE, FL 33999" and not f[0].data["name"].order_known and [x.ref for x in f] == ["North R1", "North R2", "North R3"]
+    with e.db() as s:
+        assert {(x.first, x.last, x.ref) for x in s.scalars(select(Listed).where(Listed.phone == "9192624413"))} == {("JANE", "EXAMPLE", "North R3"), ("LUIS", "PENA", "North R3/2")}
+    firm = [x for x in c.contacts(Ask(HOME, business="Sample Stays, L.L.C.")) if x.data["org"]]
+    assert len(firm) == 2 * StateLists.MOST and {x.data["phone"] for x in firm} == {"9192624420", "9192624421"}      # a company with a great many homes takes up only so much room
+    assert [(x["part"], x["people"]) for x in c.loaded()] == [("North", 4), ("South", 80)]
+    assert c.drop("South") == 80 and [x["part"] for x in c.loaded()] == ["North"]
+    old = StateLists(RENT, client(lambda r: httpx.Response(200, content="PEÑA".encode("cp1252"))), e.db)
+    assert old.get(RENT["files"][0]) == "PEÑA"                                                        # and a file in the old Windows letters is read as well
+    assert c.check() == "" and state_lists(e, {}).check() and "nobody" in state_lists(e, {"south": [line(name="JOHN EXAMPLE")]}).check()
+
+
+def test_state_lists_with_a_column_for_each_part_of_the_name(e):
+    row = lambda first, mid, last, sfx, phone, street="101 MAPLE ST", unit="": ["06", "x", first, mid, last, sfx, street, unit, "", "SAMPLETON", "NC", "27999", "", phone]
+    c = state_lists(e, {"build": [row("JOHN", "Q.", "EXAMPLE", "JR", "9192624411"), row("JOHN", "Q.", "EXAMPLE", "JR", "9192624411", "9 OFFICE RD"), row("", "", "LONELY", "", "9192624412")]}, {**BUILD, "doubt": "nobody knows how old it is"})
+    f = c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE")))
+    assert [(x.data["named"], x.data["name"].gen, x.data["name"].order_known, x.ref, x.data["doubt"]) for x in f] == [("John Q Example Jr", "JR", True, "Builders John Q Example Jr", "nobody knows how old it is"), ("John Q Example Jr", "JR", True, "Builders John Q Example Jr/2", "nobody knows how old it is")]
+    assert c.loaded()[0]["people"] == 2                                                               # a last name alone is nobody
+
+
+def test_state_lists_are_fetched_again_when_they_are_old(e):
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    who, john = Ask(HOME, person=Name("JOHN", "", "EXAMPLE")), [line(name="JOHN EXAMPLE", phone="9192624411", no="R1")]
+    with pytest.raises(SourceError):
+        state_lists(e, {}).prepare(who)
+    c = state_lists(e, {"north": john})                                                               # one of the two does not answer
+    with pytest.raises(SourceError):
+        c.prepare(who)
+    assert [x.data["phone"] for x in c.contacts(who)] == ["9192624411"] and c.http.count == 2          # what did come is used, and nothing is asked for again at once
+    c = state_lists(e, {"north": [line(name="JOHN EXAMPLE", phone="9192624499", no="R1")], "south": [line(name="LEE SAMPLE", phone="9192624412", no="S1", street="7 OTHER ST")]})
+    assert [x.data["phone"] for x in c.contacts(who)] == ["9192624411"] and c.http.count == 1 and len(c.loaded()) == 2      # the next try asks only for the one that is missing
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot="2026-01-01"))
+        s.commit()
+    old = state_lists(e, {"north": 404, "south": 404})
+    assert [x.data["phone"] for x in old.contacts(who)] == ["9192624411"] and old.http.count == 2 and old.contacts(who) and old.http.count == 2      # the state does not answer: the old copy serves
+    c._tried = 0
+    assert [x.data["phone"] for x in c.contacts(who)] == ["9192624499"] and c.http.count == 3
+
+
+# ---------------------------------------------------------------- a county's register of its rental homes
+REG = {"key": "reg", "cls": "RentalRegister", "name": "Register", "url": "https://county.test/", "title": "the county's register of rental homes", "either": 1, "part": "Sample County", "file": "https://county.test/reg_{}.csv", "of": "A01 B02 C03", "undated": "2026-01-01",
+       "cols": {"lot": 2, "says": 9, "name": 10, "at": [[11, 12, 13, 14, 15], 16, 17, 18], "phone": 19, "date": 21}, "owner": ["SAME AS OWNER", "OUT OF STATE OWNER"], "agent": ["IN STATE AGENT"]}
+
+
+def rental(lot, name, phone, says="SAME AS OWNER", at=(" 101", "", "MAPLE", "ST", ""), town=("SAMPLETON", "NC", "27999"), day="06-MAY-25"):
+    return ["A01", "SAMPLE", lot, "", "", "", "", "", "", says, name, *at, *town, phone, "     1", day, ""]
+
+
+def register(e, files):
+    import csv
+
+    def web(r):
+        got = files.get(r.url.path.strip("/").removeprefix("reg_").removesuffix(".csv"), 404)
+        f = io.StringIO()
+        csv.writer(f).writerows([] if isinstance(got, int) else [["HEADING"] * 23, *got])
+        return httpx.Response(got) if isinstance(got, int) else httpx.Response(200, content=f.getvalue().encode("utf-8"))
+    return RentalRegister(REG, client(web), e.db)
+
+
+@pytest.mark.parametrize("text,people,org,agent", [
+    ("EXAMPLE;JOHN Q", ["John Q Example"], "", ""), ("EXAMPLE, JOHN Q - SAMPLE RENTALS LLC", ["John Q Example"], "SAMPLE RENTALS LLC", ""), ("EXAMPLE, JOHN-SAMPLE RENTALS", ["John Example"], "SAMPLE RENTALS", ""), ("EXAMPLE;JOHN & MARY", ["John Example", "Mary Example"], "", ""),
+    ("POE, ANN - POE REALTY (FOR EXAMPLE, JOHN Q)", ["John Q Example"], "", "Ann Poe"), ("SAMPLE HOMES INC FOR OAK TREE HOLDINGS LLC", [], "OAK TREE HOLDINGS LLC", "SAMPLE HOMES INC"), ("POE, ANN (FOR EXAMPLE, JOHN OF OAK TREE HOLDINGS LLC)", ["John Example"], "OAK TREE HOLDINGS LLC", "Ann Poe"),
+    ("DOE-POE;ANN", ["Ann Doe-Poe"], "", ""), ("OAK TREE HOLDINGS LLC", [], "OAK TREE HOLDINGS LLC", ""), ("", [], "", "")])
+def test_names_on_a_rental_register(text, people, org, agent):
+    who, firm, answers = RentalRegister.names(text)
+    assert ([x.display() for x in who], firm, answers) == (people, org, agent)
+
+
+def test_rental_register(e):
+    """The home's own line is found by its parcel number, whoever it names. The owner's other homes are found by the name."""
+    a01 = [rental("A01 00101 0001", "EXAMPLE;JOHN Q", "919-262-4411"), rental("A01 00101 0001", "POE, ANN - POE REALTY (FOR EXAMPLE, JOHN Q)", "919-262-4412", "IN STATE AGENT", ("9", "", "OFFICE", "RD", "")), rental("A01 00101 0002", "", "919-262-4413", at=("", "", "P.O. BOX 77", "", "")),
+           rental("A01 00101 0003", "EXAMPLE;JOHN", "", day="01-JAN-26"), rental("A01 00101 0003", "EXAMPLE;JOHN", "919-262-4419", "VACANT"), rental("", "EXAMPLE;JOHN", "919-262-4419")]
+    c03 = [rental(f"C03 00{i} 0001", "EXAMPLE;JOHN Q", "919-262-4414", at=(" 5", "N", "OTHER", "ST", ""), day="01-JAN-26") for i in range(100, 140)]
+    c = register(e, {"A01": a01, "C03": c03})                                                          # B02 has no list any more
+    f = c.contacts(Ask(HOME, apn="A01-00101-0001", person=Name("JOHN", "Q", "EXAMPLE")))
+    look = [(x.data["phone"], x.data["named"], x.data["name"].display(), x.data["title"], x.data["role"], x.data.get("home"), x.as_of) for x in f]
+    assert look == [("9192624411", "John Q Example", "John Q Example", "owner on the county's register of rental homes", "self", "owner", "2025-05-06"),
+                    ("9192624412", "Ann Poe", "John Q Example", "agent on the county's register of rental homes", "manager", "agent", "2025-05-06"),
+                    ("9192624414", "John Q Example", "John Q Example", "owner on the county's register of rental homes", "self", None, "")]      # forty homes, one line, and no date where the whole list was moved
+    assert f[0].data["says_owner"] and not f[1].data["says_owner"] and f[2].data["address"].line() == "5 N OTHER ST, SAMPLETON, NC 27999" and c.http.count == 3
+    f = c.contacts(Ask(HOME, apn="A0100101 0002", business="Unknown Homes LLC"))
+    assert [(x.data["phone"], x.data["named"], x.data["name"], x.data["address"].po_box) for x in f if x.data.get("home") == "owner"] == [("9192624413", "", None, "77")] and c.http.count == 3
+    there = make_addr("9 Distant St", "Farville", "NC", "27888")
+    assert c.contacts(Ask(there, apn="A01 00101 0003", person=Name("LEE", "", "NOBODY"))) == [] and c.contacts(Ask(there, person=Name("LEE", "", "NOBODY"))) == []      # no phone, another kind of line, no parcel number
+    assert [(x["part"], x["people"]) for x in c.loaded()] == [("Sample County", 43)] and c.check() == ""
+
+
+def test_rental_register_keeps_the_old_copy(e):
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    who, john = Ask(HOME, apn="A01 00101 0001", person=Name("JOHN", "Q", "EXAMPLE")), [rental("A01 00101 0001", "EXAMPLE;JOHN Q", "919-262-4411")]
+    with pytest.raises(SourceError):
+        register(e, {"A01": john, "B02": 403}).prepare(who)                                            # a district that is refused is not taken for an empty one
+    assert [x.data["phone"] for x in register(e, {"A01": john}).contacts(who)] == ["9192624411"]
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot="2026-01-01"))
+        s.commit()
+    new = [rental("A01 00101 0001", "EXAMPLE;JOHN Q", "919-262-4499")]
+    assert [x.data["phone"] for x in register(e, {"A01": new, "B02": 403}).contacts(who)] == ["9192624411"]
+    assert [x.data["phone"] for x in register(e, {"A01": new}).contacts(who)] == ["9192624499"]
+
+
 def test_shipped_results(tmp_path, db_url):
     """The measured accuracy and the problem log come with the program, once."""
     from skiptrace.config import Config
@@ -133,6 +276,16 @@ def test_shipped_results(tmp_path, db_url):
 
 def parcels(spec, fn):
     return Parcels({"key": "p", "name": "Sample parcels", "url": "https://gis.test/0", "state": "NC", **spec}, client(fn))
+
+
+def test_a_map_server_that_is_off_is_not_an_empty_list():
+    """It says so in an answer that looks good (200). That is no answer, and not "this home is not on the list"."""
+    off = parcels({"cols": {"owner": "O", "apn": "P", "site": "S"}}, lambda r: httpx.Response(200, json={"status": "error", "messages": ["Could not access any server machines."]}))
+    with pytest.raises(SourceError, match="any server machines") as x:
+        off.parcel(Ask(HOME))
+    assert x.value.kind == "down"
+    with pytest.raises(SourceError, match="did not answer with a list"):
+        parcels({"cols": {"owner": "O", "apn": "P", "site": "S"}}, lambda r: httpx.Response(200, json={"currentVersion": 11.5})).parcel(Ask(HOME))
 
 
 def test_city_state_zip_in_one_column():
@@ -172,8 +325,12 @@ def test_shipped_county_lists():
     layers = {x["key"]: x for x in load("layers.json")}
     assert not [k for k, x in layers.items() if "num" in x["cols"] and x.get("cls") == "Parcels" and not x.get("type") and "num_is_text" not in x]
     for c in load("counties.json"):
-        assert all(layers[k]["state"] == c["state"] for k in c["sources"] if k in layers), c["fips"]
+        assert all(layers[k]["state"] == c["state"] for k in c["sources"]), c["fips"]
         assert c["status"] != "tested" or c["sources"], c["fips"]
+    assert not [k for k, x in layers.items() if not x["cols"].get("owner") or not x.get("near") and not any(x["cols"].get(c) for c in ("site", "street", "mail"))]           # who owns it, and where it is or where its owner gets mail
+    looked = json.loads((data_file("layers.json").parent.parent / "tools" / "found" / "columns.json").read_text(encoding="utf-8"))
+    for k, x in looked.items():                                                                                     # what somebody read in a list is what the program uses, and a list of no use is gone
+        assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == x.get("cols", layers[k]["cols"]) and layers[k].get("town") == x.get("town"), k
 
 
 def test_a_county_list_is_fetched_when_a_home_there_is_looked_up(e):

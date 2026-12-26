@@ -12,19 +12,66 @@ from datetime import date, timedelta
 
 from sqlalchemy import case, delete, func, or_, select
 
-from ..db import Listed
+from ..db import Listed, Setting
 from ..net import SourceError
-from ..text import Name, biz_core, make_addr, parse_line, parse_street, squash, upper, zip5
+from ..text import Name, alike, biz_core, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
+from .columns import settle
+
+
+FIRM = r"\b(?:LLC|L\.L\.C|INC|LTD|CORP|LP|LLP|TRUST|REALTY|REAL ESTATE|PROPERT(?:Y|IES)|RENTALS?|HOMES|HOLDINGS|INVESTMENTS?|MANAGEMENT|MGMT|ENTERPRISES|GROUP)\b"       # what stands right behind a dash and is a company
 
 
 class Parcels(Connector):
     kind, does = "parcel", ("parcel",)
 
-    def __init__(self, spec, http):
+    def __init__(self, spec, http, db=None):
         super().__init__(spec, http)
-        self.layer = (RowsLayer if spec.get("type") in ("socrata", "carto") else Layer)(spec, http)
+        self.table = spec.get("type") in ("socrata", "carto")
+        self.layer = (RowsLayer if self.table else Layer)(spec, http)
+        self.db, self.lock, self.looked = db, threading.Lock(), bool(spec.get("seen") or self.table or not db)
+
+    @property
+    def by_map(self) -> bool:
+        """Can only a map point tell which home this list means?"""
+        c = self.layer.c
+        return bool(self.s.get("near") or not self.table and (not self.layer.town or not c.get("site") and not c.get("street")))
+
+    def look(self):
+        """Nobody has looked at this list yet, so the first time it is used the program does: do its columns hold what their names say (columns.py)? What comes out is kept, and looked at again after 90 days.
+        A home address that turns out to be the mailing address is replaced or left out. An owner is never taken from another column that was only guessed at: then the list is not used."""
+        with self.lock:
+            if self.looked:
+                return
+            key, today, rows = f"columns {self.key}", date.today(), []
+            with self.db() as s:
+                x = s.get(Setting, key)
+                known = dict(x.value) if x else {}
+            if known.get("of") != self.s["cols"] or known.get("at", "") < (today - timedelta(90)).isoformat():
+                full = Layer({**self.s, "all_fields": True}, self.http)
+                for start in (400, None):                                 # not the first lines: those are often the county's own land
+                    try:
+                        rows = full.query(n=150, offset=start, timeout=12, tries=1)
+                    except SourceError as e:
+                        if e.kind in ("blocked", "limited"):               # it does not want to be asked, so it is not asked for the home either
+                            raise
+                        if e.kind != "bad":                                # no answer this time. The search goes on, and next time it is looked at again
+                            return
+                    if len(rows) > 30:
+                        break
+
+                def ask(where):
+                    try:
+                        return full.query(where, n=60, timeout=12, tries=1)
+                    except SourceError:
+                        return []
+                new = settle(self.s, list(rows[0]), rows, ask) if len(rows) > 30 else None
+                known = {"of": self.s["cols"], "at": today.isoformat(), "cols": (new or self.s)["cols"], "why": (new or {}).get("why", []), "sure": (new or {}).get("sure", True), "lines": len(rows)}
+                with self.db() as s:
+                    s.merge(Setting(key=key, value=known))
+                    s.commit()
+            self.layer.c, self.looked = known["cols"] if known["sure"] else {k: v for k, v in known["cols"].items() if k != "owner"}, True
 
     def _found(self, row: dict, how: str) -> Found:
         d = self.layer.record(row)
@@ -33,31 +80,66 @@ class Parcels(Connector):
 
     def parcel(self, a: Ask):
         """([the parcel], how it was found). Several parcels at one address come back as several, and nobody picks one by guessing."""
+        if not self.looked:
+            self.look()
+        cols = self.layer.c
+        if not cols.get("owner"):
+            return [], "the owner column of this list holds no names, so the list is not used"
         if self.s.get("near"):
             if not a.lat or not a.addr.number:
                 return [], "the map service does not know this address, and this state's list can only be asked by place"
             row, why, pool = pick_site(self.layer, self.layer.around(a.lat, a.lon, a.addr), a.addr)
+            if not pool:                                              # the free map is more than 200 metres off for one or two homes in ten, and a kilometre for one in fifty
+                row, why, pool = pick_site(self.layer, self.layer.by_address(a.addr, self.layer.box(a.lat, a.lon, 0.01)), a.addr)
             return ([self._found(row, why)] if row else [self._found(r, why) for r in pool[:25]] if pool and "share this address" in why else []), why
-        if a.apn and self.layer.c.get("apn"):
+        if a.apn and cols.get("apn"):
             rows = self.layer.by_apn(a.apn)
             if rows:
                 return [self._found(r, "parcel number matches") for r in rows[:5]], "parcel number matches"
         if not a.addr.number:
             return [], "no house number to search by"
-        rows = self.layer.by_address(a.addr)
-        row, why, pool = pick_site(self.layer, rows, a.addr)
+        if not cols.get("site") and not cols.get("street"):
+            return (self._lives(a) if a.lat else None) or ([], "this list does not say where the homes are, only where the owners get their mail, and none of them gets it at this address")
+        there = bool(a.lat) and self.by_map                          # the list does not say the town: then what lies near the map point counts
+        rows = self.layer.by_address(a.addr, self.layer.box(a.lat, a.lon, 0.02) if there else None)
+        row, why, pool = pick_site(self.layer, rows, a.addr, there)
         if row:
             return [self._found(row, why)], why
         if pool and "share this address" in why:
             return [self._found(r, why) for r in pool[:25]], why
-        if a.lat and not rows:                                       # the roll may spell the street its own way: ask what lies under the map point
-            hits = self.layer.by_point(a.lat, a.lon)
-            near = [r for r in hits if self.layer.site(r).number == a.addr.number]
-            if len(near) == 1:
-                return [self._found(near[0], "found under the map point, house number matches")], "found under the map point, house number matches"
-            if len(hits) == 1 and not self.layer.site(hits[0]).number:
-                return [self._found(hits[0], "found under the map point only, the record has no address")], "found under the map point only, the record has no address"
+        if a.lat and not pool:
+            return self._near(a, bool(rows), there) or ([], why)
         return [], why
+
+    def _near(self, a: Ask, rows: bool, there: bool):
+        """No record has this address the way it was asked for. What lies near the map point, and says itself that it is this home? The point alone names nobody: measured on 86 homes, the parcel right under it was another home four times out of five."""
+        y, want = self.layer, a.addr
+        here = y.box(a.lat, a.lon, 0.005)                              # about 500 metres: 95 of 100 homes lie that close to their point
+        if rows:                                                       # the county writes the name of the township, the post office that of the next town
+            row, why, pool = pick_site(y, y.by_address(want, here), want, there=True, any_town=True)
+            if row or pool and "share this address" in why:
+                why = f"{why}, under another town's name"
+                return [self._found(r, why) for r in ([row] if row else pool[:25])], why
+        hits = [r for r in y.by_point(a.lat, a.lon) if set(y.site(r).numbers) & set(want.numbers) and alike(y.site(r).name, want.name)]
+        if len(hits) == 1:                                             # the roll spells the street its own way
+            return self._one(hits[0], "found under the map point, house number matches")
+        lives = self._lives(a)
+        if lives:
+            return lives
+        far = pick_site(y, y.by_address(want), want)[0] if there else None
+        if far:                                                        # the map can be wrong, or it is the same address in another town
+            return self._one(far, "the street and the house number match, but not where the map has this address")
+
+    def _lives(self, a: Ask):
+        """A parcel close to the map point that has no home address of its own, and whose owner gets mail at the home that is looked for.
+        Tried on 260 homes whose owner is known, 136 of them with the owner living there: it named somebody for 101, and that was the owner for 97."""
+        y = self.layer
+        mine = [r for r in y.by_mail(a.addr, y.box(a.lat, a.lon, 0.005)) if not y.site(r).number]
+        if mine and len({upper(y.owner(r)) for r in mine}) == 1:
+            return self._one(mine[0], "found near the map point, the record has no home address but its owner gets mail at this one")
+
+    def _one(self, row: dict, how: str):
+        return [self._found(row, how)], how
 
     def owned_by(self, name: str, n=100) -> list[Found]:
         return [self._found(r, "owner name search") for r in self.layer.by_owner(name, n)]
@@ -85,10 +167,21 @@ class Census:
     URL = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress"
 
     def __init__(self, http):
-        self.http = http
+        self.http, self.silent, self.until = http, 0, 0.0
 
-    def find(self, line: str) -> dict | None:
-        j = self.http.json(self.URL, {"address": line, "benchmark": "Public_AR_Current", "vintage": "Current_Current", "layers": "Counties", "format": "json"}, timeout=60, tries=2)
+    def find(self, line: str, quick=False) -> dict | None:
+        """quick: a person is waiting, so it gets one try and ten seconds. After three times without an answer it is left alone for ten minutes, so that a long list does not wait for it at every home."""
+        if self.until > time.time():
+            raise SourceError("down", "the map service did not answer several times in a row and is asked again later")
+        try:
+            j = self.http.json(self.URL, {"address": line, "benchmark": "Public_AR_Current", "vintage": "Current_Current", "layers": "Counties", "format": "json"}, timeout=10 if quick else 60, tries=1 if quick else 2)
+        except SourceError as e:
+            if e.kind != "bad":
+                self.silent += 1
+                if self.silent > 2:
+                    self.silent, self.until = 0, time.time() + 600
+            raise
+        self.silent = 0
         m = (j.get("result") or {}).get("addressMatches") or []
         if not m:
             return None
@@ -226,22 +319,34 @@ class FileList(Connector):
             s.commit()
         return total
 
+    def drop(self, part: str) -> int:
+        """Takes one part out again."""
+        with self.db() as s:
+            n = s.execute(delete(Listed).where(Listed.source == self.key, Listed.part == part)).rowcount
+            s.commit()
+        return n
+
     def loaded(self) -> list[dict]:
         with self.db() as s:
             q = select(Listed.part, func.count(), func.sum(case((Listed.phone != "", 1), else_=0)), func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)
             return [{"part": c, "people": n, "phones": int(p or 0), "snapshot": d} for c, n, p, d in s.execute(q)]
 
     def contacts(self, a: Ask):
+        return [self.found(v) for v in self.lines(a)]
+
+    def lines(self, a: Ask) -> list:
         """Everybody on the list at the home and where the tax bill goes, and everybody who carries the owner's name: in those towns first, then on the whole list."""
         if not self.db:
             return []
         n, q, asks = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != "")), []
         places = [p for p in [a.addr, *a.places] if p.zip]
-        homes = {(p.zip, p.number): p for p in places if p.number and p.name}
+        homes = {(p.zip, n): p for p in places if p.number and p.name for n in (p.number, *p.numbers)}
         if n and n.last:
             last, first = n.last.replace("'", ""), n.first.replace("'", "")
             names = q.where(Listed.last == last, Listed.first.like(first[:1] + "%")) if first else q.where(Listed.last == last)
             asks += [names.where(Listed.zip.in_(sorted({p.zip for p in places}))).limit(400), names.limit(400)]
+            if first and self.s.get("either"):                                  # the list writes Jane Doe in one line and Doe Jane in the next
+                asks.append(q.where(Listed.last == first, Listed.first == last).limit(400))
             if first and n.middle:                                              # MARTINEZ LOPEZ ANA on a roll may be Ana, with a last name of two words
                 asks += [q.where(Listed.last == last + x + first).limit(400) for x in (" ", "-")]      # one question each: put together, SQLite reads the whole list
         elif a.business and biz_core(a.business):
@@ -254,14 +359,14 @@ class FileList(Connector):
                         seen[v.id] = v
             for x in asks:
                 seen.update((v.id, v) for v in s.scalars(x))
-        out = []
-        for v in seen.values():
-            raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
-            nm = Name(v.first, v.middle, v.last, v.gen)
-            mail = parse_line(v.mail) if v.mail else None
-            out.append(Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "more": [mail] if mail and mail.street else [], "phone": v.phone, "email": v.email,
-                             "title": self.s.get("title", "") + (", registration not active" if v.status in ("I", "S") else ""), "line_type": "", "order": "first", "role": "self"}))
-        return out
+        return list(seen.values())
+
+    def found(self, v: Listed) -> Found:
+        raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
+        nm = Name(v.first, v.middle, v.last, v.gen, not self.s.get("either"))
+        mail = parse_line(v.mail) if v.mail else None
+        return Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "more": [mail] if mail and mail.street else [], "phone": v.phone, "email": v.email,
+                     "title": self.s.get("title", "") + {"I": ", registration not active", "S": ", registration not active", "ended": ", which has run out"}.get(v.status, ""), "line_type": "", "order": "first", "role": "self", "doubt": self.s.get("doubt", "")})
 
 
 class NcVoters(FileList):
@@ -307,6 +412,166 @@ class NcVoters(FileList):
     def contacts(self, a: Ask):
         self.prepare(a)
         return super().contacts(a)
+
+
+class StateLists(FileList):
+    """Lists a state gives to everybody as plain CSV files: who holds a license, with the address and the phone they gave. All of them are fetched the first time an owner in that state is looked up,
+    and again when they are a month old.
+
+    spec: files: [{part, url, head}], and cols, the place of each column in a line, counted from 0:
+      name, or people: [first, middle, last, suffix]; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; ref; ends: the day the license runs out
+      part, file and of, in place of files: one list in many files, their address with {} in it, and what goes there for each of them
+      either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own"""
+    MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
+
+    def __init__(self, spec, http, db=None):
+        super().__init__({**spec, "files": spec.get("files") or [{"part": spec["part"], "url": spec["file"].format(x), "head": 1, "no": x} for x in spec["of"].split()]}, http, db)
+        self._lock, self._tried = threading.Lock(), 0.0
+
+    @staticmethod
+    def place(r: list[str], c) -> tuple:
+        """(street with its unit, city, state, ZIP) from the columns c."""
+        g = lambda i: squash(r[i]) if i < len(r) else ""
+        first, more = (g(c[0][0]), g(c[0][1])) if isinstance(c[0], list) else (g(c[0]), "")
+        unit = more if re.match(r"#|(?:UNIT|APT|STE|SUITE|LOT)\b", upper(more)) else "# " + more if re.fullmatch(r"[A-Za-z]|(?=.*\d)[\w-]{1,6}", more) else ""
+        return squash(first + " " + unit), g(c[1]), upper(g(c[2]))[:2], zip5(g(c[3]))
+
+    def read(self, f: dict, text: str):
+        c, seen, many, today = self.s["cols"], {}, {}, date.today().isoformat()
+        for n, r in enumerate(csv.reader(io.StringIO(text, newline=""))):
+            g = lambda i: squash(r[i]) if i is not None and i < len(r) else ""
+            phones = list(dict.fromkeys(p for p in (re.sub(r"\D", "", g(i))[-10:] for i in c["phones"]) if re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", p)))
+            if not phones or not n and f.get("head"):
+                continue
+            if c.get("people"):
+                who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], ""
+            else:
+                q = parse_owner(g(c["name"]), "," in g(c["name"]) or None)               # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart later, by the owner's own name
+                who, org = q.people[:3], "" if q.people else biz_core(q.raw)
+            who = [x for x in who if x.first and x.last]
+            key = (org or " ".join(x.display() for x in who), phones[0])
+            many[key] = many.get(key, 0) + 1
+            if not key[0] or many[key] > self.MOST:
+                continue
+            street, city, state, z = self.place(r, c["at"])
+            a, m = parse_street(street), self.place(r, c["mail"]) if c.get("mail") else ("", "", "", "")
+            ends = day(g(c.get("ends")))
+            ended = bool(ends) and ends < today
+            ref = f"{f['part']} {g(c.get('ref')) or key[0]}"[:50]
+            for x in who or [Name()]:
+                for p in phones:
+                    k = seen[ref] = seen.get(ref, 0) + 1
+                    yield dict(source=self.key, part=f["part"], state=state, ref=ref + (f"/{k}" if k > 1 else ""), first=x.first[:60], middle=x.middle[:60], last=x.last[:80], gen=x.gen[:6], org=org[:200], number=a.number[:20], street=a.street[len(a.number):].strip()[:120], city=upper(city)[:60], zip=z,
+                               mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email="", status="ended" if ended else "", as_of=ends if ended else "", snapshot=today)
+
+    def get(self, f: dict) -> str:
+        b = self.http.request("GET", f["url"], timeout=300).content
+        try:
+            return b.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return b.decode("cp1252", "replace")
+
+    def prepare(self, a: Ask):
+        """Every list is there and not older than a month. One that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        with self._lock:                                               # homes looked up side by side: the first one fetches the lists, the others wait for it
+            with self.db() as s:
+                had = dict(s.execute(select(Listed.part, func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)).all())
+            due = dict.fromkeys(f["part"] for f in self.s["files"] if had.get(f["part"], "") < (date.today() - timedelta(days=30)).isoformat())
+            if not due or self._tried > time.time() - 3600:
+                return
+            self._tried, failed = time.time(), None
+            for part in due:
+                try:
+                    self.put((v for f in self.s["files"] if f["part"] == part for v in self.read(f, self.get(f))), part)
+                except SourceError as e:
+                    failed = failed or e
+            if failed and not had:
+                raise failed
+
+    def contacts(self, a: Ask):
+        self.prepare(a)
+        return super().contacts(a)
+
+    def check(self) -> str:
+        """Reads the last list, which is the shortest one."""
+        try:
+            f = self.s["files"][-1]
+            return "" if next(self.read(f, self.get(f)), None) else "the list holds nobody with a phone"
+        except SourceError as e:
+            return str(e)
+
+
+def lot(apn: str) -> str:
+    """A parcel number without the spaces and dashes every office puts somewhere else."""
+    return re.sub(r"[^A-Z0-9]", "", upper(apn))
+
+
+class RentalRegister(StateLists):
+    """A county's register of its rental homes, with one line for each home: its owner, or the agent who answers for the owner, and the address and phone they gave. Ohio law has the owners of its larger counties fill it in.
+    The home's own line is found by the parcel number. The owner's other homes are found by the name, and there the address has to fit as well.
+
+    spec, besides part, file and of: cols: lot, name, says, at, phone, date.  owner and agent: what the column says holds for each of them; a line that says something else is left out
+      undated: a day on so many lines that it is the day the whole list was moved, and not the day of the form"""
+
+    def get(self, f: dict) -> str:
+        try:
+            return super().get(f)
+        except SourceError as e:
+            if str(e).endswith("answered 404"):                        # a district without a list of its own any more: the others still count
+                return ""
+            raise
+
+    @staticmethod
+    def names(text: str) -> tuple[list, str, str]:
+        """(people, company, who answers for them) from what a clerk wrote: DOE;JANE - or DOE, JANE - SAMPLE RENTALS LLC - or POE, ANN - POE REALTY (FOR DOE, JANE OF SAMPLE RENTALS LLC)."""
+        def take(t: str, of: bool):
+            people, org = [], ""
+            for bit in re.split(r"\s-\s|[()/]|-(?=[^-,]*" + FIRM + ")" + (r"|\sOF\s" if of else ""), t):
+                q = parse_owner(bit, True)
+                people += [x for x in q.people if x.first and x.last]
+                org = org or (q.raw if not q.people and " " in q.raw else "")
+            return people[:3], org
+        t = upper(text).replace(";", ",")
+        m = re.search(r"\(?\bFOR\s+(.+?)\)*$", t)
+        who, org = take(t[:m.start()] if m else t, False)
+        owner = take(m[1], True) if m else ([], "")
+        return (*owner, who[0].display() if who else org) if any(owner) else (who, org, "")
+
+    def read(self, f: dict, text: str):
+        c, seen, today = self.s["cols"], {}, date.today().isoformat()
+        for n, r in enumerate(csv.reader(io.StringIO(text, newline=""))):
+            g = lambda i: squash(r[i]) if i < len(r) else ""
+            key, says, phone = lot(g(c["lot"])), g(c["says"]), re.sub(r"\D", "", g(c["phone"]))[-10:]
+            if not n or not key or says not in self.s["owner"] + self.s["agent"] or not re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", phone):
+                continue
+            who, org, answers = self.names(g(c["name"]))
+            street, city, state, z = squash(" ".join(g(i) for i in c["at"][0])), *(upper(g(i)) for i in c["at"][1:])
+            a, when = parse_street(street), day(g(c["date"]))
+            for x in who or [Name()]:
+                k = seen[key] = seen.get(key, 0) + 1
+                yield dict(source=self.key, part=f["part"], state=state[:2], ref=f"{key[:40]}/{f['no']}.{k}", first=x.first[:60], middle=x.middle[:60], last=x.last[:80], gen=x.gen[:6], org=biz_core(org)[:200], number=a.number[:20], street=a.street[len(a.number):].strip()[:120], city=city[:60], zip=zip5(z),
+                           mail=answers[:200], phone=phone, email="", status="for" if answers else "agent" if says in self.s["agent"] else "", as_of="" if when == self.s.get("undated") else when, snapshot=today)
+
+    def contacts(self, a: Ask):
+        self.prepare(a)
+        key, rows, out, had = lot(a.apn), self.lines(a), [], set()
+        if key and self.db:
+            with self.db() as s:
+                rows = s.scalars(select(Listed).where(Listed.source == self.key, Listed.ref.like(key + "/%")).order_by(Listed.ref)).all() + rows
+        for v in rows:
+            who = (v.first, v.last, v.org, v.phone, v.number, v.street, v.mail)
+            if who in had:                                             # one owner writes the same line for each of forty homes
+                continue
+            had.add(who)
+            f = self.found(v)
+            agent = v.status in ("agent", "for")
+            f.data.update(more=[], title=("agent" if agent else "owner") + " on " + self.s["title"], role="manager" if v.status == "for" else "self")
+            if v.mail:
+                f.data["named"] = v.mail
+            if v.ref.startswith(key + "/") and key:
+                f.data.update(home="agent" if agent else "owner", site=a.addr, says_owner=not agent)
+            out.append(f)
+        return out
 
 
 def day_of(http_date: str) -> str:
