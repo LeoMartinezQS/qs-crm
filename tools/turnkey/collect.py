@@ -26,15 +26,18 @@ So keep one open until status.json says done: `sleep 50; cat /tmp/tk/status.json
 Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
+import ctypes
 import datetime as dt
+import gc
 import gzip
-import io
 import itertools
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -49,8 +52,10 @@ LOCAL = "/tmp/tk"                                   # the page's calculator, and
 REPO = "https://raw.githubusercontent.com/LeoMartinezQS/qs-crm/"
 BRANCH = globals().get("TK_BRANCH", "main")
 RESUME = globals().get("TK_RESUME", False)
+RESUME_HOURS = 6
 CALL_SECONDS = 15
 THREADS = 16
+OURS = "turnkey"                                    # what the names of our threads start with
 LOW = 75_000
 TOP = {  # the highest price worth asking for: houses, townhouses and condos (multi-family has no ceiling)
     "MI": ("Michigan", 280_000), "FL": ("Florida", 640_000), "AL": ("Alabama", 255_000), "TN": ("Tennessee", 340_000), "OH": ("Ohio", 300_000),
@@ -63,7 +68,6 @@ TYPES = {"singleFamily": "single_family", "townhome": "townhomes", "condo": "con
 MULTI = ("multiFamily", "apartment")
 GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three boxes
 FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "lat", "lng", "url", "new")
-Z = {k: i for i, k in enumerate(FIELDS)}
 
 WORDS = {  # changing a list here makes the next run ask about every home again
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
@@ -97,7 +101,9 @@ state_of_run = {}
 
 
 def note(**fields):
-    state_of_run.update(fields, at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+    with open("/proc/self/statm") as f:
+        memory = int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") >> 20
+    state_of_run.update(fields, at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), mb=memory)
     os.makedirs(LOCAL, exist_ok=True)
     with open(f"{LOCAL}/status.json", "w") as f:
         json.dump(state_of_run, f)
@@ -108,13 +114,21 @@ def save(name, data):
         json.dump(data, f, separators=(",", ":"))
 
 
-def saved(name):
-    """An earlier answer of today's run, when a run that was cut off goes on."""
+def saved(name, after=None):
+    """An earlier answer of today's run, when a run that was cut off goes on. One from before the step it builds on does not count."""
     path = f"{DIR}/{name}.json.gz"
-    if RESUME and os.path.exists(path):
-        with gzip.open(path, "rt") as f:
-            return json.load(f)
-    return None
+    if not RESUME or not os.path.exists(path) or time.time() - os.path.getmtime(path) > RESUME_HOURS * 3600:
+        return None
+    if after and os.path.getmtime(path) < os.path.getmtime(f"{DIR}/{after}.json.gz"):
+        return None
+    with gzip.open(path, "rt") as f:
+        return json.load(f)
+
+
+def give_back():
+    """Hands the memory of finished searches back. Python keeps it, and the sandbox has 1 GB for everything: without this a run died after the pull."""
+    gc.collect()
+    ctypes.CDLL(None).malloc_trim(0)
 
 
 # ---------- Zillow's search ----------
@@ -122,10 +136,21 @@ def call(args):
     """run_composio_tool. It waits for ever when an answer gets lost, and a lost call keeps one of the few places Composio gives us, so
     after a while nothing moves. A search takes about a second: give up after CALL_SECONDS and let ask() try again."""
     try:
-        with contextlib.redirect_stdout(io.StringIO()):  # it prints every refused request in full
-            return run_composio_tool("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", args)  # noqa: F821
+        return run_composio_tool("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", args)  # noqa: F821
     except Exception as e:
         return None, repr(e)
+
+
+class Quiet:
+    """The workbench's output without what our own threads print: run_composio_tool prints every refused request in full."""
+    def __init__(self, out):
+        self.out = out
+
+    def write(self, text):
+        return len(text) if threading.current_thread().name.startswith(OURS) else self.out.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self.out, name)
 
 
 @contextlib.contextmanager
@@ -185,9 +210,10 @@ def smaller(job, n):
 
 
 def pull():
-    """Every home, and Zillow's own totals next to what was found."""
+    """Every home, one a line in pulled.jsonl, and Zillow's own totals next to what was found. The homes themselves are too much for the memory."""
     jobs = [(s, k, g, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True) for g in GROUPS]
-    found, total, calls, start, first_round = {}, {}, 0, time.time(), True
+    found, total, count, calls, start, first_round = set(), {}, {}, 0, time.time(), True
+    note(step="pull", calls=0)
 
     def one(job):
         state, kind, days, price, new = job
@@ -196,7 +222,7 @@ def pull():
         if kind not in MULTI:
             f.update(bedrooms={"min": 3}, bathrooms={"min": 1})
         return ask(f, {"propertySearchRegions": [{"name": TOP[state][0], "regionDisplayName": TOP[state][0]}]})
-    with ThreadPoolExecutor(THREADS) as pool:
+    with ThreadPoolExecutor(THREADS, OURS) as pool, open(f"{LOCAL}/pulled.jsonl", "w") as f:
         while jobs:
             again = []
             for job, (n, homes) in zip(jobs, pool.map(one, jobs)):
@@ -206,22 +232,29 @@ def pull():
                     total[f"{state} {TYPES[kind]}{' new' if new else ''} {days[0]}+"] = n
                 for h in homes:
                     r = row(h, state, kind, days, new)
-                    if r:
-                        found.setdefault(r[0], r)
+                    if r and int(r[0]) not in found:
+                        found.add(int(r[0]))
+                        f.write(json.dumps(r, separators=(",", ":")) + "\n")
+                        k = f"{state} {TYPES[kind]}{' new' if new else ''} {max(g[0] for g in GROUPS if g[0] <= days[0])}+"
+                        count[k] = count.get(k, 0) + 1
                 if n > len(homes):
                     again += smaller(job, n) or []
                 if calls % 25 == 0:
                     note(step="pull", calls=calls, homes=len(found), of=sum(total.values()), seconds=round(time.time() - start))
             jobs, first_round = again, False
-    rows, count = sorted(found.values(), key=lambda r: int(r[0])), {}
-    for r in rows:
-        first = max(g[0] for g in GROUPS if g[0] <= r[Z["days"]])
-        k = f"{r[3]} {r[Z['type']]}{' new' if r[Z['new']] else ''} {first}+"
-        count[k] = count.get(k, 0) + 1
-    out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "fields": FIELDS, "rows": rows,
+            give_back()
+    shutil.copyfile(f"{LOCAL}/pulled.jsonl", f"{DIR}/pulled.jsonl")
+    out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "homes": len(found),
            "short": {k: [n, count.get(k, 0)] for k, n in total.items() if n - count.get(k, 0) > max(2, .005 * n)}}
     save("pull", out)
     return out
+
+
+def pulled():
+    """The homes of the pull, one by one."""
+    with open(f"{DIR}/pulled.jsonl") as f:
+        for line in f:
+            yield dict(zip(FIELDS, json.loads(line)))
 
 
 # ---------- 2. score ----------
@@ -254,7 +287,7 @@ def score(homes):
     while part := list(itertools.islice(homes, 10_000)):
         with open(f"{LOCAL}/in.json", "w") as f:
             json.dump(part, f, separators=(",", ":"))
-        subprocess.run(["node", f"{LOCAL}/crm/tools/turnkey/score.js", "paper", f"{LOCAL}/in.json", f"{LOCAL}/out.json"], check=True, capture_output=True, text=True)
+        subprocess.run(["node", "--max-old-space-size=200", f"{LOCAL}/crm/tools/turnkey/score.js", "paper", f"{LOCAL}/in.json", f"{LOCAL}/out.json"], check=True, capture_output=True, text=True)
         with open(f"{LOCAL}/out.json") as f:
             out += json.load(f)
     return out
@@ -312,7 +345,7 @@ def match(homes, filters):
 
 def matches(homes, filters):
     """match() for any number of homes."""
-    with ThreadPoolExecutor(THREADS) as pool:
+    with ThreadPoolExecutor(THREADS, OURS) as pool:
         return set().union(*pool.map(lambda c: match(c, filters), chunks(homes)))
 
 
@@ -328,7 +361,7 @@ def look(homes, words, what):
             return None
     for left in (jobs, failed):
         failed = []
-        with ThreadPoolExecutor(THREADS) as pool:
+        with ThreadPoolExecutor(THREADS, OURS) as pool:
             for i, ((w, c), got) in enumerate(zip(left, pool.map(one, left)), 1):
                 if got is None:
                     failed.append((w, c))
@@ -428,13 +461,15 @@ def county_of(homes):
 # ---------- the whole run ----------
 def run():
     start, today = time.time(), dt.datetime.now(dt.timezone.utc).date()
-    p, homes = saved("pull") or pull(), saved("paper")
+    p, homes = saved("pull") or pull(), saved("paper", "pull")
     if homes is None:
+        give_back()
         note(step="score")
         where = counties()
-        homes = score(dict(zip(FIELDS, r), county=where.get(r[Z["zip"]], "")) for r in p["rows"])
+        homes = score({**h, "county": where.get(h["zip"], "")} for h in pulled())
         save("paper", homes)
-    pulled, can_pay, memo, path = len(p.pop("rows")), len(homes), {}, f"{DIR}/memo.json.gz"  # the sandbox is short of memory
+        give_back()
+    can_pay, memo, path = len(homes), {}, f"{DIR}/memo.json.gz"
     if os.path.exists(path):
         with gzip.open(path, "rt") as f:
             memo = json.load(f)
@@ -494,7 +529,7 @@ def run():
         h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": pulled, "short": p["short"], "can_pay": can_pay, "kept": len(homes),
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": can_pay, "kept": len(homes),
                "failed_searches": len(failed), "seconds": round(time.time() - start)}
     save("homes", {"summary": summary, "homes": homes})
     return summary
@@ -510,8 +545,10 @@ def background():
         note(done=True, error=traceback.format_exc()[-1500:])
 
 
+if type(sys.stdout).__name__ != "Quiet":
+    sys.stdout = Quiet(sys.stdout)
 if "run_composio_tool" in globals() and globals().get("TK_START", True):
     os.makedirs(DIR, exist_ok=True)
     note(done=False, step="started")
-    threading.Thread(target=background, daemon=True).start()
+    threading.Thread(target=background, name=OURS, daemon=True).start()
     output = "started, read /tmp/tk/status.json until done is true"
