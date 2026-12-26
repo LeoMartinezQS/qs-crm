@@ -135,7 +135,7 @@ This repository is public. No name, home, phone or key belongs in it, not in a t
 **Lists that do not say the town:** 12 Oak St can be the Oak St of another town in the same county. In such a list the home within about 2 km of the map point counts (US Census geocoder). One with the same street and number somewhere else is kept only when nothing better turns up, and marked as not sure. The point alone never names an owner: of 86 homes with a parcel right under it, that was another home's for 67.
 **Lists that only say where the owners get their mail**, such as San Antonio's: asked last, close to the map point, and only for the parcel whose owner gets mail at the home that is looked for (`Parcels._lives`). Owners who live elsewhere are not found there.
 **An owner who is not sure:** a number is never better than Low then, unless its record is from this very home (`_grade` in `skiptrace/engine.py`).
-**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, or `"RentalRegister"` for a county's list with one line for each rental home).
+**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, or `"RentalRegister"` for a county's list with one line for each rental home). Such a file may be packed, and there can be one for each state. The columns are given by their place or, better, by their name in the heading.
 
 ## Updates
 

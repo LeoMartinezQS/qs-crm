@@ -78,7 +78,7 @@ class Table(Connector):
                  role: self (their own line) | company | agent | office. zips: the ZIP columns, so that only records from the owner's own towns come back
                  cut: what does not belong to a name. since: a date that says how long the record exists, not how old the number is
                  says_owner: the record is a register that names the owner of the home itself, a rental licence for example
-                 name, person and phone can be lists: several people on one record, or several numbers. [AREA, NUMBER] inside the list of phones is one number in two columns
+                 name, person and phone can be lists: several people on one record, or several numbers
                  gone: [column, value] that marks a record as closed
       an address is [street, city, state, ZIP]. '=Fort Pierce' stands for the words themselves, ['@column'] for one column with the whole address
       transfers: {apn, date, price, deed, kind, seller, buyer} or {steps} for deeds kept in several tables
@@ -224,11 +224,8 @@ class Table(Connector):
         if not m.get("zips"):
             return None
         zips = sorted({p.zip for p in [a.addr, *a.places] if p.zip})[:4]
-        if m.get("zip_number"):                                        # kept as a number: 2138 for 02138. 9: some with the four digits behind it, 331561234
-            asks = [f"{self.col(c)} in ({', '.join(str(int(z)) for z in zips)})" for c in m["zips"]]
-            if m["zip_number"] == 9:
-                asks += [f"{self.col(c)} BETWEEN {int(z)}0000 AND {int(z)}9999" for c in m["zips"] for z in zips]
-            return "(" + " OR ".join(asks) + ")" if zips else ""
+        if m.get("zip_number"):                                        # kept as a number: 2138 for 02138
+            return "(" + " OR ".join(f"{self.col(c)} in ({', '.join(str(int(z)) for z in zips)})" for c in m["zips"]) + ")" if zips else ""
         return "(" + " OR ".join(f"{self.col(c)} like '%{z}%'" for c in m["zips"] for z in zips) + ")" if zips else ""
 
     def _named(self, r: dict, m: dict, cols) -> str:
@@ -274,9 +271,7 @@ class Table(Connector):
             return []
         a, b, c = digits[:3], digits[3:6], digits[6:]
         ways = f"('{digits}','{a}-{b}-{c}','({a}) {b}-{c}','({a}){b}-{c}','({a})  {b}-{c}','{a}.{b}.{c}','{a} {b} {c}','1{digits}','+1{digits}')"
-        as_is = "" if m.get("number") else "'"                             # number: the source keeps it as a number, not as text
-        two = lambda x: f"{self.col(x[0])} = {as_is}{a}{as_is} AND {self.col(x[1])} = {as_is}{b}{c}{as_is}"      # the area code in one column and the rest in another
-        where = " OR ".join(two(x) if isinstance(x, list) else f"{self.col(x)} = {digits}" if m.get("number") else f"{self.col(x)} in {ways}" for x in _list(m["phone"]))
+        where = " OR ".join(f"{self.col(x)} = {digits}" if m.get("number") else f"{self.col(x)} in {ways}" for x in _list(m["phone"]))      # number: the source keeps it as a number, not as text
         return [f for r in self.rows(where, limit=15) for f in self._contact(r, m, where, Ask()) if re.sub(r"\D", "", f.data["phone"])[-10:] == digits]
 
     # ---------------------------------------------------------- deeds and taxes
@@ -374,7 +369,7 @@ def _names(m, out: set):
             elif k == "people":
                 _names(v, out)
             elif k in _COLKEYS:
-                out.update(c.lstrip("@") for x in _list(v) for c in _list(x))
+                out.update(c.lstrip("@") for c in _list(v))
 
 
 def _spelled(last: str) -> list[str]:
