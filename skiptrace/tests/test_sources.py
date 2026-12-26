@@ -163,7 +163,7 @@ def test_state_lists(e):
     assert [(x["part"], x["people"]) for x in c.loaded()] == [("North", 4), ("South", 80)]
     assert c.drop("South") == 80 and [x["part"] for x in c.loaded()] == ["North"]
     old = StateLists(RENT, client(lambda r: httpx.Response(200, content="PEÑA".encode("cp1252"))), e.db)
-    assert old.get(RENT["files"][0]) == "PEÑA"                                                        # and a file in the old Windows letters is read as well
+    assert [*old.get(RENT["files"][0])] == [["PEÑA"]]                                                 # and a file in the old Windows letters is read as well
     assert c.check() == "" and state_lists(e, {}).check() and "nobody" in state_lists(e, {"south": [line(name="JOHN EXAMPLE")]}).check()
 
 
@@ -173,6 +173,119 @@ def test_state_lists_with_a_column_for_each_part_of_the_name(e):
     f = c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE")))
     assert [(x.data["named"], x.data["name"].gen, x.data["name"].order_known, x.ref, x.data["doubt"]) for x in f] == [("John Q Example Jr", "JR", True, "Builders John Q Example Jr", "nobody knows how old it is"), ("John Q Example Jr", "JR", True, "Builders John Q Example Jr/2", "nobody knows how old it is")]
     assert c.loaded()[0]["people"] == 2                                                               # a last name alone is nobody
+
+
+def test_one_packed_file_for_each_state(e):
+    """Only the states of the home and of the owner's mailing address are fetched, and the columns are found by their names."""
+    import zipfile
+    from datetime import date, timedelta
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    spec = {"key": "tax", "name": "Preparers", "url": "https://tax.test/", "title": "phone on the list", "file": "https://tax.test/list-{}.zip", "each": {"NC": "north-carolina", "FL": "florida"}, "days": 200,
+            "cols": {"people": ["First_NAME", "MIDDLE", "LAST_NAME", None], "org": "DBA", "at": [["LINE1", "LINE2"], "CITY", "ST", "ZIP"], "phones": ["PHONE"]}}
+    head, asked = "LAST_NAME,First_NAME,MIDDLE,NEW,DBA,LINE1,LINE2,CITY,ST,ZIP,PHONE", []
+    lines = ["EXAMPLE,JOHN,Q,x,,101 MAPLE ST,,SAMPLETON,NC,27999-1234,(919) 262-4411"] * 2 + ["DOE,ANA,,x,Sample Tax Service LLC,9 OFFICE RD,STE 4,SAMPLETON,NC,27999,919-262-4412", "ROE,LEE,,x,Sample Tax Service LLC,9 OFFICE RD,STE 4,SAMPLETON,NC,27999,919-262-4412"]
+    files = {"/list-north-carolina.zip": [head, *lines], "/list-florida.zip": [head, "EXAMPLE,JOHN,,x,,5 PALM RD,,FARVILLE,FL,33999,3052624413"]}
+
+    def web(r):
+        asked.append(r.url.path)
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            z.writestr("read me.txt", "x")
+            z.writestr("list.csv", "\r\n".join(files[r.url.path]))
+        return httpx.Response(200, content=f.getvalue())
+    c, john = StateLists(spec, client(web), e.db), Name("JOHN", "", "EXAMPLE")
+    f = c.contacts(Ask(HOME, person=john))
+    assert [(x.data["phone"], x.data["named"], x.data["address"].key == HOME.key) for x in f] == [("9192624411", "John Q Example", True)] and asked == ["/list-north-carolina.zip"]
+    assert {(x.data["name"].display(), x.data["org"], x.data["address"].line()) for x in c.contacts(Ask(HOME, business="Sample Tax Service, L.L.C."))} >= {("Ana Doe", "SAMPLE TAX SERVICE", "9 OFFICE RD # 4, SAMPLETON, NC 27999"), ("Lee Roe", "SAMPLE TAX SERVICE", "9 OFFICE RD # 4, SAMPLETON, NC 27999")}
+    away = Ask(HOME, person=john, places=[HOME, make_addr("5 Palm Rd", "Farville", "FL", "33999")])
+    assert {x.data["phone"] for x in c.contacts(away)} == {"9192624411", "3052624413"} and asked == ["/list-north-carolina.zip", "/list-florida.zip"]
+    assert c.contacts(Ask(make_addr("1 Far St", "Else", "OH", "44999"), person=john)) and len(asked) == 2      # a state without a file of its own asks for nothing
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot=(date.today() - timedelta(days=100)).isoformat()))
+        s.commit()
+    assert StateLists(spec, client(web), e.db).contacts(away) and len(asked) == 2                      # a list that comes out twice a year is not fetched every month
+    files["/list-north-carolina.zip"][0] = head.replace("PHONE", "FAX")
+    assert "no column PHONE" in StateLists({**spec, "each": {"NC": "north-carolina"}}, client(web), e.db).check()
+
+
+LONG = {"key": "agents", "cls": "StateLists", "kind": "contact", "does": ["contacts"], "name": "Agents of every state", "url": "https://agents.test/", "origin": "Other state", "reliability": 72, "license": "public", "cost": "free", "title": "phone on an insurance license",
+        "files": [{"part": "All", "url": "https://agents.test/A-K_{day}.csv", "head": 1}, {"part": "All", "url": "https://agents.test/L-Z_{day}.csv", "head": 1}], "long": 1, "own": 1, "days": 90, "away": "it rings at an office",
+        "cols": {"people": ["First", "Middle", "Last", None], "at": [["Business", "Business 2"], "B City", "B State", "B Zip"], "mail": [["Home", "Home 2"], "H City", "H State", "H Zip"], "phones": ["Phone"], "emails": ["Email"], "ref": "License", "date": "Issued"}}
+
+
+def agent(no, first, last, phone, day="3/4/2024 12:00:00 AM", at=("101 MAPLE ST", "SAMPLETON", "OH", "44999"), home=None, mid="", email=""):
+    q = lambda x: f'"=""{x}"""'
+    b, h = at, home or at
+    return ",".join([no, first, mid, last, day, q(phone), b[0], "", b[1], b[2], q(b[3]), h[0], "", h[1], h[2], q(h[3]), email])
+
+
+AGENTS = "License,First,Middle,Last,Issued,Phone,Business,Business 2,B City,B State,B Zip,Home,Home 2,H City,H State,H Zip,Email"
+OFFICE = ("9 OFFICE RD", "FARVILLE", "OH", "43999")
+
+
+def agents(*lines, today=True, asked=None):
+    """The state's two files. It writes the day into their names, and early in the morning only yesterday's are there."""
+    from datetime import datetime, timedelta, timezone
+    day = (datetime.now(timezone.utc) - timedelta(hours=5, days=0 if today else 1)).strftime("%m%d%Y")
+
+    def web(r):
+        if asked is not None:
+            asked.append(r.url.path)
+        rows = {f"/A-K_{day}.csv": lines, f"/L-Z_{day}.csv": [agent("Z1", "Zoe", "Zimmer", "3302628999", at=OFFICE)]}.get(r.url.path)
+        return httpx.Response(404) if rows is None else httpx.Response(206 if "range" in r.headers else 200, text="\r\n".join([AGENTS, *rows]))
+    return web
+
+
+def test_a_long_list_is_fetched_while_nobody_waits(e):
+    """It goes into a database of its own. Of several licenses the newest counts, an office's phone says that it is one, and what two families share is left out."""
+    from skiptrace.db import Listed
+    from sqlalchemy import func, select
+    from world import COUNTIES, LAYER, SOURCES
+    home, asked = make_addr("101 Maple St", "Sampleton", "OH", "44999"), []
+    lines = [agent("A1", "John", "Example", "3302628101", "3/4/2012 12:00:00 AM"), agent("A2", "JOHN", "EXAMPLE", "3302628101"), agent("A3", "John", "Example", "3302628102", at=OFFICE, home=("101 MAPLE ST", "SAMPLETON", "OH", "44999"), email="John@Example.test"),
+             agent("A4", "John", "Example", "8002628103", email="desk@office.test"), agent("A5", "Kim", "Another", "8002628103", at=OFFICE, email="desk@office.test"), agent("A6", "Jane", "Example", "3302628101", email="none"),
+             agent("A7", "John", "Example", "8002628103", at=OFFICE, home=("101 MAPLE ST", "SAMPLETON", "OH", "44999"), email="j.example@mail.test"), agent("A8", "Kim", "Another", "", at=OFFICE, email="kim@mail.test")]
+    e.http.http._transport = httpx.MockTransport(agents(*lines, today=False, asked=asked))
+    e.http.http._mounts.clear()
+    e.reg.seed([*SOURCES, LONG], [LAYER], COUNTIES)
+    c, who = e.reg.get("agents"), Ask(home, person=Name("JOHN", "", "EXAMPLE"))
+    with pytest.raises(SourceError) as x:
+        c.prepare(who)
+    assert x.value.kind == "later" and asked == [] and c.contacts(who) == []                            # the person at the button never waits for it
+    e.reg.fetch_long()
+    assert len(asked) == 4 and c.prepare(who) is None and not e.reg.loading                             # today's names are not there yet, yesterday's are
+    f = {(x.data["phone"], x.data["name"].first): x for x in c.contacts(who)}
+    assert {k: (x.as_of, x.data.get("away"), x.data["address"].line(), x.data["email"]) for k, x in f.items()} == {
+        ("3302628101", "JOHN"): ("2024-03-04", None, "101 MAPLE ST, SAMPLETON, OH 44999", ""), ("3302628101", "JANE"): ("2024-03-04", None, "101 MAPLE ST, SAMPLETON, OH 44999", ""),
+        ("3302628102", "JOHN"): ("2024-03-04", "it rings at an office", "9 OFFICE RD, FARVILLE, OH 43999", "john@example.test"), ("", "JOHN"): ("2024-03-04", "it rings at an office", "9 OFFICE RD, FARVILLE, OH 43999", "j.example@mail.test")}
+    assert ["away" in x.data for x in c.contacts(Ask(home, person=Name("JOHN", "", "EXAMPLE"), places=[home, make_addr("9 Office Rd", "Farville", "OH", "43999")])) if x.data["phone"] == "3302628102"] == [False]      # his tax bill goes there, so it is his own place
+    with e.db() as s, e.lists() as own:
+        assert s.scalar(select(func.count()).select_from(Listed)) == 0 and own.scalar(select(func.count()).select_from(Listed)) == 7
+    e.reg.fetch_long()
+    assert len(asked) == 4 and c.check() == "" and len(asked) == 6 and c.loaded()[0]["people"] == 7     # nothing is fetched twice, and a check reads no more than the beginning
+    c._tried, c.s["days"] = {}, -1
+    e.http.http._transport = httpx.MockTransport(lambda r: httpx.Response(404))
+    e.reg.fetch_long()
+    assert len(c.contacts(who)) == 4 and not e.reg.loading                                              # the state does not answer: the old copy serves
+
+
+def test_a_large_file_that_breaks_off_is_fetched_from_the_start():
+    import tempfile
+    n = []
+
+    def web(r):
+        n.append(1)
+
+        def body():
+            yield b"half a li" if len(n) == 1 else b"the whole list"
+            if len(n) == 1:
+                raise httpx.ReadError("gone")
+        return httpx.Response(200, content=body())
+    with tempfile.TemporaryFile() as t:
+        client(web).request("GET", "https://state.test/list.csv", into=t)
+        t.seek(0)
+        assert t.read() == b"the whole list" and len(n) == 2
 
 
 def test_state_lists_are_fetched_again_when_they_are_old(e):
@@ -192,7 +305,7 @@ def test_state_lists_are_fetched_again_when_they_are_old(e):
         s.commit()
     old = state_lists(e, {"north": 404, "south": 404})
     assert [x.data["phone"] for x in old.contacts(who)] == ["9192624411"] and old.http.count == 2 and old.contacts(who) and old.http.count == 2      # the state does not answer: the old copy serves
-    c._tried = 0
+    c._tried = {}
     assert [x.data["phone"] for x in c.contacts(who)] == ["9192624499"] and c.http.count == 3
 
 

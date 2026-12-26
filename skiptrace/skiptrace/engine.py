@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from sqlalchemy import delete, func, or_, select
 
 from . import audit, contacts, scoring
-from .db import (Address, Benchmark, Business, Claim, Contact, Defect, Evidence, Link, Mark, Match, Person, Property, RawRecord, Review, Score, Setting, Source, Suppressed, Transfer, connect, now, sha)
+from .db import (Address, Benchmark, Business, Claim, Contact, Defect, Evidence, Link, Listed, Mark, Match, Person, Property, RawRecord, Review, Score, Setting, Source, Suppressed, Transfer, connect, now, sha)
 from .net import Client, SourceError
 from .registry import Registry
 from .resolve import name_strength, same_business, same_person
@@ -68,7 +68,8 @@ class Engine:
         self.cfg = cfg
         self.eng, self.db = connect(cfg.db)
         self.http = http or Client()
-        self.reg = Registry(self.db, self.http, cfg.contact)
+        self.long, self.lists = connect(cfg.lists, [Listed.__table__])
+        self.reg = Registry(self.db, self.http, cfg.contact, self.lists)
         self.census = Census(self.http)
         self.mail = mail or contacts.Mail()
         self._write = threading.Lock()
@@ -92,25 +93,26 @@ class Engine:
 
     # ================================================================ asking
     def _try(self, case: Case, src, fn, *a, default=None):
-        t, r, said = time.time(), None, ""
+        t, r, said, later = time.time(), None, "", False
         try:
             r = fn(*a)
             self.reg.heard(src.key)
             return r
         except SourceError as e:
-            said = str(e)
-            if e.kind != "bad":
-                case.errors.append(f"{src.name}: {e}")
-            else:
+            said, later = str(e), e.kind == "later"
+            if e.kind in ("bad", "later"):
                 case.notes.append(f"{src.name}: {e}")
-            self.reg.heard(src.key, str(e), e.kind == "blocked")
+            else:
+                case.errors.append(f"{src.name}: {e}")
+            if not later:                                                      # a long list that is on its way is nothing that went wrong
+                self.reg.heard(src.key, str(e), e.kind == "blocked")
         except (KeyError, ValueError, TypeError, IndexError) as e:            # the source changed its shape: that is a finding, not a crash
             said = f"answered in a way the engine does not know ({type(e).__name__})"
             case.notes.append(f"{src.name} {said}")
             self.reg.heard(src.key, f"unknown answer: {type(e).__name__}: {e}")
         finally:
             n = r[0] if isinstance(r, tuple) else r
-            case.asked.append({"key": src.key, "source": src.name, "for": fn.__name__, "records": len(n) if isinstance(n, list) else 0, "seconds": round(time.time() - t, 1), "error": said})
+            case.asked.append({"key": src.key, "source": src.name, "for": fn.__name__, "records": len(n) if isinstance(n, list) else 0, "seconds": round(time.time() - t, 1), "error": said, **({"later": 1} if later else {})})
         return default if default is not None else []
 
     def _ask_all(self, case: Case, tasks: list[tuple], within: float) -> list[tuple]:
@@ -724,7 +726,7 @@ class Engine:
                 elif g.src.key != "crm":
                     self._match(s, p.id, p.owner or party.raw, f"{d['named']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V("review" if dec == "home" else dec, score, why))
                 b = book.setdefault((kind, chk["norm"]), {"check": chk, "claims": [], "verdict": "", "type": ""})
-                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or "", "url": g.f.url, "org": d.get("org") or ""})
+                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or kind == "phone" and d.get("away") or "", "tested": d.get("tested") or "", "url": g.f.url, "org": d.get("org") or ""})
                 b["type"] = b["type"] or d.get("line_type", "")
                 if d.get("verdict"):
                     b["verdict"] = d["verdict"]
@@ -752,7 +754,7 @@ class Engine:
             verdict = self._team_verdict(s, p, kind, norm) or b["verdict"]
             x = self._score(s, p, kind, norm, scoring.contact(kind, [m for m in b["claims"] if m["match"] != "different" and not (m["crm"] and not verdict)], b["check"], others, verdict))
             x.basis = {"check": {k: b["check"].get(k) for k in ("ok", "why", "type", "place", "mx")}, "crm_verdict": b["verdict"],
-                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "why", "raw")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
+                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "tested", "why", "raw")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
                        "others": [{k: o[k] for k in ("name", "source", "origin", "as_of")} for o in others]}
             self._grade(s, p, x)
 
@@ -811,7 +813,6 @@ class Engine:
 
     def _others(self, s, c, p, party, case, firms=frozenset()) -> list[dict]:
         """Records, here or on other properties and lists, that give this number or email to somebody else. firms: the owner's own companies, whose other people are not somebody else."""
-        from .db import Listed
         out = []
         for x, r, src in s.execute(select(Claim, RawRecord, Source).join(RawRecord, Claim.raw_id == RawRecord.id).join(Source, RawRecord.source_id == Source.id).where(Claim.contact_id == c.id)):
             if x.named and not self._fits(party, x.named) and x.verdict != "wrong" and src.key != "crm":
@@ -821,7 +822,9 @@ class Engine:
             if contacts.phone(d["phone"])["norm"] == c.norm and d["named"] and not self._fits(party, d["named"]) and not (d["org"] and (biz_core(d["org"]) in firms or self._fits(party, d["org"]))):
                 out.append({"name": d["named"], "source": g.src.name, "origin": g.src.origin, "as_of": g.f.as_of, "raw": self._raw(s, g.src.id, g.f).id})
         if c.kind == "phone" and len(c.norm) == 12:
-            for v in s.scalars(select(Listed).where(Listed.phone == c.norm[2:]).limit(20)):
+            with self.lists() as long:
+                them = [v for db in (s, long) for v in db.scalars(select(Listed).where(Listed.phone == c.norm[2:]).limit(20))]
+            for v in them:
                 nm = Name(v.first, v.middle, v.last, v.gen)
                 if v.last and party.people and any(n.last == v.last for n in party.people):       # a shared home phone in one family is not a conflict
                     continue

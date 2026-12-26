@@ -108,13 +108,15 @@
   }
   setTimeout(function () { Q.load().then(after).catch(function () {}); }, 6000); setInterval(function () { Q.load().catch(function () {}); }, 600000);
 
-  /* o = {to, name, keep} texts the owner instead of the agent: the number that was picked, a first name when one is sure, and keep() saves the number on the lead. */
+  /* o = {to, name, keep} texts the owner instead of the agent: the number that was picked, a first name when one is sure, and keep() saves the number on the lead.
+     o = {say, who} writes a ready text to the number on the listing. */
   root.openText = function (L, o) {
+    var say = o && o.say, whom = o && o.who; if (say) o = null;
     var ov = $('#ofr'); if (!ov) { ov = document.createElement('div'); ov.id = 'ofr'; document.body.appendChild(ov); }
-    var own = !!o, who = own ? 'owner' : 'agent', name = o && o.name || '', list = function () { return pickList(all(), own); }, put1 = function (t) { return fill(t, L, S.today, name); };
-    var to = own ? phones({ 'Extra Phones': [o.to, offM(L) ? L['Extra Phones'] : ''].join(',') }).map(function (p) { return { to: p.to, label: p.label.split(',')[0] }; }) : phones(L), sending = false, live = function () { return ov.classList.contains('on') && $('#txBox'); };
+    var own = !!o, who = own ? 'owner' : whom || 'agent', name = o && o.name || '', list = function () { return pickList(all(), own); }, put1 = function (t) { return fill(t, L, S.today, name); };
+    var to = own ? phones({ 'Extra Phones': [o.to, offM(L) ? L['Extra Phones'] : ''].join(',') }).map(function (p) { return { to: p.to, label: p.label.split(',')[0] }; }) : phones(whom ? Object.assign({}, L, { 'Agent Name': whom }) : L), sending = false, live = function () { return ov.classList.contains('on') && $('#txBox'); };
     var close = function () { if (sending) return; ov.classList.remove('on'); ov.innerHTML = ''; };
-    ST.pick = 0; ov.classList.add('on');
+    ST.pick = say ? -1 : 0; ov.classList.add('on');
     function onLead(n) { return phones(L).some(function (p) { return p.to === n; }); }
     /* The backend texts only numbers that are saved on the lead. */
     function ready(n) { return !own || onLead(n) ? Promise.resolve() : o.keep().then(function (l) { L = Object.assign({}, L, { 'Extra Phones': l['Extra Phones'] }); }); }
@@ -130,7 +132,7 @@
       shell('Text ' + who,
         '<div class="ofld"><label>To<select id="txTo">' + to.map(function (p) { return '<option value="' + p.to + '">' + esc(p.label) + '</option>'; }).join('') + '</select></label><label id="txFromL">From<select id="txFrom"><option>Loading...</option></select></label></div>' +
         '<div class="txg"><div class="txl" role="listbox" aria-label="Templates"></div><div><label class="txm">Message<textarea id="txMsg" rows="6" maxlength="1600"></textarea></label><p class="txw" id="txNote"></p>' +
-        '<p class="city' + (late ? ' txlate' : '') + '">It is ' + esc(clock) + ' for the ' + who + (late ? ', outside 8 AM to 8 PM.' : '.') + '</p>' +
+        '<p class="city' + (late ? ' txlate' : '') + '">It is ' + esc(clock) + (whom ? ' where the home is' : ' for the ' + who) + (late ? ', outside 8 AM to 8 PM.' : '.') + '</p>' +
         (own ? '<p class="city" id="txKeep"></p>' : '') + '<div id="txQ"></div>' + (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
         '<button class="btn" id="txEd">Edit templates</button><span class="city" id="txErr"></span><button class="btn" id="txSch" disabled>Schedule</button><button class="btn pri" id="txGo" disabled>Send text</button>');
       var sb = document.createElement('div'); sb.className = 'osch txs'; sb.style.display = 'none'; $('#txBox .of').before(sb);
@@ -208,6 +210,6 @@
       }
       draw();
     }
-    compose();
+    compose(say);
   };
 })(typeof window !== 'undefined' ? window : this);

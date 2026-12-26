@@ -1152,6 +1152,190 @@
   }
  },
  {
+  "key": "fl-insurance",
+  "cls": "StateLists",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Florida insurance licenses, holders in every state",
+  "url": "https://www.myfloridacfo.com/downloads/AAS/LicenseeSearch/",
+  "origin": "Florida Department of Financial Services",
+  "reliability": 72,
+  "license": "public",
+  "terms": "https://www.myfloridacfo.com/division/agents/licensee-search-faq",
+  "title": "contact on a Florida insurance license",
+  "page": "https://licenseesearch.fldfs.com/BulkDownload",
+  "files": [
+   {
+    "part": "All",
+    "url": "https://www.myfloridacfo.com/downloads/AAS/LicenseeSearch/AllValidLicensesIndividual(A-K)_{day}.csv",
+    "head": 1
+   },
+   {
+    "part": "All",
+    "url": "https://www.myfloridacfo.com/downloads/AAS/LicenseeSearch/AllValidLicensesIndividual(L-Z)_{day}.csv",
+    "head": 1
+   }
+  ],
+  "cols": {
+   "people": [
+    "First Name",
+    "Middle Name",
+    "Last Name",
+    null
+   ],
+   "at": [
+    [
+     "Business Address1",
+     "Business Address2"
+    ],
+    "Business City",
+    "Business State",
+    "Business Zip"
+   ],
+   "mail": [
+    [
+     "Mailing Address",
+     "Mailing Address2"
+    ],
+    "Mailing City",
+    "Mailing State",
+    "Mailing Zip"
+   ],
+   "phones": [
+    "Business Phone"
+   ],
+   "emails": [
+    "Email Address"
+   ],
+   "ref": "License Number",
+   "date": "License Issue Date"
+  },
+  "long": 1,
+  "own": 1,
+  "days": 90,
+  "away": "it rings at an office. The list has the owner's home only as the place where this license holder gets the mail, and in a test only 21 of 100 such numbers were the person's own",
+  "tested": "In a test on 966 license holders whose phone rings at their home, 60 of 100 had given the same phone when they registered to vote.",
+  "cost": "free",
+  "about": {
+   "page": "https://licenseesearch.fldfs.com/BulkDownload",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The state names no limit on use. It says that the addresses and contact data it prints there are public records",
+   "keep": "No limit stated",
+   "limits": "Two files, 342 MB together, new every day. They are fetched in the background, soon after the program starts, and again when they are three months old",
+   "phones": "Yes, one for each license. In a test on 966 holders in North Carolina whose phone rings at their home, 60 of 100 gave the same phone when they registered to vote. Nearly every license has an email address too. A phone or an email that several families share is left out",
+   "covers": "Every state: about 980,000 people with a Florida license to sell insurance or to settle claims. More than half of them live somewhere else"
+  }
+ },
+ {
+  "key": "irs-preparers",
+  "cls": "StateLists",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "IRS list of tax preparers",
+  "url": "https://www.irs.gov/pub/foia/",
+  "origin": "Internal Revenue Service",
+  "reliability": 72,
+  "license": "public",
+  "terms": "https://www.irs.gov/tax-professionals/foia-awareness-for-ptin-holders",
+  "title": "phone on the IRS list of tax preparers",
+  "page": "https://www.irs.gov/tax-professionals/ptin-information-and-the-freedom-of-information-act",
+  "file": "https://www.irs.gov/pub/foia/foia-{}-extract.zip",
+  "each": {
+   "AL": "alabama",
+   "AK": "alaska",
+   "AZ": "arizona",
+   "AR": "arkansas",
+   "CA": "california",
+   "CO": "colorado",
+   "CT": "connecticut",
+   "DE": "delaware",
+   "DC": "washington-dc",
+   "FL": "florida",
+   "GA": "georgia",
+   "HI": "hawaii",
+   "ID": "idaho",
+   "IL": "illinois",
+   "IN": "indiana",
+   "IA": "iowa",
+   "KS": "kansas",
+   "KY": "kentucky",
+   "LA": "louisiana",
+   "ME": "maine",
+   "MD": "maryland",
+   "MA": "massachusetts",
+   "MI": "michigan",
+   "MN": "minnesota",
+   "MS": "mississippi",
+   "MO": "missouri",
+   "MT": "montana",
+   "NE": "nebraska",
+   "NV": "nevada",
+   "NH": "new-hampshire",
+   "NJ": "new-jersey",
+   "NM": "new-mexico",
+   "NY": "new-york",
+   "NC": "north-carolina",
+   "ND": "north-dakota",
+   "OH": "ohio",
+   "OK": "oklahoma",
+   "OR": "oregon",
+   "PA": "pennsylvania",
+   "RI": "rhode-island",
+   "SC": "south-carolina",
+   "SD": "south-dakota",
+   "TN": "tennessee",
+   "TX": "texas",
+   "UT": "utah",
+   "VT": "vermont",
+   "VA": "virginia",
+   "WA": "washington",
+   "WV": "west-virginia",
+   "WI": "wisconsin",
+   "WY": "wyoming"
+  },
+  "cols": {
+   "people": [
+    "First_NAME",
+    "MIDDLE_NAME",
+    "LAST_NAME",
+    "SUFFIX"
+   ],
+   "org": "DBA",
+   "at": [
+    [
+     "BUS_ADDR_LINE1",
+     "BUS_ADDR_LINE2"
+    ],
+    "BUS_ADDR_CITY",
+    "BUS_ST_CODE",
+    "BUS_ADDR_ZIP"
+   ],
+   "phones": [
+    "BUS_PHNE_NBR"
+   ]
+  },
+  "days": 120,
+  "tested": "In a test on 993 tax preparers who work from home, 66 of 100 had given the same phone when they registered to vote.",
+  "cost": "free",
+  "about": {
+   "page": "https://www.irs.gov/tax-professionals/ptin-information-and-the-freedom-of-information-act",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The IRS names no limit on use. It says that the law makes it give the name, business address and phone to anybody",
+   "keep": "No limit stated",
+   "limits": "One packed file for each state, new twice a year. A state is fetched the first time an owner there is looked up, and again when it is four months old",
+   "phones": "Yes, four in five have one. In a test on 993 preparers in North Carolina who work from home, 66 of 100 gave the same phone when they registered to vote",
+   "covers": "Every state: about 785,000 people who prepare tax returns for money"
+  }
+ },
+ {
   "key": "oh-montgomery-rentals",
   "cls": "RentalRegister",
   "kind": "contact",

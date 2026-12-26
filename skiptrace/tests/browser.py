@@ -10,16 +10,20 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
+import httpx                                                                      # noqa: E402
 import uvicorn                                                                    # noqa: E402
 from playwright.sync_api import expect, sync_playwright                            # noqa: E402
 
+from skiptrace import api                                                         # noqa: E402
 from skiptrace.api import create_app                                              # noqa: E402
 from skiptrace.review import crm_call                                             # noqa: E402
-from world import HOMES, World, engine, home                                      # noqa: E402
+from test_sources import LONG, agent, agents                                      # noqa: E402
+from world import COUNTIES, HOMES, LAYER, SOURCES, World, engine, home             # noqa: E402
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "browser-out")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -34,7 +38,8 @@ def lead(i, street, **k):
 
 LEADS = [lead("1001", "101 Maple St", **{"Extra Phones": "(330) 262-0001"}), lead("1002", "202 Oak Ave"), lead("1003", "303 Pine Rd"), lead("1004", "404 Birch Ct"), lead("1005", "505 Cedar Ln"), lead("1006", "808 Spruce Way"),
          lead("1007", "707 Ash Dr", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Description": "Owner on record: Dummy, William T | Person to look up: William T Dummy | Mail: PO Box 12, Sampleton, OH 44999 | Parcel: 10-009 | Source: made up"}),
-         lead("1008", "606 Elm St", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Extra Phones": "(330) 262-5050", "Description": "Owner on record: Owner, Unit One | Parcel: 10-007 | Source: made up"})]
+         lead("1008", "606 Elm St", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Extra Phones": "(330) 262-5050", "Description": "Owner on record: Owner, Unit One | Parcel: 10-007 | Source: made up"}),
+         lead("1009", "9 Nowhere Pl", FSBO="Yes", **{"Listing Status": "Expired", "Agent Phone": "888-400-2513"}), lead("1010", "10 Nowhere Pl", Tier="F", FSBO="Yes", **{"Agent Phone": "(804) 656-5007"}), lead("1011", "11 Nowhere Pl", Tier="F", FSBO="Yes", **{"Agent Phone": "330-262-9090"})]
 MANY = [home(f"20-{i:04}", f"MADEUP{chr(65 + i % 26)} PERSON{chr(65 + i // 26 % 26)}", f"{1000 + i} QUARRY RD") for i in range(520)]
 
 
@@ -547,6 +552,109 @@ def main():
                 pg.keyboard.press("Escape")
                 assert not errors, errors
                 return "One press was enough: the program was told to update itself, the page waited and the search went on. While a list runs it says so"
+
+            @test(21, "A list a county sent is loaded as it comes, packed, and the next press finds the number")
+            def _():
+                pg.evaluate("closeLead()")
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                pg.click(".tab[data-v=skip]")
+                go("Settings")
+                box = tmp / "dogs.zip"
+                with zipfile.ZipFile(box, "w", zipfile.ZIP_DEFLATED) as z:         # one line for each dog, the names and the streets in pieces, as such registers are
+                    z.writestr("DOGS 2026.txt", "TAG\tOWNER LAST\tOWNER FIRST\tHOUSE NO\tSTREET NAME\tCITY\tSTATE\tZIP\tPHONE\tDOG NAME\tISSUE DATE\r\n" + "".join(
+                        f"{i}\t{who}\t{first}\t{no}\t{street}\tSAMPLETON\tOH\t44999\t{tel}\t{dog}\t01/05/2026\r\n" for i, (who, first, no, street, tel, dog) in enumerate(
+                            [("DUMMY", "WILLIAM T", "707", "ASH DR", "330-262-8181", "REX"), ("DUMMY", "WILLIAM T", "707", "ASH DR", "330-262-8181", "BELLA")] + [("NOBODY", "PAT", str(n), "FAR AWAY RD", f"330-263-{n:04}", "SPOT") for n in range(1000, 4000)])))
+                at_once, api.AT_ONCE = api.AT_ONCE, 1000                           # long enough to go on in the background
+                try:
+                    pg.fill("#skCf [name=name]", "Dog licenses of Sample County")
+                    pg.fill("#skCf [name=rights]", "Public record, sent by the county")
+                    pg.set_input_files("#skCf [name=file]", str(box))
+                    pg.click("#skCf button")
+                    expect(pg.locator("#toast")).to_contain_text("It takes a few minutes")
+                    expect(body()).to_contain_text("Dog licenses of Sample County", timeout=30000)
+                    expect(body()).to_contain_text("3,001")
+                finally:
+                    api.AT_ONCE = at_once
+                shot("21-list-loaded", True)
+                at("1007")
+                pg.click(BTN)
+                pop().get_by_role("button", name="Search again").click()
+                n = pop().locator(".sk-num", has_text="(330) 262-8181")
+                expect(n).to_contain_text("Medium confidence")
+                expect(n).to_contain_text("Dog licenses of Sample County")
+                shot("21-number-from-the-list")
+                assert "(330) 262-8181" in sheet("Leads")[6]["Extra Phones"], "the good number is on the lead"
+                pg.keyboard.press("Escape")
+                assert not errors, errors
+                return "3,002 lines in a packed text file became 3,001 people in the background. The home that had no number before got one, with the name of the list as its proof"
+
+            @test(22, "The owner sells alone: it says whose number is on the listing and writes the text to the service")
+            def _():
+                def press(i, service, *want):
+                    at(i)
+                    pg.click(BTN)
+                    expect(pop()).to_contain_text("The owner sells this home alone.")
+                    for w in want:
+                        expect(pop()).to_contain_text(w)
+                    links = [a.get_attribute("href") for a in pop().locator("a[target=_blank]").all()]
+                    pop().get_by_role("button", name="Text " + service).click()
+                    expect(pg.locator("#txBox")).to_contain_text("Text " + service)
+                    expect(pg.locator("#txBox")).to_contain_text("where the home is")
+                    expect(pg.locator("#txTo option").first).to_contain_text(", " + service)
+                    expect(pg.locator(".txl [aria-selected=true]")).to_have_count(0)      # the text is none of the templates
+                    return links, pg.input_value("#txTo"), pg.input_value("#txMsg")
+
+                before = len(tabs()["quo"])
+                at("1009")
+                pg.click(BTN)
+                expect(pop()).to_contain_text("The owner sells this home alone.")
+                shot("22-sells-alone")
+                got = press("1009", "homecoin", "No verified phone number was found", "homecoin's, a listing service", "This listing has ended")
+                assert got == (["https://support.homecoin.com/hc/en-us/articles/360001115174-How-Buyers-And-Agents-Contact-You"], "+18884002513", "DETAILS 9 Nowhere Pl, Sampleton, OH 44999"), got
+                shot("22-text-to-the-service")
+                assert len(tabs()["quo"]) == before, "nothing goes out by itself"
+                pg.click("#txGo")
+                expect(pg.locator("#toast")).to_contain_text("Text sent")
+                sent = tabs()["quo"][before:]
+                assert [(x["to"], x["content"]) for x in sent] == [(["+18884002513"], "DETAILS 9 Nowhere Pl, Sampleton, OH 44999")], sent
+                links, to, text = press("1010", "Beycome", "Beycome's, a listing service")
+                assert "beycome.com/faq" in links[0] and to == "+18046565007" and text == "Hi, I am interested in 10 Nowhere Pl, Sampleton, OH 44999. Could you connect me with the owner?", (links, to, text)
+                expect(pg.locator("#txBox")).not_to_contain_text("This listing has ended")
+                pg.click("#txX")
+                links, to, text = press("1011", "the listing service", "Ask it to connect you with the owner")
+                assert not links and to == "+13302629090" and text.startswith("Hi, I am interested in 11 Nowhere Pl"), (links, to, text)
+                pg.click("#txX")
+                assert len(tabs()["quo"]) == before + 1 and not errors, errors
+                return "homecoin gets DETAILS and the address, Beycome and the others a short question. One press on Send sent one text, the other two were closed and nothing went out"
+
+            @test(23, "A long list that is still on its way: it says so, and the next press after that uses it")
+            def _():
+                web = agents(agent("A1", "Ann", "Fixture", "3302628106", mid="Marie", at=("808 SPRUCE WAY", "SAMPLETON", "OH", "44999")))
+                eng.e.http.http._transport = httpx.MockTransport(lambda r: web(r) if r.url.host == "agents.test" else world(r))
+                eng.e.http.http._mounts.clear()
+                eng.e.reg.seed([*SOURCES, LONG], [LAYER], COUNTIES)
+                at("1006")
+                pg.click(BTN)                                                     # the answer from before had no number
+                pop().get_by_role("button", name="Search again").click()
+                expect(pop()).to_contain_text("Not looked at yet: Agents of every state.")
+                expect(pop()).to_contain_text("No verified phone number was found.")
+                shot("23-on-its-way")
+                pop().locator("[data-x]").click()
+                eng.e.reg.fetch_long()
+                pg.click(BTN)                                                     # it does not show the old answer again
+                n = pop().locator(".sk-num", has_text="(330) 262-8106")
+                expect(n).to_contain_text("Medium confidence")
+                expect(n).to_contain_text("Agents of every state")
+                expect(pop()).not_to_contain_text("Not looked at yet")
+                shot("23-there")
+                assert "(330) 262-8106" in sheet("Leads")[5]["Extra Phones"], "the good number is on the lead"
+                pg.keyboard.press("Escape")
+                pg.evaluate("closeLead()")
+                pg.click(".tab[data-v=skip]")
+                go("Settings")
+                expect(body()).to_contain_text("Agents of every state")
+                assert not errors, errors
+                return "The first press said which list is missing. Once it was in, one press found the number and put it on the lead"
 
             pg.evaluate("closeLead()")
 

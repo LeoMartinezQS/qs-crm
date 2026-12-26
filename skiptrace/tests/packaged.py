@@ -22,7 +22,7 @@ def main(cmd):
     tmp = Path(tempfile.mkdtemp())
     (tmp / "leads.json").write_text("[]")
     fake = subprocess.Popen(["node", str(ROOT / "tests/skiptrace-fake.js"), str(WEB), str(tmp / "leads.json")])
-    env = {**os.environ, "ST_HOME": str(tmp / "home"), "ST_PORT": str(PORT), "ST_CRM_API": f"http://127.0.0.1:{WEB}/exec", "ST_ORIGINS": f"http://127.0.0.1:{WEB}"}
+    env = {**os.environ, "ST_HOME": str(tmp / "home"), "ST_PORT": str(PORT), "ST_CRM_API": f"http://127.0.0.1:{WEB}/exec", "ST_ORIGINS": f"http://127.0.0.1:{WEB}", "ST_LONG": "0"}
 
     def start():
         p, t = subprocess.Popen(cmd, env=env), time.time()

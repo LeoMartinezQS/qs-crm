@@ -59,8 +59,10 @@ class Client:
         time.sleep(max(0, at - time.time()))
         return sem
 
-    def request(self, method: str, url: str, *, params=None, data=None, headers=None, tries: int = 3, timeout=None) -> httpx.Response:
+    def request(self, method: str, url: str, *, params=None, data=None, headers=None, tries: int = 3, timeout=None, into=None) -> httpx.Response:
+        """into: an open file that takes the answer as it comes in. For lists too large for the memory of a small computer."""
         host = urllib.parse.urlparse(url).netloc.lower()
+        how = {"params": params, "data": data, "headers": headers, **({"timeout": httpx.Timeout(timeout, connect=8)} if timeout else {})}
         self._from.host = host
         last = None
         for n in range(tries):
@@ -68,7 +70,14 @@ class Client:
             try:
                 with sem:
                     self.count += 1
-                    r = self.http.request(method, url, params=params, data=data, headers=headers, **({"timeout": httpx.Timeout(timeout, connect=8)} if timeout else {}))
+                    if into is None:
+                        r = self.http.request(method, url, **how)
+                    else:
+                        with self.http.stream(method, url, **how) as r:
+                            into.seek(0)
+                            into.truncate()                    # what a try that broke off has left
+                            for b in r.iter_bytes():
+                                into.write(b)
             except httpx.HTTPError as e:
                 last = SourceError("down", f"{host}: {type(e).__name__}")
                 if isinstance(e, (httpx.ConnectTimeout, httpx.ConnectError)) and n:          # twice nobody at home: the other lists on this host need not wait for it too

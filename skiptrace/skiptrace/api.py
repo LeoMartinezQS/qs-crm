@@ -1,10 +1,15 @@
 """The engine's door: a small JSON API on this computer. The CRM page is one user of it, anything else with the same keys can be another."""
 from __future__ import annotations
 
+import logging
 import re
+import shutil
+import tempfile
 import threading
 import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
+from itertools import chain, islice
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
@@ -23,10 +28,13 @@ from .registry import LISTS, STATUS, cost
 from .review import CrmError, Reviews
 from .scoring import BANDS, measured
 from .sources.others import NC_COUNTIES
-from .text import biz_core, parse_line, state2, upper
+from .text import biz_core, last_first, parse_line, state2, upper
 from .updates import Updates
 
 MAX_BODY = 30 * 1024 * 1024
+MAX_LIST = 2048 * 1024 * 1024                    # a list of people goes over the disk, so it may be a whole state's
+AT_ONCE = 5 * 1024 * 1024                        # a list up to this size is loaded while the page waits. A longer one goes on in the background
+LISTS_FIRST, LISTS_EVERY = 45, 900               # seconds after the start, and between two looks at the long lists
 DEFAULTS = {"keep_days": 0, "skip_days": 30, "purpose": ""}
 
 
@@ -37,7 +45,17 @@ def row(x, *skip) -> dict:
 def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> FastAPI:
     e = engine or Engine(cfg)
     jobs, reviews, access = Jobs(e, cfg.workers), Reviews(e), Access(cfg, ask_crm)
-    db, load = e.db, {"running": False, "text": ""}
+    db, load, done = e.db, {"running": False, "text": ""}, threading.Event()
+
+    def long_lists():
+        """The lists that take minutes are fetched while nobody waits for them: soon after the start, and looked at again every quarter of an hour."""
+        wait = LISTS_FIRST
+        while not done.wait(wait):
+            wait = LISTS_EVERY
+            try:
+                e.reg.fetch_long()
+            except Exception:                                           # noqa: BLE001  a list must never take the program down
+                logging.getLogger("skiptrace").exception("long lists")
 
     @asynccontextmanager
     async def life(_):
@@ -45,12 +63,15 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             n = jobs.start()
             audit.log(db, "engine", "engine started", __version__, lines_picked_up=n)
             updates.start()
+            if cfg.long:
+                threading.Thread(target=long_lists, name="lists", daemon=True).start()
         yield
+        done.set()
         updates.stop()
         jobs.stop()
 
     app = FastAPI(title="SkipTrace engine", version=__version__, lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
-    updates = Updates(cfg, jobs.busy)
+    updates = Updates(cfg, lambda: jobs.busy() or load["running"])
     app.state.engine, app.state.jobs, app.state.access, app.state.updates = e, jobs, access, updates
     app.add_middleware(CORSMiddleware, allow_origins=cfg.origins, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["x-token", "x-crm-key", "content-type"], allow_private_network=True, max_age=600)
     see, do, judge, admin = (Depends(access.need(r)) for r in ("viewer", "researcher", "reviewer", "admin"))
@@ -65,8 +86,9 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             return JSONResponse({"error": "This page may not use the engine"}, 403)
         if req.method in ("POST", "PUT") and "content-length" not in req.headers:
             return JSONResponse({"error": "The size of the request is missing"}, 411)
-        if int(req.headers.get("content-length") or 0) > MAX_BODY:
-            return JSONResponse({"error": "That file is too big. The most is 30 MB."}, 413)
+        most = MAX_LIST if req.url.path == "/files/contacts" else MAX_BODY
+        if int(req.headers.get("content-length") or 0) > most:
+            return JSONResponse({"error": f"That file is too big. The most is {most >> 20:,} MB."}, 413)
         counts = req.url.path not in ("/health", "/updates")               # somebody is using the program
         if counts:
             updates.used = time.time()
@@ -90,7 +112,6 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
 
     @app.exception_handler(Exception)
     async def broke(_, x):
-        import logging
         logging.getLogger("skiptrace").exception("request failed", exc_info=x)
         return JSONResponse({"error": "The engine hit a problem with this request. It is in the log file."}, 500)
 
@@ -540,7 +561,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         for k, name, cls in keys:
             out += [{"source": k, "name": name, **r} for r in e.reg.get(k).loaded()]
         with db() as s:
-            return {"rows": out, "loading": load, "nc_counties": NC_COUNTIES, "dnc": [row(x) for x in s.scalars(select(DncList).order_by(DncList.area))]}
+            return {"rows": out, "loading": load, "fetching": e.reg.loading, "nc_counties": NC_COUNTIES, "dnc": [row(x) for x in s.scalars(select(DncList).order_by(DncList.area))]}
 
     @app.post("/files/nc/{county}")
     def nc(county: str, u=admin):
@@ -550,16 +571,25 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         return in_background(county + " County voter file", lambda tell: e.reg.get("nc-voters").load(county, tell))
 
     @app.post("/files/contacts")
-    async def contact_file(file: UploadFile = File(), name: str = Form(), rights: str = Form(""), origin: str = Form(""), date: str = Form(""), u=admin):
-        """A list the team already has the right to use. Who made it and what it may be used for is asked for and kept."""
+    def contact_file(file: UploadFile = File(), name: str = Form(), rights: str = Form(""), origin: str = Form(""), date: str = Form(""), u=admin):
+        """A list the team already has the right to use, however long it is. Who made it and what it may be used for is asked for and kept."""
         if len(name.strip()) < 3 or len(rights.strip()) < 5:
             raise ValueError("Name the list, and write where it is from and why you may use it.")
-        rows = tables.read(await file.read(), file.filename or "")
-        m = tables.mapping(list(rows[0]))
-        if not ("phone" in m or "email" in m) or not ({"last", "owner", "company"} & set(m)):
+        t = tempfile.TemporaryFile()                                     # the upload itself is gone as soon as this request is answered
+        shutil.copyfileobj(file.file, t)
+        big = t.tell() > AT_ONCE
+        good = lambda head: bool(tables.phones(head) or "email" in tables.people(head)) and bool({"last", "owner", "company"} & set(tables.people(head)))
+        head, rows = tables.lines(t, file.filename or "", good)
+        if not good(head):
             raise ValueError("The file needs a name column and a phone or email column.")
+        m, calls = tables.people(head), tables.phones(head)
+        few = list(islice(rows, 200))
+        rows = chain(few, rows)
+        whole = [r[head.index(m["owner"])] for r in few if len(r) > head.index(m["owner"])] if "owner" in m and "last" not in m else []
+        order = last_first(whole)
         key = "file-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or sha(name)[:8])
-        spec = {"key": key, "cls": "FileList", "kind": "file", "does": ["contacts"], "name": name.strip()[:200], "url": "file:" + (file.filename or ""), "origin": origin.strip()[:100] or name.strip()[:100], "license": "public", "license_text": rights.strip()[:500], "reliability": 55, "title": "listed in " + name.strip()[:100], "cost": "free"}
+        spec = {"key": key, "cls": "FileList", "kind": "file", "does": ["contacts"], "name": name.strip()[:200], "url": "file:" + (file.filename or ""), "origin": origin.strip()[:100] or name.strip()[:100], "license": "public", "license_text": rights.strip()[:500], "reliability": 55, "title": "listed in " + name.strip()[:100], "cost": "free",
+                "either": order is None and bool(whole) and sum("," in x for x in whole) < len(whole) / 2}         # JANE DOE in one column, and nothing says which half is the last name
         with db() as s:
             x = s.scalar(select(Source).where(Source.key == key)) or Source(key=key)
             x.name, x.kind, x.url, x.origin, x.license, x.license_text, x.reliability, x.config, x.enabled = spec["name"], "file", spec["url"], spec["origin"], "public", spec["license_text"], 55, spec, 1
@@ -567,27 +597,49 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             s.commit()
         e.reg._made.pop(key, None)
         e.reg.changed()
-        good = list(_listed(rows, m, key, date))
-        n = e.reg.get(key).put(good, "all")
-        audit.log(db, u["name"], "contact list loaded", key, lines=n, rights=rights[:200])
-        return {"source": key, "loaded": n, "skipped": len(rows) - n, "mapping": m}
+        left = [0]
 
-    def _listed(rows, m, key, date):
+        def fill(tell=lambda n: None):
+            n = e.reg.get(key).put(_listed(head, rows, m, calls, key, date, left, order), "all", tell)
+            audit.log(db, u["name"], "contact list loaded", key, lines=n, rights=rights[:200])
+            return n
+        if big:
+            return {"source": key, "mapping": m, "phones": calls, **in_background(spec["name"], fill)}
+        try:
+            return {"source": key, "loaded": fill(), "skipped": left[0], "mapping": m, "phones": calls}
+        except SourceError as x:
+            raise ValueError(str(x)) from x
+
+    def _listed(head, rows, m, calls, key, date, left, order):
+        """One row for each person and phone. left counts the lines that have no name, or nothing to reach anybody with."""
         from .sources.arcgis import day
         from .text import Name, make_addr, parse_owner
+        had, today, made = set(), now()[:10], day(date)
         for i, r in enumerate(rows, 2):
-            x = tables.pick(r, m)
-            ph, em = contacts.phone(x.get("phone", "")), contacts.email(x.get("email", ""))
-            if not ph["ok"] and not em["ok"]:
+            r = tables.record(head, r)
+            x = defaultdict(str, tables.pick(r, m))
+            nums = list(dict.fromkeys(filter(None, (tables.number(r[c], x["area"]) for c in calls))))
+            em = contacts.email(x["email"]) if "@" in x["email"] else {"ok": False}
+            q = parse_owner(x["owner"], order) if not x["last"] and x["owner"] else None
+            who = [Name(upper(x["first"]), upper(x["middle"]), upper(x["last"]), upper(x["suffix"]).strip("."))] if x["last"] else [n for n in q.people[:3] if n.last] if q else []
+            org = biz_core(x["company"] or (q.raw if q and q.business else ""))
+            if not (nums or em["ok"]) or not (who or org):
+                left[0] += 1
                 continue
-            q = parse_owner(x.get("owner", ""), None) if not x.get("last") and x.get("owner") else None
-            n = Name(upper(x.get("first")), upper(x.get("middle")), upper(x.get("last"))) if x.get("last") else q.people[0] if q and q.people else Name()
-            org = x.get("company") or (q.raw if q and q.business else "")
-            if not n.last and not org:
-                continue
-            a = make_addr(x.get("address"), x.get("city"), x.get("state"), x.get("zip")) if x.get("city") or x.get("zip") else parse_line(x.get("address", ""))
-            yield dict(source=key, part="all", state=a.state, ref=f"line {i}", first=n.first[:60], middle=n.middle[:60], last=n.last.replace("'", "")[:80], gen=n.gen, org=biz_core(org)[:200], number=a.number, street=a.street[len(a.number) + 1:][:120], city=a.city[:60], zip=a.zip, mail="",
-                       phone=ph["norm"][2:] if ph["ok"] and ph["norm"].startswith("+1") else "", email=em["norm"] if em["ok"] else "", status="", as_of=day(x.get("date")) or day(date), snapshot=now()[:10])
+            street = x["address"] or " ".join(filter(None, (x[k] for k in ("house", "before", "road", "kind", "after"))))
+            unit = x["unit"] and (" " if re.match(r"#|(?:UNIT|APT|STE|SUITE|LOT)\b", upper(x["unit"])) else " # ") + x["unit"]
+            a = make_addr(street + unit, x["city"], x["state"], x["zip"]) if x["city"] or x["zip"] else parse_line(", ".join(filter(None, (street + unit, x["place"]))))
+            mail = ", ".join(filter(None, (x["mail"], x["mailcity"] or x["mailplace"], (x["mailstate"] + " " + x["mailzip"]).strip()))) if x["mail"] else ""
+            when, k = day(x["date"]) or made, 0
+            for n in who or [Name()]:
+                for ph in nums or [""]:
+                    v = (n.first, n.middle, n.last, n.gen, org, ph, "" if k else em["norm"] if em["ok"] else "", a.number, a.street, a.zip, when)
+                    if hash(v) in had:                                   # one line for each dog, and nothing new in the second
+                        continue
+                    had.add(hash(v))
+                    k += 1
+                    yield dict(source=key, part="all", state=a.state, ref=f"line {i}" + (f"/{k}" if k > 1 else ""), first=n.first[:60], middle=n.middle[:60], last=n.last.replace("'", "")[:80], gen=n.gen[:6], org=org[:200], number=a.number[:20], street=a.street[len(a.number) + 1:][:120], city=a.city[:60], zip=a.zip,
+                               mail=mail[:200], phone=ph, email=v[6][:200], status="", as_of=when, snapshot=today)
 
     @app.delete("/files/{key}/{part}")
     def file_drop(key: str, part: str, u=admin):

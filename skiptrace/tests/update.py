@@ -67,7 +67,7 @@ def main(out: Path, n: int):
     fake = subprocess.Popen(["node", str(ROOT / "tests/skiptrace-fake.js"), str(CRM), str(tmp / "leads.json")])
     home = tmp / "home"
     env = {**os.environ, "ST_HOME": str(home), "ST_PORT": str(PORT), "ST_CRM_API": f"http://127.0.0.1:{CRM}/exec", "ST_ORIGINS": f"http://127.0.0.1:{CRM}",
-           "ST_UPDATE_PAGE": f"http://127.0.0.1:{WEB}/release", "ST_UPDATE_FILES": f"http://127.0.0.1:{WEB}/files/"}
+           "ST_UPDATE_PAGE": f"http://127.0.0.1:{WEB}/release", "ST_UPDATE_FILES": f"http://127.0.0.1:{WEB}/files/", "ST_LONG": "0"}
 
     def ask(path, body=None):
         h = {"x-token": json.loads((home / "config.json").read_text())["token"], "x-crm-key": KEY, "origin": f"http://127.0.0.1:{CRM}", "content-type": "application/json"}

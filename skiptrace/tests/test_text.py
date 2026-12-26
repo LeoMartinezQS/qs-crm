@@ -191,6 +191,27 @@ def test_csv_and_excel(tmp_path):
     for bad, name in ((b"", "a.csv"), (b"only,heads", "a.csv"), (b"PK\x03\x04junk", "a.xlsx"), (b"\x00\x01\x02,\n\x00", "a.csv")):
         with pytest.raises(ValueError):
             tables.read(bad, name)
+    with pytest.raises(ValueError, match="old kind"):
+        tables.read(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest", "a.xls")
+
+
+@pytest.mark.parametrize("heads, want, phones", [
+    ("Tag,Dog Owner,Owner Street,City,Zip Code,Home Phone,Dog Name,Vet Phone,Expiration Date,Issue Date", dict(owner="Dog Owner", address="Owner Street", city="City", zip="Zip Code", date="Issue Date"), "Home Phone"),
+    ("Rental Property Address,Owner Name,Owner Address,Owner City,Owner State,Owner Zip,Owner Phone,Agent Name,Agent Phone", dict(owner="Owner Name", address="Rental Property Address", mail="Owner Address", mailcity="Owner City", mailstate="Owner State", mailzip="Owner Zip"), "Owner Phone"),
+    ("Residential Address,Residence City State Zip,Licensee Name,Mailing Address,E-mail Address,Daytime Area Code,Daytime Phone", dict(owner="Licensee Name", address="Residential Address", place="Residence City State Zip", mail="Mailing Address", email="E-mail Address", area="Daytime Area Code"), "Daytime Phone"),
+    ("BIZ_NAME,OWNER_NAME1,OWNER_NAME2,OWNER_ADDRESS_LINE1,OWNER_CITY,STREET_NUM,FULL_STREET_NAME,UNIT_ID,PROPERTY_CITY,PROPERTY_ZIPCODE,DEED_TXFR_DATE,PHONE_NUM",
+     dict(owner="OWNER_NAME1", house="STREET_NUM", road="FULL_STREET_NAME", unit="UNIT_ID", city="PROPERTY_CITY", zip="PROPERTY_ZIPCODE", mail="OWNER_ADDRESS_LINE1", mailcity="OWNER_CITY"), "PHONE_NUM"),
+    ("Kennel Name,Real Estate,Owner Occupied,Owner ID,Situs,Birth Date", dict(address="Situs"), "")])
+def test_every_office_has_its_own_headings(heads, want, phones):
+    assert tables.people(heads.split(",")) == want and ",".join(tables.phones(heads.split(","))) == phones
+
+
+def test_a_list_says_itself_which_name_comes_first():
+    from skiptrace.text import last_first
+    roll = ["DOE JAMES ALLEN", "ROE SUSAN", "SAMPLE ROBERT T JR", "MADEUP DAVID & ANN", "TESTER LINDA KAY", "PLACEHOLDER WILLIAM", "SAMPLE HOMES LLC", "SPECIMEN DEBRA"]
+    turn = lambda t: " ".join(t.split()[1:] + t.split()[:1])
+    assert last_first(roll) is True and last_first([turn(t) for t in roll]) is False
+    assert last_first(roll[:3]) is None and last_first(roll + [turn(t) for t in roll]) is None and last_first([]) is None
 
 
 def test_two_word_last_name_on_a_roll():

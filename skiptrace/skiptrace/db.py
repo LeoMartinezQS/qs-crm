@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text, TypeDecorator, UniqueConstraint, create_engine, event, inspect, text
@@ -462,7 +463,8 @@ class Benchmark(Base):
     note: Mapped[str] = mapped_column(Text, default="")
 
 
-def connect(url: str):
+def connect(url: str, tables=None):
+    """tables: only these are made there, and not all of them."""
     lite = url.startswith("sqlite")
     if lite and ":memory:" not in url:
         from pathlib import Path
@@ -473,9 +475,24 @@ def connect(url: str):
         def _on(c, _):
             for p in ("journal_mode=WAL", "synchronous=NORMAL", "foreign_keys=ON", "busy_timeout=180000"):
                 c.execute("PRAGMA " + p)
-    _grow(eng, url)
-    Base.metadata.create_all(eng)
+    _grow(eng, "" if tables else url)
+    Base.metadata.create_all(eng, tables=tables)
     return eng, sessionmaker(eng, expire_on_commit=False)
+
+
+@contextmanager
+def roomy(db):
+    """For a long list that goes in: its index fits into the memory meanwhile, which takes a third of the time. Afterwards the memory and the disk get their room back."""
+    with db() as s:
+        lite = s.bind.dialect.name == "sqlite"
+        if lite:
+            s.execute(text("PRAGMA cache_size=-200000"))
+        try:
+            yield s
+        finally:
+            s.rollback()                                       # whatever was not said to be good
+            for p in ("cache_size=-2000", "shrink_memory", "wal_checkpoint(TRUNCATE)") if lite else ():
+                s.execute(text("PRAGMA " + p))
 
 
 def _grow(eng, url: str):

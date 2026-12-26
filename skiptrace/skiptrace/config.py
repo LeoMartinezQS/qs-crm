@@ -37,7 +37,10 @@ class Config:
         get = lambda k, d: over.get(k, os.getenv("ST_" + k.upper(), saved.get(k, d)))
         self.token = str(get("token", ""))                        # proves the CRM page was opened from this computer
         self.host, self.port = str(get("host", "127.0.0.1")), int(get("port", 47831))
-        self.db = str(get("db", "sqlite:///" + str(self.home / "skiptrace.db").replace("\\", "/")))
+        file = lambda name: "sqlite:///" + str(self.home / name).replace("\\", "/")
+        self.db = str(get("db", file("skiptrace.db")))
+        self.lists = str(get("lists", file("lists.db")))           # the public lists that take minutes to load. They can all be fetched again
+        self.long = str(get("long", "1")) not in ("0", "", "False")                # 0: those lists are not fetched
         self.crm_api, self.crm_page = str(get("crm_api", CRM_API)), str(get("crm_page", CRM_PAGE))
         self.origins = [x for x in str(get("origins", "https://leomartinezqs.github.io")).split(",") if x]
         self.hosts = [x for x in str(get("hosts", f"127.0.0.1:{self.port},localhost:{self.port}")).split(",") if x]

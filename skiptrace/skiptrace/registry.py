@@ -38,12 +38,14 @@ def _host(url: str) -> str:
 
 
 class Registry:
-    def __init__(self, db, http: Client, contact: str = ""):
-        self.db, self.http, self.contact = db, http, contact
+    def __init__(self, db, http: Client, contact: str = "", lists=None):
+        """lists: a database of its own for the long lists. While one of them goes in, nobody else can write there, and a home that is looked up meanwhile must not wait for it."""
+        self.db, self.http, self.contact, self.lists = db, http, contact, lists or db
         self._made: dict[str, object] = {}
         self._lock = threading.Lock()
         self._rest: dict[str, float] = {}
         self._hosts: set | None = None
+        self.loading = ""                      # the long list that is being fetched
         http.gate = self.gate
 
     # ------------------------------------------------------------- the lock on the money
@@ -104,7 +106,7 @@ class Registry:
         if cls == "Table":
             c = Table(spec, self.http)
         elif cls in LISTS:
-            c = getattr(others, cls)(spec, self.http, self.db)
+            c = getattr(others, cls)(spec, self.http, self.lists if spec.get("long") else self.db)
         elif cls == "Parcels":
             c = others.Parcels(spec, self.http, self.db)
         else:
@@ -127,6 +129,19 @@ class Registry:
         with self.db() as s:
             keys = [x.key for x in s.scalars(select(Source).where(Source.enabled == 1, Source.kind != "parcel")) if x.config.get("cls") and not self.rests(x.key)]
         return [c for c in map(self.get, keys) if set(c.does) & set(does) and not (c.s.get("needs") == "contact" and not self.contact)]
+
+    def fetch_long(self):
+        """The lists that take minutes, one after the other, while nobody waits for them. Costs nothing when they are there and not too old."""
+        for c in self.usable("contacts"):
+            if c.s.get("long"):
+                self.loading = c.name
+                try:
+                    c.fetch()
+                    self.heard(c.key)
+                except SourceError as e:
+                    self.heard(c.key, str(e), e.kind == "blocked")
+                finally:
+                    self.loading = ""
 
     def parcels(self, fips: str, state: str) -> tuple[list, dict | None]:
         """Parcel sources for a county, best first, resting ones too (see rests), and its row in the coverage list. With no county known: the statewide layers."""

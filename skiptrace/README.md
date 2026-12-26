@@ -12,9 +12,11 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 
 ## Use it
 
-* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in Florida, in Dayton, Ohio and in each North Carolina county takes a minute or two, because the official list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
+* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in a state or county can take a minute or two, because its official lists are fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
 * **Any address:** **Skip trace > Find a phone number**.
 * **Text this number** opens your own text template. Nothing is sent before you press Send.
+* **A home that its owner sells alone** (FSBO): the number on such a listing is a listing service's. Without a good number for the owner, the window says whose it is and writes the text that asks the service for the owner. homecoin answers DETAILS and the address, Beycome connects a buyer with the owner. Both say so on their own help pages, which are linked.
+* **A list somebody sent you**, like a county's voters or dog licenses: **Skip trace > Settings > Your own list**. CSV, text with tabs, Excel or a ZIP file of any length. Names and addresses may stand in one column or in pieces, under the headings of the office and with a title above the list. The phones of agents, managers and tenants are left out. A long list goes on loading in the background, and from then on the button finds its people with the name of the list as the proof. Load only what you have the right to use.
 * **Mark as** keeps what you found out. "Correct" makes the number Verified. "Wrong person", "Incorrect" and "Disconnected" take it off the lead, and it is not brought back.
 
 | Class | What it means |
@@ -31,7 +33,8 @@ The program never says that a number is active, that somebody answers it, or tha
 ## What it knows and what it does not
 
 * **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the owner the CRM has from the daily county lookup, or the one typed in on the lead, is used and marked as such.
-* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, Florida's licenses for rental homes and contractors, the register of rental homes of Dayton, Ohio (Montgomery County), license, permit and rental registers of some other states and cities, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
+* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, Florida's insurance licenses (people in every state hold one), the IRS list of tax preparers, Florida's licenses for rental homes and contractors, the register of rental homes of Dayton, Ohio (Montgomery County), license, permit and rental registers of some other states and cities, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
+* **One long list**, Florida's insurance licenses (342 MB), is fetched in the background soon after the program starts, and again when it is three months old. Until it is in, the window says that it was not looked at yet. It lies in a file of its own, `lists.db`, which can be deleted at any time: the program fetches it again.
 * **Points** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. They are not a percentage of certainty. Where they were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
 
 ## Rules built in
@@ -67,11 +70,12 @@ The ones for daily use are on **Skip trace > Settings**. The others are in `conf
 | `db` | SQLite file | Another database: `postgresql+psycopg://user:password@host/name` |
 | `contact` | empty | An email that some official sites want from programs that read them |
 | `updates` | 1 | 0 switches the automatic updates off |
+| `long` | 1 | 0: the long list is not fetched in the background, for a small disk or a slow line |
 | `token` | made at the first start | The pairing code. Keep it private: it works like a password |
 
 ## Database and backup
 
-Everything is in `%LOCALAPPDATA%\QuickSell SkipTrace`: `skiptrace.db` (homes, owners, numbers, sources, marks, reviews, history), `skiptrace.log` (what the program did, without the requests it sent, because those hold names) and `config.json`. To back it up, stop the program and copy the folder. When a new version changes the database it first puts a copy beside it, `backup-DATE.db`, and keeps the three newest.
+Everything is in `%LOCALAPPDATA%\QuickSell SkipTrace`: `skiptrace.db` (homes, owners, numbers, sources, marks, reviews, history), `lists.db` (the long public list, which needs no backup), `skiptrace.log` (what the program did, without the requests it sent, because those hold names) and `config.json`. To back it up, stop the program and copy the folder. When a new version changes the database it first puts a copy beside it, `backup-DATE.db`, and keeps the three newest.
 
 SQLite and Windows folders are not encrypted by the program. Turn on BitLocker (Windows device encryption) if the computer leaves the office.
 
@@ -135,7 +139,7 @@ This repository is public. No name, home, phone or key belongs in it, not in a t
 **Lists that do not say the town:** 12 Oak St can be the Oak St of another town in the same county. In such a list the home within about 2 km of the map point counts (US Census geocoder). One with the same street and number somewhere else is kept only when nothing better turns up, and marked as not sure. The point alone never names an owner: of 86 homes with a parcel right under it, that was another home's for 67.
 **Lists that only say where the owners get their mail**, such as San Antonio's: asked last, close to the map point, and only for the parcel whose owner gets mail at the home that is looked for (`Parcels._lives`). Owners who live elsewhere are not found there.
 **An owner who is not sure:** a number is never better than Low then, unless its record is from this very home (`_grade` in `skiptrace/engine.py`).
-**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, or `"RentalRegister"` for a county's list with one line for each rental home).
+**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, or `"RentalRegister"` for a county's list with one line for each rental home). Such a file may be packed, and there can be one for each state. The columns are given by their place or, better, by their name in the heading.
 
 ## Updates
 
