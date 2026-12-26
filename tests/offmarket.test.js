@@ -47,6 +47,7 @@ S.allLeads=[lead({'Lead ID':7,Address:'5 Second <St>'})];assert(/#\/lead\/7">5 S
 const call=[['Call owner','call']],days=[['Tomorrow','d1']],step=(l,s,c)=>O.next(l,s||'house',c||[],days);
 let x=step(L);assert(/^The owner has died\. Find a number for the family, .*no higher than \$70,300\.$/.test(x.t)&&x.b[0][1]==='phone'&&x.b[1][1]==='numbers');
 assert(/^Find a number for Jane Doe, /.test(step(own('Doe, Jane',{'Person to look up':'Jane Doe'})).t)&&/Find who runs it/.test(step(own('Sample Homes LLC')).t));
+assert(/worth about \$64,000 as it stands, so start below that and go no higher than \$70,300\.$/.test(x.t)&&/would sell\. Go no higher than \$45,000\.$/.test(step(lead({MAO:45000})).t),'a house worth less than our top price is not worth our top price');
 x=step(L,'numbers',call);assert(/^Call the owner/.test(x.t)&&x.b[0][1]==='call'&&!x.b.some(b=>b[1]==='numbers'));
 assert(step(lead({Status:'Contacted Agent'})).b[0][1]==='contract'&&/If they agree, write the contract/.test(step(lead({Status:'Offer Sent'})).t)&&/due/.test(step(lead({'Follow Up':'2026-12-25'})).t)&&step(lead({'Follow Up':'2026-12-30'})).b[0][1]==='next');
 assert.equal(O.signed(L,'Signed. Now find the end buyer.'),'Signed. Now send it to Chris or Frank.');
