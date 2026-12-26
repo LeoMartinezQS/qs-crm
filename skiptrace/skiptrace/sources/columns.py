@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import re
 
-from ..text import DIR, SUFFIX, parse_owner, parse_street, squash, upper
-from .arcgis import NO_OWNER, Layer, R
+from ..text import DIR, SUFFIX, parse_owner, parse_street, squash, unit_no, upper
+from .arcgis import NO_OWNER, Layer, R, day
 
 STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 BOX = R(r"\bP\.? ?O\.? ?(BOX|DRAWER)\b|^BOX \d")
@@ -20,6 +20,8 @@ LAST = R(r"^(CUR\w*_?|TAX\w*_?)?OWN\w*_?LAS|^LAST_?NA?ME?_?1?$|^OWN\w*LNAME")
 FIRST = R(r"^(CUR\w*_?|TAX\w*_?)?OWN\w*_?FIR|^FIRST_?NA?ME?_?1?$|^OWN\w*FNAME")
 KIND, SIDE, BEHIND = R(r"TYP|SUF|SFX|TAG|DESIG|_MD$|_S$|DESC$"), R(r"DIR|PRE(?!S)|PFX|PFIX|POST|SUF|SFX|_P$"), R(r"POS|SUF|SFX|_S$")      # ST, AVE; N, SW in front of the street's name; and behind it
 NO_PART = R(r"NUM|RANGE|RNG|TOWN|TWP|TSHP|SEC|LEGAL|BLDG|BUILD|CROSS|INTER|ALT")                     # the letter in front of a house number, the range of a survey, the next corner, another address
+UNIT, NO_UNIT = R(r"UNIT_?(N(O|UM|BR|UMBER)|ID)?_?1?$|(^|_|[a-z])(APT|SUITE|APARTMENT)_?(N(O|UM|BR|UMBER))?_?1?$|ADDAPT$|ADDR_?UNIT|UNIT_?(APT|LEGDAT)$"), R(r"MAIL|OWN|BILL|TAX|PSTL|^M_?UNIT|^M_|MBL|ALT|LIV|BLG|NUM_?UNIT|AREA|LOT|ECONOM|COUNT|TOTAL|^TOT|TYPE|LA?ND|PRIM|VAL|MKT|PRICE|RENT|ASK|EFFECT|PARK|DWELL|MGMT|CORNER|FULL")
+LINE_DATE = R(r"UPD|EDIT|MODIF|REVIS")
 HOUSE_NO, ROAD = R(r"(HOUSE|STR(EET)?|ST|SITUS|ADDR?)_?(NUM|NO|NBR)"), R(r"^(SITUS_?)?(STR(EET)?|ST|ROAD)_?NA?ME?")
 
 
@@ -195,5 +197,33 @@ def settle(spec: dict, fields: list[str], rows: list[dict], ask) -> dict | None:
         apart = ask(f"{c['mail']} <> {c['site']}")
         same, of = equal([squash(r.get(c["site"])) for r in apart], [squash(r.get(c["mail"])) for r in apart])
         if round(of * (1 - same)) > 2:                                                # three owners who live somewhere else
-            return better(spec, fields, rows, real=True)
+            new = better(spec, fields, rows, real=True)
+    out = new or {"cols": c, "why": [], "sure": True}
+    if by_line(out["cols"].get("asof"), rows):
+        new = {**out, "cols": {k: v for k, v in out["cols"].items() if k != "asof"}, "why": out["why"] + ["every line has its own date"]}
     return new
+
+
+def by_line(col: str | None, rows: list[dict]) -> bool:
+    """Is this the day a single line was last changed? Then the lines have many different dates, and an old one means that nothing happened there since, not that the list is old."""
+    return bool(col and LINE_DATE.search(col)) and len({d[:7] for r in rows if (d := day(r.get(col)))}) > 5
+
+
+def unit_column(fields: list[str], ask) -> str | None:
+    """The column that says which home of a building a line is, where it is not in the address. ask(where) gives lines of the list.
+    What stands in it decides: UNIT can also be a part of a subdivision, a township, an account or the word acres."""
+    best = None
+    for f in fields:
+        if not UNIT.search(f) or NO_UNIT.search(f):
+            continue
+        rows = ask(f"{f} IS NOT NULL AND {f} <> '' AND {f} <> ' '") or ask(f"{f} > 0")
+        full = [v for r in rows if (v := squash(r.get(f))) and v not in ("0", "<Null>")]
+        nos = [u for u in map(unit_no, full) if u]
+        clear = bool(re.search(r"SIT|PROP|LOC|PHY|STR|^ST_?U|^S_?U|ADD|CONDO|APT|APART|SUITE", f, re.I))
+        if sum(len(re.sub(r"\D", "", u)) > 4 for u in nos) * 2 > len(nos):                        # 205439 is the number of an account
+            continue
+        if not clear and not (ask(f"{f} IS NULL OR {f} = '' OR {f} = ' '") or ask(f"{f} IS NULL OR {f} = 0")):          # most homes are houses. What every line has is the number of a township
+            continue
+        if len(nos) >= max(3, len(full) * (.2 if clear else .5)) and len(set(nos)) >= (2 if clear else min(10, len(full) // 2 + 1)):
+            best = max(best or (False, 0, ""), (clear, len(set(nos)), f))
+    return best and best[2]

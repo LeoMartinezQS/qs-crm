@@ -6,6 +6,7 @@ One home is looked up at the live source: Philadelphia's city hall, owned by the
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,15 @@ WEB, PORT, KEY = 47991, 47931, "a" * 32
 def main(cmd):
     tmp = Path(tempfile.mkdtemp())
     (tmp / "leads.json").write_text("[]")
-    fake = subprocess.Popen(["node", str(ROOT / "tests/skiptrace-fake.js"), str(WEB), str(tmp / "leads.json")])
+    fake, t = subprocess.Popen(["node", str(ROOT / "tests/skiptrace-fake.js"), str(WEB), str(tmp / "leads.json")]), time.time()
+    while True:                                                                      # Node can take longer to start than the program, which asks the CRM who is there right away
+        try:
+            socket.create_connection(("127.0.0.1", WEB), 2).close()
+            print(f"the CRM's stand-in is up after {time.time() - t:.0f} s")
+            break
+        except OSError:
+            assert fake.poll() is None and time.time() - t < 120, "the CRM's stand-in did not start"
+            time.sleep(0.3)
     env = {**os.environ, "ST_HOME": str(tmp / "home"), "ST_PORT": str(PORT), "ST_CRM_API": f"http://127.0.0.1:{WEB}/exec", "ST_ORIGINS": f"http://127.0.0.1:{WEB}", "ST_LONG": "0"}
 
     def start():

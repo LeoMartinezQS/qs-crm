@@ -15,7 +15,7 @@ from skiptrace.engine import Case
 from skiptrace.net import SourceError
 from skiptrace.sources.arcgis import Layer
 from skiptrace.sources.base import Ask, Found
-from skiptrace.sources.columns import better, equal, names, person
+from skiptrace.sources.columns import better, equal, names, person, unit_column
 from skiptrace.sources.others import Census, Parcels
 from skiptrace.text import make_addr
 from test_sources import client
@@ -309,6 +309,106 @@ def test_one_street_in_every_way_a_list_writes_it():
     assert "NO IN ('203') AND (UPPER(NAME) LIKE '%2%' OR UPPER(NAME) LIKE '%SECOND%')" in [p["where"] for p in web.asked]
 
 
+class Tower(Web):
+    """A list that can be asked for one unit of a building."""
+
+    def __call__(self, r):
+        p = dict(r.url.params)
+        self.asked.append(p)
+        one = re.search(r" AND \(UPPER\(SITUS\) LIKE '12 %(\d+)%'(?: OR UPPER\(DOOR\) LIKE '%\1%')?(?: OR UPPER\(BILL\) LIKE '12 %\1%')?\)", p["where"])
+        out = [h for h in self.homes if not one or one[1] in f"{h['SITUS'][3:]} {h['DOOR']} {h.get('BILL')}"]
+        return httpx.Response(200, json={"features": [{"attributes": h} for h in out[:int(p["resultRecordCount"])]]})
+
+
+def test_one_home_of_a_tower():
+    """The list says which unit a home is in a column of its own, in its own way, and never gives a whole tower at once."""
+    home = lambda i, door: {"PIN": str(i), "OWNER": f"{LAST[i % 8]} {FIRST[i % 9]}", "SITUS": "12 OAK ST", "DOOR": door, "X": -81.5, "Y": 40.9}
+    spec, tower = {**PLAIN, "cols": {**PLAIN["cols"], "unit": "DOOR"}}, [home(i, f"Ut {i}") for i in range(1, 601)]
+
+    def look(street, homes, **more):
+        f, why = Parcels({**spec, **more}, client(Tower(homes))).parcel(ask(street, lat=40.9, lon=-81.5))
+        return [x.data["apn"] for x in f], why
+    for more in ({}, {"near": True}):
+        found, why = look("12 Oak St Apt 588", tower, **more)
+        assert found == ["588"] and why.startswith("address matches"), more
+        found, why = look("12 Oak St Apt 1588", tower, **more)                                       # there is no such unit
+        assert found == [] and why.startswith("only a different unit"), why
+    line = [{**h, "SITUS": f"12 OAK ST {h['PIN']}", "DOOR": ""} for h in tower]                       # the unit stands in the address, and there is no column for it
+    assert look("12 Oak St Apt 588", line, cols=PLAIN["cols"]) == (["588"], "address matches")
+    assert len(look("12 Oak St", tower)[0]) == 25                                                    # the lead does not say which unit: nobody picks one
+    cols, said = {**PLAIN["cols"], "mail": "BILL"}, [{**h, "DOOR": "", "BILL": f"12 OAK ST # {h['PIN']}" if int(h["PIN"]) % 2 else "77 FARAWAY LN"} for h in tower]
+    assert look("12 Oak St Apt 587", said, cols=cols) == (["587"], "address matches, and its owner gets mail at this very unit")          # the list never says the unit, but the bill goes there
+    assert len(look("12 Oak St Apt 588", said, cols=cols)[0]) == 25                                  # its owner lives somewhere else
+    assert look("12 Oak St Apt 5", said[2:3], cols=cols) == ([], "only a different unit 3 against 5")
+    cols, text = {**PLAIN["cols"], "legal": "LEGAL"}, lambda *t: [{**home(i, ""), "LEGAL": x} for i, x in enumerate(t, 1)]
+    assert look("12 Oak St Unit E7", text("UNIT 7 BLDG A", "UNIT 7 BLDG E", "UNIT 8 BLDG E"), cols=cols) == (["2"], "address matches, and the legal description names this unit")
+    for unsure in (("UNIT 7 BLDG A", "UNIT 7 BLDG E", "UNIT 8 BLDG E"), ("LOT 1 SAMPLE HILLS UNIT 7", "LOT 2 SAMPLE HILLS UNIT 7"), ("LOT 1 SAMPLE HILLS UNIT 7", "LOT 2")):
+        assert len(look("12 Oak St Unit 7", text(*unsure), cols=cols)[0]) == len(unsure), unsure             # two buildings, or a part of a subdivision
+    found, why = look("12 Oak St # 5", [home(1, ""), home(2, "4")])                                  # the hall of the building, and another home
+    assert found == ["1", "2"] and why == "2 parcels share this address, and none of them says that it is unit 5"
+    assert look("12 Oak St # 5", [home(1, "")])[0] == ["1"]                                          # a list that never says the unit, and only one home there
+    hall = {**home(1, ""), "OWNER": "SAMPLE TOWERS CONDO ASSN INC"}
+    assert look("12 Oak St # 5", [hall]) == ([], "the list has only the land of the building, which belongs to all its owners, and not unit 5") and look("12 Oak St", [hall])[0] == ["1"]
+    assert look("12 Oak St Unit C27", [home(1, "27C"), home(2, "C2"), home(3, None)]) == (["1"], "address matches, unit 27C is also written C27")
+    assert look("12 Oak St Unit A1", [home(1, "1A"), home(2, "A-1")]) == (["2"], "address matches")
+
+
+def test_a_door_that_reads_like_a_direction():
+    """12 OAK ST E is Oak Street East, unless the homes at number 12 are A, B, C, D and E."""
+    def look(street, *homes):
+        f, why = Parcels(PLAIN, client(Web([{**TWINS[0], "PIN": h, "OWNER": f"{h or 'X'}EXAMPLE JOHN", "SITUS": f"12 OAK ST {h}".strip()} for h in homes]))).parcel(ask(street, lat=40.9, lon=-81.5))
+        return [x.data["apn"] for x in f], why
+    assert look("12 Oak St Unit E", *"ABCDE")[0] == ["E"] and look("12 Oak St Apt N", *"KLMN")[0] == ["N"]
+    assert look("12 Oak St E", "E", "")[0] == ["E"] and look("12 Oak St Unit E", "E", "")[1].startswith("2 parcels share")
+
+
+def test_house_numbers_on_a_grid():
+    """Waukesha, Wisconsin: S77W18475 is the number of the house."""
+    web = Web([{**TWINS[0], "SITUS": "S77W18475 JANESVILLE RD"}, {**TWINS[0], "PIN": "2", "SITUS": "W184S7700 RACINE AVE"}])
+    f, why = Parcels(PLAIN, client(web)).parcel(ask("S77W18475 Janesville Rd", lat=40.9, lon=-81.5))
+    assert [x.data["apn"] for x in f] == ["1"] and f[0].data["site"].number == "S77W18475", why
+
+
+def test_which_column_says_the_unit():
+    """UNIT can be the unit, a part of a subdivision, a township, an account or acres. What stands in it tells."""
+    def find(houses=True, **cols):
+        asked = []
+
+        def lines(where):
+            asked.append(f := where.split()[0])
+            return [{f: v} for v in cols[f]] if "IS NOT NULL" in where else [{f: None}] if houses and "IS NULL" in where else []
+        return unit_column(list(cols), lines), list(dict.fromkeys(asked))
+    many = [f"# {i}" for i in range(1, 40)]
+    assert find(UNIT=many)[0] == "UNIT" and find(UNIT=["1", "2"] * 20)[0] is None and find(UNIT=["OAK TOWNSHIP"] * 20)[0] is None and find(SITUS_UNIT=["1", "APT 2", "REAR"] * 5)[0] == "SITUS_UNIT"
+    assert find(UNIT=many, SITUSAPT=["A", "B", "C"])[0] == "SITUSAPT"                                 # its name says that it is the home's
+    assert find(MAIL_UNIT=many, munit=many, TOTAL_UNIT=many, LGL_AREA_UNIT=many, APRLNDUNIT=many, PRIM_UNIT=many, OWNER=many) == (None, [])      # not the owner's own flat, and not a number of units
+    assert find(houses=False, UNIT=many)[0] is None and find(houses=False, SITUS_UNIT=many)[0] == "SITUS_UNIT"          # most homes are houses. What every line has is the number of a township
+    assert find(UNIT=[str(205400 + i) for i in range(40)])[0] is None                                 # an account
+
+
+def test_a_date_of_every_line_says_nothing_about_the_list(e):
+    """Nothing happened to this home since 2009, and the list is of last week."""
+    homes = [{**h, "LAST_EDIT": f"{2009 + i % 15}-0{1 + i % 9}-15"} for i, h in enumerate(BILLS)]
+    spec, find = {**SPEC, "edited": "2026-12-20", "cols": {**SPEC["cols"], "site": "LOC", "asof": "LAST_EDIT"}}, lambda s, rows: Parcels(s, client(Web(rows)), e.db).parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))[0][0].as_of
+    assert find(spec, homes) == "2026-12-20"
+    with e.db() as s:
+        assert s.get(Setting, "columns p-1").value["why"][-1] == "every line has its own date"
+    assert find({**spec, "key": "p-2"}, [{**h, "LAST_EDIT": "2019-03-15"} for h in homes]) == "2019-03-15"          # one day for all of them: that is when the list was made
+    assert find({**spec, "key": "p-3", "cols": {**spec["cols"], "asof": "TAX_YEAR"}}, [{**h, "TAX_YEAR": 2010 + i % 15} for i, h in enumerate(homes)]) == "2016"
+    assert find({**spec, "key": "p-4", "seen": "2026-12-26", "as_of": "2020-02-02", "cols": {**SPEC["cols"], "site": "LOC"}}, homes) == "2020-02-02"          # its newest line is much older than the last touch of the list
+
+
+def test_a_list_that_is_sold_is_not_used(e):
+    """A list nobody looked at turns out to be a product that somebody bought."""
+    web = Web([{**h, "parcelnumb": h["PIN"], "saddno": h["LOC"].split()[0]} for h in BILLS])
+    c = Parcels({**SPEC, "cols": {**SPEC["cols"], "site": "LOC"}}, client(web), e.db)
+    f, why = c.parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))
+    assert f == [] and why.startswith("this list is a product that Regrid sells") and all(p["outFields"] == "*" for p in web.asked)
+    c = Parcels({**SPEC, "cols": {**SPEC["cols"], "site": "LOC"}}, client(web), e.db)                 # and the next start of the program knows it
+    n = len(web.asked)
+    assert "Regrid" in c.parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))[1] and len(web.asked) == n
+
+
 def test_what_the_audit_keeps():
     """tools/audit.py: a list without home addresses stays when it says where the owners get their mail, and goes when it does not."""
     m = importlib.util.spec_from_file_location("list_audit", Path(__file__).resolve().parents[1] / "tools" / "audit.py")
@@ -353,7 +453,7 @@ def test_the_map_is_asked_once(e):
 def test_a_hit_that_can_be_another_home_never_wins(e):
     """Two lists know this street and number. One has it somewhere else than the map, the other has it here, under another owner."""
     def lst(key, who, how):
-        row = {"owners": [who], "apn": key, "how": how, "mail": None}
+        row = {"owners": [who], "apn": key, "how": how, "mail": None, "sale_date": "", "dated": False}
         return SimpleNamespace(key=key, name=key, origin="Sample County", s={}, by_map=False, parcel=lambda a: ([Found("parcel", row, key, "", "2026", row)], how))
     far, near = "the street and the house number match, but not where the map has this address", "address matches"
 
@@ -402,3 +502,42 @@ def test_the_map_service_is_left_alone_when_it_is_silent():
     c.until = 0                                                                                        # ten minutes later
     c.http = client(lambda r: httpx.Response(200, json={"result": {"addressMatches": []}}))
     assert c.find("12 Oak St, Sampleton, OH 44999") is None and c.silent == 0
+
+
+def test_the_later_record_decides(e):
+    """Two lists name different owners. What counts is from when their data are, and never the day somebody put a copy online."""
+    def lst(key, who, as_of="", dated=True, sale=""):
+        row = {"owners": [who], "apn": key, "how": "address matches", "mail": None, "sale_date": sale, "dated": dated}
+        return SimpleNamespace(key=key, name=key, origin="Sample County", s={}, by_map=False, parcel=lambda a: ([Found("parcel", row, key, "", as_of, row)], "address matches"))
+
+    def first(*lists):
+        c = Case(ask("12 Oak St"), "12 Oak St", "", {}, quick=True)
+        e._parcel(c, [lst(*x) for x in lists])
+        return c.parcels[0].f.data["owners"][0]
+    ann, john = "TESTER ANN", "EXAMPLE JOHN"
+    assert first(("a", ann, "2020-03"), ("b", john, "2026-04")) == john and first(("a", ann, "2026-04"), ("b", john, "2020-03")) == ann
+    assert first(("a", ann, "2024"), ("b", john, "2024-10")) == ann                                    # both of 2024: the better list stays first
+    assert first(("a", ann, "2024-05"), ("b", john, "2026-04", False)) == ann                          # touched in 2026. From when its data are, nobody knows
+    assert first(("a", ann, "2026-04", False, "2015-06-01"), ("b", john, "2024-02", True, "2023-05-09")) == john          # sold in 2023, and list a does not know it
+    assert first(("a", ann, "2026-04", True, "2015-06-01"), ("b", john, "2023-02", True, "2022-05-09")) == ann          # list a is from well after that sale and still names her
+    assert first(("a", ann, "2020-03"), ("b", john, "2026-04", False, "2024-05-09")) == john and first(("a", ann, "2024-03"), ("b", john, "2026-04", False, "2019-05-09")) == ann
+    assert first(("a", "EXAMPLE JOHN Q", "2020-03"), ("b", john, "2026-04")) == "EXAMPLE JOHN Q"      # the same owner
+
+
+def test_how_old_a_list_is():
+    """tools/list_dates.py reads it off the newest sales, tools/build_registry.py off the name of a copy."""
+    def tool(name):
+        m = importlib.util.spec_from_file_location("list_" + name, Path(__file__).resolve().parents[1] / "tools" / f"{name}.py")
+        t = importlib.util.module_from_spec(m)
+        m.loader.exec_module(t)
+        return t
+    new, today = tool("list_dates").newest, date(2026, 12, 26)
+    say = lambda homes, **sold: new(lambda y: sold.get(f"y{y}", 0), homes, today)
+    assert say(100000, y2023=600, y2022=1800, y2021=1700) == "2023-04" and say(100000, y2022=1800, y2021=1700) == "2022-12" and say(100000, y2026=1800, y2025=1800, y2024=1700) == "2026-12"
+    assert say(35000, y2026=2, y2021=3, y2020=1, y2019=3181, y2018=2717) == "2019-12"                   # slips of the pen
+    assert say(500000, y2024=226, y2023=109, y2022=98) == "" == say(9000)                               # that column does not hold the sales
+    year = tool("build_registry").named_year
+    copy = {"title": "Parcels", "url": "https://services1.arcgis.com/abc/arcgis/rest/services/Parcels2019/FeatureServer/0", "edited": "2026-02-01"}
+    assert year(copy) == "2019" and year({**copy, "edited": "2019-05-01"}) == "" and year({**copy, "edited": ""}) == "2019" and year({**copy, "title": "Sample_20150529"}) == "2019"
+    own = {**copy, "url": "https://gis.sample.test/rest/services/Parcels_2019/MapServer/0"}
+    assert year(own) == "" and year({**own, "title": "Tax Parcels 2021"}) == "2021" and year({**own, "title": "Lot 120193"}) == ""         # a county's own server keeps the name and renews the data

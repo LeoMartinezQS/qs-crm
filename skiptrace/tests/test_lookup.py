@@ -1,6 +1,7 @@
 """One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
 import sqlite3
 import time
+from datetime import date
 from types import SimpleNamespace
 
 import httpx
@@ -361,6 +362,52 @@ def test_the_state_list_helps_when_the_county_has_none(e, monkeypatch):
     e.reg.seed(SOURCES, [LAYER, {**LAYER, "key": "gis-state", "name": "The whole state", "url": LAYER["url"].replace("/P/", "/STATE/")}], COUNTIES)
     r = e.lookup({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Nodata"})
     assert r["owner"]["name"] == "EXAMPLE JOHN Q" and r["owner"]["records"][0]["source"] == "The whole state"
+
+
+def test_why_nobody_was_found(e, monkeypatch):
+    """No list, a list that does not know the home, and a list that can only be asked by place when the free map does not know the address: three different things to do for the person who asks."""
+    home, why = {"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Nodata"}, lambda h: e.lookup(h)["outcome"]
+    assert why(home) == "no source here"
+    monkeypatch.setitem(registry.WHOLE, "OH", ("gis-state",))
+    e.reg.seed(SOURCES, [LAYER, {**LAYER, "key": "gis-state", "name": "The whole state", "url": LAYER["url"].replace("/P/", "/STATE/"), "near": True}], COUNTIES)
+    assert why({**home, "city": "Nomapville", "zip": "44000"}) == "not on the map" and why({**home, "address": "999 Nowhere St"}) == "not found"
+
+
+def test_a_list_that_a_new_version_leaves_out(e):
+    """Its terms turned out to forbid our use. The next version does not have it any more, and then it is not asked on a computer that knew it either, not even where nobody knows the county."""
+    other = {**LAYER, "key": "gis-other", "name": "Another list", "url": LAYER["url"].replace("/P/", "/OTHER/"), "statewide": True}
+    on = lambda: {x.key for x in e.reg.parcels("", "OH")[0]}
+    e.reg.seed(SOURCES, [LAYER, other], COUNTIES)
+    assert on() == {"gis-other"}
+    for _ in range(2):                                                                                  # every start of the program reads the lists
+        e.reg.seed(SOURCES, [LAYER], COUNTIES)
+        assert on() == set()
+    e.reg.seed(SOURCES, [LAYER, other], COUNTIES)                                                     # and back again
+    assert on() == {"gis-other"}
+    with e.db() as s:
+        s.scalar(select(Source).where(Source.key == "gis-other")).enabled = 0                         # the team switched it off
+        s.commit()
+    for lists in ([LAYER], [LAYER, other]):
+        e.reg.seed(SOURCES, lists, COUNTIES)
+        assert on() == set()
+
+
+def test_a_silent_map_is_not_an_unknown_home(e, monkeypatch):
+    monkeypatch.setitem(registry.WHOLE, "OH", ("gis-state",))
+    e.reg.seed(SOURCES, [LAYER, {**LAYER, "key": "gis-state", "name": "The whole state", "url": LAYER["url"].replace("/P/", "/STATE/"), "near": True}], COUNTIES)
+    e.world.down["geocoding.geo.census.gov"] = 503
+    assert e.lookup({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Nodata"})["outcome"] == "source did not answer"
+
+
+def test_an_old_list_gets_a_second_opinion(e, monkeypatch):
+    """The county's copy is of 2020, so the state's own list is asked too. A list of this year is enough on its own."""
+    monkeypatch.setitem(registry.WHOLE, "OH", ("gis-state",))
+    state, layer = lambda: sum("/STATE/" in x for x in e.world.asked), {**LAYER, "cols": {k: v for k, v in LAYER["cols"].items() if k != "asof"}}
+    for as_of, asked in (("2020-03", True), (date.today().isoformat()[:7], False)):
+        e.world.asked.clear()
+        e.reg.seed(SOURCES, [{**layer, "as_of": as_of}, {**layer, "key": "gis-state", "name": "The whole state", "url": LAYER["url"].replace("/P/", "/STATE/"), "as_of": date.today().isoformat()[:7]}], COUNTIES)
+        r = e.lookup({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Sample"})
+        assert r["owner"]["name"] == "EXAMPLE JOHN Q" and bool(state()) == asked, as_of
 
 
 def test_one_slow_office_does_not_hold_up_the_rest(e):

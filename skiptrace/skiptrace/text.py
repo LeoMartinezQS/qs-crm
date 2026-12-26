@@ -155,7 +155,7 @@ def parse_street(s: str) -> Addr:
             break
     else:
         name = " ".join(_SHORT.get(x, x) for x in name.split())
-    return Addr(num, pre, squash(name), suf, post, unit.lstrip("0") or unit)
+    return Addr(num, pre, squash(name), suf, post, unit.lstrip("0"))                                # "Unit 0" is what a listing form writes for none
 
 
 def _unglue(m) -> str:
@@ -272,7 +272,12 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     t = re.sub(r"(\s*,)+", ",", squash(re.sub(r"\([^)]*\)", " ", t))).strip(" ,")                 # 12 OAK ST (REAR)
     t = re.sub(r"[\s,]+(USA|UNITED STATES( OF AMERICA)?)$", "", t, flags=re.I)
     t = re.sub(r"\b([A-Z]{2})[\s,]+\1(?=$|[\s,]+\d{5})", r"\1", t)                              # LAREDO, TX TX
-    t = re.sub(r"[\s,]+NONE(?=$|,)", "", t, flags=re.I)
+    t = re.sub(r"[\s,]+0{3,}(-0*)?$", "", t)                                                     # 12 OAK ST, TX 000000
+    t = re.sub(r"[\s,]+NONE(?=$|,)|(?<=[A-Z])[\s,]+<?NULL>?(?=$|,)", "", t, flags=re.I)
+    if (m := re.match(r"(\d\S*)\s+<?NULL>?\s+([^,]*)", t, re.I)) and set(upper(m.group(2)).split()) - set(SUFFIX):        # 12 NULL OAK ST, but also 12 NULL RD
+        t = m.group(1) + " " + t[m.start(2):]
+    if (m := re.match(r"(\d\S*\s+[^,]*?[A-Za-z][^,]*?)[\s,]+(?:CITY|TOWN|VILLAGE|TOWNSHIP|TWP|BOROUGH|BORO) OF\s+([^\d,]+)$", t, re.I)):       # 12 OAK ST, CITY OF AKRON
+        t, town = m.group(1), town or m.group(2)
     if re.search(r"[A-Za-z]{3}.*[\s,]\d{5}(-?\d{4})?$", zipc):                                 # the column of the ZIP has the town too
         town, zipc = zipc, ""
     if re.search(r"[A-Za-z]{2}[\s,.]+\d{5}(-?\d{4})?$", town):                                # one column with town, state and ZIP
@@ -281,7 +286,7 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     elif (m := re.search(r"[\s,]+([A-Za-z]{2})[\s,]*$", town)) and state2(m.group(1)) and state2(state) in ("", state2(m.group(1))):      # AKRON OH
         town, state = town[:m.start()], m.group(1)
     c, st, z = upper(town), "", ""
-    if not c and maybe and re.search(rf"[\s,]{re.escape(upper(maybe))}([\s,]+[A-Z]{{2}})?([\s,]+\d{{5}}(-?\d{{4}})?)?$", upper(t)):
+    if not c and maybe and re.search(rf"[\s,]{re.escape(upper(maybe))}([\s,]+[A-Z]{{2}}[\s,]+\d{{1,4}}|([\s,]+[A-Z]{{2}})?([\s,]+\d{{5}}(-?\d{{4}})?)?)$", upper(t)):
         c = upper(maybe)
     ends = lambda x: bool(c) and re.search(rf"[\s,]{re.escape(c)}$", upper(x)) is not None
     words = lambda x: upper(x).replace(",", " ").split()
@@ -291,6 +296,8 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     if not c:                                                                                  # a column too short for it: 12 OAK ST OCEAN SHOR. North Miami is not a short North Miami Beach
         n = next((n for n in range(len(town) - 1, max(4, len(town) // 2), -1) if town[n] != " " and re.search(rf"[\s,]{re.escape(town[:n])}$", upper(t)) and whole(t[:-n].strip(" ,"))), 0)
         t, c = (t[:-n].strip(" ,"), town) if n else (t, c)
+    if (m := re.search(r"[\s,]+([A-Z]{2})[\s,]+\d{1,4}$", upper(t))) and state2(m.group(1)) == (state2(state) or st or state2(m.group(1))) and ends(t[:m.start()]):
+        t = t[:m.end(1)]                                                                        # a column that is too short cuts the ZIP off: 12 OAK ST AKRON OH 44
     is_state = lambda m, x: bool(state2(m.group(1))) and (upper(m.group(1)) not in ("CT", "NE") or ends(x) or "," in m.group(0) or split(x) or re.search(r"\d.*,[^\d,]+$", x) is not None)       # 12 OAK CT and 12 OAK ST NE are streets
     if m := _ANY_ZIP.search(t):
         head = t[:m.start()]
@@ -340,6 +347,37 @@ def two_lines(first: str, second: str, town: str = "") -> str:
     return f"{a}, {b}" if _PLACE.fullmatch(b) or town and upper(b).startswith(upper(town)) else f"{a} {b}"
 
 
+def unit_no(v) -> str:
+    """What stands in a list's column for the unit, as the bare number: 1001 for 'Ut 1001' and '# 1001'. Empty for whatever else is written there (REAR, A-D, 0)."""
+    t = re.sub(r"^(?:(?:APARTMENT|APT|UNIT|UT|STE|SUITE|CONDO|LOT|NO|SPC|TRLR)\b\.?|#)\s*#?\s*", "", squash(upper(v))).lstrip("0")
+    return t if re.fullmatch(r"(?=.*\d)[A-Z0-9][A-Z0-9-]{0,7}|[A-Z]{1,2}", t) else ""
+
+
+def door(u: str) -> str:
+    """The number of a unit in one way of writing: A-5 is A5. 1-204 stays as it is: in building 1, and not the 1204."""
+    return re.sub(r"(?<=[A-Z])-(?=\d)|(?<=\d)-(?=[A-Z])", "", u)
+
+
+def _turned(a: str, b: str) -> bool:
+    """Some rolls write 27C for the unit with C27 on its door."""
+    m = re.fullmatch(r"(\d+|[A-Z]+)(\d+|[A-Z]+)", a)
+    return bool(m) and m[1].isdigit() != m[2].isdigit() and m[2] + m[1] == b
+
+
+_UNIT_IN = re.compile(r"\b(?:UNIT|APT|UT)\s*(?:NO\b\.?|NUMBER)?\s*#?\s*((?=[A-Z]{0,2}-?\d|[A-Z]\b)[A-Z0-9]+(?:-[A-Z0-9]+)?)\b")
+_HOUSE_IN = re.compile(r"\b(?:BLDG|BLD|BUILDING)\s*(?:NO\b\.?)?\s*#?\s*([A-Z]{1,2}|\d{1,3})\b")
+
+
+def legal_units(v) -> set[str]:
+    """The doors a legal description can mean: UNIT 7 BLDG E is 7, E7 or 7E on the door. Nothing where it names several, as in UNIT 12 CONDO APT 121."""
+    units = {door(unit_no(x)) for x in _UNIT_IN.findall(upper(v))} - {""}
+    if len(units) != 1:
+        return set()
+    u, house = units.pop(), _HOUSE_IN.search(upper(v))
+    h = house[1].lstrip("0") if house else ""
+    return {u} | ({f"{h}-{u}"} if h.isdigit() and u.isdigit() else {h + u, u + h} if h else set())
+
+
 def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     """('exact' | 'close' | 'conflict' | 'different' | 'unknown', why). 'close' = the same unless one side left something out."""
     if not (a.street and b.street):
@@ -360,14 +398,16 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     if same_place(a, b) is False:
         return "different", "another ZIP and city"
     ways = [(a.pre, b.pre), (a.post, b.post)] if a.pre and b.pre or a.post and b.post else [(a.pre or a.post, b.pre or b.post)]       # 12 N OAK ST and 12 OAK ST N are one home, 12 S 400 E and 12 S 400 W are two
-    pairs = [("street type", a.suffix, b.suffix), *(("direction", x, y) for x, y in ways), ("unit", a.unit, b.unit)]
+    one, two = door(a.unit), door(b.unit)
+    turned = _turned(one, two)
+    pairs = [("street type", a.suffix, b.suffix), *(("direction", x, y) for x, y in ways), ("unit", one, one if turned else two)]
     for what, x, y in pairs:
         if x and y and x != y:
             return "conflict", f"{what} {x} against {y}"
     miss = ["kind of road"] * loose + list(dict.fromkeys(w for w, x, y in pairs if x != y))
     if same_place(a, b) is None:
         miss.append("ZIP or city")
-    why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
+    why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [f"unit {a.unit} is also written {b.unit}"] * turned + [", ".join(miss) + " missing on one side"] * bool(miss)
     return ("close", ", ".join(why)) if why else ("exact", "same address")
 
 

@@ -90,7 +90,7 @@ class Finder:
             if not f or "Query" not in str(l.get("capabilities", "Query")) and "Map" not in str(l.get("capabilities", "")):
                 continue
             cols = arcgis.classify(f)
-            if "owner" in cols and ("site" in cols or "street" in cols and "num" in cols):
+            if "owner" in cols and ("site" in cols or "street" in cols and "num" in cols) and not arcgis.sold(x["name"] for x in f):          # a product that somebody bought is not free to use
                 kinds = {x["name"]: x.get("type") for x in f}
                 edit = (l.get("editingInfo") or {}).get("dataLastEditDate") or (l.get("editingInfo") or {}).get("lastEditDate")
                 out.append({"url": f"{base}/{l['id']}", "layer": l.get("name", ""), "cols": cols, "num_is_text": kinds.get(cols.get("num")) == "esriFieldTypeString",

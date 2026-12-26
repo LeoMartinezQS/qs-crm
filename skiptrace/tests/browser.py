@@ -27,7 +27,7 @@ from world import COUNTIES, HOMES, LAYER, SOURCES, World, engine, home          
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "browser-out")
 OUT.mkdir(parents=True, exist_ok=True)
-WEB, PORT, KEY = 47990, 47931, "a" * 32
+WEB, PORT, KEY = 27990, 27931, "a" * 32                          # below 32768: Linux hands out the ports above it by itself, and then one is taken now and then
 BASE = f"http://127.0.0.1:{WEB}/"
 results = []
 

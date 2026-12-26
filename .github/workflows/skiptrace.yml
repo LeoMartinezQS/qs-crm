@@ -5,8 +5,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: skiptrace-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} # a release that is being put out is never cut off
+  group: skiptrace-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }} # on main nothing is cut off, and the live test of one version does not hold up the next one
+  cancel-in-progress: true
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -113,6 +113,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: [tests, windows, container]
     runs-on: ubuntu-latest
+    concurrency: { group: skiptrace-release, cancel-in-progress: false }
     permissions:
       contents: write
     steps:
@@ -123,6 +124,7 @@ jobs:
         run: |
           C="Code $(git rev-parse HEAD:skiptrace)." # a change of the CRM page alone makes no new version: every computer would install the same program again
           gh release view skiptrace --repo "$GITHUB_REPOSITORY" --json body --jq .body | grep -qF "$C" && exit 0
+          OUT=$(gh release view skiptrace --repo "$GITHUB_REPOSITORY" --json name --jq .name | grep -oE '[0-9]+$' || true); [ "${OUT:-0}" -gt ${{ github.run_number }} ] && exit 0 # a newer one is out already
           gh release view skiptrace --repo "$GITHUB_REPOSITORY" >/dev/null || gh release create skiptrace --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "QuickSell SkipTrace" --notes "$T" --latest=false
           gh release upload skiptrace QuickSellSkipTraceSetup.exe --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit skiptrace --repo "$GITHUB_REPOSITORY" --title "$N" --notes "$T $C" # last: the installed programs read the version here and then take the file

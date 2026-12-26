@@ -19,7 +19,7 @@ LISTS = ("NcVoters", "StateLists", "CountyLists", "RentalRegister", "FileList") 
 OWN_HOSTS = {"geocoding.geo.census.gov"}        # the Census address service, free and without a key, is part of the engine and not a source of its own
 # Lists that hold a whole state, asked when the county's own list is missing, silent or does not know the home
 WHOLE = {"NC": ("p-9154437749", "p-9e1393f460"), "FL": ("p-05dd5a596d",), "NY": ("p-f37052d259",), "MA": ("p-8fa39b1bd3",), "WI": ("p-f21909f32d",), "WV": ("p-924a542c6b",), "VT": ("p-3ec2469b2a",), "CT": ("p-4e684f51c6",), "MS": ("p-84598f78fe",),
-         "CO": ("p-4b0c5305de",)}
+         "CO": ("p-4b0c5305de",), "TX": ("p-40a0d9681b",)}
 STATUS = {"tested": "Available and tested", "not_tested": "Available, not tested", "partial": "Partially available", "manual": "Manual lookup required", "down": "Temporarily unavailable", "none": "Not available"}
 RANK = {k: i for i, k in enumerate(("tested", "partial", "not_tested", "down", "manual", "none"))}
 FAILS = 5                                      # this many failures in a row and the source rests for a while, then it is asked again
@@ -82,10 +82,15 @@ class Registry:
                     x = have[d["key"]] = Source(key=d["key"])
                     x.enabled = 0 if d.get("license") == "restricted" else 1
                     s.add(x)
+                if "gone" in (x.config or {}):                                                   # it is back, on or off as it was
+                    x.enabled = x.config["gone"]
                 if d.get("license") == "restricted" or cost(d) != "free":                    # paid, or nobody knows: off, and it can't be switched on
                     x.enabled = 0
                 x.name, x.kind, x.url, x.origin = d["name"][:300], d.get("kind", "parcel"), d["url"], d.get("origin", "")
                 x.reliability, x.license, x.license_text, x.attribution, x.config = d.get("reliability", 90), d.get("license", "unknown"), d.get("license_text", d.get("terms", "")), d.get("attribution", d["name"])[:300], d
+            for k in set(have) - {d["key"] for d in layers}:                                    # a county list this version no longer has, because its terms forbid our use, or a newer one took its place. Its records stay
+                if have[k].kind == "parcel" and "gone" not in (have[k].config or {}):
+                    have[k].enabled, have[k].config = 0, {**(have[k].config or {}), "gone": have[k].enabled}
             seen = {x.fips: x for x in s.scalars(select(County))}
             for c in counties:
                 x = seen.get(c["fips"])
