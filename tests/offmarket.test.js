@@ -38,7 +38,8 @@ let o=O.owner(L);assert(o.owner_type==='estate'&&/people\/john-doe\/mi\/detroit#
 const own=(owner,x)=>lead({},Object.assign({'Owner on record':owner,'Look for the family of':[]},x));
 o=O.owner(own('Sample Homes LLC',{Mail:'PO Box 12, Detroit, MI 48227'}));assert(o.owner_type==='business'&&/michigan\.gov\/corpentitysearch/.test(o.link_entity)&&!o.link_mail&&!o.link_cbc);
 o=O.owner(own('Sample Homes LLC',{'Second name on record':'Doe, Jane','Person to look up':'Jane Q Doe',Mail:'9 Other Rd, Omaha, NE 68164'}));
-assert(o.entity_people==='Jane Q Doe'&&/jane-doe\/mi\/detroit/.test(o.link_cbc)&&/jane-doe\/ne\/omaha/.test(o.link_cbc_mailing)&&o.absentee==='yes'&&/streetaddress=9%20Other%20Rd&citystatezip=Omaha%2C%20NE%2068164/.test(o.link_mail)&&!o.link_entity);
+assert(o.entity_people==='Jane Q Doe'&&/jane-doe\/mi\/detroit/.test(o.link_cbc)&&/jane-doe\/ne\/omaha/.test(o.link_cbc_mailing)&&o.absentee==='yes'&&/streetaddress=9%20Other%20Rd&citystatezip=Omaha%2C%20NE%2068164/.test(o.link_mail)&&!o.link_entity&&o.entity_source==='named on the same record');
+assert(O.owner(own('Sample Homes LLC',{'Person to look up':'Jane Q Doe','Name source':'city tickets sent to the company'})).entity_source==='city tickets sent to the company','a name found elsewhere says where');
 o=O.owner(own('Doe, Jane',{'Person to look up':'Jane Doe'}),{owner_name:'Someone Else',link_cbc:'x'});assert(o.owner_name==='Someone Else'&&o.link_cbc==='x','what the owner finder found wins');
 S.allLeads=[lead({'Lead ID':7,Address:'5 Second <St>'})];assert(/#\/lead\/7">5 Second &lt;St></.test(O.more(own('Sample Homes LLC',{'Same mailing address on this list':'5 Second <St>, 9 Third St'}))));S.allLeads=[];
 

@@ -79,7 +79,7 @@
     var w = String(name || '').split(' '), a = w[0], b = w[w.length - 1], tag = '#qslead=' + L['Lead ID']; if (w.length < 2 || !city || !st) return {};
     return { cbc: 'https://www.cyberbackgroundchecks.com/people/' + slug(a) + '-' + slug(b) + '/' + st.toLowerCase() + '/' + slug(city) + tag, tps: 'https://www.truepeoplesearch.com/results?name=' + encodeURIComponent(a + ' ' + b) + '&citystatezip=' + encodeURIComponent(city + ', ' + st) + tag };
   }
-  var FIRM = /\b(llc|inc|corp|co|lp|llp|lllp|ltd|company|properties|property|investments?|holdings?|group|homes|realty|enterprises|solutions|landscaping|fund)\b/i;
+  var FIRM = /\b(llc|inc|corp|co|lp|llp|lllp|ltd|company|properties|property|investments?|holdings?|group|homes|realty|enterprises|solutions|landscaping|furniture|fund)\b/i;
   /* Until the owner finder has read these homes, the public record behind the list fills in the owner box. */
   function owner(L, o) {
     o = o || {}; if (!is(L)) return o;
@@ -90,7 +90,7 @@
     if (!who && !late && !trust) seen.link_entity = L.State === 'MI' ? 'https://www.michigan.gov/corpentitysearch' : L.State === 'FL' ? 'https://search.sunbiz.org/Inquiry/CorporationSearch/ByName' : 'https://opencorporates.com/companies?q=' + encodeURIComponent(name);
     if (o.owner_name || o.manual_owner) return Object.assign(seen, o);
     return Object.assign(seen, { owner_name: name, mailing_address: mail, absentee: far.cbc ? 'yes' : '', owner_type: late ? 'estate' : trust ? 'trust' : who && !FIRM.test(name) ? 'person' : 'business',
-      entity_people: who && FIRM.test(name) ? who : '', entity_source: 'named on the same record', owner_source: 'the public record behind this lead', link_cbc: home.cbc, link_tps: home.tps, link_cbc_mailing: far.cbc, link_tps_mailing: far.tps }, o.link_assessor ? { link_assessor: o.link_assessor } : {});
+      entity_people: who && FIRM.test(name) ? who : '', entity_source: one(f, 'Name source') || 'named on the same record', owner_source: 'the public record behind this lead', link_cbc: home.cbc, link_tps: home.tps, link_cbc_mailing: far.cbc, link_tps_mailing: far.tps }, o.link_assessor ? { link_assessor: o.link_assessor } : {});
   }
   /* The rest of what the record says about the owner, with the owner's other homes on this list. */
   function more(L) {
