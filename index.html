@@ -1465,6 +1465,7 @@ function calcDefaults(L){var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}var c
    repairs:n(L['Repair Est']),fee:10000,bal:Math.round(n(L['Est Loan Balance'])),piti:sub2Piti(L,m,c),
    cOffer:null,disc:20,cClose:1.25,cRate:dscrRate(),sfPrice:null,sfDown:10,sfPay:null,sfRate:0,sfBalloon:7,sfAppr:3,sfReq:25,sfArv:null,
    stPrice:null,stDown:null,hyPrice:null,hyDown:10,hyPay:null,hyRate:0,hyBalloon:7,fRule:70,fClose:1.25,fOffer:null,
+   brPrice:null,brLtv:75,brRefi:3,brClose:1.25,brHold:8000,brHm:0,brHmRate:10.5,brHmPts:2,brHmMo:6,
    ryPrice:null,ryOwe:null,ryLtv:75,ryCash:20,ryClose:4,ryCarry:0,ryYears:10,ryPay:null,ryStr:0,ryStrCost:45,ryMax:ryType(L)==='apt'?RY.maxMulti:RY.max}}
 function cCashAt(v,offer){v=atBuy(v,offer);var cc=offer*v.cClose/100,total=offer+cc+v.fee,loan=total*.8,pi=CPMT(loan,v.cRate/1200,360),down=total-loan,entry=down+(offer>0?8000:0)+v.repairs,piti=pi+v.tax+v.ins,cfm=v.rent*.8-piti-v.hoa;
   return {offer:offer,cc:cc,total:total,loan:loan,pi:pi,down:down,entry:entry,piti:piti,cfm:cfm,coc:entry>0?cfm*12/entry:0,toBuyer:offer+v.fee}}
@@ -1486,13 +1487,30 @@ function cHY(v){v=atBuy(v,v.hyPrice!=null?v.hyPrice:v.asking*1.1);var bal=v.bal|
    checks:[["Seller's equity 30%+",eq>=.3],['Cash flow $200+/mo',cfm>=200],['Offer $500k or less',Pr<=500000],['CoC 12%+',coc>=.12],['Down 15% or less',dp<=.15],['Entry 15% or less of offer',Pr>0&&entry/Pr<=.15],['Rate 4% or less',rate<=.04],['Balloon 5+ years',yrs>=5]]}}
 function cFlip(v){var rule=v.fRule/100,cp=v.fClose,net=v.arv*rule-v.repairs-v.fee,auto=net>0?Math.floor(net/(1+cp/100)/100)*100:0,offer=v.fOffer!=null?v.fOffer:auto,cc=offer*cp/100,toBuyer=offer+v.fee,allIn=toBuyer+cc+v.repairs,pa=v.arv?allIn/v.arv:0;
   return {rule:rule,cp:cp,auto:auto,offer:offer,cc:cc,toBuyer:toBuyer,allIn:allIn,pa:pa,spread:v.arv-allIn,ready:v.arv>0&&offer>0,fits:pa<=rule+1e-9}}
-var CTABS=[['cash','DSCR cash'],['sf','Seller finance'],['st','Takeover (Sub2)'],['hy','Hybrid'],['flip','Fix & flip'],['ry','Royall (Stack)']];
+/* BRRRR: buy, rehab, rent, refinance, repeat (Leo, Dec 26 2026). The new loan is a share of the ARV, and what it does not pay back stays in the deal.
+   Closing and the $8,000 of holding and other costs match the DSCR cash tab. brHm = hard money, as a share of price + repairs (0 = all cash), interest only.
+   low = the appraisal comes in lower by that share. */
+var BR={all:.75,back:.1,dscr:1.2,low:.1};
+function cBRat(v,P,low){v=atBuy(v,P);var arv=v.arv*(1-(low||0)),i=v.cRate/1200,cc=P*v.brClose/100,hm=(P+v.repairs)*v.brHm/100,hmCost=hm*(v.brHmPts/100+v.brHmRate/1200*v.brHmMo),allIn=P+cc+v.fee+v.repairs+v.brHold+hmCost;
+  var loan=arv*v.brLtv/100,refi=loan*v.brRefi/100,pi=CPMT(loan,i,360),fixed=v.tax+v.ins+v.hoa,pitia=pi+fixed,cfm=v.rent*.8-pitia,left=allIn-(loan-refi);
+  /* the biggest loan this rent carries: 1.2 times the payment, and no monthly loss after the 20% kept back */
+  var room=Math.min(v.rent/BR.dscr,v.rent*.8)-fixed,rentLoan=room>0?room/CPMT(1,i,360):0;
+  return {P:P,cc:cc,hm:hm,hmCost:hmCost,allIn:allIn,pa:arv>0?allIn/arv:0,upfront:allIn-hm,loan:loan,refi:refi,pi:pi,fixed:fixed,pitia:pitia,cfm:cfm,dscr:pitia>0?v.rent/pitia:0,left:left,coc:left>0?cfm*12/left:Infinity,
+    rentLoan:rentLoan,spare:Math.min(loan,rentLoan)*(1-v.brRefi/100)-allIn}}
+/* max = the most to pay and still get every dollar back, with a loan the rent can carry. The offer starts there, or at asking when asking is lower. */
+function cBR(v){var lo=0,hi=v.arv*2,k,m;if(v.arv>0&&v.rent>0)for(k=0;k<70;k++){m=(lo+hi)/2;if(cBRat(v,m).spare>=0)lo=m;else hi=m}
+  var max=Math.floor((lo+1e-6)/500)*500,auto=max>0?(v.asking>0?Math.min(v.asking,max):max):v.asking,r=cBRat(v,v.brPrice!=null?v.brPrice:auto);
+  r.max=max;r.auto=auto;r.ready=r.P>0&&v.arv>0&&v.rent>0;r.low=cBRat(v,r.P,BR.low).left;r.ask=v.asking>0?cBRat(v,v.asking).left:null;
+  r.checks=[['All in at 75% of ARV or less',r.pa<=BR.all+1e-9],['Gets at least 90% of your cash back',r.left<=r.allIn*BR.back],['Rent is 1.2 times the new payment',r.dscr>=BR.dscr],['Cash flow every month',r.cfm>=0]];
+  r.no=r.checks.filter(function(c){return !c[1]});return r}
+var CTABS=[['cash','DSCR cash'],['sf','Seller finance'],['st','Takeover (Sub2)'],['hy','Hybrid'],['flip','Fix & flip'],['br','BRRRR'],['ry','Royall (Stack)']];
 var CIN={shared:[['asking','Asking price','$'],['arv','ARV / value','$'],['rent','Rent / mo','$'],['repairs','Repairs','$'],['tax','Taxes / mo','$'],['ins','Insurance / mo','$'],['hoa','HOA / mo','$'],['fee','Assignment fee','$']],
   cash:[['cOffer','Offer to seller','$','auto'],['disc','Discount off asking','%'],['cClose','Closing costs','%'],['cRate','DSCR loan rate','%']],
   sf:[['sfPrice','Offer price','$','auto'],['sfDown','Down payment','%'],['sfPay','Monthly payment','$','auto'],['sfRate','Interest rate','%'],['sfBalloon','Balloon (years)',''],['sfArv','ARV today','$','auto'],['sfAppr','Appreciation / yr','%'],['sfReq','Bank needs equity','%']],
   st:[['bal','Loan balance','$'],['piti','Seller PITI / mo','$'],['stPrice','Offer price','$','auto'],['stDown','Down to seller','$','auto']],
   hy:[['bal','Loan balance','$'],['piti','Seller PITI / mo','$'],['hyPrice','Offer price','$','auto'],['hyDown','Down payment','%'],['hyPay','Monthly on equity','$','auto'],['hyRate','Rate on equity','%'],['hyBalloon','Balloon (years)','']],
   ry:[['ryPrice','Offer price','$','auto'],['ryOwe','Seller owes','$','auto'],['ryCash','Cash to seller','%'],['ryCarry','Seller carry rate','%'],['ryPay','Monthly to seller','$','auto'],['ryYears','Balloon (years)',''],['ryLtv','First loan (LTV)','%'],['cRate','DSCR loan rate','%'],['ryClose','Closing costs','%'],['ryStr','Airbnb income / mo','$'],['ryStrCost','Airbnb running costs','%']],
+  br:[['brPrice','Offer price','$','auto'],['brClose','Closing costs','%'],['brHold','Holding + other','$'],['brLtv','New loan, of ARV','%'],['brRefi','Refinance costs','%'],['cRate','DSCR loan rate','%'],['brHm','Hard money loan','%'],['brHmRate','Hard money rate','%'],['brHmPts','Hard money points','%'],['brHmMo','Hard money months','']],
   flip:[['fRule','Rule (% of ARV)','%'],['fClose','Closing costs','%'],['fOffer','Offer to seller','$','auto']]};
 function cKey(){return CK.L&&CK.L.draft?'qs_calc_draft':'qs_calc_'+CK.id}
 function calcMount(L){CK.L=L;CK.id=String(L['Lead ID']);var d=calcDefaults(L),sv=calcSaved(L);delete sv.cRate;
@@ -1650,13 +1668,24 @@ function calcOut(){var v=CK.v,o=$('#cOut');if(!o)return;var h='';
      cchk(ch).replace(/<\/div>$/,'')+(v.ryCarry>5.5?'<span class="n">&#10007; Carry rate over 5.5%</span>':'')+(v.ryYears<5?'<span class="n">&#10007; Balloon under 5 years</span>':'')+(v.ryCash>50?'<span class="n">&#10007; Cash to seller over 50%</span>':'')+'</div>'+
      (why?'<div class="cverd">'+why+'</div>':'')+
      '<div class="cverd">'+(r.autoPay<Math.floor(r.full)&&v.ryPay==null&&r.pay>0?'The rent supports '+cm(r.pay)+' a month to the seller, less than the '+cm(r.full)+' a 30-year payoff would need, so the balloon is bigger. ':'')+'Cash flow is before vacancy and upkeep. Total debt would be <b>'+pc(r.debt,0)+'</b> of the price, so the DSCR lender has to be told about the seller\'s second and allow it.'+(r.left>r.P*.02?' <b>Many lenders do not let a buyer keep leftover cash on a purchase</b>, so give it to the seller or lower the loan.':'')+'</div>'}
+  else if(CK.tab==='br'){var r=cBR(v),guess=!('arv' in CK.edited)&&(!(+CK.L['Value Est']>0)||v.arv===v.asking),left=function(x){return x>0?cm(x):x<-.5?'None, '+cm(-x)+' extra':'None'};v=atBuy(v,CK.buy=r.P);ph('brPrice',r.auto);
+    h='<div class="cverd" style="margin:0 0 10px">'+(!r.ready?'<b>Add the ARV and the rent first.</b>':guess?'<b class="a-t">The ARV here is only the asking price.</b> Type in what the home will be worth fixed up, from the sold comps.':!r.no.length?'<b class="g-t">Good for BRRRR at '+cm(r.P)+'.</b>':r.no.length===1?'<b class="a-t">Close at '+cm(r.P)+'.</b> One miss: '+r.no[0][0].charAt(0).toLowerCase()+r.no[0][0].slice(1)+'.':'<b class="r-t">Not good for BRRRR at '+cm(r.P)+'.</b> '+r.no.length+' misses.')+'</div>'+
+     cres([['Most to pay, all cash back',r.max?cm(r.max):'None','b-t'],['Cash left in the deal',r.left>0?cm(r.left):'None',r.checks[1][1]?'g-t':r.left<=r.allIn*.2?'a-t':'r-t'],['Cash flow / mo',cm(r.cfm),r.cfm>=0?'g-t':'r-t'],['DSCR',r.dscr?r.dscr.toFixed(2):'-',r.dscr>=BR.dscr?'g-t':r.dscr>=1?'a-t':'r-t']])+
+     '<div class="ccols"><div>'+crow('Offer price',cm(r.P))+crow('Closing ('+v.brClose+'%)',cm(r.cc))+crow('Assignment fee',cm(v.fee))+crow('Repairs',cm(v.repairs))+crow('Holding and other costs',cm(v.brHold))+(r.hm>0?crow('Hard money interest and points',cm(r.hmCost)):'')+crow('All in ('+pc(r.pa,0)+' of ARV)',cm(r.allIn),1)+(r.hm>0?crow('Hard money loan ('+v.brHm+'% of price + repairs)',cm(r.hm))+crow('Your own cash up front',cm(r.upfront)):'')+'</div>'+
+     '<div>'+crow('New loan ('+v.brLtv+'% of '+cm(v.arv)+')',cm(r.loan))+crow('Refinance costs ('+v.brRefi+'%)','-'+cm(r.refi))+(r.hm>0?crow('Pay off the hard money','-'+cm(r.hm)):'')+crow('Cash back to you',cm(r.loan-r.refi-r.hm))+crow('Cash left in the deal',left(r.left),1)+crow('If it appraises 10% lower',left(r.low))+(r.ask!==null&&Math.abs(v.asking-r.P)>=1?crow('If you pay asking, '+cm(v.asking),left(r.ask)):'')+'</div></div>'+
+     '<div class="ccols"><div>'+crow('Rent kept (80%)',cm(v.rent*.8))+crow('New loan P&amp;I ('+v.cRate+'%)','-'+cm(r.pi))+crow('Taxes + insurance','-'+cm(v.tax+v.ins))+crow('HOA','-'+cm(v.hoa))+crow('Cash flow',cm(r.cfm),1)+'</div><div>'+crow('Cash flow a year',cm(r.cfm*12))+crow('Cash-on-cash after the refinance',r.left>0?pc(r.coc):'No cash left in')+'</div></div>'+cchk(r.checks)+
+     (r.ready&&!guess?'<div class="cverd">'+(r.rentLoan<r.loan-1?'<b>The rent only carries a loan of about '+cm(r.rentLoan)+'</b>, not '+cm(r.loan)+', so the most to pay is worked out from the smaller loan. ':'')+
+      (v.repairs<v.arv*.05&&v.arv>r.P*1.15?'<b>There is little rehab to back up an ARV '+cm(v.arv-r.P)+' over the price</b>, so check it against sold homes. ':'')+
+      (v.tax+v.ins>0?'':'<b>Taxes and insurance are still $0.</b> Add them to get the true cash flow. ')+
+      'Many lenders want about 6 months of ownership before they lend on the new value. Ask the lender for the loan percent, costs and wait before you count on this.</div>':'')}
   else {var r=cFlip(v);v=atBuy(v,CK.buy=r.offer);ph('fOffer',r.auto);
     h=cres([['Max offer to seller',cm(r.auto),'b-t'],['Price to buyer',cm(r.toBuyer)],['All-in % of ARV',pc(r.pa),r.fits?'g-t':'r-t'],['Buyer room',cm(r.spread),r.spread>0?'g-t':'r-t']])+
      '<div class="ccols"><div>'+crow('ARV',cm(v.arv))+crow('x '+v.fRule+'%',cm(v.arv*r.rule))+crow('Repairs','-'+cm(v.repairs))+crow('Assignment fee','-'+cm(v.fee))+crow('Closing ('+v.fClose+'%)','-'+cm(r.auto*r.cp/100))+crow('Max offer',cm(r.auto),1)+'</div>'+
      '<div>'+crow('Your offer',cm(r.offer))+crow('Buyer pays (offer + fee)',cm(r.toBuyer))+crow('Closing',cm(r.cc))+crow('Repairs',cm(v.repairs))+crow('All-in',cm(r.allIn),1)+'</div></div>'}
   if(v.tb&&!CK.v.taxSet){var ti=document.querySelector('.cin input[data-k="tax"]');if(ti&&document.activeElement!==ti)ti.value=fmtIn('tax',v.tax);accShow()}
-  if(CK.L.draft&&!(v.asking>0&&v.rent>0)&&CK.tab!=='flip')h='<div class="cverd">'+(v.asking>0?'Add the address or the monthly rent':v.rent>0?'Add the asking price':'Add the address and the asking price')+' to see the numbers.</div>';
+  if(CK.L.draft&&!(v.asking>0&&v.rent>0)&&CK.tab!=='flip'&&CK.tab!=='br')h='<div class="cverd">'+(v.asking>0?'Add the address or the monthly rent':v.rent>0?'Add the asking price':'Add the address and the asking price')+' to see the numbers.</div>';
   if(CK.L.draft&&!(v.arv>0)&&CK.tab==='flip')h='<div class="cverd">Add the ARV to see the numbers.</div>';
+  if(CK.L.draft&&!(v.arv>0&&v.rent>0)&&CK.tab==='br')h='<div class="cverd">Add the '+(v.arv>0?'address or the monthly rent':v.rent>0?'ARV':'ARV and the monthly rent')+' to see the numbers.</div>';
   o.innerHTML=h;var th=$('#toHy');if(th)th.onclick=function(e){e.preventDefault();CK.tab='hy';calcRender()};
   var best=calcBest();$$('.ctab').forEach(function(b){var has=b.querySelector('.bf');if((b.dataset.ct===best)!==!!has){b.innerHTML=CTABS.filter(function(t){return t[0]===b.dataset.ct})[0][1]+(b.dataset.ct===best?'<span class="bf">best fit</span>':'')}})}
 /* ---------- sounds + music player + Quo call pause ---------- */
@@ -1900,7 +1929,7 @@ function cChips(){CHIPS=[];var v=CK.v;
   var pick=function(k,vals,suf,pre){return vals.map(function(x){return [(pre||'')+x+(suf||''),function(){cSetV(k,x)},+v[k]===x]})};
   var rep=function(r){return function(){var sq=+(CK.L&&CK.L.SqFt)||0;if(!sq){toast(CK.L.draft?'Add the square feet first, or type the repairs':'This lead has no square footage, so type the repairs instead');return}cSetV('repairs',Math.round(sq*r/500)*500)}};
   var h=g('Repairs',[['None',function(){cSetV('repairs',0)},+v.repairs===0],['Light $15/sf',rep(15)],['Medium $30/sf',rep(30)],['Heavy $50/sf',rep(50)]])+
-    g('Fee',[5000,10000,15000,20000].map(function(x){return ['$'+x/1000+'k',function(){cSetV('fee',x)},+v.fee===x]}));
+    g('Fee',(CK.tab==='br'?[0]:[]).concat([5000,10000,15000,20000]).map(function(x){return [x?'$'+x/1000+'k':'None, keeping it',function(){cSetV('fee',x)},+v.fee===x]}));
   if(CK.tab==='cash'){h+=g('Offer',[10,15,20,25].map(function(x){return ['&minus;'+x+'%',function(){CK.v.cOffer=null;delete CK.edited.cOffer;cSetV('disc',x)},v.cOffer==null&&+v.disc===x]}).concat([
       ['Max for 20% CoC',function(){var m=cCash(CK.v).max;if(m)cSetV('cOffer',m);else toast('20% cash-on-cash is not reachable at this rent')}],
       ['70% rule',function(){var m=cCash(CK.v).mao70;if(m)cSetV('cOffer',m);else toast('Add the ARV and repairs first')}]]))+
@@ -1914,6 +1943,8 @@ function cChips(){CHIPS=[];var v=CK.v;
       ['Highest that works',function(){var r=ryModel(CK.v);if(r.works)cSetV('ryPrice',r.hi);else toast('No price works with these terms')}],['Lowest that works',function(){var r=ryModel(CK.v);if(r.works)cSetV('ryPrice',r.lo);else toast('No price works with these terms')}]])+
     g('Fee',[['Biggest that fits',function(){var m=ryModel(CK.v).maxFee;if(m>0)cSetV('fee',m);else toast('There is no room for a fee at this price')}]])+
     g('Cash to seller',pick('ryCash',[10,20,30],'%'))+g('Carry rate',pick('ryCarry',[0,1,2,3],'%'))+g('Balloon',pick('ryYears',[5,7,10,15],' yrs'))+g('Closing',pick('ryClose',[3,4,5],'%'))}
+  else if(CK.tab==='br'){h+=g('Price',[['Most to pay',function(){var m=cBR(CK.v).max;if(m)cSetV('brPrice',m);else toast('No price gets all the cash back with these numbers')}],['Asking',function(){if(CK.v.asking>0)cSetV('brPrice',CK.v.asking);else toast('Add the asking price first')}]].concat([5,10,15].map(function(x){return ['&minus;'+x+'%',function(){if(CK.v.asking>0)cSetV('brPrice',Math.round(CK.v.asking*(100-x)/100/500)*500);else toast('Add the asking price first')}]})))+
+    g('New loan',pick('brLtv',[70,75,80],'%'))+g('Paid with',[['Cash',function(){cSetV('brHm',0)},+v.brHm===0]].concat([80,90].map(function(x){return ['Hard money '+x+'%',function(){cSetV('brHm',x)},+v.brHm===x]})))+(v.brHm>0?g('Refinance in',pick('brHmMo',[3,6,9,12],' months')):'')+g('DSCR rate (all leads)',pick('cRate',[7.25,7.5,7.78,8],'%'))}
   else if(CK.tab==='flip'){h+=g('Rule',pick('fRule',[65,70,75],'%'))+g('Closing',pick('fClose',[1,1.25,2,3],'%'))}
   return '<div class="cchips">'+h+'</div>'}
 function openWif(){var v=CK.v,base=cCash(v);if(!v.rent||!(v.asking||base.offer)){toast('Add the asking price and rent first');return}
@@ -1985,7 +2016,7 @@ function ryWarn(L,v){var o=ryOffer(v);if(!o)return ['The Royall offer needs a pr
 function rnd(x,n){return Math.round(x/(n||100))*(n||100)}
 function offerParts(L){if(!CK.v||CK.id!==String(L['Lead ID']))calcMount(L);var v=CK.v,o=OF.opts,parts=[],first=0,sum=[];
   var cc='<li><b>Closing Costs: I cover all closing costs</b> (excluding commission)</li>',emd='<li><b>Earnest Money Deposit: $1,000</b></li>';
-  if(o.cash){var fl=CK.tab==='flip',cp=fl?cFlip(v).offer:cCash(v).offer;cp=rnd(cp,500);if(cp>0){first=first||cp;sum.push('Cash '+cm(cp));
+  if(o.cash){var br=CK.tab==='br'?cBR(v):null,cp=br?(v.brPrice!=null||br.max>0?br.P:0):CK.tab==='flip'?cFlip(v).offer:cCash(v).offer;cp=rnd(cp,500);if(cp>0){first=first||cp;sum.push('Cash '+cm(cp));
     parts.push(['CASH OFFER','<li><b>Purchase Price: '+cm(cp)+'</b></li><li><b>Earnest Money Deposit: $1,000</b>, deposited <b>after the inspection period</b></li><li><b>Inspection Period: 10 business days</b></li>'+cc+'<li><b>Closing: 30 days or sooner</b> from signing the PSA</li>'])}}
   if(o.sf){var r=cSF(v),P=rnd(r.P,500);if(P>0){first=first||P;sum.push('Seller finance '+cm(P));var d=v.asking?P/v.asking-1:0,tag=Math.abs(d)<.005?' (<b>asking price</b>)':' (<b>'+Math.round(Math.abs(d)*100)+'% '+(d>0?'above':'below')+' asking</b>)';
     parts.push(['SELLER FINANCE OFFER','<li><b>Purchase Price: '+cm(P)+'</b>'+tag+'</li><li><b>Down Payment: '+cm(rnd(r.down,100))+'</b></li><li><b>Monthly Payment: '+cm(rnd(r.pay,25))+'</b></li>'+(r.rate>0?'<li><b>Interest Rate: '+(+(r.rate*100).toFixed(2))+'%</b></li>':'')+'<li><b>Balloon Payment: due at '+r.yrs+' years</b></li>'+emd+cc])}}
@@ -2376,9 +2407,9 @@ if(!KEY)askKey();else if(!TEAM)boot();
 <script src="hood.js?v=32"></script>
 <script src="texts.js?v=92"></script>
 <script src="calls.js?v=43"></script>
-<script src="calculator.js?v=1"></script>
+<script src="calculator.js?v=104"></script>
 <script src="contract-docs.js?v=85"></script>
-<script src="contracts.js?v=88"></script>
+<script src="contracts.js?v=104"></script>
 <script src="skiptrace.js?v=97"></script>
 <script>if(TEAM)bootTeam()</script>
 </body>
