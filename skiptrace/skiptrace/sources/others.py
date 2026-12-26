@@ -9,14 +9,14 @@ import threading
 import time
 import zipfile
 import xml.etree.ElementTree as ET
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select, update
 
-from ..db import Listed, Setting
+from ..db import Listed, Setting, roomy
 from ..net import SourceError
 from ..tables import utf8
-from ..text import Name, alike, biz_core, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
+from ..text import Name, alike, biz_core, compare_addr, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
 from .columns import settle
@@ -301,10 +301,10 @@ class FileList(Connector):
         super().__init__(spec, http)
         self.db = db
 
-    def put(self, rows, part: str, tell=lambda n: None) -> int:
-        """Replaces what was loaded for this part (a county, or the whole file) in one go, so a load that breaks half way changes nothing."""
+    def put(self, rows, part: str, tell=lambda n: None, last=lambda s: 0) -> int:
+        """Replaces what was loaded for this part (a county, or the whole file) in one go, so a load that breaks half way changes nothing. last: takes out what only shows once all of it is there, and says how much."""
         total, batch = 0, []
-        with self.db() as s:
+        with roomy(self.db) as s:
             s.execute(delete(Listed).where(Listed.source == self.key, Listed.part == part))
             for v in rows:
                 batch.append(v)
@@ -316,6 +316,7 @@ class FileList(Connector):
             if batch:
                 s.execute(Listed.__table__.insert(), batch)
                 total += len(batch)
+            total -= last(s) if total else 0
             if not total:
                 raise SourceError("bad", "The file holds nobody that can be used. What was loaded before is kept")
             s.commit()
@@ -327,6 +328,11 @@ class FileList(Connector):
             n = s.execute(delete(Listed).where(Listed.source == self.key, Listed.part == part)).rowcount
             s.commit()
         return n
+
+    def made(self, part: str) -> str:
+        """The day this part was fetched, or nothing. It goes in as a whole, so any line of it tells."""
+        with self.db() as s:
+            return s.scalar(select(Listed.snapshot).where(Listed.source == self.key, Listed.part == part).limit(1)) or ""
 
     def loaded(self) -> list[dict]:
         with self.db() as s:
@@ -340,7 +346,8 @@ class FileList(Connector):
         """Everybody on the list at the home and where the tax bill goes, and everybody who carries the owner's name: in those towns first, then on the whole list."""
         if not self.db:
             return []
-        n, q, asks = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != "")), []
+        n, asks = a.person, []
+        q = select(Listed).where(Listed.source.concat("") == self.key, or_(Listed.phone != "", Listed.email != ""))      # the source on its own would make SQLite read the whole list, home by home
         places = [p for p in [a.addr, *a.places] if p.zip]
         homes = {(p.zip, n): p for p in places if p.number and p.name for n in (p.number, *p.numbers)}
         if n and n.last:
@@ -421,10 +428,15 @@ class StateLists(FileList):
     and again when they are a month old.
 
     spec: files: [{part, url, head, states}], and cols, the place of each column in a line, counted from 0, or its name in the heading:
-      name, or people: [first, middle, last, suffix]; org: the name of the business; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; ref; ends: the day the license runs out
+      name, or people: [first, middle, last, suffix]; org: the name of the business; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; emails: [...], the first good one counts; ref; ends: the day the license runs out
+      date: the day it was issued. How old the phone is nobody can say, so this is taken for its age
       part, file and of, in place of files: one list in many files, their address with {} in it, and what goes there for each of them
       file and each, in place of files: one file for each state, {state: what goes into the address}. Only the states of the home and of the owner's mailing address are fetched
-      days: how old a copy may get, 30 when it does not say.  either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own"""
+      url: with {day} in it when the list carries the day it was made in its name, 12262026
+      days: how old a copy may get, 30 when it does not say.  either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own
+      away: the same, only for a phone at an office, when the owner's home is no more than the place where the license holder gets the mail. The email is the holder's own wherever the phone rings
+      own: 1, a phone or an email that people of two family names gave is left out. It belongs to an office
+      long: 1, too long for somebody to wait until it is in. It is fetched in the background (Registry.fetch_long), and has a database of its own"""
     MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
 
     def __init__(self, spec, http, db=None):
@@ -460,7 +472,8 @@ class StateLists(FileList):
                 continue
             g = lambda i: squash(r[i]) if i is not None and i < len(r) else ""
             phones = list(dict.fromkeys(p for p in (re.sub(r"\D", "", g(i))[-10:] for i in c["phones"]) if re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", p)))
-            if not phones:
+            email = next((x for x in (g(i).lower() for i in c.get("emails", [])) if re.fullmatch(r"[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}", x)), "")[:200]
+            if not phones and not email:
                 continue
             if c.get("people"):
                 who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], biz_core(g(c.get("org")))
@@ -468,30 +481,38 @@ class StateLists(FileList):
                 q = parse_owner(g(c["name"]), "," in g(c["name"]) or None)               # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart later, by the owner's own name
                 who, org = q.people[:3], "" if q.people else biz_core(q.raw)
             who = [x for x in who if x.first and x.last]
-            key = (" ".join([org, *(x.display() for x in who)]).strip(), phones[0])
-            many[key] = many.get(key, 0) + 1
-            if not key[0] or many[key] > self.MOST:
+            key = (" ".join([org, *(x.display() for x in who)]).strip(), phones[0] if phones else email)
+            k = hash(key)                                              # the names themselves would take three times the memory
+            many[k] = many.get(k, 0) + 1
+            if not key[0] or many[k] > self.MOST:
                 continue
             street, city, state, z = self.place(r, c["at"])
             m = self.place(r, c["mail"]) if c.get("mail") else ("", "", "", "")
-            ends = day(g(c.get("ends")))
+            ends, made = day(g(c.get("ends"))), day(g(c.get("date")))
             ended = bool(ends) and ends < today
-            same = hash((*key, *phones[1:], street, city, z, *m, ended))
+            same = hash((*key, *phones[1:], email, street, city, z, *m, ended, made))
             if same in had:                                            # one line for each kind of license, and nothing new in the second
                 continue
             had.add(same)
             a = parse_street(street)
             ref = f"{f['part']} {g(c.get('ref')) or key[0]}"[:50]
             for x in who or [Name()]:
-                for p in phones:
+                for p in phones or [""]:
                     k = seen[ref] = seen.get(ref, 0) + 1
                     yield dict(source=self.key, part=f["part"], state=state, ref=ref + (f"/{k}" if k > 1 else ""), first=x.first[:60], middle=x.middle[:60], last=x.last[:80], gen=x.gen[:6], org=org[:200], number=a.number[:20], street=a.street[len(a.number):].strip()[:120], city=upper(city)[:60], zip=z,
-                               mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email="", status="ended" if ended else "", as_of=ends if ended else "", snapshot=today)
+                               mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email=email, status="ended" if ended else "", as_of=ends if ended else made, snapshot=today)
 
-    def get(self, f: dict):
-        """The lines of one file, packed or not. It goes over the disk and not through the memory, because some are larger than 100 MB."""
+    def get(self, f: dict, first: int = 0):
+        """The lines of one file, packed or not. It goes over the disk and not through the memory, because some are larger than 100 MB. first: only so many letters of it, to see what it looks like."""
         t = tempfile.TemporaryFile()                                   # gone from the disk as soon as nobody reads it any more
-        self.http.request("GET", f["url"], timeout=300, into=t)
+        for back in (0, 1) if "{day}" in f["url"] else (1,):           # today's list, and yesterday's until today's is out. In the winter time of the east coast
+            made = datetime.now(timezone.utc) - timedelta(hours=5, days=back)
+            try:
+                self.http.request("GET", f["url"].replace("{day}", made.strftime("%m%d%Y")), timeout=300, into=t, headers={"Range": f"bytes=0-{first}"} if first else None)
+                break
+            except SourceError as e:
+                if back or e.kind != "bad":
+                    raise
         t.seek(0)
         if t.read(2) == b"PK":
             z = zipfile.ZipFile(t)
@@ -501,32 +522,55 @@ class StateLists(FileList):
         return csv.reader(io.TextIOWrapper(t, letters, "replace", newline=""))
 
     def prepare(self, a: Ask):
-        """Every list that can name this owner is there and not older than a month. One that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        """Every list that can name this owner is there and not too old."""
         where = {a.addr.state, *(p.state for p in a.places)}
         files = [f for f in self.s["files"] if not f.get("states") or where & set(f["states"])]
+        if not self.s.get("long"):
+            self.fetch(files)
+        elif not any(self.made(p) for p in {f["part"] for f in files}):
+            raise SourceError("later", "this long list is still on its way. The computer fetches it in the background, once, and that takes about ten minutes")
+
+    def fetch(self, files: list | None = None):
+        """What is missing or too old. A list that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        files = files or self.s["files"]
         with self._lock:                                               # homes looked up side by side: the first one fetches the lists, the others wait for it
-            with self.db() as s:
-                had = dict(s.execute(select(Listed.part, func.max(Listed.snapshot)).where(Listed.source == self.key, Listed.part.in_({f["part"] for f in files})).group_by(Listed.part)).all())
+            had = {p: self.made(p) for p in dict.fromkeys(f["part"] for f in files)}
             old, failed = (date.today() - timedelta(days=self.s.get("days", 30))).isoformat(), None
-            for part in dict.fromkeys(f["part"] for f in files if had.get(f["part"], "") < old and self._tried.get(f["part"], 0) < time.time() - 3600):
+            for part in [p for p, d in had.items() if d < old and self._tried.get(p, 0) < time.time() - 3600]:
                 self._tried[part] = time.time()
                 try:
                     here = [(f, self.get(f)) for f in files if f["part"] == part]          # fetched before the database is touched: nobody else can write there while a list goes in
-                    self.put((v for f, rows in here for v in self.read(f, rows)), part)
+                    self.put((v for f, rows in here for v in self.read(f, rows)), part, last=lambda s: self.offices(s, part) if self.s.get("own") else 0)
                 except SourceError as e:
                     failed = failed or e
-            if failed and not had:
+            if failed and not any(had.values()):
                 raise failed
 
+    def offices(self, s, part: str) -> int:
+        """Takes out every phone and every email that people of two family names gave, and the people who have nothing else."""
+        mine, quick = (Listed.source == self.key, Listed.part == part), {"synchronize_session": False}
+        for x in (Listed.phone, Listed.email):
+            s.execute(update(Listed).where(*mine, x.in_(select(x).where(*mine, x != "").group_by(x).having(func.count(func.distinct(Listed.last)) > 1))).values({x: ""}).execution_options(**quick))
+        return s.execute(delete(Listed).where(*mine, Listed.phone == "", Listed.email == "").execution_options(**quick)).rowcount
+
     def contacts(self, a: Ask):
-        self.prepare(a)
-        return super().contacts(a)
+        if not self.s.get("long"):
+            self.prepare(a)
+        out, homes = {}, [p for p in [a.addr, *a.places] if p.number]
+        for f in super().contacts(a):
+            d = f.data
+            if self.s.get("away") and not any(compare_addr(d["address"], p)[0] in ("exact", "close") for p in homes):
+                d["away"] = self.s["away"]
+            k = (d["named"], d["org"], d["phone"], d["address"].key, *(x.key for x in d["more"]))
+            if k not in out or out[k].as_of < f.as_of:                 # one person has several licenses with the same phone: the newest one says how old it is
+                out[k] = f
+        return list(out.values())
 
     def check(self) -> str:
         """Reads the last list, which is the shortest one."""
         try:
             f = self.s["files"][-1]
-            return "" if next(self.read(f, self.get(f)), None) else "the list holds nobody with a phone"
+            return "" if next(self.read(f, self.get(f, 200000) if self.s.get("long") else self.get(f)), None) else "the list holds nobody with a phone"
         except SourceError as e:
             return str(e)
 

@@ -13,7 +13,7 @@ from skiptrace.net import Client, SourceError
 from skiptrace.registry import cost, data_file
 from skiptrace.sources.base import Ask, Table, _names
 from skiptrace.text import Name, make_addr, parse_line
-from test_api import Crm, Door
+from test_api import Crm, Door, until
 from world import AD, COUNTIES, HOMES, LAYER, SOURCES, World, engine, home
 
 HOME = "101 Maple St, Sampleton, OH 44999"
@@ -76,6 +76,43 @@ def test_a_state_list_that_comes_whole(d):
     assert [(x["source"], x["part"], x["people"], x["phones"]) for x in d("GET", "/files")["rows"]] == [("rent", "All", 1, 1), ("build", "All", 1, 1), ("both", "All", 1, 1)]
     assert d("DELETE", "/files/rent/All") == {"ok": True, "deleted": 1} and [x["source"] for x in d("GET", "/files")["rows"]] == ["build", "both"]
     d("DELETE", "/files/permits/All", status=404), d("DELETE", "/files/build/All", "key-maker", 403)
+
+
+def test_a_long_list_and_the_person_at_the_button(d):
+    """The first press says what was not looked at yet, and nothing failed. Later the list counts like any other, also against a number that belongs to somebody else."""
+    from test_sources import LONG, OFFICE, agent, agents
+    mine = ("101 MAPLE ST", "SAMPLETON", "OH", "44999")
+    web = agents(agent("A1", "John", "Example", "3302628101", mid="Q"), agent("A2", "John", "Example", "3302628102", at=OFFICE, home=mine, email="John@example.com"), agent("A3", "John", "Example", "3302628103", "3/4/2012 12:00:00 AM"), agent("A4", "Lee", "Another", "3302624411", at=OFFICE))
+    d.e.http.http._transport = httpx.MockTransport(lambda r: web(r) if r.url.host == "agents.test" else d.e.world(r))
+    d.e.http.http._mounts.clear()
+    d.e.reg.seed([*SOURCES, LONG], [LAYER], COUNTIES)
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert r["later"] == ["Agents of every state"] and r["errors"] == [] and any("on its way" in x for x in r["notes"]) and phones(r)["(330) 262-4411"]["confidence"] == "MEDIUM"
+    with d.e.db() as s:
+        assert s.scalar(select(Source.fails).where(Source.key == "agents")) == 0
+    d.e.reg.fetch_long()
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert r["later"] == [] and {k: (v["confidence"], v["why"]) for k, v in phones(r).items() if k in ("(330) 262-8101", "(330) 262-8102", "(330) 262-8103", "(330) 262-4411")} == {
+        "(330) 262-8101": ("MEDIUM", "one official record ties it to this owner by name and address"),
+        "(330) 262-8102": ("LOW", "it rings at an office"),
+        "(330) 262-8103": ("LOW", "the record is this owner's own, but it is 15 years old"),
+        "(330) 262-4411": ("LOW", "another record gives the same number to somebody else: Lee Another")}
+    assert [(x["shown"], x["confidence"], x["why"]) for x in r["emails"]] == [("john@example.com", "MEDIUM", "one official record ties it to this owner by name and address")]      # the office is where his phone rings. The email is his own
+    f = d("GET", "/files")
+    assert [(x["name"], x["part"], x["people"]) for x in f["rows"]] == [("Agents of every state", "All", 5)] and f["fetching"] == ""
+
+
+def test_the_program_fetches_the_long_lists_by_itself(e, monkeypatch):
+    monkeypatch.setattr("skiptrace.api.LISTS_FIRST", 0.01)
+    n = []
+    monkeypatch.setattr(e.reg, "fetch_long", lambda: n.append(1))
+    with Door(e, Crm(), monkeypatch).c:
+        until(lambda: n)
+    e.cfg.long = False                                                # switched off for a small disk
+    n.clear()
+    with Door(e, Crm(), monkeypatch).c:
+        time.sleep(0.1)
+    assert not n
 
 
 def test_a_countys_register_of_rental_homes(d):

@@ -209,6 +209,67 @@ def test_one_packed_file_for_each_state(e):
     assert "no column PHONE" in StateLists({**spec, "each": {"NC": "north-carolina"}}, client(web), e.db).check()
 
 
+LONG = {"key": "agents", "cls": "StateLists", "kind": "contact", "does": ["contacts"], "name": "Agents of every state", "url": "https://agents.test/", "origin": "Other state", "reliability": 72, "license": "public", "cost": "free", "title": "phone on an insurance license",
+        "files": [{"part": "All", "url": "https://agents.test/A-K_{day}.csv", "head": 1}, {"part": "All", "url": "https://agents.test/L-Z_{day}.csv", "head": 1}], "long": 1, "own": 1, "days": 90, "away": "it rings at an office",
+        "cols": {"people": ["First", "Middle", "Last", None], "at": [["Business", "Business 2"], "B City", "B State", "B Zip"], "mail": [["Home", "Home 2"], "H City", "H State", "H Zip"], "phones": ["Phone"], "emails": ["Email"], "ref": "License", "date": "Issued"}}
+
+
+def agent(no, first, last, phone, day="3/4/2024 12:00:00 AM", at=("101 MAPLE ST", "SAMPLETON", "OH", "44999"), home=None, mid="", email=""):
+    q = lambda x: f'"=""{x}"""'
+    b, h = at, home or at
+    return ",".join([no, first, mid, last, day, q(phone), b[0], "", b[1], b[2], q(b[3]), h[0], "", h[1], h[2], q(h[3]), email])
+
+
+AGENTS = "License,First,Middle,Last,Issued,Phone,Business,Business 2,B City,B State,B Zip,Home,Home 2,H City,H State,H Zip,Email"
+OFFICE = ("9 OFFICE RD", "FARVILLE", "OH", "43999")
+
+
+def agents(*lines, today=True, asked=None):
+    """The state's two files. It writes the day into their names, and early in the morning only yesterday's are there."""
+    from datetime import datetime, timedelta, timezone
+    day = (datetime.now(timezone.utc) - timedelta(hours=5, days=0 if today else 1)).strftime("%m%d%Y")
+
+    def web(r):
+        if asked is not None:
+            asked.append(r.url.path)
+        rows = {f"/A-K_{day}.csv": lines, f"/L-Z_{day}.csv": [agent("Z1", "Zoe", "Zimmer", "3302628999", at=OFFICE)]}.get(r.url.path)
+        return httpx.Response(404) if rows is None else httpx.Response(206 if "range" in r.headers else 200, text="\r\n".join([AGENTS, *rows]))
+    return web
+
+
+def test_a_long_list_is_fetched_while_nobody_waits(e):
+    """It goes into a database of its own. Of several licenses the newest counts, an office's phone says that it is one, and what two families share is left out."""
+    from skiptrace.db import Listed
+    from sqlalchemy import func, select
+    from world import COUNTIES, LAYER, SOURCES
+    home, asked = make_addr("101 Maple St", "Sampleton", "OH", "44999"), []
+    lines = [agent("A1", "John", "Example", "3302628101", "3/4/2012 12:00:00 AM"), agent("A2", "JOHN", "EXAMPLE", "3302628101"), agent("A3", "John", "Example", "3302628102", at=OFFICE, home=("101 MAPLE ST", "SAMPLETON", "OH", "44999"), email="John@Example.test"),
+             agent("A4", "John", "Example", "8002628103", email="desk@office.test"), agent("A5", "Kim", "Another", "8002628103", at=OFFICE, email="desk@office.test"), agent("A6", "Jane", "Example", "3302628101", email="none"),
+             agent("A7", "John", "Example", "8002628103", at=OFFICE, home=("101 MAPLE ST", "SAMPLETON", "OH", "44999"), email="j.example@mail.test"), agent("A8", "Kim", "Another", "", at=OFFICE, email="kim@mail.test")]
+    e.http.http._transport = httpx.MockTransport(agents(*lines, today=False, asked=asked))
+    e.http.http._mounts.clear()
+    e.reg.seed([*SOURCES, LONG], [LAYER], COUNTIES)
+    c, who = e.reg.get("agents"), Ask(home, person=Name("JOHN", "", "EXAMPLE"))
+    with pytest.raises(SourceError) as x:
+        c.prepare(who)
+    assert x.value.kind == "later" and asked == [] and c.contacts(who) == []                            # the person at the button never waits for it
+    e.reg.fetch_long()
+    assert len(asked) == 4 and c.prepare(who) is None and not e.reg.loading                             # today's names are not there yet, yesterday's are
+    f = {(x.data["phone"], x.data["name"].first): x for x in c.contacts(who)}
+    assert {k: (x.as_of, x.data.get("away"), x.data["address"].line(), x.data["email"]) for k, x in f.items()} == {
+        ("3302628101", "JOHN"): ("2024-03-04", None, "101 MAPLE ST, SAMPLETON, OH 44999", ""), ("3302628101", "JANE"): ("2024-03-04", None, "101 MAPLE ST, SAMPLETON, OH 44999", ""),
+        ("3302628102", "JOHN"): ("2024-03-04", "it rings at an office", "9 OFFICE RD, FARVILLE, OH 43999", "john@example.test"), ("", "JOHN"): ("2024-03-04", "it rings at an office", "9 OFFICE RD, FARVILLE, OH 43999", "j.example@mail.test")}
+    assert ["away" in x.data for x in c.contacts(Ask(home, person=Name("JOHN", "", "EXAMPLE"), places=[home, make_addr("9 Office Rd", "Farville", "OH", "43999")])) if x.data["phone"] == "3302628102"] == [False]      # his tax bill goes there, so it is his own place
+    with e.db() as s, e.lists() as own:
+        assert s.scalar(select(func.count()).select_from(Listed)) == 0 and own.scalar(select(func.count()).select_from(Listed)) == 7
+    e.reg.fetch_long()
+    assert len(asked) == 4 and c.check() == "" and len(asked) == 6 and c.loaded()[0]["people"] == 7     # nothing is fetched twice, and a check reads no more than the beginning
+    c._tried, c.s["days"] = {}, -1
+    e.http.http._transport = httpx.MockTransport(lambda r: httpx.Response(404))
+    e.reg.fetch_long()
+    assert len(c.contacts(who)) == 4 and not e.reg.loading                                              # the state does not answer: the old copy serves
+
+
 def test_a_large_file_that_breaks_off_is_fetched_from_the_start():
     import tempfile
     n = []

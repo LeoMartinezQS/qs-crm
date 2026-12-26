@@ -115,7 +115,7 @@ def answer(e, pid: int) -> dict:
     return {"status": status, "says": STATUS[status], "property": {"id": p.id, "address": p.line, "county": p.county, "state": p.state, "parcel": p.apn, "lead_id": p.lead_id},
             "owner": {"name": p.owner, "kind": kind, "kind_words": WORDS[kind], "mailing": p.mailing, "points": own.value if own else 0, "sure": bool(own and own.band in ("verified", "probable")), "review": flag, "records": recs, "behind": behind[:12]},
             "phones": phones, "emails": [n for n in found if n["kind"] == "email" and n["mark"] not in scoring.DEAD], "ruled_out": [n for n in found if n["mark"] in scoring.DEAD],
-            "asked": free, "cost": 0, "currency": "USD", "errors": sm.get("errors", []), "notes": sm.get("notes", []), "outcome": sm.get("outcome", ""), "researched": p.researched, "rules": RULES}
+            "asked": free, "later": list(dict.fromkeys(a["source"] for a in free if a.get("later"))), "cost": 0, "currency": "USD", "errors": sm.get("errors", []), "notes": sm.get("notes", []), "outcome": sm.get("outcome", ""), "researched": p.researched, "rules": RULES}
 
 
 def clean_line(b: dict) -> dict:

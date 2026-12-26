@@ -15,13 +15,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
+import httpx                                                                      # noqa: E402
 import uvicorn                                                                    # noqa: E402
 from playwright.sync_api import expect, sync_playwright                            # noqa: E402
 
 from skiptrace import api                                                         # noqa: E402
 from skiptrace.api import create_app                                              # noqa: E402
 from skiptrace.review import crm_call                                             # noqa: E402
-from world import HOMES, World, engine, home                                      # noqa: E402
+from test_sources import LONG, agent, agents                                      # noqa: E402
+from world import COUNTIES, HOMES, LAYER, SOURCES, World, engine, home             # noqa: E402
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "browser-out")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -624,6 +626,35 @@ def main():
                 pg.click("#txX")
                 assert len(tabs()["quo"]) == before + 1 and not errors, errors
                 return "homecoin gets DETAILS and the address, Beycome and the others a short question. One press on Send sent one text, the other two were closed and nothing went out"
+
+            @test(23, "A long list that is still on its way: it says so, and the next press after that uses it")
+            def _():
+                web = agents(agent("A1", "Ann", "Fixture", "3302628106", mid="Marie", at=("808 SPRUCE WAY", "SAMPLETON", "OH", "44999")))
+                eng.e.http.http._transport = httpx.MockTransport(lambda r: web(r) if r.url.host == "agents.test" else world(r))
+                eng.e.http.http._mounts.clear()
+                eng.e.reg.seed([*SOURCES, LONG], [LAYER], COUNTIES)
+                at("1006")
+                pg.click(BTN)                                                     # the answer from before had no number
+                pop().get_by_role("button", name="Search again").click()
+                expect(pop()).to_contain_text("Not looked at yet: Agents of every state.")
+                expect(pop()).to_contain_text("No verified phone number was found.")
+                shot("23-on-its-way")
+                pop().locator("[data-x]").click()
+                eng.e.reg.fetch_long()
+                pg.click(BTN)                                                     # it does not show the old answer again
+                n = pop().locator(".sk-num", has_text="(330) 262-8106")
+                expect(n).to_contain_text("Medium confidence")
+                expect(n).to_contain_text("Agents of every state")
+                expect(pop()).not_to_contain_text("Not looked at yet")
+                shot("23-there")
+                assert "(330) 262-8106" in sheet("Leads")[5]["Extra Phones"], "the good number is on the lead"
+                pg.keyboard.press("Escape")
+                pg.evaluate("closeLead()")
+                pg.click(".tab[data-v=skip]")
+                go("Settings")
+                expect(body()).to_contain_text("Agents of every state")
+                assert not errors, errors
+                return "The first press said which list is missing. Once it was in, one press found the number and put it on the lead"
 
             pg.evaluate("closeLead()")
 

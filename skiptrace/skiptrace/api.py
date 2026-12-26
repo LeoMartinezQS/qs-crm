@@ -1,6 +1,7 @@
 """The engine's door: a small JSON API on this computer. The CRM page is one user of it, anything else with the same keys can be another."""
 from __future__ import annotations
 
+import logging
 import re
 import shutil
 import tempfile
@@ -33,6 +34,7 @@ from .updates import Updates
 MAX_BODY = 30 * 1024 * 1024
 MAX_LIST = 2048 * 1024 * 1024                    # a list of people goes over the disk, so it may be a whole state's
 AT_ONCE = 5 * 1024 * 1024                        # a list up to this size is loaded while the page waits. A longer one goes on in the background
+LISTS_FIRST, LISTS_EVERY = 45, 900               # seconds after the start, and between two looks at the long lists
 DEFAULTS = {"keep_days": 0, "skip_days": 30, "purpose": ""}
 
 
@@ -43,7 +45,17 @@ def row(x, *skip) -> dict:
 def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> FastAPI:
     e = engine or Engine(cfg)
     jobs, reviews, access = Jobs(e, cfg.workers), Reviews(e), Access(cfg, ask_crm)
-    db, load = e.db, {"running": False, "text": ""}
+    db, load, done = e.db, {"running": False, "text": ""}, threading.Event()
+
+    def long_lists():
+        """The lists that take minutes are fetched while nobody waits for them: soon after the start, and looked at again every quarter of an hour."""
+        wait = LISTS_FIRST
+        while not done.wait(wait):
+            wait = LISTS_EVERY
+            try:
+                e.reg.fetch_long()
+            except Exception:                                           # noqa: BLE001  a list must never take the program down
+                logging.getLogger("skiptrace").exception("long lists")
 
     @asynccontextmanager
     async def life(_):
@@ -51,7 +63,10 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             n = jobs.start()
             audit.log(db, "engine", "engine started", __version__, lines_picked_up=n)
             updates.start()
+            if cfg.long:
+                threading.Thread(target=long_lists, name="lists", daemon=True).start()
         yield
+        done.set()
         updates.stop()
         jobs.stop()
 
@@ -97,7 +112,6 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
 
     @app.exception_handler(Exception)
     async def broke(_, x):
-        import logging
         logging.getLogger("skiptrace").exception("request failed", exc_info=x)
         return JSONResponse({"error": "The engine hit a problem with this request. It is in the log file."}, 500)
 
@@ -547,7 +561,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         for k, name, cls in keys:
             out += [{"source": k, "name": name, **r} for r in e.reg.get(k).loaded()]
         with db() as s:
-            return {"rows": out, "loading": load, "nc_counties": NC_COUNTIES, "dnc": [row(x) for x in s.scalars(select(DncList).order_by(DncList.area))]}
+            return {"rows": out, "loading": load, "fetching": e.reg.loading, "nc_counties": NC_COUNTIES, "dnc": [row(x) for x in s.scalars(select(DncList).order_by(DncList.area))]}
 
     @app.post("/files/nc/{county}")
     def nc(county: str, u=admin):
