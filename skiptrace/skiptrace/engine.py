@@ -273,11 +273,11 @@ class Engine:
             return
         asks = asks[:5]
         people = [x for x in self.reg.usable("contacts") if any(x.covers(a) for a in asks)]
+        more = self._mail_county(case, top, people)
+        for a in asks:
+            a.counties = more
         for src in people:                                                     # a county's list that has to be fetched first takes as long as it takes: it is the best source there is
             if hasattr(src, "prepare"):
-                more = self._mail_county(case, top)
-                for a in asks:
-                    a.counties = more
                 self._try(case, src, src.prepare, asks[0])
         seen = set()
         for src, rows in self._ask_all(case, [(x, x.contacts, a) for a in asks for x in people if x.covers(a)], within):
@@ -297,16 +297,16 @@ class Engine:
                 mine = [f for f in rows if f.data["owners"] and upper(f.data["owners"][0]) == upper(top["owners"][0]) and (party.kind in ("business", "trust") or top.get("mail") and f.data["mail"] and compare_addr(top["mail"], f.data["mail"])[0] in ("exact", "close"))]
                 case.also_owns = len({f.data["apn"] or f.data["site_raw"] for f in mine})
 
-    def _mail_county(self, case: Case, top: dict) -> list[str]:
-        """North Carolina keeps its voters county by county. An owner whose tax bill goes to another town there is on that county's list, not on the home's."""
+    def _mail_county(self, case: Case, top: dict, people: list) -> list[tuple[str, str]]:
+        """Some states keep their voters county by county. An owner whose tax bill goes to another town there is on that county's list, not on the home's."""
         m, a = top.get("mail"), case.ask.addr
-        if not m or m.state != "NC" or not m.number or m.zip and m.zip == a.zip:
+        if not m or not m.number or m.zip and m.zip == a.zip or not any(getattr(x, "by_county", False) and m.state in x.s["states"] for x in people):
             return []
         try:
             g = self.census.find(m.line(), case.quick)
         except SourceError:
             return []
-        return [g["county"]] if g and g["county"] and not g["several"] else []
+        return [(m.state, g["county"])] if g and g["county"] and not g["several"] else []
 
     @staticmethod
     def told(case: Case):

@@ -35,7 +35,11 @@ class Ask:
     business: str = ""
     person: object = None                      # text.Name
     places: list = field(default_factory=list)
-    counties: list = field(default_factory=list)   # counties besides the home's own where the owner may be on a list: the one the tax bill goes to
+    counties: list = field(default_factory=list)   # [(state, county)] besides the home's own where the owner may be on a list: the one the tax bill goes to
+
+    def counties_in(self, state: str) -> list[str]:
+        """The counties of this state where the owner may be on a list, the home's own first."""
+        return list(dict.fromkeys(re.sub(r" (COUNTY|CO)$", "", upper(c)).title() for st, c in [(self.addr.state, self.county), *self.counties] if st == state and c))
 
 
 class Connector:

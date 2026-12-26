@@ -8,7 +8,7 @@ import pytest
 from skiptrace.net import Client, SourceError
 from skiptrace.sources.arcgis import RowsLayer
 from skiptrace.sources.base import Ask
-from skiptrace.sources.others import Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, StateLists
+from skiptrace.sources.others import CountyLists, Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, StateLists
 from skiptrace.text import Name, make_addr
 
 HOME = make_addr("101 Maple St", "Sampleton", "NC", "27999")
@@ -207,6 +207,63 @@ def test_one_packed_file_for_each_state(e):
     assert StateLists(spec, client(web), e.db).contacts(away) and len(asked) == 2                      # a list that comes out twice a year is not fetched every month
     files["/list-north-carolina.zip"][0] = head.replace("PHONE", "FAX")
     assert "no column PHONE" in StateLists({**spec, "each": {"NC": "north-carolina"}}, client(web), e.db).check()
+
+
+# ---------------------------------------------------------------- voter lists that counties put online themselves
+ROLL = {"key": "co", "name": "Voter lists", "url": "https://one.test/", "title": "phone the voter gave", "states": ["CO"], "near": 1,
+        "files": [{"part": "Maple", "url": "https://one.test/list.zip?v=3"}, {"part": "Birch", "page": "https://two.test/lists/", "link": r"Voter-List-[A-Za-z]+-20\d\d\.xlsx"},
+                  {"part": "Cedar", "url": "https://three.test/list.txt", "cols": {"people": ["FIRST", "MIDDLE", "LAST", None], "at": ["RES ADDRESS", "RES CITY", "RES STATE", "RES ZIP"], "phones": ["PHONE"]}}],
+        "cols": {"people": ["FIRST_NAME", "MIDDLE_NAME", "LAST_NAME", "NAME_SUFFIX"], "at": ["RESIDENTIAL_ADDRESS", "RESIDENTIAL_CITY", "RESIDENTIAL_STATE", "RESIDENTIAL_ZIP_CODE"],
+                 "mail": ["MAILING_ADDRESS_1", "MAILING_CITY", "MAILING_STATE", "MAILING_ZIP_CODE"], "phones": ["PHONE_NUM"], "ref": "VOTER_ID", "date": "EFFECTIVE_DATE", "status": "VOTER_STATUS"}}
+for x in ROLL["files"]:
+    x["head"] = 1
+
+
+def test_voter_lists_of_single_counties(e):
+    """Only the county of the home and the one where the owner gets the mail are fetched. Each county packs its list in its own way."""
+    import zipfile
+    from openpyxl import Workbook
+    from skiptrace.db import Listed
+    from sqlalchemy import select
+    head = "VOTER_ID,COUNTY,LAST_NAME,FIRST_NAME,MIDDLE_NAME,NAME_SUFFIX,VOTER_STATUS,PARTY,BIRTH_YEAR,EFFECTIVE_DATE,PHONE_NUM,RESIDENTIAL_ADDRESS,RESIDENTIAL_CITY,RESIDENTIAL_STATE,RESIDENTIAL_ZIP_CODE,MAILING_ADDRESS_1,MAILING_CITY,MAILING_STATE,MAILING_ZIP_CODE".split(",")
+    row = lambda no, last, first, phone, street, status="Active", mail=("", "", "", ""): [no, "Maple", last, first, "Q", "", status, "XXX", "1900", "05/06/2021", phone, street, "SAMPLETON", "CO", "80999", *mail]
+    maple = [row("1", "EXAMPLE", "JOHN", "(303) 262-4411", "101 MAPLE ST"), row("2", "O'SAMPLE", "ANA", "3032624412", "103 MAPLE ST UNIT 4", "Inactive", ("PO BOX 7", "FARVILLE", "CO", "80998")), row("3", "SILENT", "PAT", "", "105 MAPLE ST")]
+    asked = []
+
+    def web(r):
+        asked.append(r.url.host + r.url.path)
+        f = io.BytesIO()
+        if r.url.host == "one.test":
+            with zipfile.ZipFile(f, "w") as z:
+                z.writestr("CE-VR011B.txt", "\r\n".join(",".join(f'"{x}"' for x in y) for y in [head, *maple]))
+        elif r.url.path == "/lists/":
+            return httpx.Response(200, text='<a href="/files/other.xlsx">x</a> <a class="a" href="/files/12/Birch-Voter-List-Nov-2026.xlsx">Registration list</a>')
+        elif r.url.path == "/files/12/Birch-Voter-List-Nov-2026.xlsx":
+            wb = Workbook()
+            for y in ([x.replace("_", " ") for x in head], row(9, "EXAMPLE", "JOHN", 7202624413, "5 BIRCH RD")):
+                wb.active.append(y)
+            wb.save(f)
+        elif r.url.host == "three.test":
+            f.write(b"FIRST|MIDDLE|LAST|PHONE|RES ADDRESS|RES CITY|RES STATE|RES ZIP\nLEE||CEDAR|7202624414|1 CEDAR CT|OTHERTON|CO|80997\nKIM||CEDAR|7202624415|1 CEDAR CT|OTHERTON|CO|80997\n")
+        return httpx.Response(200, content=f.getvalue()) if f.getvalue() else httpx.Response(404)
+    c, john, home = CountyLists(ROLL, client(web), e.db), Name("JOHN", "", "EXAMPLE"), make_addr("101 Maple St", "Sampleton", "CO", "80999")
+    f = c.contacts(Ask(home, "Maple County", person=john))
+    assert [(x.data["phone"], x.data["named"], x.data["address"].key == home.key, x.data["title"], x.as_of, x.ref) for x in f] == [("3032624411", "John Q Example", True, "phone the voter gave", "2021-05-06", "Maple 1")] and asked == ["one.test/list.zip"]
+    ana = c.contacts(Ask(make_addr("103 Maple St", "Sampleton", "CO", "80999"), "MAPLE", person=Name("ANA", "", "OSAMPLE")))
+    assert ("3032624412", "phone the voter gave, registration not active", "PO BOX 7, FARVILLE, CO 80998") in [(x.data["phone"], x.data["title"], x.data["more"][0].line()) for x in ana if x.data["more"]]
+    far = Ask(home, "Maple", person=john, places=[home, make_addr("5 Birch Rd", "Farville", "CO", "80998")], counties=[("CO", "Birch"), ("NC", "Cedar")])
+    assert {x.data["phone"] for x in c.contacts(far)} == {"3032624411", "7202624413"}
+    assert asked == ["one.test/list.zip", "two.test/lists/", "two.test/files/12/Birch-Voter-List-Nov-2026.xlsx"]      # the same name in another state is another county
+    assert c.contacts(Ask(make_addr("9 Elm St", "Elmton", "CO", "80111"), "Elm", person=john)) and len(asked) == 3       # no list of that county: nothing is fetched, what is there is searched
+    cedar = c.contacts(Ask(make_addr("1 Cedar Ct", "Otherton", "CO", "80997"), "Cedar", person=Name("LEE", "", "CEDAR")))
+    assert [(x.data["phone"], x.as_of) for x in cedar] == [("7202624414", ""), ("7202624415", "")]
+    with e.db() as s:
+        assert {x.part for x in s.scalars(select(Listed))} == {"Maple", "Birch", "Cedar"} and not {"party", "birth", "birth_year", "gender"} & set(Listed.__table__.columns.keys())
+    gone = CountyLists(ROLL, client(lambda r: httpx.Response(200, text="<p>Nothing here</p>")), e.db)
+    with pytest.raises(SourceError, match="does not show the list"):
+        gone.get(ROLL["files"][1])
+    with pytest.raises(SourceError):
+        gone.get(ROLL["files"][0])
 
 
 LONG = {"key": "agents", "cls": "StateLists", "kind": "contact", "does": ["contacts"], "name": "Agents of every state", "url": "https://agents.test/", "origin": "Other state", "reliability": 72, "license": "public", "cost": "free", "title": "phone on an insurance license",
