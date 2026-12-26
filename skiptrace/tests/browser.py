@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -17,6 +18,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import uvicorn                                                                    # noqa: E402
 from playwright.sync_api import expect, sync_playwright                            # noqa: E402
 
+from skiptrace import api                                                         # noqa: E402
 from skiptrace.api import create_app                                              # noqa: E402
 from skiptrace.review import crm_call                                             # noqa: E402
 from world import HOMES, World, engine, home                                      # noqa: E402
@@ -547,6 +549,41 @@ def main():
                 pg.keyboard.press("Escape")
                 assert not errors, errors
                 return "One press was enough: the program was told to update itself, the page waited and the search went on. While a list runs it says so"
+
+            @test(21, "A list a county sent is loaded as it comes, packed, and the next press finds the number")
+            def _():
+                pg.evaluate("closeLead()")
+                pg.set_viewport_size({"width": 1440, "height": 900})
+                pg.click(".tab[data-v=skip]")
+                go("Settings")
+                box = tmp / "dogs.zip"
+                with zipfile.ZipFile(box, "w", zipfile.ZIP_DEFLATED) as z:         # one line for each dog, the names and the streets in pieces, as such registers are
+                    z.writestr("DOGS 2026.txt", "TAG\tOWNER LAST\tOWNER FIRST\tHOUSE NO\tSTREET NAME\tCITY\tSTATE\tZIP\tPHONE\tDOG NAME\tISSUE DATE\r\n" + "".join(
+                        f"{i}\t{who}\t{first}\t{no}\t{street}\tSAMPLETON\tOH\t44999\t{tel}\t{dog}\t01/05/2026\r\n" for i, (who, first, no, street, tel, dog) in enumerate(
+                            [("DUMMY", "WILLIAM T", "707", "ASH DR", "330-262-8181", "REX"), ("DUMMY", "WILLIAM T", "707", "ASH DR", "330-262-8181", "BELLA")] + [("NOBODY", "PAT", str(n), "FAR AWAY RD", f"330-263-{n:04}", "SPOT") for n in range(1000, 4000)])))
+                at_once, api.AT_ONCE = api.AT_ONCE, 1000                           # long enough to go on in the background
+                try:
+                    pg.fill("#skCf [name=name]", "Dog licenses of Sample County")
+                    pg.fill("#skCf [name=rights]", "Public record, sent by the county")
+                    pg.set_input_files("#skCf [name=file]", str(box))
+                    pg.click("#skCf button")
+                    expect(pg.locator("#toast")).to_contain_text("It takes a few minutes")
+                    expect(body()).to_contain_text("Dog licenses of Sample County", timeout=30000)
+                    expect(body()).to_contain_text("3,001")
+                finally:
+                    api.AT_ONCE = at_once
+                shot("21-list-loaded", True)
+                at("1007")
+                pg.click(BTN)
+                pop().get_by_role("button", name="Search again").click()
+                n = pop().locator(".sk-num", has_text="(330) 262-8181")
+                expect(n).to_contain_text("Medium confidence")
+                expect(n).to_contain_text("Dog licenses of Sample County")
+                shot("21-number-from-the-list")
+                assert "(330) 262-8181" in sheet("Leads")[6]["Extra Phones"], "the good number is on the lead"
+                pg.keyboard.press("Escape")
+                assert not errors, errors
+                return "3,002 lines in a packed text file became 3,001 people in the background. The home that had no number before got one, with the name of the list as its proof"
 
             pg.evaluate("closeLead()")
 

@@ -2,14 +2,16 @@
 import io
 import threading
 import time
+import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from skiptrace import api, tables
 from skiptrace import review as rv
 from skiptrace.api import create_app
-from skiptrace.db import Change, Evidence, Item, Job, Property, RawRecord, Review
+from skiptrace.db import Change, Evidence, Item, Job, Listed, Property, RawRecord, Review
 from world import HOMES, Crm, World, engine, home
 
 ORIGIN = "https://leomartinezqs.github.io"
@@ -409,3 +411,54 @@ def test_two_people_press_approve_at_once(d, ask):
     with d.e.db() as s:
         assert s.scalar(select(func.count()).select_from(Change)) == 1
     assert [x["result"] for x in d.crm.log].count("applied") == 1 and got.count(200) >= 1
+
+
+# ------------------------------------------------------------------ lists from an office
+HERE = {"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999"}
+
+
+def said(d, who=HERE):
+    return {p["shown"]: p for p in d("POST", "/api/skiptrace/lookup", json=who)["phones"]}
+
+
+def test_a_register_with_a_line_for_each_dog(d):
+    """Two phones on a line, the street in pieces, two dogs in one house, and people who left no phone."""
+    head = "Tag,Owner First Name,Owner Last Name,STNBR,STDIR,STNAME,Apt,City,State,Zip,Home Phone,Cell Phone,Phone Type,Date Issued"
+    john = "John,Example,101,,Maple St,,Sampleton,OH,44999,(330) 262-7001,1-330-262-7002 x5,cell,01/15/2026"
+    r = d("POST", "/files/contacts", files=csv([f"1,{john}", f"2,{john}", "3,,,5,,Oak St,,Sampleton,OH,44999,3302627003,,,", "4,Kim,Silent,6,,Oak St,2,Sampleton,OH,44999,,n/a,,"], head), data={"name": "Dog licenses of Sample County", "rights": "Public record, sent by the county auditor"})
+    assert (r["loaded"], r["skipped"], r["phones"]) == (2, 2, ["Home Phone", "Cell Phone"])
+    p = said(d)
+    assert [(p[n]["confidence"], p[n]["record_date"]) for n in ("(330) 262-7001", "(330) 262-7002")] == [("MEDIUM", "2026-01-15")] * 2
+
+
+def test_a_long_packed_list_goes_on_in_the_background(d, monkeypatch):
+    """A county's voters as they come: tabs, old Windows letters, no state, the date of the form, the mailing address, and a file next to them that explains the columns."""
+    monkeypatch.setattr(api, "AT_ONCE", 1000)
+    monkeypatch.setattr(tables, "MAX_ROWS", 10)
+    head = "Voter ID\tName Last\tName Suffix\tName First\tName Middle\tResidence Address Line 1\tResidence City\tResidence Zip Code\tMailing Address Line 1\tMailing City\tMailing State\tMailing Zip\tBirth Date\tRegistration Date\tArea Code\tTelephone Number"
+    rows = [f"{i}\tMu\u00f1oz\t\tAna \"Nita\"\tB\t{i} Test Rd\tSampleton\t44999\t\t\t\t\t\t02/03/2020\t330\t262{i:04}" for i in range(1000, 1400)]
+    rows.append("9\tExample\tJr.\tPaula\t\t7 Far Rd\tElsewhere\t43999\tPO Box 12\tSampleton\tOH\t44999\t\t02/03/2025\t330\t262-7009")
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("readme.txt", "Column,Meaning\nVoter ID,the number\n")
+        z.writestr("SAM_1.txt", "\r\n".join([head, *rows[:300]]).encode("cp1252"))
+        z.writestr("SAM_2.txt", "\r\n".join([head, *rows[300:]]).encode("cp1252"))
+    r = d("POST", "/files/contacts", files={"file": ("sample.zip", b.getvalue(), "application/zip")}, data={"name": "Voters of Sample County", "rights": "Public record, sent by the elections office"})
+    assert r["running"] and r["phones"] == ["Telephone Number"]
+    f = until(lambda: (lambda x: not x["loading"]["running"] and x)(d("GET", "/files")))
+    assert f["loading"]["error"] == "" and "401 people loaded" in f["loading"]["text"]
+    with d.e.db() as s:
+        one, last = s.scalars(select(Listed).where(Listed.phone.in_(("3302621000", "3302627009"))).order_by(Listed.phone)).all()
+    assert (one.last, one.first, one.middle, one.number, one.street, one.city, one.zip, one.as_of) == ("MUNOZ", 'ANA "NITA"', "B", "1000", "TEST RD", "SAMPLETON", "44999", "2020-02-03")
+    assert (last.gen, last.mail, last.as_of) == ("JR", "PO Box 12, Sampleton, OH 44999", "2025-02-03")
+
+
+def test_what_is_not_a_list(d):
+    ask = lambda name, body, **k: d("POST", "/files/contacts", status=400, files={"file": (name, body, "x")}, data={"name": "Sample list", "rights": "it is ours", **k})["error"]
+    assert "heading row" in ask("a.csv", b"only,heads") and "not a CSV" in ask("a.csv", b"\x00\x01,\n\x00") and "can't be opened" in ask("a.zip", b"PK\x03\x04junk")
+    assert "name column" in ask("a.csv", b"Tag,Phone\n1,3302627001") and "why you may use it" in ask("a.csv", b"Name,Phone\nJane Doe,3302627001", rights="")
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("picture.png", b"x")
+    assert "no list in this packed file" in ask("a.zip", b.getvalue())
+    assert "holds nobody" in ask("a.csv", b"Name,Phone\nJane Doe,12")

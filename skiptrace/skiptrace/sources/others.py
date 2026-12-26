@@ -1,7 +1,6 @@
 """Connectors that need their own way of asking: county parcel layers, the Census geocoder, the NPI registry, SEC EDGAR and the North Carolina voter file."""
 from __future__ import annotations
 
-import codecs
 import csv
 import io
 import re
@@ -16,6 +15,7 @@ from sqlalchemy import case, delete, func, or_, select
 
 from ..db import Listed, Setting
 from ..net import SourceError
+from ..tables import utf8
 from ..text import Name, alike, biz_core, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
@@ -529,19 +529,6 @@ class StateLists(FileList):
             return "" if next(self.read(f, self.get(f)), None) else "the list holds nobody with a phone"
         except SourceError as e:
             return str(e)
-
-
-def utf8(f) -> bool:
-    """Is everything in this file written in UTF-8, from the first letter to the last?"""
-    d = codecs.getincrementaldecoder("utf-8")()
-    f.seek(0)
-    try:
-        while b := f.read(1 << 20):
-            d.decode(b)
-        d.decode(b"", True)
-        return True
-    except UnicodeDecodeError:
-        return False
 
 
 def lot(apn: str) -> str:
