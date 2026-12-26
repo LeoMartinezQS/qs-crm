@@ -24,7 +24,8 @@ DIR = {"NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W", "NORTHEAST": "NE", 
 UNIT = r"(?:APARTMENTS?|APTS?|UNITS?|STES?|SUITES?|LOT|BLDG|BUILDING|FLOOR|FL|RM|ROOM|SPC|TRLR|#)"
 UNITS = (r"\s(?:(?:APARTMENTS?|APTS?|UNITS?|STES?|SUITES?)\s*#?|#)\s*(?:[A-Z0-9]{1,4}\s*(?:&|/|\bAND\b|\bTO\b|\bTHRU\b)\s*#?\s*)+[A-Z0-9]{1,4}\s*$"      # "Units 1 & 2": the whole house, so no unit
          r"|\s(?:APARTMENTS|APTS|UNITS|STES|SUITES)\s*[A-Z0-9]{1,4}\s*-\s*[A-Z0-9]{1,4}\s*$")
-ORD = {"FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH", "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH"}
+ORD = {"FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH", "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH", "ELEVENTH": "11TH", "TWELFTH": "12TH",
+       "THIRTEENTH": "13TH", "FOURTEENTH": "14TH", "FIFTEENTH": "15TH", "SIXTEENTH": "16TH", "SEVENTEENTH": "17TH", "EIGHTEENTH": "18TH", "NINETEENTH": "19TH", "TWENTIETH": "20TH"}
 STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split()
 STATE_NAMES = dict(zip(("ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|CONNECTICUT|DELAWARE|DISTRICT OF COLUMBIA|FLORIDA|GEORGIA|HAWAII|IDAHO|ILLINOIS|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|"
     "MARYLAND|MASSACHUSETTS|MICHIGAN|MINNESOTA|MISSISSIPPI|MISSOURI|MONTANA|NEBRASKA|NEVADA|NEW HAMPSHIRE|NEW JERSEY|NEW MEXICO|NEW YORK|NORTH CAROLINA|NORTH DAKOTA|OHIO|OKLAHOMA|OREGON|PENNSYLVANIA|"
@@ -252,6 +253,10 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     words = lambda x: upper(x).replace(",", " ").split()
     split = lambda x: 0 < _street_end(words(x)) < len(words(x))                                # a street, and more words behind it
     whole = lambda x: len(words(x)) > 2 and _street_end(words(x)) == len(words(x))
+    town = upper(maybe)
+    if not c:                                                                                  # a column too short for it: 12 OAK ST OCEAN SHOR. North Miami is not a short North Miami Beach
+        n = next((n for n in range(len(town) - 1, max(4, len(town) // 2), -1) if town[n] != " " and re.search(rf"[\s,]{re.escape(town[:n])}$", upper(t)) and whole(t[:-n].strip(" ,"))), 0)
+        t, c = (t[:-n].strip(" ,"), town) if n else (t, c)
     is_state = lambda m, x: bool(state2(m.group(1))) and (upper(m.group(1)) not in ("CT", "NE") or ends(x) or "," in m.group(0) or split(x) or re.search(r"\d.*,[^\d,]+$", x) is not None)       # 12 OAK CT and 12 OAK ST NE are streets
     if m := _ANY_ZIP.search(t):
         head = t[:m.start()]
@@ -306,7 +311,7 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     if not (a.street and b.street):
         return "unknown", "one address is empty"
     if a.po_box or b.po_box:
-        same = a.po_box == b.po_box and _place(a, b) is not False
+        same = a.po_box == b.po_box and same_place(a, b) is not False
         return ("exact", "same PO box") if same else ("different", "different PO box or a PO box against a street")
     doors = a.number != b.number                             # one record covers both doors of a two-family home, the other names one of them
     if doors and not set(a.numbers) & set(b.numbers):
@@ -314,13 +319,13 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     loose = a.name.replace(" ", "") != b.name.replace(" ", "")
     if loose and not _same_road(a.name, b.name):
         return "different", f"street {a.name} against {b.name}"
-    if _place(a, b) is False:
+    if same_place(a, b) is False:
         return "different", "another ZIP and city"
     for what, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)):
         if x and y and x != y:
             return "conflict", f"{what} {x} against {y}"
     miss = ["kind of road"] * loose + [w for w, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)) if x != y]
-    if _place(a, b) is None:
+    if same_place(a, b) is None:
         miss.append("ZIP or city")
     why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
     return ("close", ", ".join(why)) if why else ("exact", "same address")
@@ -337,7 +342,7 @@ def alike(a: str, b: str) -> bool:
     return bool(set(a.split()) & set(b.split())) or SequenceMatcher(None, a, b).ratio() >= 0.5
 
 
-def _place(a: Addr, b: Addr):
+def same_place(a: Addr, b: Addr):
     if a.state and b.state and a.state != b.state:
         return False
     if a.zip and b.zip:

@@ -280,5 +280,21 @@
   "fix": "The same street and house number counts within about 500 metres of the map point, and the result says that the list has another town's name.",
   "retest": "Test with a township, and with the same street in the next town.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "Homes on streets with a number were often answered with \"not found\": a lead says 2nd St, the county's list Second St.",
+  "cause": "The list was asked for \"2\" only. Of 545 lists with such streets, 132 write them in words and 65 both ways.",
+  "fix": "The list is asked for all the ways at once: 2, 2ND and SECOND, up to the 20th street. The same goes for MC DONALD and MCDONALD.",
+  "retest": "282 homes from 169 real lists that write such a street in words. Right before: 5. Now: 250, and 6 more on another parcel of the same owner. 23 have several owners at the address, 3 are not found.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "low",
+  "what": "A home was not found when the county's column is too short for the name of the town, or when the county files it under the next town and the map does not know the address.",
+  "cause": "OCEAN SHOR was read as a part of the street's name. And only the map could tell that a home under another town's name is the one that is looked for.",
+  "fix": "A town that is cut off counts when the street in front of it is complete. A home under another town's name also counts when its owner gets mail at the very address that is looked for.",
+  "retest": "Tests with both. Then 320 homes with a known owner in seven states: the same owner for 302, several owners for 14, not found 3, and for 1 the person who owns the other half of it.",
+  "at": "2026-12-26"
  }
 ]

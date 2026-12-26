@@ -229,6 +229,11 @@ def test_the_county_has_another_name_for_the_town():
     assert c.parcel(ask("12 Oak St", lat=40.93, lon=-81.5))[0] == []                                   # three kilometres away it can be the Oak St of the next town
     twice = Parcels(spec, client(Web([both[0], {**both[0], "PIN": "3", "OWNER": "SAMPLE PAT"}])))
     assert len(twice.parcel(ask("12 Oak St", lat=40.9, lon=-81.5))[0]) == 2                            # two owners there: nobody picks one
+    bills = {**spec, "cols": {**spec["cols"], "mail": "MAIL", "mail_zip": "MAILZIP"}}
+    look = lambda street, zipc: Parcels(bills, client(Web([{**both[0], "MAIL": street, "MAILZIP": zipc}, both[1]]))).parcel(ask("12 Oak St"))
+    f, why = look("12 OAK ST", "44999")                                                                # no map point, but the tax bill goes to this very address
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and why == "address matches, under another town's name, and its owner gets mail there"
+    assert look("12 OAK ST", "43999")[0] == look("14 OAK ST", "44999")[0] == look("12 OAK ST", None)[0] == []
 
 
 def test_town_and_zip_in_the_street_line():
@@ -240,6 +245,9 @@ def test_town_and_zip_in_the_street_line():
     assert Parcels(spec, client(Web(homes))).parcel(ask("12 Oak St", "Farville", "43999"))[0][0].data["owners"] == ["TESTER ANN"]
     f, why = Parcels(spec, client(Web([{**homes[0], "SITUS": "12 BROADWAY SAMPLETON 44999"}]))).parcel(ask("12 Broadway"))
     assert len(f) == 1 and why == "address matches"                                                    # nothing says where this street ends but the town that is looked for
+    cut = lambda line, town="Sampleton": Parcels(PLAIN, client(Web([{**TWINS[0], "SITUS": line}]))).parcel(ask("12 Oak St", town, ""))
+    assert [cut(x)[1] for x in ("12 OAK ST, SAMPLET", "12 OAK ST SAMPL")] == ["address matches"] * 2    # the column is too short for the name of the town
+    assert cut("12 OAK ST SAMPLETON", "Sampleton Beach")[0] == cut("12 OAK ST SAMP")[0] == []           # and here it can be another town
 
 
 def test_a_list_that_only_says_where_the_owners_get_their_mail():
@@ -253,6 +261,21 @@ def test_a_list_that_only_says_where_the_owners_get_their_mail():
         f, why = look(*homes)
         assert f == [] and "none of them gets it at this address" in why
     assert look(lives, lat=0, lon=0)[0] == []                                                          # no map point
+
+
+def test_one_street_in_every_way_a_list_writes_it():
+    """A lead says 2nd St. A list says 2ND ST, 2 ST or SECOND ST."""
+    spec = {**SPEC, "seen": "2026-12-26", "cols": {"owner": "OWNER", "apn": "PIN", "site": "SITUS", "site_city": "TOWN", "mail": "MAILADD", "mail_city": "TOWN"}}
+    homes = [{"PIN": x, "OWNER": "EXAMPLE JOHN", "SITUS": x, "MAILADD": x, "TOWN": "SAMPLETON", "X": -81.5, "Y": 40.9} for x in
+             ("203 SECOND ST", "204 2 ST", "205 2ND ST", "206 E TWELFTH AVE", "207 MC SAMPLE RD", "208 MCSAMPLE RD", "209 2ND ST", "209 SECOND AVE", "210 COUNTY ROAD 9")]
+    look = lambda street, spec=spec: [x.data["apn"] for x in Parcels(spec, client(Web(homes))).parcel(ask(street, lat=40.901, lon=-81.501))[0]]
+    for street, pin in (("203 2nd St", 0), ("204 Second St", 1), ("205 Second St", 2), ("206 E 12th Ave", 3), ("207 McSample Rd", 4), ("208 McSample Rd", 5), ("209 Second St", 6), ("209 2nd Ave", 7)):
+        assert look(street) == [homes[pin]["PIN"]], street
+    bills = {**spec, "cols": {k: v for k, v in spec["cols"].items() if not k.startswith("site")}}      # where the owners get their mail is asked the same way
+    assert [look(x, bills) for x in ("203 2nd St", "207 McSample Rd", "210 County Rd 9", "210 2nd St")] == [["203 SECOND ST"], ["207 MC SAMPLE RD"], ["210 COUNTY ROAD 9"], []]
+    web = Web([])
+    Parcels({**spec, "cols": {"owner": "OWNER", "num": "NO", "street": "NAME", "site_city": "TOWN"}}, client(web)).parcel(ask("203 2nd St"))
+    assert "NO IN ('203') AND (UPPER(NAME) LIKE '%2%' OR UPPER(NAME) LIKE '%SECOND%')" in [p["where"] for p in web.asked]
 
 
 def test_what_the_audit_keeps():

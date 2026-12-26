@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from ..net import Client, SourceError
-from ..text import ROAD_KINDS, Addr, compare_addr, parse_street, read_line, squash, two_lines, upper, zip5
+from ..text import ORD, ROAD_KINDS, Addr, compare_addr, parse_street, read_line, same_place, squash, two_lines, upper, zip5
 
 R = lambda p: re.compile(p, re.I)
 BAD_OWNER = R(r"ADD|ADR|CITY|STATE|_ST$|ZIP|TYPE|CODE|CD$|PCT|PERC|DATE|DT$|CARE|C_?O$|NUM|(?<!R)ID$|SHIP|OCC|PHONE|EMAIL|CLASS|FLAG|COUNT|LINK|URL|YEAR|AGENCY|MANAG|INTEREST|PREV|PRIOR|OLD|CNTRY|COUNTRY|STREET|UNIT|STATUS|LAST$|FIRST$|MAIL")
@@ -145,16 +145,22 @@ class Layer:
         """Everything within d degrees of a map point. 0.01 is about 1.1 km."""
         return {"geometry": f"{lon - d * 1.3:.6f},{lat - d:.6f},{lon + d * 1.3:.6f},{lat + d:.6f}", "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
 
+    @staticmethod
+    def _like(col: str, a: Addr, start: str = "") -> str:
+        """The question for lines that begin with start and hold the word that says most about the street, in the ways lists write it."""
+        word = max((w for w in a.name.split() if w not in ROAD_KINDS), key=len, default=a.name)
+        ways = [re.sub(r"^(\d+)(ST|ND|RD|TH)$", r"\1", word), *(x for x, n in ORD.items() if n == word)]       # 5 ST, 5TH ST and FIFTH ST
+        ways[0] = re.sub(r"^MC(?=[A-Z]{3})", "MC%", ways[0])                                                    # MC DONALD
+        return " OR ".join(f"UPPER({col}) LIKE '{start}%{q(w)}%'" for w in ways)
+
     def by_address(self, a: Addr, geom: dict | None = None) -> list[dict]:
         """geom: only homes that lie there (see box)."""
         if not a.number or not a.name:
             return []
-        word = max((w for w in a.name.split() if w not in ROAD_KINDS), key=len, default=a.name)
-        word = re.sub(r"^(\d+)(ST|ND|RD|TH)$", r"\1", word)       # some rolls write 5 ST, others 5TH ST
         rows, doors = [], [q(n) for n in a.numbers]
         if self.c.get("site"):
             s = self.c["site"]
-            ask = lambda pats, **k: self.query(" OR ".join(f"UPPER({s}) LIKE '{x}%{q(word)}%'" for x in pats), geom=geom, n=200, **k)
+            ask = lambda pats, **k: self.query(" OR ".join(self._like(s, a, x) for x in pats), geom=geom, n=200, **k)
             rows = ask([n + x for n in doors for x in " -/&"])                          # 120 CEDAR ST, and both doors of a two-family home: 120 122, 120-122, 120/122, 120& 122
             if not rows and self.s.get("padded"):
                 rows = ask(["%" + n + " " for n in doors])
@@ -166,7 +172,7 @@ class Layer:
         if not rows and self.c.get("street") and self.c.get("num"):
             quote = self.s.get("num_is_text", True)
             num = ", ".join(f"'{n}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
-            rows = self.query(f"{self.c['num']} IN ({num}) AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", geom=geom, n=200)
+            rows = self.query(f"{self.c['num']} IN ({num}) AND ({self._like(self.c['street'], a)})", geom=geom, n=200)
         return rows
 
     def by_mail(self, a: Addr, geom: dict) -> list[dict]:
@@ -174,7 +180,7 @@ class Layer:
         col = self.c.get("mail")
         if not col or not a.number or not a.name:
             return []
-        rows = self.query(" OR ".join(f"UPPER({col}) LIKE '{q(n)} %{q(max(a.name.split(), key=len))}%'" for n in a.numbers), geom=geom, n=50)
+        rows = self.query(" OR ".join(self._like(col, a, q(n) + " ") for n in a.numbers), geom=geom, n=50)
         return [r for r in rows if (m := self.record(r)["mail"]) and compare_addr(m, a)[0] in ("exact", "close")]
 
     def by_apn(self, apn: str) -> list[dict]:
@@ -287,13 +293,18 @@ def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False, any_town=
     """The one row that is this address. Several units, or a street type that does not fit, is never settled by guessing.
     there: the rows lie where the map has the address that is looked for, so a home whose town is not on the list is in that town. any_town: they lie so close that the name of the town does not count."""
     exact, close, clash = [], [], []
+    here = lambda a: Addr(**{**a.__dict__, "city": want.city, "zip": want.zip})
+    fits = lambda a: a and compare_addr(a, want)[0] in ("exact", "close")
     for r in rows:
         at = layer.site(r, want.city)
         if there and (any_town or not at.city and not at.zip):
-            at = Addr(**{**at.__dict__, "city": want.city, "zip": want.zip})
+            at = here(at)
         how, why = compare_addr(at, want)
         (exact if how == "exact" else close if how == "close" else clash if how == "conflict" else []).append((r, why))
     pool = exact or close
+    if not pool and not clash and (want.city or want.zip):          # the county writes the name of the township, the post office that of the next town. An owner who gets mail at this very address settles it
+        lives = lambda r: fits(here(layer.site(r))) and fits(m := layer.record(r)["mail"]) and same_place(m, want)
+        pool = [(r, "under another town's name, and its owner gets mail there") for r in rows if lives(r)]
     if not pool:
         return None, ("only a different " + clash[0][1]) if clash else "no parcel with this address", [r for r, _ in clash]
     owners = {upper(layer.owner(r)) for r, _ in pool}
