@@ -707,12 +707,13 @@ var TX_KEEP={},TX_HELD=[];
 function isGone(l){return !!GONE[l['Lead ID']]||l.Tier==='T'&&!TX_KEEP[l['Lead ID']]}
 function dropGone(){if(typeof S==='undefined'||!S.allLeads)return;var n=S.allLeads.length;S.allLeads=S.allLeads.filter(function(l){return !isGone(l)});if(S.allLeads.length!==n&&typeof applyLeads==='function')applyLeads()}
 try{fetch('removed-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){GONE[i]=1});dropGone()}).catch(function(){})}catch(e){}
-/* When the bot's lists were published after the last sync, the page pulls the feed in by itself instead of waiting for the Sync button
-   (at most once in 6 hours on a device). `at` in sf-leads.json and rental-leads.json is when each list was last changed. */
+/* When the bot's lists were published after the last sync, the page pulls the feed in by itself instead of waiting for the Sync button: once for
+   every new list on a device, so all of the day's lists get in and a sync that fails is not tried over and over. `at` in each list's file
+   (sf-leads.json, rental-leads.json, turnkey-leads.json, ...) is when it was last changed. */
 var FEED_AT=0;
 function feedAt(j){var t=j&&Date.parse(j.at||'');if(t>FEED_AT)FEED_AT=t;autoSync()}
 function autoSync(){try{var m=typeof S!=='undefined'&&S.meta||{},last=Date.parse(m.lastSync||''),b=$('#syncBtn');if(!FEED_AT||!last||FEED_AT<=last||!b||b.disabled)return;
-  var t=+localStorage.getItem('qs_autosync')||0;if(Date.now()-t<216e5)return;localStorage.setItem('qs_autosync',Date.now());b.onclick()}catch(e){}}
+  if(FEED_AT<=(+localStorage.getItem('qs_autosync')||0))return;localStorage.setItem('qs_autosync',FEED_AT);b.onclick()}catch(e){}}
 try{fetch('sf-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){SF_LEADS[i]=1});feedAt(j);
   if(typeof S!=='undefined'&&S.view==='leads'&&$('#fsf'))render()}).catch(function(){})}catch(e){}
 /* Texas homes from the daily listing emails (Leo, Dec 25 2026). Tier T = came by email and nothing else had it. A home that was already
