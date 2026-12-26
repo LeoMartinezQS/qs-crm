@@ -4,8 +4,11 @@ from __future__ import annotations
 import csv
 import io
 import re
+import threading
+import time
 import zipfile
 import xml.etree.ElementTree as ET
+from datetime import date, timedelta
 
 from sqlalchemy import case, delete, func, or_, select
 
@@ -219,7 +222,7 @@ class FileList(Connector):
                 s.execute(Listed.__table__.insert(), batch)
                 total += len(batch)
             if not total:
-                raise SourceError("The file holds nobody that can be used. What was loaded before is kept")
+                raise SourceError("bad", "The file holds nobody that can be used. What was loaded before is kept")
             s.commit()
         return total
 
@@ -251,13 +254,43 @@ class FileList(Connector):
 
 
 class NcVoters(FileList):
-    """North Carolina's public voter file, loaded county by county. Voters wrote the phone number down themselves, some of them long ago."""
+    """North Carolina's public voter file. A county is fetched the first time a home there is looked up, then kept. Voters wrote the phone number down themselves, some of them long ago."""
+
+    def __init__(self, spec, http, db=None):
+        super().__init__(spec, http, db)
+        self._lock, self._tried = threading.Lock(), {}
 
     def load(self, county: str, tell=lambda n: None) -> int:
+        with self._lock:
+            return self._load(county, tell)
+
+    def _load(self, county: str, tell=lambda n: None) -> int:
         r = self.http.request("GET", NC_URL.format(n=NC_COUNTIES.index(county) + 1), timeout=600)
         snap, z = day_of(r.headers.get("last-modified", "")), zipfile.ZipFile(io.BytesIO(r.content))
         with z.open(next(x for x in z.namelist() if x.endswith(".txt"))) as f:
             return self.put(({**v, "snapshot": snap} for v in read_nc(f, county)), county, tell)
+
+    def ready(self, county: str):
+        """The county's list is there and not older than half a year. One that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        name = next((c for c in NC_COUNTIES if c.upper() == re.sub(r" (COUNTY|CO)$", "", upper(county))), "")
+        if not name:
+            return
+        with self._lock:                                               # homes looked up side by side: the first one fetches the list, the others wait for it
+            with self.db() as s:
+                had = s.scalar(select(func.max(Listed.snapshot)).where(Listed.source == self.key, Listed.part == name))
+            if had is not None and had >= (date.today() - timedelta(days=183)).isoformat() or self._tried.get(name, 0) > time.time() - 3600:
+                return
+            self._tried[name] = time.time()
+            try:
+                self._load(name)
+            except SourceError:
+                if had is None:
+                    raise
+
+    def contacts(self, a: Ask):
+        if self.db and a.addr.state == "NC":
+            self.ready(a.county)
+        return super().contacts(a)
 
 
 def day_of(http_date: str) -> str:

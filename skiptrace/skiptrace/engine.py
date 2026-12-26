@@ -194,9 +194,9 @@ class Engine:
             return
         named, mail = self.told(case)
         places = [case.ask.addr] + ([top["mail"]] if top.get("mail") else []) + ([mail] if mail else [])
-        asks = []
+        asks, county = [], (case.coverage or {}).get("name") or case.ask.county
         if party.kind in ("business", "church"):
-            b = Ask(case.ask.addr, case.ask.county, case.ask.fips, business=party.raw, places=places)
+            b = Ask(case.ask.addr, county, case.ask.fips, business=party.raw, places=places)
             for src in self.reg.usable("entity"):
                 if src.covers(b):
                     case.entities += [Got(src, f) for f in self._try(case, src, src.entity, b)]
@@ -206,9 +206,9 @@ class Engine:
                     for p in g.f.data["people"]:
                         n = parse_owner(p["name"], None if p["name"] and "," not in p["name"] else True) if p["name"] else None
                         if n and n.kind == "person" and n.people and "agent" not in p["title"].lower():
-                            asks.append(Ask(case.ask.addr, person=n.people[0], places=places + ([p["address"]] if p["address"] else [])))
+                            asks.append(Ask(case.ask.addr, county, person=n.people[0], places=places + ([p["address"]] if p["address"] else [])))
         for n in party.people[:3] + [n for n in named if not any(name_strength(n, m)[0] >= 0.7 for m in party.people)]:
-            asks.append(Ask(case.ask.addr, case.ask.county, case.ask.fips, person=n, places=places))
+            asks.append(Ask(case.ask.addr, county, case.ask.fips, person=n, places=places))
         seen = set()
         for a in asks[:5]:
             for src in self.reg.usable("contacts"):

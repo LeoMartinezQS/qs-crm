@@ -449,11 +449,11 @@ def connect(url: str):
     if lite and ":memory:" not in url:
         from pathlib import Path
         Path(url[10:]).parent.mkdir(parents=True, exist_ok=True)
-    eng = create_engine(url, **({"connect_args": {"check_same_thread": False, "timeout": 30}} if lite else {"pool_pre_ping": True, "pool_size": 12}))
+    eng = create_engine(url, **({"connect_args": {"check_same_thread": False, "timeout": 180}} if lite else {"pool_pre_ping": True, "pool_size": 12}))
     if lite:
         @event.listens_for(eng, "connect")
         def _on(c, _):
-            for p in ("journal_mode=WAL", "synchronous=NORMAL", "foreign_keys=ON", "busy_timeout=30000"):
+            for p in ("journal_mode=WAL", "synchronous=NORMAL", "foreign_keys=ON", "busy_timeout=180000"):
                 c.execute("PRAGMA " + p)
     Base.metadata.create_all(eng)
     return eng, sessionmaker(eng, expire_on_commit=False)

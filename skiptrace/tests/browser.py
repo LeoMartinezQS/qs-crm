@@ -350,20 +350,30 @@ def main():
                 expect(pop()).to_contain_text("SAMPLE RENTALS LLC")
                 expect(pop()).to_contain_text("Drew Managerson")
                 assert pg.url == home and pg.locator("#drawer.on").count() == 1, "it left the lead"
+                expect(pop()).to_contain_text("On this lead")                     # one press: the number is on the lead, with its source in the log
                 shot("15-number-on-the-lead")
-                assert "262-1212" not in str(sheet("Leads")[1]["Extra Phones"]), "showing a number must not save it"
+                was = lambda: str(sheet("Leads")[1]["Extra Phones"])
+                assert "(305) 262-1212" in was()
+                assert any(x["Field"] == "phone" and x["Lead ID"] == "1002" for x in sheet("Skip Trace Changes")), "its source is in the log"
+                pop().get_by_role("button", name="Take off the lead").click()
+                expect(pop().get_by_role("button", name="Save to the lead")).to_be_visible()
+                assert "262-1212" not in was()
+                pop().locator("[data-x]").click()
+                pg.click("#skLead")
+                expect(pop()).to_contain_text("(305) 262-1212")
+                time.sleep(1)
+                assert "262-1212" not in was(), "a number he took off stays off"
                 pop().get_by_role("button", name="Text this number").click()
                 expect(pg.locator("#txMsg")).to_have_value(re.compile("^Hi Drew, is this the owner of 202 Oak Ave\\?"))
                 expect(pg.locator(".txl button")).to_have_count(1)
                 expect(pg.locator("#txKeep")).to_contain_text("also saves the number")
                 shot("15-text")
-                assert not tabs()["quo"] and "262-1212" not in str(sheet("Leads")[1]["Extra Phones"]), "nothing goes out or is saved before he presses Send"
+                assert not tabs()["quo"] and "262-1212" not in was(), "nothing goes out before he presses Send"
                 pg.click("#txGo")
                 expect(pg.locator("#txBox")).to_have_count(0)
                 q = tabs()["quo"]
                 assert len(q) == 1 and q[0]["to"] == ["+13052621212"], q
-                assert "(305) 262-1212" in sheet("Leads")[1]["Extra Phones"]
-                assert any(x["Field"] == "phone" and x["Lead ID"] == "1002" for x in sheet("Skip Trace Changes")), "its source is in the log"
+                assert "(305) 262-1212" in was()
                 expect(pg.locator("#drawer")).to_contain_text("Text sent to +13052621212")
                 return "Number, owner and manager came up over the lead. One text, only after Send, to the number he picked, and the number was saved with its source"
 
@@ -385,12 +395,29 @@ def main():
                 box.fill("330 262 7070")
                 box.press("Enter")
                 expect(pop()).to_contain_text("(330) 262-7070")
-                assert sheet("Leads")[6]["Extra Phones"] == ""
-                pop().get_by_role("button", name="Save to the lead").click()
                 expect(pop()).to_contain_text("On this lead")
                 assert sheet("Leads")[6]["Extra Phones"] == "(330) 262-7070"
                 expect(pg.locator("#textOw")).to_have_count(1)
                 shot("16-typed-number")
+                pop().get_by_role("button", name="Take off the lead").click()
+                expect(pop().get_by_role("button", name="Save to the lead")).to_be_visible()
+                pg.context.grant_permissions(["clipboard-read", "clipboard-write"])      # he copies a number on such a site and comes back
+                at("1007")
+                pg.click("#skLead")
+                expect(pop()).to_contain_text("No phone number was found.")
+                pg.evaluate("navigator.clipboard.writeText('(330) 262-8080')")
+                pg.evaluate("window.dispatchEvent(new Event('focus'))")
+                time.sleep(.5)
+                expect(pop()).not_to_contain_text("262-8080")                    # not before he opened one of the sites from here
+                pg.context.route("**/*truepeoplesearch.com/**", lambda q: q.abort())
+                with pg.context.expect_page() as other:
+                    pop().get_by_role("link", name="Open TruePeopleSearch").click()
+                other.value.close()
+                pg.evaluate("window.dispatchEvent(new Event('focus'))")
+                expect(pop()).to_contain_text("Copied by you")
+                expect(pop()).to_contain_text("On this lead")
+                assert sheet("Leads")[6]["Extra Phones"] == "(330) 262-8080"
+                shot("16-copied")
                 found = []                                                     # a number he saves on a people-search site comes into the open window
                 pg.route("**/pf", lambda q: q.fulfill(json={"ok": True, "data": {"owner": {}, "phones": found}}))
                 pg.evaluate("localStorage.setItem('qs_pf_url', '/pf'); localStorage.setItem('qs_pf_key', 'x')")

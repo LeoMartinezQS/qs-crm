@@ -173,3 +173,21 @@ def test_shipped_county_lists():
     for c in load("counties.json"):
         assert all(layers[k]["state"] == c["state"] for k in c["sources"] if k in layers), c["fips"]
         assert c["status"] != "tested" or c["sources"], c["fips"]
+
+
+def test_a_county_list_is_fetched_when_a_home_there_is_looked_up(e):
+    from dataclasses import replace
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    c, who = voters(e), Name("JOHN", "", "EXAMPLE")
+    ask = Ask(replace(HOME, state="NC"), "Alamance County", person=who)
+    assert [x.data["phone"] for x in c.contacts(ask)] == ["9192624411"] and c.http.count == 1
+    assert c.contacts(ask) and c.http.count == 1                                                      # kept, not fetched again
+    assert c.contacts(Ask(replace(HOME, state="VA"), "Wake", person=who)) and c.contacts(Ask(replace(HOME, state="NC"), "Nowhere", person=who)) and c.http.count == 1
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot="2024-01-01"))
+        s.commit()
+    old = voters(e, status=404)
+    assert [x.data["phone"] for x in old.contacts(ask)] == ["9192624411"] and old.contacts(ask) and old.http.count == 1      # the state does not answer: the old copy serves, and it is not asked again at once
+    with pytest.raises(SourceError):
+        old.contacts(Ask(replace(HOME, state="NC"), "Durham", person=who))
