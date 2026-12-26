@@ -13,7 +13,7 @@ The computer has to be on while a list runs. Shut it down in the middle and the 
 ## What it knows and what it does not
 
 * **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the page says so and links to the county's own site.
-* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: licence registers, the federal register of health professionals, state company registers, New York City's rental register, North Carolina's voter list, what is already in the CRM, and any list you load that you have the right to use. Expect many homes with an owner and no phone.
+* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: licence registers, the federal register of health professionals, state company registers, New York City's rental register, North Carolina's voter list, what is already in the CRM, and any list you load that you have the right to use. A North Carolina county's voter list is fetched the first time a home there is looked up. Expect many homes with an owner and no phone.
 * **Scores** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. A score is not a percentage of certainty. Where scores were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
 * Nobody is above 94 until a person on the phone confirmed it.
 
