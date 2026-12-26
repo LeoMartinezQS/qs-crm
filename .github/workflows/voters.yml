@@ -1,4 +1,5 @@
 name: Phone sources, metadata only
+# places again: the column of the kind of business was renamed
 on:
   push:
     branches: [claude/project-thread-ubqmc3]
@@ -6,6 +7,7 @@ on:
 permissions: { contents: read }
 jobs:
   tables:
+    if: contains(github.event.head_commit.message, '[tables]')
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy: { fail-fast: false, matrix: { kind: [socrata, arcgis] } }
@@ -18,6 +20,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: '${{ matrix.kind }}', path: '${{ matrix.kind }}.json' }
   places:
+    if: contains(github.event.head_commit.message, '[places]')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
