@@ -53,6 +53,8 @@ class Case:
     notes: list = field(default_factory=list)      # what could not be asked or found, in plain words
     errors: list = field(default_factory=list)     # sources that did not answer: worth trying again
     silent: int = 0                               # parcel lists that gave no answer, so that "not found" is never said for them
+    late: str = ""                                # the better list that gave no answer before another copy named the owner
+    again: bool = False                           # and it is worth asking once more
     coverage: dict | None = None
     how: str = ""
 
@@ -148,19 +150,25 @@ class Engine:
         return None
 
     def _parcel(self, case: Case, sources):
+        missed, down = "", False
         for src in sources:
             if at := self.reg.rests(src.key):
                 why = f"{src.name}: it did not answer several times in a row and is asked again after {time.strftime('%H:%M', time.localtime(at))}"
                 if why not in case.errors:
                     case.errors.append(why)
+                missed, down = missed or src.name, True
                 continue
             if src.s.get("near") and any(g.src.origin == src.origin for g in case.parcels):       # another copy of the same list proves nothing and is slow to ask
                 continue
             got = self._try(case, src, src.parcel, case.ask, default=())
             case.silent += not got
             found, why = got or ([], "")
+            if not case.parcels and (not got or "does not know this address" in why):
+                missed, down = missed or src.name, down or not got and bool(case.errors)
             case.how = case.how or why
             if len(found) == 1 or found and len({tuple(map(upper, f.data["owners"])) for f in found}) == 1:
+                if not case.parcels:
+                    case.late, case.again = missed, down
                 case.parcels.append(Got(src, found[0]))
                 case.how = why
                 if len(case.parcels) == 2:
@@ -237,7 +245,7 @@ class Engine:
             with self.db() as s:
                 p = self._store(s, case)
                 s.commit()
-                out = {"property_id": p.id, "outcome": p.summary["outcome"], "notes": case.notes, "retry": bool(case.errors and not case.parcels and not case.several), "errors": case.errors, "owner": p.owner}
+                out = {"property_id": p.id, "outcome": p.summary["outcome"], "notes": case.notes, "retry": bool(case.errors and not case.parcels and not case.several), "better": bool(case.late and case.again), "errors": case.errors, "owner": p.owner}
         return out
 
     def _raw(self, s, src_id: int, f: Found) -> RawRecord:
@@ -364,7 +372,7 @@ class Engine:
         owner_ids = self._owners(s, p, party, places, records, rec)
         deeds = [(g, self._raw(s, g.src.id, g.f)) for g in case.transfers]
         graded = self._grade_owner(s, p, party, records, deeds, rec, case)
-        self._score(s, p, "owner", p.owner or "not found", scoring.owner(graded, self._ruling(s, p, "owner", p.owner)))
+        self._score(s, p, "owner", p.owner or "not found", scoring.owner(graded, self._ruling(s, p, "owner", p.owner), case.late))
         firms = self._firms(s, p, party, case, owner_ids)
         self._contacts(s, p, party, places, case, owner_ids, firms)
         self._flags(p, case, rec, party, deeds)

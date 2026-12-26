@@ -200,7 +200,7 @@ class Jobs:
             r = {"retry": True, "errors": [f"{type(x).__name__}: {str(x)[:200]}"], "property_id": None, "outcome": "error", "notes": []}
         ms = round((time.time() - t) * 1000)
         note = "; ".join(r["errors"] + r["notes"])[:500]
-        if r["retry"] and tries < TRIES:
+        if (r["retry"] or r.get("better")) and tries < TRIES:              # better: an owner was found, but the best list has not answered yet
             return self._again(item_id, tries, note, ms)
         self._done(item_id, "failed" if r["retry"] else "done", r["outcome"], r["property_id"], note, ms)
 

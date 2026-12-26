@@ -220,3 +220,40 @@ def test_two_lists_of_one_tax_roll_count_once(e, ask):
 def test_owner_name_without_the_commas_of_empty_columns():
     from skiptrace.sources.arcgis import tidy
     assert [tidy(x) for x in ("DOE, JOHN &, JANE DOE, ,", "DOE, JOHN Q", " , ,", "ACME CO., INC.", "SMITH & SONS LLC", None)] == ["DOE, JOHN & JANE DOE", "DOE, JOHN Q", "", "ACME CO., INC.", "SMITH & SONS LLC", ""]
+
+
+def test_older_copy_says_so_until_the_better_list_answers(e, ask, tmp_path):
+    import httpx
+
+    import skiptrace.net as net
+    from skiptrace.db import Item
+    from skiptrace.jobs import Jobs
+    from world import COUNTIES, LAYER, SOURCES
+    copy = {**LAYER, "key": "gis-copy", "name": "Old copy", "url": "https://old.sample.test/FeatureServer/0", "origin": "OH county assessors", "reliability": 78}
+    e.reg.seed(SOURCES, [LAYER, copy], [{**COUNTIES[0], "sources": ["gis-sample", "gis-copy"]}])
+    old = {"PARCEL_ID": "20-002", "OWNER_NAME": "FORMER PAT", "SITE_ADDRESS": "404 BIRCH CT", "SITE_CITY": "SAMPLETON", "SITE_ZIP": "44999"}
+    e.world.down["old.sample.test"] = lambda: httpx.Response(200, json={"features": [{"attributes": old}]})
+    e.world.down["gis.sample.test"] = 503
+    net.time.sleep, keep = (lambda s: None), net.time.sleep
+    try:
+        r = e.research(ask("404 Birch Ct"))
+        p, sc, _ = look(e, r)
+        own = sc[("owner", p.owner)]
+        assert p.owner == "FORMER PAT" and r["better"] and not r["retry"] and own.value < 60 and any("gave no answer" in w["text"] for w in own.why)
+        jobs = Jobs(e)
+        j = jobs.create("x", [ask("404 Birch Ct")], "test")
+        jobs.work(jobs._next())
+        with e.db() as s:
+            i = s.scalar(select(Item).where(Item.job_id == j["id"]))
+            assert i.state == "queued" and i.retry_at
+            i.retry_at = ""
+            s.commit()
+        e.world.down.pop("gis.sample.test")
+        jobs.work(jobs._next())
+        with e.db() as s:
+            assert s.scalar(select(Item).where(Item.job_id == j["id"])).state == "done"
+        q = e.research(ask("404 Birch Ct"))
+        p, sc, _ = look(e, q)
+        assert p.owner != "FORMER PAT" and not q["better"] and not any("gave no answer" in w["text"] for x in sc.values() for w in x.why)
+    finally:
+        net.time.sleep = keep

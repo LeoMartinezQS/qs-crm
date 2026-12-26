@@ -87,6 +87,9 @@ def main(want: int, out: Path | None):
             if not same:                                              # what a different owner comes from, in words that name nobody
                 plain = lambda x: "".join(ch for ch in str(x or "").upper() if ch.isalnum())
                 srcs = p.summary.get("sources", [])
+                sure = any(v.value >= 60 for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == "owner")))
+                n["another owner, not flagged"] += sure
+                n["another owner, flagged as unsure"] += not sure
                 other[f"{c['state']}: {'same' if plain(apn) == plain(p.apn) else 'another'} parcel, {'same' if name in srcs else 'another'} list"] += 1
             n["with mailing address"] += bool(p.mailing)
             for k in ("phone", "email"):

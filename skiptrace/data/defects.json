@@ -152,5 +152,12 @@
   "cause": "Only a check by hand brought a source back, and a resting source was treated as a missing one.",
   "fix": "A failing source rests ten minutes and is then asked again by itself. The result says \"source did not answer\" and the line is tried again.",
   "retest": "Test with a site that fails and comes back."
+ },
+ {
+  "severity": "high",
+  "what": "In Florida 4 to 8 of about 35 owners per live run were not the owner on the state's list, although the parcel was right. Seen in four live runs.",
+  "cause": "The statewide list is slow. When it did not answer, another copy of the roll, often an older one, named the owner, and the result did not say so.",
+  "fix": "The result says which list did not answer, the score is 20 points lower, and in a bulk run the line is tried again until the better list answers or the tries are used up.",
+  "retest": "Test with a main list that is down and an older copy, then up again."
  }
 ]
