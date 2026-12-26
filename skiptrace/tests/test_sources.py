@@ -163,7 +163,7 @@ def test_state_lists(e):
     assert [(x["part"], x["people"]) for x in c.loaded()] == [("North", 4), ("South", 80)]
     assert c.drop("South") == 80 and [x["part"] for x in c.loaded()] == ["North"]
     old = StateLists(RENT, client(lambda r: httpx.Response(200, content="PEÑA".encode("cp1252"))), e.db)
-    assert old.get(RENT["files"][0]) == "PEÑA"                                                        # and a file in the old Windows letters is read as well
+    assert [*old.get(RENT["files"][0])] == [["PEÑA"]]                                                 # and a file in the old Windows letters is read as well
     assert c.check() == "" and state_lists(e, {}).check() and "nobody" in state_lists(e, {"south": [line(name="JOHN EXAMPLE")]}).check()
 
 
@@ -173,6 +173,58 @@ def test_state_lists_with_a_column_for_each_part_of_the_name(e):
     f = c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE")))
     assert [(x.data["named"], x.data["name"].gen, x.data["name"].order_known, x.ref, x.data["doubt"]) for x in f] == [("John Q Example Jr", "JR", True, "Builders John Q Example Jr", "nobody knows how old it is"), ("John Q Example Jr", "JR", True, "Builders John Q Example Jr/2", "nobody knows how old it is")]
     assert c.loaded()[0]["people"] == 2                                                               # a last name alone is nobody
+
+
+def test_one_packed_file_for_each_state(e):
+    """Only the states of the home and of the owner's mailing address are fetched, and the columns are found by their names."""
+    import zipfile
+    from datetime import date, timedelta
+    from skiptrace.db import Listed
+    from sqlalchemy import update
+    spec = {"key": "tax", "name": "Preparers", "url": "https://tax.test/", "title": "phone on the list", "file": "https://tax.test/list-{}.zip", "each": {"NC": "north-carolina", "FL": "florida"}, "days": 200,
+            "cols": {"people": ["First_NAME", "MIDDLE", "LAST_NAME", None], "org": "DBA", "at": [["LINE1", "LINE2"], "CITY", "ST", "ZIP"], "phones": ["PHONE"]}}
+    head, asked = "LAST_NAME,First_NAME,MIDDLE,NEW,DBA,LINE1,LINE2,CITY,ST,ZIP,PHONE", []
+    lines = ["EXAMPLE,JOHN,Q,x,,101 MAPLE ST,,SAMPLETON,NC,27999-1234,(919) 262-4411"] * 2 + ["DOE,ANA,,x,Sample Tax Service LLC,9 OFFICE RD,STE 4,SAMPLETON,NC,27999,919-262-4412", "ROE,LEE,,x,Sample Tax Service LLC,9 OFFICE RD,STE 4,SAMPLETON,NC,27999,919-262-4412"]
+    files = {"/list-north-carolina.zip": [head, *lines], "/list-florida.zip": [head, "EXAMPLE,JOHN,,x,,5 PALM RD,,FARVILLE,FL,33999,3052624413"]}
+
+    def web(r):
+        asked.append(r.url.path)
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            z.writestr("read me.txt", "x")
+            z.writestr("list.csv", "\r\n".join(files[r.url.path]))
+        return httpx.Response(200, content=f.getvalue())
+    c, john = StateLists(spec, client(web), e.db), Name("JOHN", "", "EXAMPLE")
+    f = c.contacts(Ask(HOME, person=john))
+    assert [(x.data["phone"], x.data["named"], x.data["address"].key == HOME.key) for x in f] == [("9192624411", "John Q Example", True)] and asked == ["/list-north-carolina.zip"]
+    assert {(x.data["name"].display(), x.data["org"], x.data["address"].line()) for x in c.contacts(Ask(HOME, business="Sample Tax Service, L.L.C."))} >= {("Ana Doe", "SAMPLE TAX SERVICE", "9 OFFICE RD # 4, SAMPLETON, NC 27999"), ("Lee Roe", "SAMPLE TAX SERVICE", "9 OFFICE RD # 4, SAMPLETON, NC 27999")}
+    away = Ask(HOME, person=john, places=[HOME, make_addr("5 Palm Rd", "Farville", "FL", "33999")])
+    assert {x.data["phone"] for x in c.contacts(away)} == {"9192624411", "3052624413"} and asked == ["/list-north-carolina.zip", "/list-florida.zip"]
+    assert c.contacts(Ask(make_addr("1 Far St", "Else", "OH", "44999"), person=john)) and len(asked) == 2      # a state without a file of its own asks for nothing
+    with e.db() as s:
+        s.execute(update(Listed).values(snapshot=(date.today() - timedelta(days=100)).isoformat()))
+        s.commit()
+    assert StateLists(spec, client(web), e.db).contacts(away) and len(asked) == 2                      # a list that comes out twice a year is not fetched every month
+    files["/list-north-carolina.zip"][0] = head.replace("PHONE", "FAX")
+    assert "no column PHONE" in StateLists({**spec, "each": {"NC": "north-carolina"}}, client(web), e.db).check()
+
+
+def test_a_large_file_that_breaks_off_is_fetched_from_the_start():
+    import tempfile
+    n = []
+
+    def web(r):
+        n.append(1)
+
+        def body():
+            yield b"half a li" if len(n) == 1 else b"the whole list"
+            if len(n) == 1:
+                raise httpx.ReadError("gone")
+        return httpx.Response(200, content=body())
+    with tempfile.TemporaryFile() as t:
+        client(web).request("GET", "https://state.test/list.csv", into=t)
+        t.seek(0)
+        assert t.read() == b"the whole list" and len(n) == 2
 
 
 def test_state_lists_are_fetched_again_when_they_are_old(e):
@@ -192,7 +244,7 @@ def test_state_lists_are_fetched_again_when_they_are_old(e):
         s.commit()
     old = state_lists(e, {"north": 404, "south": 404})
     assert [x.data["phone"] for x in old.contacts(who)] == ["9192624411"] and old.http.count == 2 and old.contacts(who) and old.http.count == 2      # the state does not answer: the old copy serves
-    c._tried = 0
+    c._tried = {}
     assert [x.data["phone"] for x in c.contacts(who)] == ["9192624499"] and c.http.count == 3
 
 

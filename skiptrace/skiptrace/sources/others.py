@@ -1,9 +1,11 @@
 """Connectors that need their own way of asking: county parcel layers, the Census geocoder, the NPI registry, SEC EDGAR and the North Carolina voter file."""
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import re
+import tempfile
 import threading
 import time
 import zipfile
@@ -415,18 +417,20 @@ class NcVoters(FileList):
 
 
 class StateLists(FileList):
-    """Lists a state gives to everybody as plain CSV files: who holds a license, with the address and the phone they gave. All of them are fetched the first time an owner in that state is looked up,
+    """Lists an office gives to everybody as plain CSV files: who holds a license, with the address and the phone they gave. All of them are fetched the first time an owner in that state is looked up,
     and again when they are a month old.
 
-    spec: files: [{part, url, head}], and cols, the place of each column in a line, counted from 0:
-      name, or people: [first, middle, last, suffix]; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; ref; ends: the day the license runs out
+    spec: files: [{part, url, head, states}], and cols, the place of each column in a line, counted from 0, or its name in the heading:
+      name, or people: [first, middle, last, suffix]; org: the name of the business; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; ref; ends: the day the license runs out
       part, file and of, in place of files: one list in many files, their address with {} in it, and what goes there for each of them
-      either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own"""
+      file and each, in place of files: one file for each state, {state: what goes into the address}. Only the states of the home and of the owner's mailing address are fetched
+      days: how old a copy may get, 30 when it does not say.  either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own"""
     MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
 
     def __init__(self, spec, http, db=None):
-        super().__init__({**spec, "files": spec.get("files") or [{"part": spec["part"], "url": spec["file"].format(x), "head": 1, "no": x} for x in spec["of"].split()]}, http, db)
-        self._lock, self._tried = threading.Lock(), 0.0
+        files = spec.get("files") or [{"part": st, "url": spec["file"].format(x), "head": 1, "states": [st]} for st, x in spec.get("each", {}).items()]
+        super().__init__({**spec, "files": files or [{"part": spec["part"], "url": spec["file"].format(x), "head": 1, "no": x} for x in spec["of"].split()]}, http, db)
+        self._lock, self._tried = threading.Lock(), {}
 
     @staticmethod
     def place(r: list[str], c) -> tuple:
@@ -436,27 +440,47 @@ class StateLists(FileList):
         unit = more if re.match(r"#|(?:UNIT|APT|STE|SUITE|LOT)\b", upper(more)) else "# " + more if re.fullmatch(r"[A-Za-z]|(?=.*\d)[\w-]{1,6}", more) else ""
         return squash(first + " " + unit), g(c[1]), upper(g(c[2]))[:2], zip5(g(c[3]))
 
-    def read(self, f: dict, text: str):
-        c, seen, many, today = self.s["cols"], {}, {}, date.today().isoformat()
-        for n, r in enumerate(csv.reader(io.StringIO(text, newline=""))):
+    def places(self, head: list[str]) -> dict:
+        """Where each column stands. Columns given by name are looked for in the heading, so a new column in between does no harm, and one that is gone is not taken for another."""
+        at = {upper(x): i for i, x in reversed(list(enumerate(head)))}
+
+        def put(c):
+            if isinstance(c, list):
+                return [put(x) for x in c]
+            if isinstance(c, str) and upper(c) not in at:
+                raise SourceError("bad", f"The list has no column {c} any more")
+            return at[upper(c)] if isinstance(c, str) else c
+        return {k: put(v) for k, v in self.s["cols"].items()}
+
+    def read(self, f: dict, rows):
+        c, seen, many, had, today = self.s["cols"], {}, {}, set(), date.today().isoformat()
+        for n, r in enumerate(rows):
+            if not n and f.get("head"):
+                c = self.places(r)
+                continue
             g = lambda i: squash(r[i]) if i is not None and i < len(r) else ""
             phones = list(dict.fromkeys(p for p in (re.sub(r"\D", "", g(i))[-10:] for i in c["phones"]) if re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", p)))
-            if not phones or not n and f.get("head"):
+            if not phones:
                 continue
             if c.get("people"):
-                who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], ""
+                who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], biz_core(g(c.get("org")))
             else:
                 q = parse_owner(g(c["name"]), "," in g(c["name"]) or None)               # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart later, by the owner's own name
                 who, org = q.people[:3], "" if q.people else biz_core(q.raw)
             who = [x for x in who if x.first and x.last]
-            key = (org or " ".join(x.display() for x in who), phones[0])
+            key = (" ".join([org, *(x.display() for x in who)]).strip(), phones[0])
             many[key] = many.get(key, 0) + 1
             if not key[0] or many[key] > self.MOST:
                 continue
             street, city, state, z = self.place(r, c["at"])
-            a, m = parse_street(street), self.place(r, c["mail"]) if c.get("mail") else ("", "", "", "")
+            m = self.place(r, c["mail"]) if c.get("mail") else ("", "", "", "")
             ends = day(g(c.get("ends")))
             ended = bool(ends) and ends < today
+            same = hash((*key, *phones[1:], street, city, z, *m, ended))
+            if same in had:                                            # one line for each kind of license, and nothing new in the second
+                continue
+            had.add(same)
+            a = parse_street(street)
             ref = f"{f['part']} {g(c.get('ref')) or key[0]}"[:50]
             for x in who or [Name()]:
                 for p in phones:
@@ -464,25 +488,31 @@ class StateLists(FileList):
                     yield dict(source=self.key, part=f["part"], state=state, ref=ref + (f"/{k}" if k > 1 else ""), first=x.first[:60], middle=x.middle[:60], last=x.last[:80], gen=x.gen[:6], org=org[:200], number=a.number[:20], street=a.street[len(a.number):].strip()[:120], city=upper(city)[:60], zip=z,
                                mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email="", status="ended" if ended else "", as_of=ends if ended else "", snapshot=today)
 
-    def get(self, f: dict) -> str:
-        b = self.http.request("GET", f["url"], timeout=300).content
-        try:
-            return b.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            return b.decode("cp1252", "replace")
+    def get(self, f: dict):
+        """The lines of one file, packed or not. It goes over the disk and not through the memory, because some are larger than 100 MB."""
+        t = tempfile.TemporaryFile()                                   # gone from the disk as soon as nobody reads it any more
+        self.http.request("GET", f["url"], timeout=300, into=t)
+        t.seek(0)
+        if t.read(2) == b"PK":
+            z = zipfile.ZipFile(t)
+            t = z.open(max(z.infolist(), key=lambda x: x.file_size))
+        letters = "utf-8-sig" if utf8(t) else "cp1252"                 # what is not UTF-8 is in the old Windows letters
+        t.seek(0)
+        return csv.reader(io.TextIOWrapper(t, letters, "replace", newline=""))
 
     def prepare(self, a: Ask):
-        """Every list is there and not older than a month. One that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        """Every list that can name this owner is there and not older than a month. One that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        where = {a.addr.state, *(p.state for p in a.places)}
+        files = [f for f in self.s["files"] if not f.get("states") or where & set(f["states"])]
         with self._lock:                                               # homes looked up side by side: the first one fetches the lists, the others wait for it
             with self.db() as s:
-                had = dict(s.execute(select(Listed.part, func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)).all())
-            due = dict.fromkeys(f["part"] for f in self.s["files"] if had.get(f["part"], "") < (date.today() - timedelta(days=30)).isoformat())
-            if not due or self._tried > time.time() - 3600:
-                return
-            self._tried, failed = time.time(), None
-            for part in due:
+                had = dict(s.execute(select(Listed.part, func.max(Listed.snapshot)).where(Listed.source == self.key, Listed.part.in_({f["part"] for f in files})).group_by(Listed.part)).all())
+            old, failed = (date.today() - timedelta(days=self.s.get("days", 30))).isoformat(), None
+            for part in dict.fromkeys(f["part"] for f in files if had.get(f["part"], "") < old and self._tried.get(f["part"], 0) < time.time() - 3600):
+                self._tried[part] = time.time()
                 try:
-                    self.put((v for f in self.s["files"] if f["part"] == part for v in self.read(f, self.get(f))), part)
+                    here = [(f, self.get(f)) for f in files if f["part"] == part]          # fetched before the database is touched: nobody else can write there while a list goes in
+                    self.put((v for f, rows in here for v in self.read(f, rows)), part)
                 except SourceError as e:
                     failed = failed or e
             if failed and not had:
@@ -501,6 +531,19 @@ class StateLists(FileList):
             return str(e)
 
 
+def utf8(f) -> bool:
+    """Is everything in this file written in UTF-8, from the first letter to the last?"""
+    d = codecs.getincrementaldecoder("utf-8")()
+    f.seek(0)
+    try:
+        while b := f.read(1 << 20):
+            d.decode(b)
+        d.decode(b"", True)
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
 def lot(apn: str) -> str:
     """A parcel number without the spaces and dashes every office puts somewhere else."""
     return re.sub(r"[^A-Z0-9]", "", upper(apn))
@@ -513,12 +556,12 @@ class RentalRegister(StateLists):
     spec, besides part, file and of: cols: lot, name, says, at, phone, date.  owner and agent: what the column says holds for each of them; a line that says something else is left out
       undated: a day on so many lines that it is the day the whole list was moved, and not the day of the form"""
 
-    def get(self, f: dict) -> str:
+    def get(self, f: dict):
         try:
             return super().get(f)
         except SourceError as e:
             if str(e).endswith("answered 404"):                        # a district without a list of its own any more: the others still count
-                return ""
+                return []
             raise
 
     @staticmethod
@@ -537,9 +580,9 @@ class RentalRegister(StateLists):
         owner = take(m[1], True) if m else ([], "")
         return (*owner, who[0].display() if who else org) if any(owner) else (who, org, "")
 
-    def read(self, f: dict, text: str):
+    def read(self, f: dict, rows):
         c, seen, today = self.s["cols"], {}, date.today().isoformat()
-        for n, r in enumerate(csv.reader(io.StringIO(text, newline=""))):
+        for n, r in enumerate(rows):
             g = lambda i: squash(r[i]) if i < len(r) else ""
             key, says, phone = lot(g(c["lot"])), g(c["says"]), re.sub(r"\D", "", g(c["phone"]))[-10:]
             if not n or not key or says not in self.s["owner"] + self.s["agent"] or not re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", phone):

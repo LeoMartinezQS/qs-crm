@@ -440,6 +440,17 @@ def test_zip_kept_as_a_number_and_a_last_name_with_an_apostrophe():
     assert sent[0]["where"] == "upper(L) in ('OBRIEN', 'O''BRIEN', 'O BRIEN') AND upper(F) like 'JOH%' AND (Z in (4499, 44888))"
 
 
+def test_the_area_code_in_a_column_of_its_own_and_a_zip_with_nine_digits():
+    spec = {"type": "arcgis", "url": "https://t.test/0", "contacts": [{"by": "person", "name": "N", "person": "N", "name_order": "last", "phone": [["A", "P"]], "number": True, "zips": ["Z"], "zip_number": 9, "addr": ["S", "C", "=OH", "Z"]}]}
+    t, sent = ask_table(spec, [{"N": "OBRIEN JOHN", "A": 330, "P": 2624411, "Z": 448881234, "S": "PO BOX 7", "C": "OTHERTOWN"}], JOHN)
+    d = t.contacts(JOHN)[0].data
+    assert d["phone"] == "330 2624411" and d["address"].line() == "PO BOX 7, OTHERTOWN, OH 44888"
+    assert sent[0]["where"].endswith("AND (Z in (4499, 44888) OR Z BETWEEN 44990000 AND 44999999 OR Z BETWEEN 448880000 AND 448889999)")
+    assert [x.data["phone"] for x in t.by_phone("3302624411")] == ["330 2624411"] and sent[-1]["where"] == "A = 330 AND P = 2624411"
+    t, sent = ask_table({**spec, "contacts": [{**spec["contacts"][0], "number": False}]}, [], JOHN)
+    assert t.by_phone("3302624411") == [] and sent[-1]["where"] == "A = '330' AND P = '2624411'"
+
+
 def test_a_register_that_names_the_owner_of_this_very_home(tmp_path, db_url):
     """A rental licence for the home gives the owner's phone, also when the owner is a company and a person signed for it. A licence from before the last sale does not count."""
     w = World()

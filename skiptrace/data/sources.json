@@ -1308,6 +1308,89 @@
   }
  },
  {
+  "key": "fl-miamidade",
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Miami-Dade County's licensed tradesmen and contractors",
+  "url": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/Contractor/FeatureServer/0",
+  "origin": "Miami-Dade County, contractor licences",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://gis-mdc.opendata.arcgis.com/",
+  "cost": "free",
+  "home_state": "FL",
+  "fips": [
+   "12086"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "TRADESMEN_NAME",
+    "zips": [
+     "TRADESMAN_ZIPCODE"
+    ],
+    "zip_number": 9,
+    "person": "TRADESMEN_NAME",
+    "phone": [
+     [
+      "TRADESMAN_AREA_CODE",
+      "TRADESMAN_PHONE"
+     ]
+    ],
+    "number": true,
+    "addr": [
+     "TRADESMEN_ADDRESS",
+     "TRADESMAN_CITY",
+     "TRADESMAN_STATE",
+     "TRADESMAN_ZIPCODE"
+    ],
+    "as_of": "TRADESMAN_LAST_RENEWAL",
+    "ref": "CONTRACTOR_NUMBER",
+    "title": "phone on a tradesman's licence",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "CONTRACTOR_NAME",
+    "org": "CONTRACTOR_NAME",
+    "person": "TRADESMEN_NAME",
+    "phone": [
+     [
+      "CONTRACTOR_AREA_CODE",
+      "CONTRACTOR_PHONE"
+     ]
+    ],
+    "number": true,
+    "email": "CONTR_EMAIL",
+    "addr": [
+     "CONTRACTOR_ADDRESS",
+     "CONTRACTOR_CITY",
+     "CONTRACTOR_STATE",
+     "CONTRACTOR_ZIPCODE"
+    ],
+    "as_of": "CONTRACTOR_LAST_RENEWAL",
+    "ref": "CONTRACTOR_NUMBER",
+    "title": "phone on a contractor's licence",
+    "name_order": "last"
+   }
+  ],
+  "about": {
+   "page": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/Contractor/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not limited by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 1,000 records in one answer",
+   "phones": "Yes, 22,000 lines, with the tradesman's own name, address and phone next to the company's",
+   "covers": "Miami-Dade County, Florida"
+  }
+ },
+ {
   "key": "fl-orlando",
   "cls": "Table",
   "type": "socrata",
