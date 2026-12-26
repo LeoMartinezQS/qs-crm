@@ -2,8 +2,9 @@
 5% cash on cash, whose listing says they are turnkey, updated, rent ready or already rented.
 
 Runs in the Composio workbench, not here: it needs run_composio_tool, which only exists there. The daily task downloads this file to
-/mnt/files/tk/collect.py and runs `exec(open('/mnt/files/tk/collect.py').read())`. It asks only Zillow's own search connector, which is
-free and needs no account; it never opens a Zillow page.
+/mnt/files/tk/collect.py and runs `exec(open('/mnt/files/tk/collect.py').read(), {"run_composio_tool": run_composio_tool})`: with names of its
+own, because every call to the workbench sets some names again (`datetime`, for one) under a script that is still running. It asks only
+Zillow's own search connector, which is free and needs no account; it never opens a Zillow page.
   1. pull    every house, townhouse and condo with 3 beds and 1 bath or more, and every multi-family, from $75,000 up. For sale by an
              agent, the owner or a builder, so no auctions, foreclosures or bank sales; no pending or under-contract homes. A search shows
              100 homes, so a search that matches more is cut up by price until every home is seen, and the number pulled is compared with
@@ -23,6 +24,7 @@ So keep one open until status.json says done: `sleep 50; cat /tmp/tk/status.json
 Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
+import datetime as dt
 import gzip
 import io
 import itertools
@@ -37,7 +39,6 @@ import traceback
 import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
 
 import requests
 
@@ -86,7 +87,7 @@ state_of_run = {}
 
 
 def note(**fields):
-    state_of_run.update(fields, at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    state_of_run.update(fields, at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
     os.makedirs(LOCAL, exist_ok=True)
     with open(f"{LOCAL}/status.json", "w") as f:
         json.dump(state_of_run, f)
@@ -207,7 +208,7 @@ def pull():
         first = max(g[0] for g in GROUPS if g[0] <= r[Z["days"]])
         k = f"{r[3]} {r[Z['type']]}{' new' if r[Z['new']] else ''} {first}+"
         count[k] = count.get(k, 0) + 1
-    out = {"checked": datetime.now(timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "fields": FIELDS, "rows": rows,
+    out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "fields": FIELDS, "rows": rows,
            "short": {k: [n, count.get(k, 0)] for k, n in total.items() if n - count.get(k, 0) > max(2, .005 * n)}}
     save("pull", out)
     return out
@@ -373,18 +374,18 @@ def county(h):
 
 # ---------- the whole run ----------
 def run():
-    start, today = time.time(), datetime.now(timezone.utc).date()
+    start, today = time.time(), dt.datetime.now(dt.timezone.utc).date()
     p, homes = saved("pull") or pull(), saved("paper")
     if homes is None:
         note(step="score")
         where = counties()
         homes = score(dict(zip(FIELDS, r), county=where.get(r[Z["zip"]], "")) for r in p["rows"])
         save("paper", homes)
-    can_pay, memo, path = len(homes), {}, f"{DIR}/memo.json.gz"
+    pulled, can_pay, memo, path = len(p.pop("rows")), len(homes), {}, f"{DIR}/memo.json.gz"  # the sandbox is short of memory
     if os.path.exists(path):
         with gzip.open(path, "rt") as f:
             memo = json.load(f)
-    old, failed = (today - timedelta(days=MEMO_DAYS)).isoformat(), []
+    old, failed = (today - dt.timedelta(days=MEMO_DAYS)).isoformat(), []
 
     def know(some, what, find, version=0):
         """memo[zpid][what] = [the day it was asked, the answer, version] for every home in `some`; find(homes) -> {zpid: answer}"""
@@ -424,10 +425,10 @@ def run():
         words(homes, group)
 
     def day(todo):
-        return {z: (today - timedelta(days=n)).isoformat() for z, n in listed(todo).items()}
+        return {z: (today - dt.timedelta(days=n)).isoformat() for z, n in listed(todo).items()}
 
     def since(h):
-        return (today - date.fromisoformat(said(h, "listed"))).days
+        return (today - dt.date.fromisoformat(said(h, "listed"))).days
     for h in homes:  # a home that was taken off and listed again starts over
         if said(h, "listed") and max(g[0] for g in GROUPS if g[0] <= max(GROUPS[0][0], since(h))) != h["days"]:
             del memo[h["zpid"]]["listed"]
@@ -437,7 +438,7 @@ def run():
     for h in homes:
         h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": len(p["rows"]), "short": p["short"], "can_pay": can_pay, "kept": len(homes),
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": pulled, "short": p["short"], "can_pay": can_pay, "kept": len(homes),
                "failed_searches": len(failed), "seconds": round(time.time() - start)}
     save("homes", {"summary": summary, "homes": homes})
     return summary
