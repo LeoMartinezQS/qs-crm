@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         QuickSell CRM: Zillow rent autofill
 // @namespace    https://leomartinezqs.github.io/qs-crm/
-// @version      1.0
+// @version      1.1
 // @description  When opened from the QuickSell CRM, fills the address and email on Zillow's rent tool and presses Continue.
 // @match        https://www.zillow.com/rental-manager/price-my-rental*
 // @run-at       document-idle
 // @grant        none
+// @updateURL    https://leomartinezqs.github.io/qs-crm/zillow-autofill.user.js
+// @downloadURL  https://leomartinezqs.github.io/qs-crm/zillow-autofill.user.js
 // ==/UserScript==
 (function () {
   'use strict';
@@ -35,21 +37,45 @@
     document.body.appendChild(d);
   };
 
+  // The suggestion must be the same home: same house number, same street name, and same ZIP or city.
+  // Zillow may write the street type differently (St / Street), so types and directions are not compared.
+  var LOOSE = /^(n|s|e|w|ne|nw|se|sw|north|south|east|west|northeast|northwest|southeast|southwest|st|street|ave|av|avenue|rd|road|dr|drive|ln|lane|ct|court|pl|place|blvd|boulevard|ter|terrace|cir|circle|pkwy|parkway|hwy|highway|way|trl|trail)$/;
+  var UNIT = /(?:\b(?:apt|unit|ste|suite|lot)\b\.?|#)\s*#?\s*([a-z0-9-]+)/i;
+  var words = function (t) { return t.toLowerCase().replace(/\./g, '').split(/[^a-z0-9-]+/).filter(Boolean); };
+  var parts = function (t) {
+    var p = t.split(','), u = p.slice(0, 2).join(' ').match(UNIT), w = words(p[0].replace(UNIT, ' '));
+    var zip = t.match(/\b(\d{5})(?:-\d{4})?\s*$/), name = w.slice(1).filter(function (x) { return !LOOSE.test(x); });
+    return { num: w[0], name: (name.length ? name : w.slice(1)).join(' '), unit: u ? u[1].toLowerCase() : '', zip: zip ? zip[1] : '', text: ' ' + words(t).join(' ') + ' ' };
+  };
+  var want = parts(addr), city = words(addr.split(',').slice(-2)[0] || '').join(' ');
+  var pick = function (opts) {
+    var ok = opts.map(function (o) { return { el: o, p: parts(o.textContent) }; }).filter(function (x) {
+      return x.p.num === want.num && x.p.name === want.name && (!x.p.unit || x.p.unit === want.unit) &&
+        ((want.zip && x.p.zip === want.zip) || (city && x.p.text.indexOf(' ' + city + ' ') >= 0));
+    });
+    return (ok.filter(function (x) { return x.p.unit === want.unit; })[0] || ok[0] || {}).el;
+  };
+  var addressBox = function () {
+    return [].slice.call(document.querySelectorAll('input[role="combobox"], input[aria-autocomplete]')).filter(visible)[0];
+  };
+  var options = function () { return [].slice.call(document.querySelectorAll('[role="option"]')).filter(visible); };
+
   (async function () {
     note('filling in ' + addr);
-    var input = await waitFor(function () {
-      return [].slice.call(document.querySelectorAll('input[role="combobox"], input[aria-autocomplete]')).filter(visible)[0];
-    });
-    if (!input) { note('could not find the address box. Paste the address yourself.'); return; }
-    input.focus();
-    setVal(input, addr);
-    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a' }));
-    var street = addr.split(',')[0].toLowerCase();
-    var option = await waitFor(function () {
-      var opts = [].slice.call(document.querySelectorAll('[role="option"]')).filter(visible);
-      return opts.filter(function (o) { return o.textContent.toLowerCase().indexOf(street) >= 0; })[0] || opts[0];
-    }, 10000);
-    if (!option) { note('Zillow did not suggest this address. Check it and continue yourself.'); return; }
+    if (!await waitFor(addressBox)) { note('could not find the address box. Paste the address yourself.'); return; }
+    // Zillow wipes anything typed before its page has finished starting, so type again until it answers.
+    var option = null, seen = false;
+    for (var i = 0; i < 6 && !option; i++) {
+      var input = addressBox();
+      if (!input) { await sleep(500); continue; }
+      input.focus();
+      setVal(input, '');
+      setVal(input, addr);
+      input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'a' }));
+      option = await waitFor(function () { var o = options(); if (o.length) seen = true; return pick(o); }, 3000);
+      if (!option && seen && i > 1) break;
+    }
+    if (!option) { note(seen ? 'none of Zillow\'s suggestions is this exact home. Pick it yourself.' : 'Zillow did not suggest this address. Check it and continue yourself.'); return; }
     option.click();
     await sleep(600);
     if (email) {
