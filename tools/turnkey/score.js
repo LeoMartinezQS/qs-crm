@@ -1,0 +1,58 @@
+/* Which homes for sale pay 5% cash on cash, for the "Turnkey rentals" boxes. The math is the page's own (cut out of index.html by
+   tools/rentals/build.js): DSCR cash tab, careful rent, 20% down, $0 repairs, at the asking price or at an offer up to 15% under it,
+   with an assignment fee of $5,000 and of $10,000.
+   Run by tools/turnkey/collect.py: node tools/turnkey/score.js paper|final in.json out.json
+     paper  every home from Zillow, nothing read yet. A multi-family counts as two units, one side of a duplex (half) as a townhouse.
+              Comes back: only the homes that can reach 5%
+              pays     it does with the careful rent
+              need     it does with this many units (never more than it has beds)
+              byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
+     final  the homes that are left, with units, hoa and lease when they are known */
+var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000];
+var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
+
+function multi(h) { return !h.half && (h.type === 'multi_family' || h.type === 'apartment'); }
+function lead(h, units) {
+  return { 'Lead ID': h.zpid, Tier: 'K', Address: h.address, City: h.city, State: h.state, ZIP: h.zip, County: h.county || '', Beds: h.beds || '', Baths: h.baths || '', SqFt: h.sqft || '', Type: multi(h) ? 'multi_family' : h.half ? 'townhomes' : h.type,
+    'Listing Status': 'Active', 'List Price': h.price, 'Rent Source': 'Safe rent', Description: units ? units + ' units.' : '' };
+}
+/* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do. */
+function numbers(h, units) {
+  var L = lead(h, units), v = c.calcDefaults(L), ro = c.rentOf(L), likely = ro ? ro.likely : v.rent;
+  v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = likely;
+  if (+h.lease > 0) v.rent = Math.min(+h.lease, likely);
+  return v;
+}
+function coc(v, offer, fee, rent) { return c.cCashAt(Object.assign({}, v, { fee: fee, rent: rent || v.rent }), offer).coc; }
+/* The highest offer that makes 5%, to the $500 below; 0 when it would have to be under 60% of asking. */
+function offer(v, fee) {
+  var hi = v.asking, lo = .6 * hi;
+  if (coc(v, hi, fee) >= GOAL) return hi;
+  if (coc(v, lo, fee) < GOAL) return 0;
+  for (var k = 0; k < 24; k++) { var m = (lo + hi) / 2; if (coc(v, m, fee) >= GOAL) lo = m; else hi = m; }
+  return Math.floor(lo / 500) * 500;
+}
+function money(h, v) {
+  return Object.assign(h, { rent: Math.round(v.rent), likely: Math.round(v.likely), tax: Math.round(v.tax), ins: Math.round(v.ins),
+    coc5: Math.round(coc(v, v.asking, FEES[0]) * 1000) / 10, coc10: Math.round(coc(v, v.asking, FEES[1]) * 1000) / 10, offer5: offer(v, FEES[0]), offer10: offer(v, FEES[1]) });
+}
+
+function paper(h) {
+  if (!h.zip || /undisclosed|^(0+|tbd|lot)\b|\blot \d+$/i.test(h.address)) return null; /* no address, or a piece of land */
+  var v = numbers(h, multi(h) ? 2 : 0), low;
+  if (!(v.asking > 0) || !(v.rent > 0)) return null;
+  low = (1 - CUT) * v.asking;
+  h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
+  h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL;
+  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8); u++) if (coc(numbers(h, u), low, FEES[0]) >= GOAL) { h.need = u; break; }
+  if (!h.pays && !h.byLease && !h.need) return null;
+  if (h.byLease) { var a = v.rent, b = v.likely; for (var k = 0; k < 16; k++) { var m = (a + b) / 2; if (coc(v, low, FEES[0], m) >= GOAL) b = m; else a = m; } h.needRent = Math.ceil(b); }
+  return money(h, v);
+}
+function final(h) { return money(h, numbers(h, multi(h) ? h.units || 2 : 0)); }
+
+module.exports = { paper: paper, final: final, numbers: numbers, coc: coc, offer: offer };
+if (require.main === module) {
+  var mode = process.argv[2] === 'final' ? final : paper, homes = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+  fs.writeFileSync(process.argv[4], JSON.stringify(homes.map(mode).filter(Boolean)));
+}
