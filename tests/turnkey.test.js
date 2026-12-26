@@ -41,6 +41,10 @@ c.esc = String; c.money = n => '$' + Number(n).toLocaleString('en-US');
 const line = c.tkLine(see({ r: 1 }, { 'List Price': 165000 })); assert.ok(line.includes('$5K fee: 5% at $') && line.includes('% under') && line.includes('Turnkey, listing read') && !/\u2014/.test(line));
 assert.ok(c.tkLine(see({ c: 'r' })).includes('% at asking') && c.tkLine(see({ c: 'r' })).includes('Rented now, not read yet'));
 
+// they come without a value or a mortgage, so they stay out of Royall's box
+const big = { 'List Price': 250000, Beds: 8, SqFt: 3200, Description: '4 units.', 'Rent Est': 4000 };
+assert.ok(c.fitsRoyall(lead(Object.assign({ Tier: 'R' }, big))) && !c.fitsRoyall(lead(big)) && c.fitsRoyall(lead(Object.assign({ 'Value Est': 260000 }, big))));
+
 // the file: ids, numbers and codes only, because this repository is public
 const j = JSON.parse(fs.readFileSync(__dirname + '/../turnkey-leads.json', 'utf8')), ids = Object.keys(j.leads);
 assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Date.parse(j.at) && ids.length);
