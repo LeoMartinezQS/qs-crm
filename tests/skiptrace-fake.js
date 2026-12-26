@@ -2,7 +2,7 @@
    small web server for the test in a browser: node tests/skiptrace-fake.js PORT  (page at /, backend at /exec, what is in the sheets at /tabs). */
 const fs = require('fs'), vm = require('vm'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..'), strip = v => typeof v === 'string' && v[0] === "'" ? v.slice(1) : v;
-const COLS = ['Lead ID', 'First Seen', 'Last Seen', 'Tier', 'Reason', 'Address', 'City', 'State', 'ZIP', 'County', 'List Price', 'Beds', 'Baths', 'SqFt', 'Year Built', 'Type', 'Agent Name', 'Agent Phone', 'Agent Email', 'Status', 'Follow Up', 'Listing Status', 'Extra Phones', 'Extra Emails', 'Notes', 'Description', 'Cash Score', 'MAO'];
+const COLS = ['Lead ID', 'First Seen', 'Last Seen', 'Tier', 'Reason', 'Address', 'City', 'State', 'ZIP', 'County', 'List Price', 'Beds', 'Baths', 'SqFt', 'Year Built', 'Type', 'Agent Name', 'Agent Phone', 'Agent Email', 'Status', 'Follow Up', 'Listing Status', 'Extra Phones', 'Extra Emails', 'Notes', 'Description', 'Cash Score', 'MAO', 'FSBO'];
 const STATUSES = ['New', 'Lead Checked', 'Lead Calculated', 'Contacted Agent', 'Offer Sent', 'Negotiating', 'Under Contract', 'Closed', 'Dead'];
 
 module.exports = function (leads) {

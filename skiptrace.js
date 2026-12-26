@@ -501,12 +501,23 @@
       '<details><summary>Evidence and checks</summary><ul class="sk-fl">' + p.sources.map(function (x) { return '<li>' + esc(cap([x.says, x.name, x.address].filter(Boolean).join(', '))) + (x.match ? '. ' + esc(cap(x.match)) : '') + '. ' + src({ url: x.url, source: x.source, as_of: x.record_date, retrieved: x.retrieved }) + '</li>'; }).join('') + p.against.map(function (x) { return '<li><span class="tag bad">Against</span> ' + esc(x.source) + ' gives it to ' + esc(x.name) + (x.record_date ? ', dated ' + esc(day(x.record_date)) : '') + '</li>'; }).join('') + '</ul>' +
       '<div class="kv">' + kv('Number format', k.format) + kv('Area', k.area) + kv('Line type', String(p.type || 'not known').replace(/_/g, ' ')) + kv('Carrier', k.carrier) + kv('Does it ring', k.reachable) + kv('Who answers', k.subscriber) + kv('Owner', p.verification) + kv('Points', String(p.points)) + '</div></details></div>';
   }
+  /* A home its owner sells alone: the number on the listing is a listing service's. The two biggest say on their own help pages how a buyer gets to the owner through that number. */
+  var ALONE = { homecoin: { is: /8884002513/, u: 'https://support.homecoin.com/hc/en-us/articles/360001115174-How-Buyers-And-Agents-Contact-You', says: 'It writes that a text with DETAILS and the address may bring back the owner\'s contact.', t: function (a) { return 'DETAILS ' + a; } },
+    Beycome: { is: /8046565007|7864446706/, u: 'https://www.beycome.com/faq/knowledge-base/what-if-agent-contact-beycome-directly/', says: 'It writes that it connects whoever asks for a home with the owner right away.' } };
+  function alone(L) {
+    var n = L && L.FSBO === 'Yes' ? list(L['Agent Phone']).map(norm).filter(Boolean)[0] : ''; if (!n) return null;
+    var k = Object.keys(ALONE).filter(function (x) { return ALONE[x].is.test(n); })[0], s = ALONE[k] || {}, a = L.Address + ', ' + L.City + ', ' + L.State + ' ' + String(L.ZIP || '').slice(0, 5);
+    return { who: k || 'the listing service', say: s.t ? s.t(a) : 'Hi, I am interested in ' + a + '. Could you connect me with the owner?',
+      html: '<div class="sk-c"><p><b>The owner sells this home alone.</b> The number on the listing, ' + esc(tel(n)) + ', is ' + (k ? k + '\'s, a listing service. ' + s.says : 'the listing service\'s. Ask it to connect you with the owner.') + (/^(expired|off)/i.test(L['Listing Status'] || '') ? ' This listing has ended, so it may no longer answer for this home.' : '') + (k ? ' <a href="' + s.u + '" target="_blank" rel="noopener">How ' + k + ' does it</a>' : '') +
+        '</p><div class="sk-b"><button class="btn sm pri" data-al>Text ' + (k || 'the listing service') + '</button><a class="btn sm" data-cl href="tel:' + esc(n) + '">Call</a></div></div>' };
+  }
   var NONE = { 'no source here': 'There is no free owner list for this county yet.', 'several parcels': 'Several parcels share this address, so none was picked. Add the unit number.', 'source did not answer': 'The county\'s service did not answer. Try again later.' };
   function tell(el, a, L, c) {
     var w = a.owner, own = L && window.OFFM && OFFM.is(L), late = own ? OFFM.fact(L, 'Look for the family of') : '', rec = own ? OFFM.fact(L, 'Owner on record') : '', id = L ? String(L['Lead ID']) : '';
     var top = a.phones.filter(function (p) { return p.confidence !== 'UNVERIFIED' || p.mark || onLead(L, p.value); }), rest = a.phones.filter(function (p) { return top.indexOf(p) < 0; }), ps = top.concat(rest), H = ['Asked', 'For', 'Records', 'Seconds'];
     var said = a.status === 'found' ? '' : a.status === 'weak' ? '<p class="sk-none"><b>Only weak numbers were found.</b> Make sure who answers before you talk about the home.</p>' : '<p class="sk-none"><b>No verified phone number was found.</b> ' + (w.name ? 'The free official records that cover this home print no phone for this owner.' : esc(NONE[a.outcome] || 'The county\'s list has no match for this address, so nobody could be looked up.')) + '</p>';
-    el.innerHTML = said + top.map(function (p, i) { return card(p, i, L); }).join('') +
+    var al = a.status === 'found' ? null : alone(L);
+    el.innerHTML = said + (al ? al.html : '') + top.map(function (p, i) { return card(p, i, L); }).join('') +
       (rest.length ? '<details class="sk-d"><summary>' + rest.length + (rest.length === 1 ? ' number' : ' numbers') + ' that could not be tied to the owner</summary>' + rest.map(function (p, i) { return card(p, top.length + i, L); }).join('') + '</details>' : '') +
       (a.ruled_out.length ? '<details class="sk-d"><summary>' + a.ruled_out.length + ' ruled out by you</summary>' + a.ruled_out.map(function (p, i) { return '<p>' + esc(p.shown) + ': ' + esc((MARK[p.mark] || p.mark).split(',')[0].toLowerCase()) + ' <button class="sk-l" data-un="' + i + '">Take it back</button></p>'; }).join('') + '</details>' : '') +
       '<h4>Owner</h4><p>' + (w.name ? '<b>' + esc(w.name) + '</b> <span class="tag off">' + esc(w.kind_words) + '</span>' : esc(NONE[a.outcome] || 'The county\'s list has no match for this address.')) + '</p>' + (w.review ? '<div class="why warn">' + esc(w.review) + '.</div>' : '') +
@@ -518,6 +529,7 @@
     function note(p, m) { return ask('/api/skiptrace/mark', { body: { property: a.property.id, kind: p.kind, value: p.value, mark: m } }); }
     function saved(p, l) { L['Extra Phones'] = l['Extra Phones']; if (here(id)) drawLead(l); toast(p.shown + ' is saved on the lead'); c.redraw(a); }
     on('[data-tx]', el, 'click', function () { var p = ps[+this.dataset.tx]; c.leave(); openText(L, { to: p.value, name: late ? '' : p.first, keep: function () { return keep(L, a, p.value); } }); });
+    on('[data-al]', el, 'click', function () { c.leave(); openText(L, al); });
     on('[data-cl]', el, 'click', function () { if (L && here(id)) { c.leave(); logFrom('Call'); } });
     on('[data-kp]', el, 'click', function () { var end = busy(this, 'Saving...'), p = ps[+this.dataset.kp]; offs(id, p.value, 1); keep(L, a, p.value, 'Saved by hand, ' + GRADE[p.confidence][0].toLowerCase()).then(function (l) { saved(p, l); }).catch(function (e) { fail(e); end(); }); });
     on('[data-of]', el, 'click', function () { var end = busy(this, 'Taking it off...'), p = ps[+this.dataset.of]; offs(id, p.value); drop(L, p.value).then(function () { toast('Taken off the lead'); c.redraw(a); }).catch(function (e) { fail(e); end(); }); });

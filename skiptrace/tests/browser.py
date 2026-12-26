@@ -36,7 +36,8 @@ def lead(i, street, **k):
 
 LEADS = [lead("1001", "101 Maple St", **{"Extra Phones": "(330) 262-0001"}), lead("1002", "202 Oak Ave"), lead("1003", "303 Pine Rd"), lead("1004", "404 Birch Ct"), lead("1005", "505 Cedar Ln"), lead("1006", "808 Spruce Way"),
          lead("1007", "707 Ash Dr", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Description": "Owner on record: Dummy, William T | Person to look up: William T Dummy | Mail: PO Box 12, Sampleton, OH 44999 | Parcel: 10-009 | Source: made up"}),
-         lead("1008", "606 Elm St", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Extra Phones": "(330) 262-5050", "Description": "Owner on record: Owner, Unit One | Parcel: 10-007 | Source: made up"})]
+         lead("1008", "606 Elm St", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Extra Phones": "(330) 262-5050", "Description": "Owner on record: Owner, Unit One | Parcel: 10-007 | Source: made up"}),
+         lead("1009", "9 Nowhere Pl", FSBO="Yes", **{"Listing Status": "Expired", "Agent Phone": "888-400-2513"}), lead("1010", "10 Nowhere Pl", Tier="F", FSBO="Yes", **{"Agent Phone": "(804) 656-5007"}), lead("1011", "11 Nowhere Pl", Tier="F", FSBO="Yes", **{"Agent Phone": "330-262-9090"})]
 MANY = [home(f"20-{i:04}", f"MADEUP{chr(65 + i % 26)} PERSON{chr(65 + i // 26 % 26)}", f"{1000 + i} QUARRY RD") for i in range(520)]
 
 
@@ -584,6 +585,45 @@ def main():
                 pg.keyboard.press("Escape")
                 assert not errors, errors
                 return "3,002 lines in a packed text file became 3,001 people in the background. The home that had no number before got one, with the name of the list as its proof"
+
+            @test(22, "The owner sells alone: it says whose number is on the listing and writes the text to the service")
+            def _():
+                def press(i, service, *want):
+                    at(i)
+                    pg.click(BTN)
+                    expect(pop()).to_contain_text("The owner sells this home alone.")
+                    for w in want:
+                        expect(pop()).to_contain_text(w)
+                    links = [a.get_attribute("href") for a in pop().locator("a[target=_blank]").all()]
+                    pop().get_by_role("button", name="Text " + service).click()
+                    expect(pg.locator("#txBox")).to_contain_text("Text " + service)
+                    expect(pg.locator("#txBox")).to_contain_text("where the home is")
+                    expect(pg.locator("#txTo option").first).to_contain_text(", " + service)
+                    expect(pg.locator(".txl [aria-selected=true]")).to_have_count(0)      # the text is none of the templates
+                    return links, pg.input_value("#txTo"), pg.input_value("#txMsg")
+
+                before = len(tabs()["quo"])
+                at("1009")
+                pg.click(BTN)
+                expect(pop()).to_contain_text("The owner sells this home alone.")
+                shot("22-sells-alone")
+                got = press("1009", "homecoin", "No verified phone number was found", "homecoin's, a listing service", "This listing has ended")
+                assert got == (["https://support.homecoin.com/hc/en-us/articles/360001115174-How-Buyers-And-Agents-Contact-You"], "+18884002513", "DETAILS 9 Nowhere Pl, Sampleton, OH 44999"), got
+                shot("22-text-to-the-service")
+                assert len(tabs()["quo"]) == before, "nothing goes out by itself"
+                pg.click("#txGo")
+                expect(pg.locator("#toast")).to_contain_text("Text sent")
+                sent = tabs()["quo"][before:]
+                assert [(x["to"], x["content"]) for x in sent] == [(["+18884002513"], "DETAILS 9 Nowhere Pl, Sampleton, OH 44999")], sent
+                links, to, text = press("1010", "Beycome", "Beycome's, a listing service")
+                assert "beycome.com/faq" in links[0] and to == "+18046565007" and text == "Hi, I am interested in 10 Nowhere Pl, Sampleton, OH 44999. Could you connect me with the owner?", (links, to, text)
+                expect(pg.locator("#txBox")).not_to_contain_text("This listing has ended")
+                pg.click("#txX")
+                links, to, text = press("1011", "the listing service", "Ask it to connect you with the owner")
+                assert not links and to == "+13302629090" and text.startswith("Hi, I am interested in 11 Nowhere Pl"), (links, to, text)
+                pg.click("#txX")
+                assert len(tabs()["quo"]) == before + 1 and not errors, errors
+                return "homecoin gets DETAILS and the address, Beycome and the others a short question. One press on Send sent one text, the other two were closed and nothing went out"
 
             pg.evaluate("closeLead()")
 

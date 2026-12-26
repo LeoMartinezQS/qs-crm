@@ -12,9 +12,10 @@ const MAY = { 'tests/phonefinder.test.js': /savePhones|setVerdict|phonesForDnc/g
 const bad = []; files.forEach(p => { const r = path.relative(root, p).split(path.sep).join('/'); let t = fs.readFileSync(p, 'utf8'); if (MAY[r]) t = t.replace(MAY[r], ''); [SITES, PARTS].forEach(re => { const m = re.exec(t); if (m) bad.push(r + ': ' + m[0]); }); });
 assert.deepStrictEqual(bad, [], 'people-search parts are back');
 
-/* What the page may open: the button asks only the program on this computer, and a found number is a link to call, not to another site. */
+/* What the page may open: the button asks only the program on this computer, and a found number is a link to call, not to another site. The two listing services
+   are the proof for homes that the owner sells alone: their own help pages on how a buyer gets to the owner. */
 const page = fs.readFileSync(path.join(root, 'skiptrace.js'), 'utf8'), hosts = [...new Set((page.match(/https?:\/\/[a-z0-9.-]+/gi) || []).map(u => u.toLowerCase()))].sort();
-assert.deepStrictEqual(hosts, ['http://127.0.0.1', 'https://github.com', 'https://publicrecords.netronline.com', 'https://telemarketing.donotcall.gov']);
+assert.deepStrictEqual(hosts, ['http://127.0.0.1', 'https://github.com', 'https://publicrecords.netronline.com', 'https://support.homecoin.com', 'https://telemarketing.donotcall.gov', 'https://www.beycome.com']);
 assert(!/window\.open|<iframe/i.test(page), 'nothing opens another window or puts another site in this one');
 
 /* Every source of the program is free and says so. */
