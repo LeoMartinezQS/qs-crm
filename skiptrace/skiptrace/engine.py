@@ -18,16 +18,21 @@ from . import audit, contacts, scoring
 from .db import (Address, Benchmark, Business, Claim, Contact, Defect, Evidence, Link, Listed, Mark, Match, Person, Property, RawRecord, Review, Score, Setting, Source, Suppressed, Transfer, connect, now, sha)
 from .net import Client, SourceError
 from .registry import Registry
-from .resolve import name_strength, same_business, same_person
+from .resolve import name_strength, same_business, same_person, turned
 from .sources.base import Ask, Connector, Found
 from .sources.others import Census
-from .text import Addr, Name, biz_core, biz_key, compare_addr, make_addr, parse_line, parse_owner, squash, state2, upper
+from .text import Addr, Name, biz_core, biz_key, compare_addr, make_addr, owner_kind, parse_line, parse_owner, squash, state2, upper
 
 INHERIT = re.compile(r"EXECUT|ADMINISTRAT|\bHEIR|PROBATE|INHERIT|PERSONAL REP|\bWILL\b|DISTRIBUTION|DESCENT|\bEXED\b|DEVISE", re.I)
 FORCED = re.compile(r"SHERIFF|FORECLOS|TRUSTEE'?S? DEED|TAX DEED|REFEREE|\bREFD\b|\bREF\b|LIS PENDENS|NOTICE OF DEFAULT|MARSHAL|IN LIEU", re.I)
 FLAGS = {"absentee": "Absentee owner", "out_of_state": "Out-of-state owner", "llc": "Company-owned", "inherited": "Inherited (documented)", "recent": "Recently transferred", "multi": "Owns several properties", "mailing_differs": "Mailing address differs", "estate": "Estate-related", "distressed": "Possible distress"}
 
 PROPOSE = 50                                      # a phone or email below this is shown with the research and never proposed for the CRM: the name fits, and nothing else does
+
+
+def _habits(src) -> tuple[bool | None, str | None]:
+    """How this list writes people: see names.read. Nothing is known of a list that serves many counties, because every county has its own way."""
+    return src.s.get("last_first"), src.s.get("comma")
 
 
 @dataclass
@@ -264,10 +269,10 @@ class Engine:
             for g in case.entities:                                            # the people a state names for this exact company
                 if same_business(party.raw, g.f.data["name"]).decision == "same":
                     for p in g.f.data["people"]:
-                        n = parse_owner(p["name"], None if p["name"] and "," not in p["name"] else True) if p["name"] else None
+                        n = parse_owner(p["name"]) if p["name"] else None
                         if n and n.kind == "person" and n.people and "agent" not in p["title"].lower():
                             asks.append(Ask(case.ask.addr, county, case.ask.fips, person=n.people[0], places=places + ([p["address"]] if p["address"] else [])))
-        for n in party.people[:3] + [n for n in named if not any(name_strength(n, m)[0] >= 0.7 for m in party.people)]:
+        for n in party.people[:3] + [n for n in named if not any(name_strength(n, m)[0] >= 0.7 for m in party.people)] + [turned(n) for n in party.people[:2] if n.first and not n.order_known]:      # JAMES THOMAS: nothing says which one is the last name, so both are asked for
             asks.append(Ask(case.ask.addr, county, case.ask.fips, apn=case.ask.apn, person=n, places=places))
         if not asks:                                                           # a trust or an estate that names nobody
             return
@@ -328,11 +333,10 @@ class Engine:
     def party(self, case: Case):
         for g in case.parcels:
             if g.f.data["owners"]:
-                lf = g.src.s.get("last_first", True)
-                p = parse_owner(" & ".join(g.f.data["owners"]) if parse_owner(g.f.data["owners"][0], lf).kind == "person" else g.f.data["owners"][0], lf)
-                return p
+                own = g.f.data["owners"]
+                return parse_owner(" & ".join(own) if owner_kind(own[0]) == "person" else own[0], *_habits(g.src))
         said = "" if case.several else self.known(case)
-        return parse_owner(said, True if "," in said else None if case.crm.get("owner") else False) if said else None
+        return parse_owner(said, None if case.crm.get("owner") else False) if said else None
 
     # ================================================================ storing
     def lookup(self, inp: dict, by: str = "engine") -> dict:
@@ -462,7 +466,7 @@ class Engine:
                 p.owner, p.mailing = "; ".join(d["owners"])[:300], (d["mail"].line() if d["mail"] else d["mail_raw"])[:300]
             if d["owners"]:
                 records.append({"name": "; ".join(d["owners"]), "origin": g.src.origin, "source": g.src.name, "reliability": g.src.reliability, "as_of": g.f.as_of, "raw": raw.id, "sale": d["sale_date"],
-                                "how": self._tie(d), "how_words": d["how"]})
+                                "how": self._tie(d), "how_words": d["how"], "habits": _habits(g.src)})
             if d["sale_date"]:
                 self._transfer(s, p, raw, {"date": d["sale_date"], "price": d["sale_price"], "deed": d["deed"], "kind": "last sale on the county record", "seller": "", "buyer": ""})
         if rec is None:
@@ -550,8 +554,7 @@ class Engine:
         first, out = records[0], []
         for r in records:
             r["origin"] = first["origin"]                      # every parcel list, the county's own or a statewide copy, goes back to the one tax roll of that county
-            q = parse_owner(r["name"].split(";")[0], True)
-            same, why = (True, r["how_words"]) if r is first else self._same_owner(party, q)
+            same, why = (True, r["how_words"]) if r is first else self._same_owner(party, parse_owner(r["name"].split(";")[0], *r["habits"]))
             newer = (r["as_of"] or "") >= (first["as_of"] or "")
             r["stance"] = "agrees" if same else "conflicts" if newer or not r["as_of"] else "outdated"
             repeat = same and r is not first
@@ -562,7 +565,7 @@ class Engine:
             d = g.f.data
             same, why = False, ""
             for one in d["buyer"].split(";"):
-                same, why = self._same_owner(party, parse_owner(one, g.src.s.get("last_first")))
+                same, why = self._same_owner(party, parse_owner(one, *_habits(g.src)))
                 if same:
                     break
             if same:
@@ -577,7 +580,7 @@ class Engine:
             out.append({"name": d["buyer"], "origin": g.src.origin, "source": g.src.name, "reliability": g.src.reliability, "as_of": d["date"], "stance": st, "how": "apn", "deed": True})
             if st == "outdated":
                 for one in d["buyer"].split(";")[:4]:
-                    q = parse_owner(one, g.src.s.get("last_first"))
+                    q = parse_owner(one, *_habits(g.src))
                     if q.business:
                         self._link(s, "past_owner", property_id=p.id, business_id=self._business(s, q.raw, q.kind).id, raw_id=raw.id, since=d["date"], current=0)
         crm = squash(case.crm.get("owner"))
@@ -851,7 +854,7 @@ class Engine:
             there = there + [d["site"]]
         names = [d["name"]] if d.get("name") else []
         if not names and d["named"]:
-            q = parse_owner(d["named"], {"last": True, "first": False}.get(d.get("order"), None) if "," not in d["named"] else True)
+            q = parse_owner(d["named"], {"last": True, "first": False}.get(d.get("order")), "last")
             names = q.people[:4] if q.kind == "person" else []
         name = names[0] if names else None
         if party.business and d["org"]:

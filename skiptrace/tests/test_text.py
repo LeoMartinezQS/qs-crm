@@ -107,7 +107,7 @@ def test_the_person_in_the_name_of_a_trust():
         assert who(t) == [("PAULA", "", "PRETEND")], t
     assert who("PRETEND PAULA M TRUST", None) == who("PRETEND, PAULA M TR OF PRETEND FAMILY TR") == [("PAULA", "M", "PRETEND")]
     assert who("PRETEND LIVING TRUST PRETEND PAULA & PETER CO-TRUSTEES") == who("PRETEND PAULA & PETER TRS", None) == [("PAULA", "", "PRETEND"), ("PETER", "", "PRETEND")]
-    assert who("PRETEND FAMILY TRUST") == [] and parse_owner("PAULA PRETEND, AS TRUSTEE OF THE PAULA PRETEND TRUST").people[0].order_known is False
+    assert who("PRETEND FAMILY TRUST") == [] and [parse_owner(f"{x}, AS TRUSTEE OF THE {x} TRUST").people[0].order_known for x in ("PAULA PRETEND", "JAMES THOMAS")] == [True, False]
     assert who("PRETEND PAULA & PETER", None) == [("PAULA", "", "PRETEND"), ("PETER", "", "PRETEND")] and who("PAULA & PETER PRETEND", False)[1] == ("PETER", "", "PRETEND")
 
 
@@ -204,14 +204,6 @@ def test_csv_and_excel(tmp_path):
     ("Kennel Name,Real Estate,Owner Occupied,Owner ID,Situs,Birth Date", dict(address="Situs"), "")])
 def test_every_office_has_its_own_headings(heads, want, phones):
     assert tables.people(heads.split(",")) == want and ",".join(tables.phones(heads.split(","))) == phones
-
-
-def test_a_list_says_itself_which_name_comes_first():
-    from skiptrace.text import last_first
-    roll = ["DOE JAMES ALLEN", "ROE SUSAN", "SAMPLE ROBERT T JR", "MADEUP DAVID & ANN", "TESTER LINDA KAY", "PLACEHOLDER WILLIAM", "SAMPLE HOMES LLC", "SPECIMEN DEBRA"]
-    turn = lambda t: " ".join(t.split()[1:] + t.split()[:1])
-    assert last_first(roll) is True and last_first([turn(t) for t in roll]) is False
-    assert last_first(roll[:3]) is None and last_first(roll + [turn(t) for t in roll]) is None and last_first([]) is None
 
 
 def test_two_word_last_name_on_a_roll():

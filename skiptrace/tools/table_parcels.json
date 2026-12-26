@@ -13,7 +13,7 @@
   "license_text": "Published by the county as open data, no licence stated",
   "state": "IL",
   "fips": "17031",
-  "last_first": true,
+  "last_first": false,
   "order": "year DESC",
   "cols": {
    "apn": "pin",

@@ -310,6 +310,39 @@ def test_a_relative_and_whoever_shares_the_office_are_not_the_owner(e):
     assert "(330) 262-8002" not in phones(r)                                                           # another family name at the address: not even shown
 
 
+def test_a_list_says_which_name_comes_first(e):
+    """JAMES THOMAS is Mr. Thomas on one county's list and Mr. James on another's. Where nothing says which, both are asked for."""
+    cols = list(HOMES[0])
+    e.world.lite.executemany(f"insert into parcels values ({','.join('?' * len(cols))})", [[h[c] for c in cols] for h in (home("10-031", "JAMES THOMAS", "31 WILLOW WAY"), home("10-032", "TESTER LINDA, ROE JANE", "32 WILLOW WAY"))])
+    reg = {"key": "people", "cls": "FileList", "kind": "file", "does": ["contacts"], "name": "Sample register of people", "url": "", "origin": "Sample register", "reliability": 70, "license": "public"}
+    who = lambda first, last, num, tel, zip_="44999", street="WILLOW WAY": dict(source="people", part="all", state="OH", ref=first, first=first, last=last, number=num, street=street, city="SAMPLETON", zip=zip_, phone=tel, as_of="2026-01-01")
+
+    def ask(line, **habit):
+        e.reg.seed(SOURCES + [reg], [{**{k: v for k, v in LAYER.items() if k != "last_first"}, **habit}], COUNTIES)
+        e.reg.get("people").put([who("JAMES", "THOMAS", "5", "3302628001", street="LATER ST"), who("THOMAS", "JAMES", "7", "3302628002", street="LATER ST"), who("LINDA", "TESTER", "32", "3302628003"), who("JANE", "ROE", "32", "3302628004")], "all")
+        return {n[-4:]: p["confidence"] for n, p in phones(e.lookup({"address": line})).items()}
+    first, second = "31 Willow Way, Sampleton, OH 44999", "32 Willow Way, Sampleton, OH 44999"
+    assert set(ask(first, last_first=False)) == {"8001"} and set(ask(first)) == {"8001", "8002"}
+    assert ask(second, last_first=True, comma="people") == {"8003": "MEDIUM", "8004": "MEDIUM"}
+
+
+def test_the_voter_list_of_the_town_where_the_tax_bill_goes(e):
+    """Voter lists are kept county by county. An owner who lives in another county of the state is on that one."""
+    heads = "FIRST,MIDDLE,LAST,ADDRESS,CITY,STATE,ZIP,PHONE,ID,SINCE\n"
+    roll = {"key": "rolls", "cls": "CountyLists", "kind": "contact", "does": ["contacts"], "name": "Sample voters", "url": "https://one.sample.test/", "hosts": ["two.sample.test"], "origin": "Sample clerks", "reliability": 80, "license": "public", "cost": "free", "states": ["OH"], "title": "phone the voter gave",
+            "files": [{"part": "Sample", "url": "https://one.sample.test/v.csv", "head": 1}, {"part": "Other", "url": "https://two.sample.test/v.csv", "head": 1}], "cols": {"people": ["FIRST", "MIDDLE", "LAST", None], "at": ["ADDRESS", "CITY", "STATE", "ZIP"], "phones": ["PHONE"], "ref": "ID", "date": "SINCE"}}
+    e.world.down["one.sample.test"] = lambda: httpx.Response(200, text=heads + "JOHN,Q,EXAMPLE,101 MAPLE ST,SAMPLETON,OH,44999,3302625050,1,01/02/2024\n")
+    e.world.down["two.sample.test"] = lambda: httpx.Response(200, text=heads + "MARIA,,PLACEHOLDER,77 FARAWAY LN,OTHERTOWN,OH,44888,3302625151,2,01/02/2024\n")
+    e.reg.seed([roll], [LAYER], COUNTIES)
+    asked = lambda: [x for x in e.world.asked if "sample.test/v.csv" in x]
+    assert phones(e.lookup({"address": HOME}))["(330) 262-5050"]["confidence"] == "MEDIUM" and asked() == ["https://one.sample.test/v.csv"]      # John's bill goes to his home: one list is enough
+    p = phones(e.lookup({"address": "303 Pine Rd, Sampleton, OH 44999"}))["(330) 262-5151"]
+    assert (p["confidence"], p["first"]) == ("MEDIUM", "Maria") and asked() == ["https://one.sample.test/v.csv", "https://two.sample.test/v.csv"]
+    e.world.down["geocoding.geo.census.gov"] = 503                                                    # nobody says which county the other town is in: the home's own list is asked all the same
+    r = e.lookup({"address": "303 Pine Rd", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Sample"})
+    assert r["owner"]["name"].startswith("PLACEHOLDER MARIA") and "(330) 262-5151" in phones(r)
+
+
 def test_the_state_list_helps_when_the_county_has_none(e, monkeypatch):
     monkeypatch.setitem(registry.WHOLE, "OH", ("gis-state",))
     e.reg.seed(SOURCES, [LAYER, {**LAYER, "key": "gis-state", "name": "The whole state", "url": LAYER["url"].replace("/P/", "/STATE/")}], COUNTIES)

@@ -48,6 +48,9 @@ PERMITS = [
 ]
 
 
+TOWNS = [("SAMPLETON", "44999", "39999", "Sample"), ("OTHERTOWN", "44888", "39997", "Other")]      # what the Census geocoder knows
+
+
 class World:
     """Set down={'host': 503} to break a host, slow it with .delay, look at .asked for what was requested."""
 
@@ -89,8 +92,8 @@ class World:
                 return httpx.Response(200, json={"count": len(self.rows("parcels", p["where"], 100000))})
             return httpx.Response(200, json={"features": [{"attributes": r} for r in self.rows("parcels", p["where"], p.get("resultRecordCount", 100), p.get("resultOffset", 0))]})
         if host == "geocoding.geo.census.gov":
-            m = re.search(r"SAMPLETON|44999", p["address"])
-            return httpx.Response(200, json={"result": {"addressMatches": [{"matchedAddress": p["address"], "coordinates": {"x": -81.5, "y": 40.9}, "addressComponents": {"zip": "44999", "city": "SAMPLETON", "state": "OH"}, "geographies": {"Counties": [{"GEOID": "39999", "BASENAME": "Sample"}]}}] if m else []}})
+            m = next((x for x in TOWNS if x[0] in p["address"] or x[1] in p["address"]), None)
+            return httpx.Response(200, json={"result": {"addressMatches": [{"matchedAddress": p["address"], "coordinates": {"x": -81.5, "y": 40.9}, "addressComponents": {"zip": m[1], "city": m[0], "state": "OH"}, "geographies": {"Counties": [{"GEOID": m[2], "BASENAME": m[3]}]}}] if m else []}})
         if host == "data.sample.test":
             m = re.match(r"/resource/(\w+)\.json", u.path)
             if m:

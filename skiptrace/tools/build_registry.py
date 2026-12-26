@@ -8,7 +8,7 @@ Rules, so that the coverage page never says more than was seen:
   partial  = the same reading worked, but the layer holds fewer homes, or it is a copy put online by a company, not by the government.
   manual   = no free layer with owner names was found, or its terms don't allow this use. The assessor's own page has to be read by a person.
 
-found/columns.json holds what audit.py and a person saw in the lines of each list: better columns, whether it says in which town a home is, and which lists are of no use because they
+found/columns.json holds what audit.py and a person saw in the lines of each list: better columns, whether it says in which town a home is, how it writes people, and which lists are of no use because they
 don't say where the homes are. A list that is not in there is looked at by the program itself, the first time it uses it."""
 import csv
 import glob
@@ -106,7 +106,7 @@ def main(names):
                          "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": office(words)[:400], "cost": "free", "edited": s["edited"] or "",
                          "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text", "num_is_text")}
-            layers[k].update({a: b for a, b in looked.get(k, {}).items() if a in ("cols", "town", "seen")})
+            layers[k].update({a: b for a, b in looked.get(k, {}).items() if a in ("cols", "town", "seen") + (("last_first", "comma") if not many else ())})      # a list of many counties writes people in many ways
         return layers[k]
 
     mailed = lambda a, s: looked.get(a["key"], {}).get("mail", s["probe"].get("mail", 0))          # how many lines have the owner's mailing address

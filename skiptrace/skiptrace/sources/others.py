@@ -485,7 +485,7 @@ class StateLists(FileList):
             if c.get("people"):
                 who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], biz_core(g(c.get("org")))
             else:
-                q = parse_owner(g(c["name"]), "," in g(c["name"]) or None)               # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart later, by the owner's own name
+                q = parse_owner(g(c["name"]), None, "last")                             # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart by the names themselves
                 who, org = q.people[:3], "" if q.people else biz_core(q.raw)
             who = [x for x in who if x.first and x.last]
             key = (" ".join([org, *(x.display() for x in who)]).strip(), phones[0] if phones else email)
@@ -641,7 +641,7 @@ class RentalRegister(StateLists):
         def take(t: str, of: bool):
             people, org = [], ""
             for bit in re.split(r"\s-\s|[()/]|-(?=[^-,]*" + FIRM + ")" + (r"|\sOF\s" if of else ""), t):
-                q = parse_owner(bit, True)
+                q = parse_owner(bit, True, "last")
                 people += [x for x in q.people if x.first and x.last]
                 org = org or (q.raw if not q.people and " " in q.raw else "")
             return people[:3], org

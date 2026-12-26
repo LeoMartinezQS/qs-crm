@@ -95,8 +95,8 @@ def name_strength(a: Name, b: Name) -> tuple[float, list[str], bool]:
             if r[0] > best[0]:
                 best = r
     if best[0] < 0.6 and not (a.order_known and b.order_known):         # the roll may write First Last or Last First
-        for x in ([a] if a.order_known else [a, _swap(a)]):
-            for y in ([b] if b.order_known else [b, _swap(b)]):
+        for x in ([a] if a.order_known else [a, turned(a)]):
+            for y in ([b] if b.order_known else [b, turned(b)]):
                 r = once(x, y)
                 if r[0] > best[0]:
                     best = (r[0], r[1] + ["name order was read the other way round"], r[2])
@@ -112,7 +112,7 @@ def _two(n: Name, other: Name) -> Name | None:
     return Name(w[k], " ".join(w[k + 1:]), other.last, n.gen, n.order_known)
 
 
-def _swap(n: Name) -> Name:
+def turned(n: Name) -> Name:
     if not n.first:
         return n
     w = [n.first] + n.middle.split() + [n.last]                         # First Middle Last read as Last First Middle, and back

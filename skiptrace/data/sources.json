@@ -649,6 +649,86 @@
   ]
  },
  {
+  "key": "co-voters",
+  "cls": "CountyLists",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Colorado voter registration lists",
+  "url": "https://www.arapahoeco.gov/Your-County/ArapahoeVotes/Records-Data/Voter-Lists",
+  "origin": "Colorado county clerks",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.coloradosos.gov/pubs/elections/FAQs/VoterRegistrationData.html",
+  "states": [
+   "CO"
+  ],
+  "near": 1,
+  "home_state": "CO",
+  "title": "phone the voter gave",
+  "page": "https://www.coloradosos.gov/pubs/elections/FAQs/VoterRegistrationData.html",
+  "files": [
+   {
+    "part": "Arapahoe",
+    "url": "https://gis.arapahoegov.com/DL_Data/CR_Voter_Data/CEVR011B/CE-VR011B_Basic_Voter_List.zip",
+    "head": 1
+   },
+   {
+    "part": "Boulder",
+    "url": "https://election.boco.solutions/ElectionDataPublicFiles/CE-VR011B_EXTERNAL.zip",
+    "head": 1
+   }
+  ],
+  "cols": {
+   "people": [
+    "FIRST_NAME",
+    "MIDDLE_NAME",
+    "LAST_NAME",
+    "NAME_SUFFIX"
+   ],
+   "at": [
+    "RES_ADDRESS",
+    "RES_CITY",
+    "RES_STATE",
+    "RES_ZIP_CODE"
+   ],
+   "mail": [
+    [
+     "MAIL_ADDR1",
+     "MAIL_ADDR2"
+    ],
+    "MAILING_CITY",
+    "MAILING_STATE",
+    "MAILING_ZIP"
+   ],
+   "phones": [
+    "VR_PHONE"
+   ],
+   "ref": "VOTER_ID",
+   "date": "EFF_DATE",
+   "status": "STATUS"
+  },
+  "days": 30,
+  "cost": "free",
+  "about": {
+   "page": "https://www.coloradosos.gov/pubs/elections/FAQs/VoterRegistrationData.html",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The state says that this part of a voter's record must be given out \"without regard to how these people might use the information\"",
+   "keep": "No limit stated",
+   "limits": "One packed file for each county, new every day or every weekday. A county is fetched the first time a home there is looked up, and again when it is a month old",
+   "phones": "Yes, the phone the voter gave. Half of the voters gave one. In a test on people who also hold a license or prepare taxes from home, about 60 of 100 numbers were the same when the voter's record was up to 8 years old, and 35 to 41 of 100 when it was older. Those are Low",
+   "covers": "Colorado: Arapahoe and Boulder counties. Adams and Douglas leave the phone out of their free files, El Paso and Weld charge for theirs"
+  },
+  "tested": "In a test on 231 tax preparers there who work from home, 60 of 100 had given the same phone when they registered to vote.",
+  "hosts": [
+   "gis.arapahoegov.com",
+   "election.boco.solutions"
+  ]
+ },
+ {
   "key": "nyc-hpd",
   "cls": "Hpd",
   "kind": "business",

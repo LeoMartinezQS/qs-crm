@@ -154,7 +154,7 @@ def test_state_lists(e):
     who = Ask(HOME, person=Name("JOHN", "", "EXAMPLE"))
     f = c.contacts(who)
     assert c.http.count == 2 and c.contacts(who) and c.http.count == 2                                 # both lists, fetched once
-    assert [(x.data["named"], x.data["phone"], x.data["address"].line(), x.data["title"], x.as_of) for x in f[:2]] == [("John Q Example", "9192624411", "101 MAPLE ST, SAMPLETON, NC 27999", "phone on a licence", ""), ("Example John", "9192624412", "101 MAPLE ST # B, SAMPLETON, NC 27999", "phone on a licence, which has run out", "2020-01-01")]
+    assert [(x.data["named"], x.data["phone"], x.data["address"].line(), x.data["title"], x.as_of) for x in f[:2]] == [("John Q Example", "9192624411", "101 MAPLE ST, SAMPLETON, NC 27999", "phone on a licence", ""), ("John Example", "9192624412", "101 MAPLE ST # B, SAMPLETON, NC 27999", "phone on a licence, which has run out", "2020-01-01")]
     assert f[1].data["more"][0].line() == "9 OFFICE RD # 4, ELSEWHERE, FL 33999" and not f[0].data["name"].order_known and [x.ref for x in f] == ["North R1", "North R2", "North R3"]
     with e.db() as s:
         assert {(x.first, x.last, x.ref) for x in s.scalars(select(Listed).where(Listed.phone == "9192624413"))} == {("JANE", "EXAMPLE", "North R3"), ("LUIS", "PENA", "North R3/2")}
