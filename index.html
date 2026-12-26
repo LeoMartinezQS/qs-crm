@@ -701,7 +701,11 @@ var SF_LEADS={};
 /* Leads Leo had deleted (bot: removed.py, data/removed_leads.csv holds the copy). They are dropped from every screen as soon as the
    list arrives, and the bot keeps them out of the feed. */
 var GONE={};
-function dropGone(){if(typeof S==='undefined'||!S.allLeads)return;var n=S.allLeads.length;S.allLeads=S.allLeads.filter(function(l){return !GONE[l['Lead ID']]});if(S.allLeads.length!==n&&typeof applyLeads==='function')applyLeads()}
+/* Leo, Dec 26 2026: no Texas email home unless it is close to 5% cash on cash, anything else is deleted. The bot works that out and names
+   the ones that may stay in tx-leads.json (keep). Until that list has arrived, all of them wait in TX_HELD. */
+var TX_KEEP={},TX_HELD=[];
+function isGone(l){return !!GONE[l['Lead ID']]||l.Tier==='T'&&!TX_KEEP[l['Lead ID']]}
+function dropGone(){if(typeof S==='undefined'||!S.allLeads)return;var n=S.allLeads.length;S.allLeads=S.allLeads.filter(function(l){return !isGone(l)});if(S.allLeads.length!==n&&typeof applyLeads==='function')applyLeads()}
 try{fetch('removed-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){GONE[i]=1});dropGone()}).catch(function(){})}catch(e){}
 /* When the bot's lists were published after the last sync, the page pulls the feed in by itself instead of waiting for the Sync button
    (at most once in 6 hours on a device). `at` in sf-leads.json and rental-leads.json is when each list was last changed. */
@@ -715,7 +719,8 @@ try{fetch('sf-leads.json?d='+new Date().toISOString().slice(0,10)).then(function
    a lead keeps its own type and is named in tx-leads.json, written by the bot's `python texas_email.py publish`. */
 var TX_LEADS={};
 function fitsTX(l){return l.Tier==='T'||!!TX_LEADS[l['Lead ID']]}
-try{fetch('tx-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){TX_LEADS[i]=1});feedAt(j);
+try{fetch('tx-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){(j.ids||[]).forEach(function(i){TX_LEADS[i]=1});(j.keep||[]).forEach(function(i){TX_KEEP[i]=1});
+  var back=TX_HELD.filter(function(l){return !isGone(l)});if(back.length){TX_HELD=TX_HELD.filter(isGone);S.allLeads=S.allLeads.concat(back);applyLeads()}feedAt(j);
   if(typeof S!=='undefined'&&S.view==='leads'&&$('#ftx'))render()}).catch(function(){})}catch(e){}
 /* Homes that are not listed, for Chris and Frank (offmarket.js) */
 if(window.OFFM)OFFM.load(function(j){feedAt(j);if(typeof S!=='undefined'&&S.view==='leads'&&$('#fchris'))render()});
@@ -866,7 +871,8 @@ function isShortSale(l){return l.Tier==='B'||/^\s*(expired\s+)?short[\s-]?sale/i
 try{S.showSS=localStorage.getItem('qs_showss')==='1'}catch(e){}
 function applyLeads(){S.leads=S.allLeads.filter(function(l){return (S.showSS||!isShortSale(l))&&!ryHidden(l)&&!(offM(l)&&OFFM.hidden(l))})}
 function applyBoot(b){S.cols=b.cols;S.statuses=b.statuses;S.today=b.today;S.meta=b;
-  S.allLeads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o}).filter(function(l){return !GONE[l['Lead ID']]});applyLeads();STARS.follow()}
+  S.allLeads=b.rows.map(function(r){var o={};b.cols.forEach(function(c,i){o[c]=r[i]});o.ZIP=fixZip(o.ZIP);return o});
+  TX_HELD=S.allLeads.filter(function(l){return l.Tier==='T'&&!TX_KEEP[l['Lead ID']]});S.allLeads=S.allLeads.filter(function(l){return !isGone(l)});applyLeads();STARS.follow()}
 function load(){
   var shown=false;
   var cached=cget('boot').then(function(b){if(b&&b.rows&&!shown&&!S.leads.length){applyBoot(b);renderShell();render();shown=true;route()}});
@@ -1134,7 +1140,7 @@ function renderLeads(el){
      chk('ffrank',f.frank,"Frank's buy box ("+off(function(l){return OFFM.fits(l,'Frank')})+')',"Cash buyer, $50,000 at most. Single homes in seven Detroit ZIPs that are not listed for sale and show signs the owner may sell: 3+ beds, 1+ bath, 1,000+ sqft. We can pay the owner up to $45,000 and keep $5,000. Strongest signs on top.")+
      (f.chris||f.frank||f.tier==='O'?chk('fstrong',f.strong,'Strongest signs only ('+off(function(l){return OFFM.strong(l)&&(!f.chris||OFFM.fits(l,'Chris'))&&(!f.frank||OFFM.fits(l,'Frank'))})+')','Only homes that score 70 or more. The score adds up the signs on public record, such as an estate, an empty house, unpaid city fines, an owner out of state or a lender\'s filing. It is not a promise that the owner will sell.'):'')+
      chk('fsf',f.sf,'Seller finance / creative ('+cnt(function(l){return fitsSF(l)&&(l['Listing Status']||'Active')==='Active'})+')',"The seller's own listing offers seller financing, a land contract, a lease option, an assumable loan or other terms. Listings that say no seller financing are left out. The lead's first lines quote what the seller offers.")+
-     chk('ftx',f.tx,'Texas emails ('+cnt(function(l){return fitsTX(l)&&(l['Listing Status']||'Active')==='Active'})+')',"Homes from the Texas listing emails, mostly Fort Worth price cuts. Pulled in every day. Only the ones still for sale are kept. The emails do not name the agent, so open the Zillow link on the lead for that.")+
+     chk('ftx',f.tx,'Texas emails ('+cnt(function(l){return fitsTX(l)&&(l['Listing Status']||'Active')==='Active'})+')',"Homes from the Texas listing emails that pay about 5% cash on cash (4% or more) at the asking price: DSCR cash tab, safe rent, repairs $0. The emails are checked every day and every other home is left out, so this can be 0.")+
      '<span id="ftxw">'+chk('ftxb',f.txb==='w'||f.txb==='wc','Best for wholesale ('+cnt(function(l){return fitsTB(l,'w')})+')',"The listing and nearby sales were read, and our contract price is within 15% of asking: 70% of the fixed-up value, minus repairs, minus the $10,000 fee. Short sales, fire damage and listings that ban assignments are left out. Best on top. Repairs are a guess until someone sees the home.")+
        '<span id="ftxcw">'+chk('ftxc',f.txb==='wc','Include close or not read yet ('+cnt(function(l){return fitsTB(l,'wc')&&!fitsTB(l,'w')})+')','Also show homes that were read and need 15% to 25% off the asking price, then homes that look good on county records but whose listing nobody has read. Most of those do not hold up once read.')+'</span>'+
        chk('ftxd',f.txb==='d','Closest for DSCR ('+cnt(function(l){return fitsTB(l,'d')})+')','Homes nearest to 8% cash on cash: DSCR cash tab, safe rent, repairs $0, $75,000 and up. '+cnt(function(l){return fitsTB(l,'d')&&txRent(l)>=1-COC_OFFER_CUT})+' of them make 8% at an offer up to 15% under asking. The row shows the offer that would.')+'</span>'+
@@ -1155,7 +1161,7 @@ function renderLeads(el){
   /* Only the results are redrawn while filtering, so the boxes keep their focus and the panel its place. */
   function draw(){rows=filtered();f=S.f;var pages=Math.max(1,Math.ceil(rows.length/S.per));if(S.page>=pages)S.page=pages-1;var on=activeFilters(f),n=rows.length.toLocaleString();
     var more=on.filter(function(x){return F_BAR.indexOf(x[1][0])<0}).length;
-    $('#fcount').textContent=n+(rows.length===1?' lead':' leads');$('#fmore').textContent=more?'More filters ('+more+')':'More filters';$('#fpok').textContent='Show '+n+(rows.length===1?' lead':' leads');$('#fryw').style.display=f.royall?'':'none';$('#fcocw').style.display=f.coc?'':'none';$('#ftxw').style.display=f.tx?'contents':'none';$('#ftxcw').style.display=f.txb==='w'||f.txb==='wc'?'contents':'none';
+    $('#fcount').textContent=n+(rows.length===1?' lead':' leads');$('#fmore').textContent=more?'More filters ('+more+')':'More filters';$('#fpok').textContent='Show '+n+(rows.length===1?' lead':' leads');$('#fryw').style.display=f.royall?'':'none';$('#fcocw').style.display=f.coc?'':'none';$('#ftxw').style.display=f.tx&&S.leads.some(fitsTX)?'contents':'none';$('#ftxcw').style.display=f.txb==='w'||f.txb==='wc'?'contents':'none';
     $('#fon').innerHTML=on.length?on.map(function(x,i){return '<button data-x="'+i+'" title="Remove this filter">'+esc(x[0])+'<span aria-hidden="true">&times;</span></button>'}).join('')+'<button class="all" data-x="all">Clear all</button>':'';
     $$('[data-x]',$('#fon')).forEach(function(b){b.onclick=function(){if(b.dataset.x==='all'){clearAll();return}var x=on[+b.dataset.x];if(x[2])S.f.ptypes=S.f.ptypes.filter(function(k){return k!==x[2]});else x[1].forEach(function(k){S.f[k]=FDEF[k]});if(x[1][0]==='ls'||x[1][0]==='star')S.f.ls='Active';if(window.OFFM)OFFM.sync(S.f);saveF();S.page=0;renderLeads(el)}});
     var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);$('#ftab').innerHTML=slice.length?table(slice):'<div class="empty">No leads match these filters.'+(on.length?' Take one off above, or clear them all.':'')+'</div>';
