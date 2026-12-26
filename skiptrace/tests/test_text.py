@@ -38,6 +38,17 @@ def test_people(b, pa, pb, want):
     assert v.decision == want and v.why and 0 <= v.score <= 100
 
 
+def test_the_person_in_the_name_of_a_trust():
+    """The trustee is who to speak to. The trust's own name often repeats the last name and must not end up in the person's."""
+    who = lambda t, lf=True: [(n.first, n.middle, n.last) for n in parse_owner(t, lf).people]
+    for t in ("PRETEND PAULA TRUSTEE OF THE PRETEND FAMILY TRUST", "PAULA PRETEND TRUSTEE OF THE PRETEND FAMILY TRUST", "PRETEND FAMILY TRUST, PAULA PRETEND TRUSTEE", "PRETEND PAULA SUCCESSOR TRUSTEE", "PRETEND PAULA TTEE UTD 1/1/2001"):
+        assert who(t) == [("PAULA", "", "PRETEND")], t
+    assert who("PRETEND PAULA M TRUST", None) == who("PRETEND, PAULA M TR OF PRETEND FAMILY TR") == [("PAULA", "M", "PRETEND")]
+    assert who("PRETEND LIVING TRUST PRETEND PAULA & PETER CO-TRUSTEES") == who("PRETEND PAULA & PETER TRS", None) == [("PAULA", "", "PRETEND"), ("PETER", "", "PRETEND")]
+    assert who("PRETEND FAMILY TRUST") == [] and parse_owner("PAULA PRETEND, AS TRUSTEE OF THE PAULA PRETEND TRUST").people[0].order_known is False
+    assert who("PRETEND PAULA & PETER", None) == [("PAULA", "", "PRETEND"), ("PETER", "", "PRETEND")] and who("PAULA & PETER PRETEND", False)[1] == ("PETER", "", "PRETEND")
+
+
 def test_junior_is_not_senior():
     assert same_person(Name("JOHN", "Q", "EXAMPLE", "JR"), Name("JOHN", "Q", "EXAMPLE", "SR"), [HERE], [HERE]).decision == "review"
 

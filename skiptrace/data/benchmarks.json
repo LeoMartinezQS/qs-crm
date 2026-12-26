@@ -71,5 +71,17 @@
   "result": {
    "homes an hour": 137126
   }
+ },
+ {
+  "name": "One press of the button on homes picked at random",
+  "data": "real",
+  "at": "2026-12-26",
+  "n": 602,
+  "note": "602 homes in 13 places: counties in Minnesota, Florida, Washington, Nevada and Texas, all of Oregon, Connecticut, Colorado, North Carolina and New York City, and a mix from Michigan, Alabama, Ohio, Florida and Georgia. A usable number is one of the class Medium or better. North Carolina alone: 4 of 40, and 10 more with a number from an old form.",
+  "result": {
+   "a usable number": 0.015,
+   "only a weak number": 0.0282,
+   "no number": 0.9568
+  }
  }
 ]

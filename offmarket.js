@@ -73,24 +73,17 @@
     }).join('') + '<div class="sec"><h4>Sold nearby</h4>' + (near.length ? list(near) : '<p>No close match is on record.</p>') +
       '<p class="city om-s">How sure we are of the value: ' + esc(one(f, 'How sure')) + '. The repairs are a guess until someone walks the house.</p></div>';
   }
-  /* People-search pages for the add-on that saves numbers to the lead, with the same addresses the bot's owners.py writes. */
-  function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
-  function people(L, name, city, st) {
-    var w = String(name || '').split(' '), a = w[0], b = w[w.length - 1], tag = '#qslead=' + L['Lead ID']; if (w.length < 2 || !city || !st) return {};
-    return { cbc: 'https://www.cyberbackgroundchecks.com/people/' + slug(a) + '-' + slug(b) + '/' + st.toLowerCase() + '/' + slug(city) + tag, tps: 'https://www.truepeoplesearch.com/results?name=' + encodeURIComponent(a + ' ' + b) + '&citystatezip=' + encodeURIComponent(city + ', ' + st) + tag };
-  }
+  function flat(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); }
   var FIRM = /\b(llc|inc|corp|co|lp|llp|lllp|ltd|company|properties|property|investments?|holdings?|group|homes|realty|enterprises|solutions|landscaping|furniture|fund)\b/i;
   /* Until the owner finder has read these homes, the public record behind the list fills in the owner box. */
   function owner(L, o) {
     o = o || {}; if (!is(L)) return o;
-    var f = facts(L), late = one(f, 'Look for the family of'), mail = one(f, 'Mail'), m = mail.match(/^(.+), ([^,]+), ([A-Z]{2})(?: (\d{5}))?$/) || [], who = one(f, 'Person to look up'), name = one(f, 'Owner on record'), box = /^(p\.? ?o\.? box|c\/o)\b/i.test(m[1] || '');
-    var home = people(L, who, L.City, L.State), far = m[2] && slug(m[1]) !== slug(L.Address) ? people(L, who, m[2], m[3]) : {}, kin = people(L, late, L.City, L.State), trust = /\btrust\b/i.test(name);
-    var seen = { link_mail: m[1] && !box ? 'https://www.truepeoplesearch.com/resultaddress?streetaddress=' + encodeURIComponent(m[1]) + '&citystatezip=' + encodeURIComponent((m[2] + ', ' + m[3] + ' ' + (m[4] || '')).trim()) + '#qslead=' + L['Lead ID'] : '' };
-    seen.link_kin = kin.cbc; seen.link_kin_tps = kin.tps;
+    var f = facts(L), late = one(f, 'Look for the family of'), mail = one(f, 'Mail'), m = mail.match(/^(.+), ([^,]+), ([A-Z]{2})(?: (\d{5}))?$/) || [], who = one(f, 'Person to look up'), name = one(f, 'Owner on record');
+    var trust = /\btrust\b/i.test(name), seen = {};
     if (!who && !late && !trust) seen.link_entity = L.State === 'MI' ? 'https://www.michigan.gov/corpentitysearch' : L.State === 'FL' ? 'https://search.sunbiz.org/Inquiry/CorporationSearch/ByName' : 'https://opencorporates.com/companies?q=' + encodeURIComponent(name);
     if (o.owner_name || o.manual_owner) return Object.assign(seen, o);
-    return Object.assign(seen, { owner_name: name, mailing_address: mail, absentee: far.cbc ? 'yes' : '', owner_type: late ? 'estate' : trust ? 'trust' : who && !FIRM.test(name) ? 'person' : 'business',
-      entity_people: who && FIRM.test(name) ? who : '', entity_source: one(f, 'Name source') || 'named on the same record', owner_source: 'the public record behind this lead', link_cbc: home.cbc, link_tps: home.tps, link_cbc_mailing: far.cbc, link_tps_mailing: far.tps }, o.link_assessor ? { link_assessor: o.link_assessor } : {});
+    return Object.assign(seen, { owner_name: name, mailing_address: mail, absentee: who && m[2] && flat(m[1]) !== flat(L.Address) ? 'yes' : '', owner_type: late ? 'estate' : trust ? 'trust' : who && !FIRM.test(name) ? 'person' : 'business',
+      entity_people: who && FIRM.test(name) ? who : '', entity_source: one(f, 'Name source') || 'named on the same record', owner_source: 'the public record behind this lead' }, o.link_assessor ? { link_assessor: o.link_assessor } : {});
   }
   /* The rest of what the record says about the owner, with the owner's other homes on this list. */
   function more(L) {
@@ -105,7 +98,7 @@
     if (L['Follow Up']) return { t: 'Nothing to do until ' + dayName(L['Follow Up']) + '. It will show under Follow-ups that day.', b: [['Next lead', 'next']].concat(call) };
     if (offerOut(L)) return { t: 'The owner has a price from you. If they agree, write the contract. If not, when should you follow up?', b: paper.concat(days) };
     if (L.Status === 'Contacted Agent') return { t: 'You have talked to the owner. If they agree to ' + most + ' or less, write the contract.', b: paper.concat(days, pass) };
-    if (!call.length) return { t: (who ? 'Find a number for ' + who : late ? 'The owner has died. Find a number for the family' : 'A company or trust owns it. Find who runs it') + ', then call' + ask, b: [['Find the phone', 'phone']].concat(run, pass) };
+    if (!call.length) return { t: (who ? 'Find a number for ' + who : late ? 'The owner has died. Find a number for the family' : 'A company or trust owns it. Find who runs it') + ', then call' + ask, b: [['Find owner\'s phone number', 'phone']].concat(run, pass) };
     return { t: 'Call the owner' + ask, b: call.concat(run, pass) };
   }
   function signed(L, t) { var b = buyers(L); return b.length ? t.replace('Now find the end buyer.', 'Now send it to ' + b.join(' or ') + '.') : t; }
@@ -120,5 +113,5 @@
   /* The first name for a text to the owner: only when one living person owns the home. */
   function first(L) { var f = facts(L), n = one(f, 'Person to look up').split(' ')[0]; return n.length > 1 && !one(f, 'Look for the family of') && !f['Second name on record'] && !FIRM.test(one(f, 'Owner on record')) ? n[0].toUpperCase() + n.slice(1).toLowerCase() : ''; }
   function load(then) { return fetch('owner-leads.json?d=' + new Date().toISOString().slice(0, 13)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { X.leads = j.leads || {}; then(j); }).catch(function () {}); }
-  window.OFFM = { is: is, fact: function (L, k) { return one(facts(L), k); }, first: first, people: people, fits: fits, strong: strong, hidden: hidden, sync: sync, top: top, price: price, value: value, tags: tags, head: head, why: why, numbers: numbers, owner: owner, more: more, next: next, signed: signed, contract: contract, load: load, state: X };
+  window.OFFM = { is: is, fact: function (L, k) { return one(facts(L), k); }, first: first, fits: fits, strong: strong, hidden: hidden, sync: sync, top: top, price: price, value: value, tags: tags, head: head, why: why, numbers: numbers, owner: owner, more: more, next: next, signed: signed, contract: contract, load: load, state: X };
 })();

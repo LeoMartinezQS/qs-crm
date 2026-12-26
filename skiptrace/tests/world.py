@@ -100,16 +100,16 @@ class World:
         return httpx.Response(404)
 
 
-LAYER = {"key": "gis-sample", "cls": "Parcels", "kind": "parcel", "name": "Sample County parcels", "url": "https://gis.sample.test/arcgis/rest/services/P/FeatureServer/0", "origin": "Sample County assessor", "reliability": 92, "license": "open", "state": "OH", "last_first": True,
+LAYER = {"key": "gis-sample", "cls": "Parcels", "kind": "parcel", "name": "Sample County parcels", "url": "https://gis.sample.test/arcgis/rest/services/P/FeatureServer/0", "origin": "Sample County assessor", "reliability": 92, "license": "open", "cost": "free", "state": "OH", "last_first": True,
          "cols": {"apn": "PARCEL_ID", "owner": "OWNER_NAME", "owner2": "OWNER_NAME_2", "site": "SITE_ADDRESS", "site_city": "SITE_CITY", "site_zip": "SITE_ZIP", "mail": "MAIL_ADDRESS", "mail_city": "MAIL_CITY", "mail_state": "MAIL_STATE", "mail_zip": "MAIL_ZIP", "use": "LAND_USE",
                   "assessed": "ASSESSED_VALUE", "market": "MARKET_VALUE", "sale_date": "SALE_DATE", "sale_price": "SALE_PRICE", "year_built": "YEAR_BUILT", "asof": "TAX_YEAR", "acres": "ACRES", "delinquent": "TAX_DELINQUENT"}}
 AD = ["street", "city", "state", "zip"]
 SOURCES = [
-    {"key": "deeds", "cls": "Table", "type": "socrata", "kind": "deeds", "does": ["transfers"], "name": "Sample County recorder", "url": "https://data.sample.test/resource/deeds.json", "origin": "Sample County recorder", "reliability": 94, "license": "open", "fips": ["39999"], "bare_apn": False,
+    {"key": "deeds", "cls": "Table", "type": "socrata", "kind": "deeds", "does": ["transfers"], "name": "Sample County recorder", "url": "https://data.sample.test/resource/deeds.json", "origin": "Sample County recorder", "reliability": 94, "license": "open", "cost": "free", "fips": ["39999"], "bare_apn": False,
      "transfers": {"apn": "pin", "date": "sale_date", "price": "sale_price", "deed": "doc", "kind": "deed_type", "seller": "seller", "buyer": "buyer"}},
-    {"key": "firms", "cls": "Table", "type": "socrata", "kind": "business", "does": ["entity"], "name": "Sample state register", "url": "https://data.sample.test/resource/firms.json", "origin": "Sample Secretary of State", "reliability": 88, "license": "open", "states": ["FL", "OH"], "near": 1, "home_state": "FL",
+    {"key": "firms", "cls": "Table", "type": "socrata", "kind": "business", "does": ["entity"], "name": "Sample state register", "url": "https://data.sample.test/resource/firms.json", "origin": "Sample Secretary of State", "reliability": 88, "license": "open", "cost": "free", "states": ["FL", "OH"], "near": 1, "home_state": "FL",
      "entity": {"name": "name", "fields": {"number": "number", "status": "status", "formed": "formed", "type": "kind"}, "addr": AD, "email": "email", "people": [{"first": "first", "last": "last", "title_col": "title", "addr": AD}]}},
-    {"key": "permits", "cls": "Table", "type": "socrata", "kind": "contact", "does": ["contacts"], "name": "Sample licences", "url": "https://data.sample.test/resource/permits.json", "origin": "Sample licence office", "reliability": 74, "license": "public", "states": ["OH", "FL"], "near": 1,
+    {"key": "permits", "cls": "Table", "type": "socrata", "kind": "contact", "does": ["contacts"], "name": "Sample licences", "url": "https://data.sample.test/resource/permits.json", "origin": "Sample licence office", "reliability": 74, "license": "public", "cost": "free", "states": ["OH", "FL"], "near": 1,
      "contacts": [{"by": "person", "name": "person", "person": "person", "phone": "tel", "addr": AD, "ref": "lic", "as_of": "issued", "title": "licence holder's phone", "name_order": "last"}, {"by": "business", "name": "biz", "person": "person", "phone": "tel", "addr": AD, "ref": "lic", "as_of": "issued", "title": "business phone", "name_order": "last"}]},
 ]
 COUNTIES = [{"fips": "39999", "state": "OH", "name": "Sample", "status": "tested", "sources": ["gis-sample"], "checked": "2026-12-25", "owner": 99, "mailing": 97, "share": 98, "gis": 1, "parcels": 1, "api": 1, "license": "open"},

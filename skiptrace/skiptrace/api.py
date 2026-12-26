@@ -13,12 +13,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import String, cast, func, or_, select
 
 from . import __version__, audit, contacts, tables
+from . import lookup as answers
 from .access import Access
-from .db import (Address, Audit, Benchmark, Business, Change, Claim, Contact, County, Defect, DncList, DncNumber, Evidence, Item, Job, Link, Listed, Match, Person, Property, RawRecord, Review, Score, Source, Suppressed, Transfer, now, sha)
+from .db import (Address, Audit, Benchmark, Business, Change, Claim, Contact, County, Defect, DncList, DncNumber, Evidence, Item, Job, Link, Listed, Mark, Match, Person, Property, RawRecord, Review, Score, Source, Suppressed, Transfer, now, sha)
 from .engine import FLAGS, Engine
 from .jobs import Jobs
 from .net import SourceError
-from .registry import STATUS
+from .registry import STATUS, cost
 from .review import CrmError, Reviews
 from .scoring import BANDS, measured
 from .sources.others import NC_COUNTIES
@@ -148,6 +149,37 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         r = e.research({k: b[k] for k in ("address", "city", "state", "zip", "county", "fips", "apn", "lead_id", "crm") if k in b}, u["name"])
         audit.log(db, u["name"], "property researched", r["property_id"], outcome=r["outcome"])
         return {**r, "property": detail(r["property_id"], u)}
+
+    # ---------------------------------------------------------------- one press: the owner's phone number
+    @app.post("/api/skiptrace/lookup")
+    def find_number(b: dict = Body(), u=do):
+        """One home, a lead or a typed address. Every free source that covers it is asked, and nothing is written to the CRM."""
+        r = e.lookup(answers.clean_line(b), u["name"])
+        audit.log(db, u["name"], "owner's phone looked up", r["property"]["id"], status=r["status"], phones=len(r["phones"]))
+        return r
+
+    @app.get("/api/skiptrace/result/{pid}")
+    def last_answer(pid: int, u=see):
+        return answers.answer(e, pid)
+
+    @app.post("/api/skiptrace/mark")
+    def mark_number(b: dict = Body(), u=do):
+        """What the team found out about a number: correct, incorrect, shared, disconnected, wrong_person, unable, review, or none to take it back."""
+        try:
+            pid = int(b.get("property"))
+        except (TypeError, ValueError):
+            raise ValueError("Say which property the number was found for.") from None
+        e.mark(pid, "email" if b.get("kind") == "email" else "phone", str(b.get("value") or ""), str(b.get("mark") or ""), u["name"], str(b.get("note") or ""))
+        return answers.answer(e, pid)
+
+    @app.get("/api/skiptrace/marks")
+    def marks(mark: str = "review", at: int = 0, n: int = 50, u=see):
+        """The numbers somebody flagged, newest first. Only the newest word on each number counts."""
+        with db() as s:
+            last = select(func.max(Mark.id)).group_by(Mark.property_id, Mark.kind, Mark.norm)
+            total, rows = page(s, select(Mark).where(Mark.id.in_(last), Mark.mark == mark).order_by(Mark.id.desc()), at, n, Mark)
+            homes = {p.id: p for p in s.scalars(select(Property).where(Property.id.in_([m.property_id for m in rows])))}
+            return {"total": total, "rows": [{"property": m.property_id, "address": homes[m.property_id].line if m.property_id in homes else "", "lead_id": homes[m.property_id].lead_id if m.property_id in homes else "", "kind": m.kind, "value": m.norm, "mark": m.mark, "note": m.note, "by": m.by, "at": m.at} for m in rows]}
 
     @app.get("/owners")
     def owners(name: str, state: str = "", county: str = "", u=do):
@@ -455,7 +487,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             x = x.where(Source.kind == kind) if kind else x
             x = x.where(func.lower(Source.name).like(f"%{q.lower()}%")) if q else x
             total, rows = page(s, x.order_by(Source.kind == "parcel", Source.fails.desc(), Source.name), at, n, Source)
-            return {"total": total, "rows": [{**row(r, "config"), "needs": r.config.get("needs", "")} for r in rows], "kinds": dict(s.execute(select(Source.kind, func.count()).group_by(Source.kind)).all())}
+            return {"total": total, "rows": [{**row(r, "config"), "needs": r.config.get("needs", ""), "cost": cost(r.config), "about": r.config.get("about") or {}} for r in rows], "kinds": dict(s.execute(select(Source.kind, func.count()).group_by(Source.kind)).all())}
 
     @app.post("/sources/{sid}/check")
     def source_check(sid: int, u=do):
@@ -475,8 +507,11 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
                 raise HTTPException(404, "No such source.")
             if b.get("enabled") and x.license == "restricted":
                 raise ValueError("The terms of this source don't allow this use, so it can't be switched on.")
+            if b.get("enabled") and cost(x.config) != "free":
+                raise ValueError("Only free sources may be used. " + ("This one costs money" if cost(x.config) == "paid" else "Nobody knows what this one costs") + ", so it can't be switched on.")
             x.enabled = 1 if b.get("enabled") else 0
             s.commit()
+        e.reg.changed()
         audit.log(db, u["name"], "source " + ("on" if b.get("enabled") else "off"), x.key)
         return {"id": sid, "enabled": x.enabled}
 
@@ -524,13 +559,14 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         if not ("phone" in m or "email" in m) or not ({"last", "owner", "company"} & set(m)):
             raise ValueError("The file needs a name column and a phone or email column.")
         key = "file-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or sha(name)[:8])
-        spec = {"key": key, "cls": "FileList", "kind": "file", "does": ["contacts"], "name": name.strip()[:200], "url": "file:" + (file.filename or ""), "origin": origin.strip()[:100] or name.strip()[:100], "license": "public", "license_text": rights.strip()[:500], "reliability": 55, "title": "listed in " + name.strip()[:100]}
+        spec = {"key": key, "cls": "FileList", "kind": "file", "does": ["contacts"], "name": name.strip()[:200], "url": "file:" + (file.filename or ""), "origin": origin.strip()[:100] or name.strip()[:100], "license": "public", "license_text": rights.strip()[:500], "reliability": 55, "title": "listed in " + name.strip()[:100], "cost": "free"}
         with db() as s:
             x = s.scalar(select(Source).where(Source.key == key)) or Source(key=key)
             x.name, x.kind, x.url, x.origin, x.license, x.license_text, x.reliability, x.config, x.enabled = spec["name"], "file", spec["url"], spec["origin"], "public", spec["license_text"], 55, spec, 1
             s.add(x)
             s.commit()
         e.reg._made.pop(key, None)
+        e.reg.changed()
         good = list(_listed(rows, m, key, date))
         n = e.reg.get(key).put(good, "all")
         audit.log(db, u["name"], "contact list loaded", key, lines=n, rights=rights[:200])

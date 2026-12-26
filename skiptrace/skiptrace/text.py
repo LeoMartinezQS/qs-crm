@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 SUFFIX = {
     "ALLEY": "ALY", "ALY": "ALY", "AVENUE": "AVE", "AVE": "AVE", "AV": "AVE", "AVEN": "AVE", "BEND": "BND", "BND": "BND", "BLUFF": "BLF", "BLF": "BLF",
-    "BOULEVARD": "BLVD", "BLVD": "BLVD", "BLV": "BLVD", "BRANCH": "BR", "BYPASS": "BYP", "BYP": "BYP", "CAUSEWAY": "CSWY", "CSWY": "CSWY", "CENTER": "CTR", "CTR": "CTR",
+    "BOULEVARD": "BLVD", "BLVD": "BLVD", "BLV": "BLVD", "BL": "BLVD", "BRANCH": "BR", "BYPASS": "BYP", "BYP": "BYP", "CAUSEWAY": "CSWY", "CSWY": "CSWY", "CENTER": "CTR", "CTR": "CTR",
     "CIRCLE": "CIR", "CIR": "CIR", "CR": "CIR", "COURT": "CT", "CT": "CT", "COVE": "CV", "CV": "CV", "CREEK": "CRK", "CRK": "CRK", "CRESCENT": "CRES", "CRES": "CRES",
     "CROSSING": "XING", "XING": "XING", "DRIVE": "DR", "DR": "DR", "DRV": "DR", "ESTATES": "ESTS", "ESTS": "ESTS", "EXPRESSWAY": "EXPY", "EXPY": "EXPY",
     "FREEWAY": "FWY", "FWY": "FWY", "GARDENS": "GDNS", "GDNS": "GDNS", "GLEN": "GLN", "GLN": "GLN", "GREEN": "GRN", "GRN": "GRN", "GROVE": "GRV", "GRV": "GRV",
@@ -20,7 +20,9 @@ SUFFIX = {
 }
 DIR = {"NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W", "NORTHEAST": "NE", "NORTHWEST": "NW", "SOUTHEAST": "SE", "SOUTHWEST": "SW",
        **{d: d for d in ("N", "S", "E", "W", "NE", "NW", "SE", "SW")}}
-UNIT = r"(?:APARTMENT|APT|UNIT|STE|SUITE|LOT|BLDG|BUILDING|FLOOR|FL|RM|ROOM|SPC|TRLR|#)"
+UNIT = r"(?:APARTMENTS?|APTS?|UNITS?|STES?|SUITES?|LOT|BLDG|BUILDING|FLOOR|FL|RM|ROOM|SPC|TRLR|#)"
+UNITS = (r"\s(?:(?:APARTMENTS?|APTS?|UNITS?|STES?|SUITES?)\s*#?|#)\s*(?:[A-Z0-9]{1,4}\s*(?:&|/|\bAND\b|\bTO\b|\bTHRU\b)\s*#?\s*)+[A-Z0-9]{1,4}\s*$"      # "Units 1 & 2": the whole house, so no unit
+         r"|\s(?:APARTMENTS|APTS|UNITS|STES|SUITES)\s*[A-Z0-9]{1,4}\s*-\s*[A-Z0-9]{1,4}\s*$")
 ORD = {"FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH", "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH"}
 STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split()
 STATE_NAMES = dict(zip(("ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|CONNECTICUT|DELAWARE|DISTRICT OF COLUMBIA|FLORIDA|GEORGIA|HAWAII|IDAHO|ILLINOIS|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|"
@@ -73,7 +75,7 @@ def parse_street(s: str) -> Addr:
     m = re.search(r"\bP\.?\s*O\.?\s*(?:BOX|DRAWER)\s*#?\s*([A-Z0-9-]+)", t)
     if m:
         return Addr(po_box=m.group(1))
-    t = re.sub(r"[.,;]", " ", t)
+    t = re.sub(UNITS, "", re.sub(r"[.,;]", " ", t))
     unit = ""
     m = re.search(r"(?:\s|^)" + UNIT + r"\s*#?\s*([A-Z0-9-]+)\s*$", t)
     if m and m.start() > 0:
@@ -116,7 +118,7 @@ def _ordinal(m) -> str:
 
 
 def zip5(z) -> str:
-    d = re.sub(r"[^\d-]", "", str("" if z is None else z)).split("-")[0]
+    d = re.sub(r"[^\d-]", "", re.sub(r"\.0+$", "", str("" if z is None else z))).split("-")[0]
     if 0 < len(d) < 5 and len(d) >= 3:
         d = d.zfill(5)
     return d[:5] if len(d) in (5, 9) and int(d or 0) else ""
@@ -135,15 +137,23 @@ def make_addr(street, city="", state="", zipc="") -> Addr:
     return Addr(a.number, a.pre, a.name, a.suffix, a.post, a.unit, c, state2(state), zip5(zipc), a.po_box)
 
 
+_NAMED = re.compile(r"[,\s]+(" + "|".join(sorted(STATE_NAMES, key=len, reverse=True)) + r")\.?(?:[,\s]+(\d{5}(?:-?\d{4})?))?\s*$", re.I)
+
+
 def parse_line(line: str) -> Addr:
-    """'12 Oak St, Akron, OH 44306' or, as many rolls write it, '12 OAK ST AKRON OH 44306'."""
-    t = squash(line)
+    """'12 Oak St, Akron, OH 44306', '12 OAK ST AKRON OH 44306' as many rolls write it, and what people type: no ZIP, or the state in full."""
+    t = re.sub(r"[,\s]+(?:USA|U\.S\.A\.?|United States(?: of America)?)\s*$", "", squash(line), flags=re.I)
+    if (m := _NAMED.search(t)) and (m.group(2) or "," in t[:m.start()]):                                             # Ohio 44306. Without a ZIP or a comma it is a street: 12 Virginia
+        t = f"{t[:m.start()]}, {STATE_NAMES[upper(m.group(1))]} {m.group(2) or ''}".strip()
     m = re.search(r"[,\s]+([A-Za-z]{2})[.,\s]+(\d{5})(?:-?\d{4})?\s*$", t)
     st, z = (state2(m.group(1)), m.group(2)) if m else ("", "")
     if m and st:
         t = t[:m.start()]
     else:
-        z = ""
+        z, w = "", t.split()
+        m = re.search(r"[,\s]+([A-Za-z]{2})\.?$", t)
+        if m and state2(m.group(1)) and ("," in t[:m.start() + 1] or any(upper(x) in SUFFIX for x in w[2:-2])):      # no ZIP: 12 Oak St, Akron, OH
+            st, t = state2(m.group(1)), t[:m.start()]
     parts = [p.strip() for p in t.split(",") if p.strip()]
     if len(parts) >= 2:
         return make_addr(" ".join(parts[:-1]), parts[-1], st, z)
@@ -275,6 +285,8 @@ def _person(words: list[str], last_first: bool | None) -> Name | None:
         return None
     if len(w) == 1:
         return Name(last=w[0], gen=gen, order_known=False)
+    if last_first is None and len(w) > 2 and len(w[-1]) == 1:                # "DOE JANE M": nobody's last name is one letter
+        last_first = True
     if last_first:
         k = 0
         while k < len(w) - 2 and w[k] in PARTICLE:
@@ -285,6 +297,28 @@ def _person(words: list[str], last_first: bool | None) -> Name | None:
     while len(rest) > 1 and rest[-1] in PARTICLE:
         last, rest = rest[-1] + " " + last, rest[:-1]
     return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is False)
+
+
+_TTEE = r"(?:AS\s+)?(?:(?:CO|SUCCESSOR)[\s-]+)?(?:TRUSTEES?|TTEES?|TRS?)"
+
+
+def _trustee(t: str, last_first: bool | None) -> tuple[str, bool | None]:
+    """The person in the name of a trust, without the trust's own name, which often repeats the last name: "DOE JANE TRUSTEE OF THE DOE FAMILY TRUST",
+    "DOE FAMILY TRUST, JANE DOE TRUSTEE". The second value says how that person is written; None = it cannot be told."""
+    m, back = re.match(rf"(.*?[A-Z].*?)(,?)\s+{_TTEE}\s+(?:OF|FOR|UNDER)\b(.*)$", t), False
+    if m:
+        who, own = m.group(1), m.group(3)
+    else:
+        m, back = re.match(rf"(.*?)\bTRUST\b[\s,;-]+(\S+\s+.+?)(,?)\s+{_TTEE}\s*$", t), True
+        if not m:
+            return re.sub(rf"\bAS\s+(?={_TTEE}\b)", " ", t), last_first
+        who, own = m.group(2), m.group(1)
+    w, own = who.replace("&", " ").split(), set(re.findall(r"[A-Z']+", own))
+    if "," not in who and len(w) > 1 and (w[0] in own) != (w[-1] in own):     # the word the trust is named after is the last name
+        last_first = w[0] in own
+    elif "," not in who and (back or m.group(2) == ","):                     # written like a sentence, not like the rest of the roll
+        last_first = None
+    return who + " TRUSTEE", last_first
 
 
 def parse_owner(raw: str, last_first: bool | None = True) -> Party:
@@ -304,6 +338,7 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
     if kind == "trust":
         p.business = biz_key(t)
         named = re.sub(r"\b(U/?A(?:/?D)?|DTD|DATED|UTD|AGMT)\b.*$", " ", t)
+        named, last_first = _trustee(named, last_first)
         for_trustee = re.search(r"\bTRUSTEES?\b|\bTTEE\b|\bTRS\b", named)
         named = re.sub(r"\b(THE|REVOCABLE|IRREVOCABLE|REV|LIVING|FAMILY|TRUSTS?|TRUSTEES?|TTEE|TRS|TR|DECLARATION OF|SUCCESSOR|CO)\b", " ", named)
         named = squash(re.sub(r"\d[\d/-]*", " ", named))
@@ -314,14 +349,17 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
             last_first = None                      # "John A Smith Revocable Trust" and "Smith John A Trust" are both common
     if kind == "estate":
         given = re.search(r"\b(?:ESTATE|EST|HEIRS?) OF\b", t)
+        t = re.sub(r"\b(?:OR |AND )?(?:DEVISEES?|LEGATEES?|ASSIGNS)\b", " ", t)
         t = re.sub(r"\b(THE|ESTATE OF|EST OF|EST|HEIRS? OF|HEIRS?|DECEASED|DECD|DEC'D|ESTATE|UNKNOWN|ETAL|ET AL|AND)\b", " ", t)
         if given and "," not in t:
             last_first = None
     t = re.sub(r"\b(?:ET\s?UX|ET\s?VIR)\b(?=\s+[A-Z])", " & ", t)
     t = re.sub(r"\b(H/W|H&W|W/H|JTWROS|JTRS|JT TEN|JT|TEN COM|TIC|TBE|ET\s?AL|ET\s?UX|ET\s?VIR|LIFE ESTATE|LIFE EST|L/E|LE|REMAINDERMAN|REM|HUSBAND|WIFE|A MARRIED MAN|SURVIVOR|MR|MRS|MS|DR|FKA|AKA|NKA)\b", " ", t)
     t = re.sub(r"\(.*?\)|\d+(?:\.\d+)?%|\b\d+/\d+\b", " ", t)
-    last = ""
-    for part in re.split(r"\s*(?:&|/|;|\+|\bAND\b)\s*", t):
+    last, parts = "", re.split(r"\s*(?:&|/|;|\+|\bAND\b)\s*", t)
+    if last_first is None and "," not in parts[0] and len(parts[0].split()) in (2, 3) and any(re.fullmatch(r"[A-Z'-]{2,}(?: [A-Z])?", x.strip()) for x in parts[1:]):
+        last_first = True                          # "DOE JANE & JOHN": written the other way round it would be "JANE & JOHN DOE"
+    for part in parts:
         part = squash(re.sub(r"[^A-Z,' -]", " ", part)).strip(" ,-")
         if not part:
             continue
@@ -329,10 +367,10 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
             l, _, f = part.partition(",")
             n = _person([squash(l).replace("'", "")] + f.replace(",", " ").replace("'", "").split(), True)
         else:
-            w = part.replace("'", "").split()
+            w, lf = part.replace("'", "").split(), last_first
             if last and (len(w) == 1 or len(w) == 2 and len(w[1]) == 1):        # "SMITH JOHN & MARY B": Mary shares the last name
-                w = [last] + w if last_first is not False else w + [last]
-            n = _person(w, last_first)
+                w, lf = ([last] + w, True) if last_first is not False else (w + [last], False)
+            n = _person(w, lf)
         if n and n.last:
             if last and last_first and n.middle.split()[-1:] == [last]:        # "SMITH JOHN & MARY SMITH"
                 n = Name(n.last, " ".join(n.middle.split()[:-1]) or n.first, last, n.gen) if n.last != last else Name(n.first, " ".join(n.middle.split()[:-1]), last, n.gen)

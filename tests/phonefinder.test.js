@@ -1,12 +1,13 @@
-// Run: node tests/phonefinder.test.js   (runs PhoneFinder.gs against a fake Google Sheet, no Google account needed)
+// Run: node tests/phonefinder.test.js   (runs PhoneFinder.gs, the owner records, against a fake Google Sheet, no Google account needed)
 var fs = require('fs'), vm = require('vm'), assert = require('assert');
-function Sheet() { this.d = []; }
+function Sheet(book, d) { this.d = d || []; this.book = book; }
 Sheet.prototype = {
   appendRow: function (r) { this.d.push(r.slice()); }, setFrozenRows: function () {},
   getLastRow: function () { return this.d.length; },
   getLastColumn: function () { return this.d.reduce(function (m, r) { return Math.max(m, r.length); }, 0); },
   getDataRange: function () { return this.getRange(1, 1, this.d.length, this.getLastColumn()); },
-  deleteRow: function (r) { this.d.splice(r - 1, 1); },
+  deleteColumn: function (c) { this.d.forEach(function (r) { r.splice(c - 1, 1); }); },
+  copyTo: function () { var c = new Sheet(null, this.d.map(function (r) { return r.slice(); })); return { setName: function (n) { tabs[n] = c; } }; },
   getRange: function (r, c, nr, nc) {
     var sh = this;
     if (typeof r === 'string') return { createTextFinder: function (t) { return { matchEntireCell: function () { return { findNext: function () {
@@ -19,54 +20,48 @@ Sheet.prototype = {
     };
   }
 };
-var tabs = {}, props = { PF_KEY: 'secret', VERIPHONE_KEY: 'vk' }, vpCalls = 0;
-var book = { getSheetByName: function (n) { return tabs[n]; }, insertSheet: function (n) { return (tabs[n] = new Sheet()); }, getId: function () { return 'ID'; }, getUrl: function () { return 'https://sheet'; } };
+var tabs = {}, props = { PF_KEY: 'secret' };
+var book = { getSheetByName: function (n) { return tabs[n] || null; }, insertSheet: function (n) { return (tabs[n] = new Sheet()); }, deleteSheet: function (s) { Object.keys(tabs).forEach(function (n) { if (tabs[n] === s) delete tabs[n]; }); }, getId: function () { return 'ID'; }, getUrl: function () { return 'https://sheet'; } };
 var ctx = {
-  module: { exports: {} }, console: console,
+  console: console, Logger: { log: function () {} },
   PropertiesService: { getScriptProperties: function () { return { getProperty: function (k) { return props[k] == null ? null : props[k]; }, setProperty: function (k, v) { props[k] = v; } }; } },
   SpreadsheetApp: { openById: function () { return book; }, create: function () { return book; } },
   LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } },
-  Utilities: { formatDate: function (d) { return d.toISOString().slice(0, 7); } },
-  UrlFetchApp: { fetch: function (u) { vpCalls++; var land = /5551234/.test(u);
-    return { getContentText: function () { return JSON.stringify({ status: 'success', phone_valid: true, phone_type: land ? 'fixed_line' : 'mobile', carrier: 'T-Mobile' }); }, getResponseCode: function () { return 200; } }; } },
+  Utilities: { formatDate: function (d) { return d.toISOString().slice(0, 10); } },
   ContentService: { createTextOutput: function (t) { return { t: t, setMimeType: function () { return this; } }; }, MimeType: { JSON: 'json' } }
-};
+};                                                                                    // no UrlFetchApp: this script asks nobody anything
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/PhoneFinder.gs', 'utf8'), ctx);
+var src = fs.readFileSync(__dirname + '/../apps-script/PhoneFinder.gs', 'utf8');
+vm.runInContext(src, ctx);
 function call(fn, args, key) { return JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ k: key || 'secret', fn: fn, args: args }) } }).t); }
 
 assert.strictEqual(call('ping', [], 'bad').ok, false, 'wrong key refused');
 assert.ok(call('ping', []).ok);
-var r = call('importOwners', [[{ property_id: '111', address: '130 Claremont Ave', city: 'West Babylon', state: 'NY', owner_name: 'Mollah Tareq M', owner_type: 'person', owner_people: 'Tareq M Mollah', mailing_address: '' }]]);
+var r = call('importOwners', [[{ property_id: '111', address: '130 Sample Ave', city: 'Sampleton', state: 'NY', owner_name: 'Example Pat M', owner_type: 'person', owner_people: 'Pat M Example', mailing_address: '', link_old: 'x' }]]);
 assert.ok(r.ok, JSON.stringify(r));
-// CBC save: mobile + landline
-r = call('savePhones', ['111', { source: 'CBC', url: 'https://cbc/p', person: { name: 'Tareq Mollah', age: '45', addresses: ['130 Claremont Ave, West Babylon, NY 11704'] },
-  phones: [{ number: '(631) 555-9876', type: 'Wireless', lastSeen: 'Nov 2026' }, { number: '631-555-1234', type: 'Landline', lastSeen: '2018' }] }]);
-assert.ok(r.ok, JSON.stringify(r));
-var g = {}; r.data.phones.forEach(function (p) { g[p.number] = p.grade; });
-assert.strictEqual(g['6315559876'], 'B', 'one source mobile recent');
-assert.strictEqual(g['6315551234'], 'C', 'landline old');
-// TPS save of the same mobile -> A
-r = call('savePhones', ['111', { source: 'TPS', url: 'https://tps/p', person: { name: 'Tareq M Mollah', addresses: [] }, phones: [{ number: '6315559876', type: 'Wireless', lastSeen: '2026' }] }]);
-g = {}; r.data.phones.forEach(function (p) { g[p.number] = p; });
-assert.strictEqual(g['6315559876'].grade, 'A');
-assert.strictEqual(g['6315559876'].sources, 'CBC, TPS');
-assert.strictEqual(vpCalls, 2, 'Veriphone used once per number');
+assert.strictEqual(tabs.Owners.d[0].indexOf('link_old'), -1, 'a field the bot may still send is not written');
+assert.strictEqual(call('getOwner', ['111']).data.owner.owner_name, 'Example Pat M');
+assert.strictEqual(call('getOwner', ['222']).data.owner, null);
 // importing again keeps a typed owner and does not duplicate
-call('saveOwnerManual', ['111', { owner_name: 'Tareq Mollah', mailing_address: '' }]);
-call('importOwners', [[{ property_id: '111', address: '130 Claremont Ave', owner_name: 'Mollah Tareq M' }]]);
+call('saveOwnerManual', ['111', { owner_name: 'Pat Example', mailing_address: '9 Other Rd, Omaha, NE 68164' }]);
+call('importOwners', [[{ property_id: '111', address: '130 Sample Ave', owner_name: 'Example Pat Q' }]]);
 assert.strictEqual(tabs.Owners.d.length, 2, 'one header + one lead');
-assert.strictEqual(call('getOwner', ['111']).data.owner.manual_owner, 'Tareq Mollah');
-// verdicts, DNC
-r = call('setVerdict', ['111', '6315559876', 'owner', '']);
-assert.strictEqual(r.data.phones[0].grade, 'Confirmed');
-assert.deepStrictEqual(call('phonesForDnc', []).data.sort(), ['6315551234', '6315559876']);
-call('setDnc', [{ '6315559876': 'clear (631 list)' }]);
-assert.strictEqual(call('getOwner', ['111']).data.phones[0].dnc, 'clear (631 list)');
-r = call('removePhone', ['111', '6315551234']);
-assert.strictEqual(r.data.phones.length, 1);
-// monthly cap
-props.VP_USED = '950';
-call('savePhones', ['111', { source: 'FPS', person: { name: 'Tareq Mollah' }, phones: [{ number: '6465550000' }] }]);
-assert.strictEqual(vpCalls, 2, 'stops at the free cap');
-console.log('phone finder tests passed');
+r = call('getOwner', ['111']).data.owner;
+assert.deepStrictEqual([r.manual_owner, r.manual_mailing, r.owner_name], ['Pat Example', '9 Other Rd, Omaha, NE 68164', 'Example Pat Q']);
+// a lead the bot never sent can have a typed owner too
+assert.strictEqual(call('saveOwnerManual', ['333', { owner_name: 'Sam Sample' }]).data.owner.manual_owner, 'Sam Sample');
+// nothing here takes, grades or checks phone numbers any more
+['savePhones', 'setVerdict', 'removePhone', 'phonesForDnc', 'setDnc', 'tidy'].forEach(function (f) { assert.strictEqual(call(f, []).error, 'Unknown function ' + f); });
+assert.ok(!/UrlFetchApp/.test(src), 'asks no other site');
+
+// tidy: the old columns go, what is in the others stays, a copy is kept, and an empty Phones tab goes with them
+var o = tabs.Owners, at = o.d[0].indexOf('link_assessor');
+o.d.forEach(function (row, i) { row.splice(at, 0, i ? 'https://old/' + i : 'link_gone'); row.push(i ? 'y' : 'link_last'); });
+tabs.Phones = new Sheet(null, [['property_id', 'number']]);
+var before = JSON.stringify(call('getOwner', ['111']).data), said = ctx.tidy();
+assert.strictEqual(said.columns_removed, 2); assert.strictEqual(said.phones_tab, 'was empty, removed'); assert.ok(!tabs.Phones);
+assert.ok(!/link_gone|link_last|old\//.test(JSON.stringify(o.d))); assert.strictEqual(JSON.stringify(call('getOwner', ['111']).data), before, 'nothing else changed');
+var copy = Object.keys(tabs).filter(function (n) { return /^Owners before /.test(n); }); assert.strictEqual(copy.length, 1); assert.ok(/link_gone/.test(JSON.stringify(tabs[copy[0]].d)), 'the copy has the old columns');
+said = ctx.tidy(); assert.deepStrictEqual([said.columns_removed, said.phones_tab], [0, 'not there'], 'a second run does nothing');
+tabs.Phones = new Sheet(null, [['property_id', 'number'], ['111', '1']]); assert.strictEqual(ctx.tidy().phones_tab, 'has numbers, kept'); assert.ok(tabs.Phones, 'numbers somebody saved are never deleted');
+console.log('owner records tests passed');
