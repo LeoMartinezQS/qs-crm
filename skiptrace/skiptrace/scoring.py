@@ -45,7 +45,7 @@ def _fresh(s: Sum, as_of: str, what: str, table):
 
 
 def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = False) -> dict:
-    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|point}. The first 'agrees' record is the one the owner was read from.
+    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|point|far}. The first 'agrees' record is the one the owner was read from.
     ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do.
     told: no list names an owner, and the name is the one the CRM has."""
     ok = [r for r in records if r["stance"] == "agrees"]
@@ -58,6 +58,8 @@ def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = Fa
         s.add(18, "the address or parcel number matches the record exactly")
     elif "close" in how:
         s.add(10, "the address matches, but one side leaves a part out")
+    elif "far" in how:
+        s.add(-10, "the street and the house number match, but not where the map has this address")
     else:
         s.add(-10, "found by map position only")
     newest = max((r["as_of"] for r in ok if r["as_of"]), default="")
@@ -160,7 +162,8 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     HIGH        two or more separate offices give the same number for this owner, and nothing speaks against it
     MEDIUM      one good record ties it to this owner by name and address. Nobody else confirms it
     LOW         it is this owner's record but old, of an age nobody knows, shared or given to somebody else as well, or the whole name fits in the same town at another address,
-                or a register gives it for the owner or the agent of this very home, under another name than the tax roll
+                or a register gives it for the owner or the agent of this very home, under another name than the tax roll,
+                or it is this person's, but it is not sure that this person owns the home (engine._grade)
     UNVERIFIED  the number is real, but the record does not show that it is the owner's: a relative at the address, or only a name that fits"""
     word = "number" if kind == "phone" else "email"
     if mark == "correct":

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 SUFFIX = {
     "ALLEY": "ALY", "ALY": "ALY", "AVENUE": "AVE", "AVE": "AVE", "AV": "AVE", "AVEN": "AVE", "BEND": "BND", "BND": "BND", "BLUFF": "BLF", "BLF": "BLF",
@@ -213,6 +214,11 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
         miss.append("ZIP or city")
     why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
     return ("close", ", ".join(why)) if why else ("exact", "same address")
+
+
+def alike(a: str, b: str) -> bool:
+    """Can two street names be one street, spelt in two ways? 12 and COUNTY ROAD 12, M L KING and MARTIN LUTHER KING."""
+    return bool(set(a.split()) & set(b.split())) or SequenceMatcher(None, a, b).ratio() >= 0.5
 
 
 def _place(a: Addr, b: Addr):

@@ -12,11 +12,12 @@ from datetime import date, timedelta
 
 from sqlalchemy import case, delete, func, or_, select
 
-from ..db import Listed
+from ..db import Listed, Setting
 from ..net import SourceError
-from ..text import Name, biz_core, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
+from ..text import Name, alike, biz_core, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
+from .columns import settle
 
 
 FIRM = r"\b(?:LLC|L\.L\.C|INC|LTD|CORP|LP|LLP|TRUST|REALTY|REAL ESTATE|PROPERT(?:Y|IES)|RENTALS?|HOMES|HOLDINGS|INVESTMENTS?|MANAGEMENT|MGMT|ENTERPRISES|GROUP)\b"       # what stands right behind a dash and is a company
@@ -25,9 +26,51 @@ FIRM = r"\b(?:LLC|L\.L\.C|INC|LTD|CORP|LP|LLP|TRUST|REALTY|REAL ESTATE|PROPERT(?
 class Parcels(Connector):
     kind, does = "parcel", ("parcel",)
 
-    def __init__(self, spec, http):
+    def __init__(self, spec, http, db=None):
         super().__init__(spec, http)
-        self.layer = (RowsLayer if spec.get("type") in ("socrata", "carto") else Layer)(spec, http)
+        self.table = spec.get("type") in ("socrata", "carto")
+        self.layer = (RowsLayer if self.table else Layer)(spec, http)
+        self.db, self.lock, self.looked = db, threading.Lock(), bool(spec.get("seen") or self.table or not db)
+
+    @property
+    def by_map(self) -> bool:
+        """Can only a map point tell which home this list means?"""
+        return bool(self.s.get("near") or not self.layer.town and not self.table)
+
+    def look(self):
+        """Nobody has looked at this list yet, so the first time it is used the program does: do its columns hold what their names say (columns.py)? What comes out is kept, and looked at again after 90 days.
+        A home address that turns out to be the mailing address is replaced or left out. An owner is never taken from another column that was only guessed at: then the list is not used."""
+        with self.lock:
+            if self.looked:
+                return
+            key, today, rows = f"columns {self.key}", date.today(), []
+            with self.db() as s:
+                x = s.get(Setting, key)
+                known = dict(x.value) if x else {}
+            if known.get("of") != self.s["cols"] or known.get("at", "") < (today - timedelta(90)).isoformat():
+                full = Layer({**self.s, "all_fields": True}, self.http)
+                for start in (400, None):                                 # not the first lines: those are often the county's own land
+                    try:
+                        rows = full.query(n=150, offset=start, timeout=12, tries=1)
+                    except SourceError as e:
+                        if e.kind in ("blocked", "limited"):               # it does not want to be asked, so it is not asked for the home either
+                            raise
+                        if e.kind != "bad":                                # no answer this time. The search goes on, and next time it is looked at again
+                            return
+                    if len(rows) > 30:
+                        break
+
+                def ask(where):
+                    try:
+                        return full.query(where, n=60, timeout=12, tries=1)
+                    except SourceError:
+                        return []
+                new = settle(self.s, list(rows[0]), rows, ask) if len(rows) > 30 else None
+                known = {"of": self.s["cols"], "at": today.isoformat(), "cols": (new or self.s)["cols"], "why": (new or {}).get("why", []), "sure": (new or {}).get("sure", True), "lines": len(rows)}
+                with self.db() as s:
+                    s.merge(Setting(key=key, value=known))
+                    s.commit()
+            self.layer.c, self.looked = known["cols"] if known["sure"] else {k: v for k, v in known["cols"].items() if k != "owner"}, True
 
     def _found(self, row: dict, how: str) -> Found:
         d = self.layer.record(row)
@@ -36,19 +79,27 @@ class Parcels(Connector):
 
     def parcel(self, a: Ask):
         """([the parcel], how it was found). Several parcels at one address come back as several, and nobody picks one by guessing."""
+        if not self.looked:
+            self.look()
+        cols = self.layer.c
+        if not cols.get("owner"):
+            return [], "the owner column of this list holds no names, so the list is not used"
         if self.s.get("near"):
             if not a.lat or not a.addr.number:
                 return [], "the map service does not know this address, and this state's list can only be asked by place"
             row, why, pool = pick_site(self.layer, self.layer.around(a.lat, a.lon, a.addr), a.addr)
             return ([self._found(row, why)] if row else [self._found(r, why) for r in pool[:25]] if pool and "share this address" in why else []), why
-        if a.apn and self.layer.c.get("apn"):
+        if a.apn and cols.get("apn"):
             rows = self.layer.by_apn(a.apn)
             if rows:
                 return [self._found(r, "parcel number matches") for r in rows[:5]], "parcel number matches"
         if not a.addr.number:
             return [], "no house number to search by"
-        rows = self.layer.by_address(a.addr)
-        row, why, pool = pick_site(self.layer, rows, a.addr)
+        if not cols.get("site") and not cols.get("street"):
+            return [], "this list does not say where the homes are, only where the owners get their mail"
+        there = bool(a.lat) and self.by_map                          # the list does not say the town: then what lies near the map point counts
+        rows = self.layer.by_address(a.addr, self.layer.box(a.lat, a.lon, 0.02) if there else None)
+        row, why, pool = pick_site(self.layer, rows, a.addr, there)
         if row:
             return [self._found(row, why)], why
         if pool and "share this address" in why:
@@ -57,10 +108,17 @@ class Parcels(Connector):
             hits = self.layer.by_point(a.lat, a.lon)
             near = [r for r in hits if set(self.layer.site(r).numbers) & set(a.addr.numbers)]
             if len(near) == 1:
-                return [self._found(near[0], "found under the map point, house number matches")], "found under the map point, house number matches"
+                same = alike(self.layer.site(near[0]).name, a.addr.name)
+                return self._one(near[0], "found under the map point, house number matches" if same else "found by the map point only, the house number matches but the record has another street")
+            far = pick_site(self.layer, self.layer.by_address(a.addr), a.addr)[0] if there else None
+            if far:                                                   # the map can be wrong, or it is the same address in another town
+                return self._one(far, "the street and the house number match, but not where the map has this address")
             if len(hits) == 1 and not self.layer.site(hits[0]).number:
-                return [self._found(hits[0], "found under the map point only, the record has no address")], "found under the map point only, the record has no address"
+                return self._one(hits[0], "found under the map point only, the record has no address")
         return [], why
+
+    def _one(self, row: dict, how: str):
+        return [self._found(row, how)], how
 
     def owned_by(self, name: str, n=100) -> list[Found]:
         return [self._found(r, "owner name search") for r in self.layer.by_owner(name, n)]
@@ -88,10 +146,21 @@ class Census:
     URL = "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress"
 
     def __init__(self, http):
-        self.http = http
+        self.http, self.silent, self.until = http, 0, 0.0
 
-    def find(self, line: str) -> dict | None:
-        j = self.http.json(self.URL, {"address": line, "benchmark": "Public_AR_Current", "vintage": "Current_Current", "layers": "Counties", "format": "json"}, timeout=60, tries=2)
+    def find(self, line: str, quick=False) -> dict | None:
+        """quick: a person is waiting, so it gets one try and ten seconds. After three times without an answer it is left alone for ten minutes, so that a long list does not wait for it at every home."""
+        if self.until > time.time():
+            raise SourceError("down", "the map service did not answer several times in a row and is asked again later")
+        try:
+            j = self.http.json(self.URL, {"address": line, "benchmark": "Public_AR_Current", "vintage": "Current_Current", "layers": "Counties", "format": "json"}, timeout=10 if quick else 60, tries=1 if quick else 2)
+        except SourceError as e:
+            if e.kind != "bad":
+                self.silent += 1
+                if self.silent > 2:
+                    self.silent, self.until = 0, time.time() + 600
+            raise
+        self.silent = 0
         m = (j.get("result") or {}).get("addressMatches") or []
         if not m:
             return None

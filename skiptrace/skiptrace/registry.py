@@ -105,6 +105,8 @@ class Registry:
             c = Table(spec, self.http)
         elif cls in LISTS:
             c = getattr(others, cls)(spec, self.http, self.db)
+        elif cls == "Parcels":
+            c = others.Parcels(spec, self.http, self.db)
         else:
             c = getattr(others, cls)({**spec, "contact": self.contact}, self.http)
         return c

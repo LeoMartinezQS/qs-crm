@@ -315,8 +315,12 @@ def test_shipped_county_lists():
     layers = {x["key"]: x for x in load("layers.json")}
     assert not [k for k, x in layers.items() if "num" in x["cols"] and x.get("cls") == "Parcels" and not x.get("type") and "num_is_text" not in x]
     for c in load("counties.json"):
-        assert all(layers[k]["state"] == c["state"] for k in c["sources"] if k in layers), c["fips"]
+        assert all(layers[k]["state"] == c["state"] for k in c["sources"]), c["fips"]
         assert c["status"] != "tested" or c["sources"], c["fips"]
+    assert not [k for k, x in layers.items() if not x["cols"].get("owner") or not x.get("near") and not x["cols"].get("site") and not x["cols"].get("street")]           # who owns it, and where it is
+    looked = json.loads((data_file("layers.json").parent.parent / "tools" / "found" / "columns.json").read_text(encoding="utf-8"))
+    for k, x in looked.items():                                                                                     # what somebody read in a list is what the program uses, and a list of no use is gone
+        assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == x.get("cols", layers[k]["cols"]) and layers[k].get("town") == x.get("town"), k
 
 
 def test_a_county_list_is_fetched_when_a_home_there_is_looked_up(e):

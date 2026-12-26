@@ -1,0 +1,286 @@
+"""Lists whose columns are not what their names say, lists that do not say the town, and the program that looks at a list before it trusts it. Every name, number and address is invented."""
+import re
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from skiptrace import scoring
+from skiptrace.db import Property, Score, Setting
+from skiptrace.engine import Case
+from skiptrace.net import SourceError
+from skiptrace.sources.base import Ask, Found
+from skiptrace.sources.columns import better, equal, names, person
+from skiptrace.sources.others import Census, Parcels
+from skiptrace.text import make_addr
+from test_sources import client
+
+LAST = ["EXAMPLE", "SAMPLE", "TESTER", "SPECIMEN", "FIXTURE", "DUMMY", "PLACEHOLDER", "MOCKUP"]
+FIRST = ["JOHN", "MARIA", "DREW", "ANN", "ROBERT", "LEE", "PAT", "ROSA", "KIM"]
+ROAD = ["MAPLE ST", "OAK AVE", "PINE RD", "BIRCH CT", "ELM ST"]
+
+
+def roll(n=60):
+    """(last name, first name, home, where the bill goes): every third owner lives somewhere else"""
+    out = []
+    for i in range(n):
+        home = f"{100 + i} {ROAD[i % 5]}"
+        bill = (home, "SAMPLETON", "OH", "44999") if i % 3 else (f"PO BOX {i + 1}", "ELSEWHERE", "FL", "33999") if i % 2 else (f"{i + 7} HARBOR BLVD", "OTHERTOWN", "OH", "44888")
+        out.append((LAST[i % 8], FIRST[i % 9], home, *bill))
+    return out
+
+
+def rows(make, n=60):
+    return [make(i, *x) for i, x in enumerate(roll(n))]
+
+
+def fix(cols, make, state="OH", **k):
+    rr = rows(make, **k)
+    return better({"cols": cols, "state": state}, list(rr[0]), rr)
+
+
+def test_what_is_a_name():
+    assert [person(x) for x in ("EXAMPLE, JOHN Q", "SAMPLE HOMES LLC", "EXAMPLE", "22 MAPLE ST", "LR22/000537", "1204")] == ["full", "full", "one", "code", "code", "code"]
+    assert names(["EXAMPLE JOHN", "UNKNOWN", "", "EXAMPLE"]) == .5
+    assert equal(["12 Oak St", "9 ELM ST", "LOT 4"], ["12 OAK STREET, AKRON", "PO BOX 4", "4 ELM ST"]) == (1.0, 1)
+
+
+def test_right_columns_stay():
+    whole = {"owner": "OWNER", "site": "SITE_ADDRESS", "mail": "MAIL_ADDRESS", "mail_city": "MAIL_CITY", "mail_state": "MAIL_STATE", "mail_zip": "MAIL_ZIP"}
+    assert fix(whole, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SITE_ADDRESS": home, "MAIL_ADDRESS": m, "MAIL_CITY": c, "MAIL_STATE": s, "MAIL_ZIP": z}) is None
+
+
+def test_where_the_bill_goes_is_not_the_home():
+    cols = {"owner": "OWNER", "site": "ADDRESS1"}
+    b = fix(cols, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "ADDRESS1": m, "CITY": c, "STATE": s, "ZIP": z, "LOC": home})
+    assert b["cols"] == {"owner": "OWNER", "site": "LOC", "mail": "ADDRESS1", "mail_city": "CITY", "mail_state": "STATE", "mail_zip": "ZIP"} and b["sure"]
+    b = fix(cols, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "ADDRESS1": m, "CITY": c, "STATE": s, "ZIP": z, "HOUSE_NO": float(home.split()[0]), "STREET_NAME": home.split(" ", 1)[1]})
+    assert (b["cols"].get("site"), b["cols"]["num"], b["cols"]["street"]) == (None, "HOUSE_NO", "STREET_NAME")
+    b = fix(cols, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "ADDRESS1": m, "CITY": c, "STATE": s, "ZIP": z, "LEGAL": f"{i} ACRES LOT {i}"})
+    assert "site" not in b["cols"] and "no home address" in b["why"]
+    b = fix({**cols, "site": "SITUS", "mail": "MAILADDR"}, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SITUS": m, "MAILADDR": m, "MAILCITY": c, "MAILSTATE": s, "MAILZIP": z}, n=120)
+    assert "site" not in b["cols"] and "no home address" in b["why"]                                                          # the mailing address copied into both
+    b = fix({**cols, "site": "SITUS", "mail": "MAILADDR"}, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SITUS": home, "MAILADDR": home}, n=120)
+    assert b["cols"] == {"owner": "OWNER", "site": "SITUS"}                                                                   # the home address copied into both: where the bill goes stays unknown
+
+
+def test_whole_home_address_and_street_that_is_the_state():
+    b = fix({"owner": "OWNER", "site": "SitusStreetName"}, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SitusNumber": home.split()[0], "SitusStreetName": home.split()[1], "SitusFullAddress": home})
+    assert b["cols"]["site"] == "SitusFullAddress"
+    b = fix({"owner": "OWNER", "num": "SADDNO", "street": "STNAME"}, lambda i, last, first, home, m, c, s, z: {"OWNER": f"{last} {first}", "SADDNO": home.split()[0], "SADDSTNAME": home.split(" ", 1)[1], "STNAME": "NC"}, state="NC")
+    assert b["cols"]["street"] == "SADDSTNAME"
+
+
+def test_owner_columns():
+    b = fix({"owner": "OWN_FIRST_NAME", "site": "SITUS"}, lambda i, last, first, home, *m: {"OWN_LAST_NAME": last, "OWN_FIRST_NAME": first, "SITUS": home})
+    assert (b["cols"]["owner"], b["cols"]["owner_first"], b["sure"]) == ("OWN_LAST_NAME", "OWN_FIRST_NAME", True)
+    b = fix({"owner": "OwnerSUBDV", "site": "SITUS"}, lambda i, last, first, home, *m: {"OwnerSUBDV": f"BK{i} PG{i}00", "TAXPAYER": f"{last} {first}", "SITUS": home})
+    assert b["cols"]["owner"] == "TAXPAYER" and not b["sure"]
+    b = fix({"owner": "OWN_ID", "site": "SITUS"}, lambda i, last, first, home, *m: {"OWN_ID": f"{i}001", "SITUS": home})
+    assert b["why"] == ["no owner's name"] and not b["sure"]
+
+
+class Web:
+    """A list of homes that answers like a map layer. It keeps what it was asked."""
+
+    def __init__(self, homes):
+        self.homes, self.asked, self.fail = homes, [], 0
+
+    def __call__(self, r):
+        p = dict(r.url.params)
+        self.asked.append(p)
+        if self.fail:
+            return httpx.Response(self.fail)
+        out = self.homes
+        if p["outFields"] == "*":
+            out = [] if int(p.get("resultOffset", 0)) else [h for h in out if len(set(map(h.get, p["where"].split(" <> ")))) > 1] if "<>" in p["where"] else out
+        elif "LIKE" in p["where"]:
+            col, asked = p["where"].split("UPPER(")[1].split(")")[0], re.findall(r"LIKE '([^']+)'", p["where"])
+            out = [h for h in out if any(re.fullmatch(re.escape(x).replace("%", ".*"), str(h[col])) for x in asked)]
+        elif "=" in p["where"] and p["where"] != "1=1":
+            col, v = p["where"].split(" = ")
+            out = [h for h in out if str(h[col]) == v.strip("'")]
+        if p.get("geometry"):
+            x0, y0, x1, y1 = (list(map(float, p["geometry"].split(","))) * 2)[:4]        # a box or a point
+            out = [h for h in out if x0 <= h["X"] <= x1 and y0 <= h["Y"] <= y1]
+        return httpx.Response(200, json={"features": [{"attributes": h} for h in out[:int(p["resultRecordCount"])]]})
+
+
+SPEC = {"key": "p-1", "cls": "Parcels", "name": "Sample parcels", "url": "https://gis.test/0", "state": "OH", "cols": {"owner": "OWNER", "apn": "PIN", "site": "ADDRESS1"}}
+BILLS = [{"PIN": str(i), "OWNER": f"{last} {first}", "ADDRESS1": m, "CITY": c, "STATE": s, "ZIP": z, "LOC": home, "X": -81.5, "Y": 40.9} for i, (last, first, home, m, c, s, z) in enumerate(roll())]
+
+
+def ask(street, town="Sampleton", zip_="44999", **k):
+    return Ask(make_addr(street, town, "OH", zip_), fips="39999", **k)
+
+
+def test_a_list_nobody_looked_at_is_looked_at_once(e):
+    web = Web(BILLS)
+    away = BILLS[6]                                                                    # its owner lives at 13 HARBOR BLVD and gets the bill there
+    assert (away["LOC"], away["ADDRESS1"]) == ("106 OAK AVE", "13 HARBOR BLVD")
+    f, why = Parcels(SPEC, client(web), e.db).parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))
+    assert [x.data["apn"] for x in f] == ["6"] and f[0].data["mail"].line() == "13 HARBOR BLVD, OTHERTOWN, OH 44888", why
+    assert [p["outFields"] == "*" for p in web.asked] == [True, True, False]            # once from the middle of the list, once from its start as it is a short one, then the question itself
+    with e.db() as s:
+        kept = s.get(Setting, "columns p-1").value
+    assert kept["cols"]["site"] == "LOC" and kept["of"] == SPEC["cols"] and "home address" in kept["why"][1] and kept["lines"] == 60
+    n = len(web.asked)
+    c = Parcels(SPEC, client(web), e.db)                                                # the next start of the program
+    assert c.parcel(ask("13 Harbor Blvd", lat=40.9, lon=-81.5))[0] == []                # where the owner lives is not what the owner owns here
+    assert all(p["outFields"] != "*" for p in web.asked[n:])
+    with e.db() as s:
+        s.merge(Setting(key="columns p-1", value={**kept, "at": (date.today() - timedelta(91)).isoformat()}))
+        s.commit()
+    n = len(web.asked)
+    Parcels(SPEC, client(web), e.db).parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))
+    assert web.asked[n]["outFields"] == "*"                                             # looked at again after three months
+    n = len(web.asked)
+    Parcels({**SPEC, "seen": "2026-12-26"}, client(web), e.db).parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))
+    assert all(p["outFields"] != "*" for p in web.asked[n:])                            # a person has looked at it
+
+
+def test_a_street_where_everybody_lives_at_home_is_no_copy(e):
+    """Every bill of the first 150 lines goes to the home itself, which looks like a mailing address somebody only copied. The list is asked for lines where the two differ."""
+    def line(i, bill):
+        return {"PIN": str(i), "OWNER": f"{LAST[i % 8]} {FIRST[i % 9]}", "SITUS": f"{100 + i} MAPLE ST", "MAILADD": bill or f"{100 + i} MAPLE ST", "MAILCITY": "SAMPLETON", "MAILSTATE": "OH", "MAILZIP": "44999", "X": -81.5, "Y": 40.9}
+    spec = {**SPEC, "cols": {"owner": "OWNER", "apn": "PIN", "site": "SITUS", "mail": "MAILADD", "mail_city": "MAILCITY", "mail_state": "MAILSTATE", "mail_zip": "MAILZIP"}}
+    street, others = [line(i, "") for i in range(160)], [line(i, f"{i} HARBOR BLVD") for i in range(160, 180)]
+    web = Web(street + others)
+    f, _ = Parcels(spec, client(web), e.db).parcel(ask("265 Maple St", lat=40.9, lon=-81.5))
+    assert f[0].data["mail"].line() == "165 HARBOR BLVD, SAMPLETON, OH 44999" and [p["where"] for p in web.asked][2] == "MAILADD <> SITUS"
+    f, _ = Parcels({**spec, "key": "p-2"}, client(Web(street)), e.db).parcel(ask("105 Maple St", lat=40.9, lon=-81.5))
+    assert f[0].data["owners"] == ["DUMMY LEE"] and f[0].data["mail"] is None                      # nobody lives elsewhere in the whole list: that is a copy
+
+
+def test_no_owner_names_no_use(e):
+    web = Web([{**h, "OWNER": f"BK{i} PG{i}00", "TAXPAYER": h["OWNER"]} for i, h in enumerate(BILLS)])
+    c = Parcels({**SPEC, "cols": {**SPEC["cols"], "site": "LOC"}}, client(web), e.db)
+    f, why = c.parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))
+    assert f == [] and "holds no names" in why and all(p["outFields"] == "*" for p in web.asked)
+
+
+def test_a_list_without_homes_is_only_asked_by_parcel_number(e):
+    web = Web([{k: v for k, v in h.items() if k != "LOC"} for h in BILLS])
+    c = Parcels(SPEC, client(web), e.db)
+    f, why = c.parcel(ask("13 Harbor Blvd", lat=40.9, lon=-81.5))
+    assert f == [] and "does not say where the homes are" in why
+    assert [x.data["apn"] for x in c.parcel(ask("106 Oak Ave", apn="6"))[0]] == ["6"]
+
+
+def test_a_list_that_refuses_is_not_asked_twice(e):
+    web = Web(BILLS)
+    web.fail = 403
+    c = Parcels(SPEC, client(web), e.db)
+    with pytest.raises(SourceError):
+        c.parcel(ask("106 Oak Ave"))
+    assert len(web.asked) == 1
+    web.fail = 0
+    assert c.parcel(ask("106 Oak Ave", lat=40.9, lon=-81.5))[0]                         # and it is looked at when it answers again
+
+
+TWINS = [{"PIN": "1", "OWNER": "EXAMPLE JOHN", "SITUS": "12 OAK ST", "X": -81.5, "Y": 40.9}, {"PIN": "2", "OWNER": "TESTER ANN", "SITUS": "12 OAK ST", "X": -81.1, "Y": 40.7}]
+PLAIN = {**SPEC, "seen": "2026-12-26", "cols": {"owner": "OWNER", "apn": "PIN", "site": "SITUS"}}
+
+
+def test_the_same_street_in_two_towns():
+    """The list does not say the town. The map does."""
+    c = Parcels(PLAIN, client(Web(TWINS)))
+    f, why = c.parcel(ask("12 Oak St", lat=40.901, lon=-81.501))
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and why == "address matches"            # as good as a list that names the town
+    assert [x.data["owners"] for x in c.parcel(ask("12 Oak St", "Farville", "43999", lat=40.7, lon=-81.1))[0]] == [["TESTER ANN"]]
+    f, why = c.parcel(ask("12 Oak St", "Farville", "43999", lat=41.5, lon=-80.5))
+    assert f == [], why                                                                                # neither of them, and nobody picks one
+    f, why = Parcels(PLAIN, client(Web(TWINS[:1]))).parcel(ask("12 Oak St", "Farville", "43999", lat=41.5, lon=-80.5))
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and "not where the map has this address" in why      # only one on the whole list: kept, and marked as unsure
+    f, why = c.parcel(ask("12 Oak St"))
+    assert len(f) == 2 and "2 parcels share this address" in why                                       # no map point: nobody picks one
+
+
+def test_without_a_map_point():
+    f, why = Parcels(PLAIN, client(Web(TWINS[:1]))).parcel(ask("12 Oak St"))
+    assert len(f) == 1 and "ZIP or city missing" in why                                                # used, and said that the town is missing
+    c = Parcels({**PLAIN, "town": True, "cols": {**PLAIN["cols"], "site_zip": "ZIP"}}, client(Web([{**TWINS[0], "ZIP": "44999"}])))
+    assert not c.by_map and c.parcel(ask("12 Oak St"))[0] and c.parcel(ask("12 Oak St", "Farville", "43999"))[0] == []  # the list says the town, so it needs no map
+
+
+def test_what_lies_under_the_map_point():
+    """The list spells the street its own way, or it has another home there."""
+    at = lambda street: Parcels(PLAIN, client(Web([{**TWINS[0], "SITUS": street}]))).parcel(ask("12 Martin Luther King Dr", lat=40.9, lon=-81.5))
+    assert at("12 M L KING DR")[1] == "found under the map point, house number matches"
+    f, why = at("12 OAK ST")
+    assert len(f) == 1 and "by the map point only" in why and "another street" in why
+    assert at("14 M L KING DR")[0] == []
+
+
+def test_owner_in_two_columns():
+    web = Web([{"PIN": "1", "LAST": "EXAMPLE", "FIRST": "JOHN & MARIA", "SITUS": "12 OAK ST", "X": -81.5, "Y": 40.9}, {"PIN": "2", "LAST": "SAMPLE HOMES LLC", "FIRST": None, "SITUS": "14 OAK ST", "X": -81.5, "Y": 40.9}])
+    c = Parcels({**PLAIN, "cols": {"owner": "LAST", "owner_first": "FIRST", "apn": "PIN", "site": "SITUS"}}, client(web))
+    assert [c.parcel(ask(a, lat=40.9, lon=-81.5))[0][0].data["owners"] for a in ("12 Oak St", "14 Oak St")] == [["EXAMPLE, JOHN & MARIA"], ["SAMPLE HOMES LLC"]]
+    c.layer.by_owner("Example John")
+    assert web.asked[-1]["where"] == "(UPPER(LAST) LIKE '%EXAMPLE%' OR UPPER(FIRST) LIKE '%EXAMPLE%') AND (UPPER(LAST) LIKE '%JOHN%' OR UPPER(FIRST) LIKE '%JOHN%')"
+
+
+def test_the_map_is_asked_once(e):
+    """The Sample County list says the town. Where a list does not, the map is asked before it, and only once."""
+    points = lambda: sum("geocoding" in a for a in e.world.asked)
+    home = {"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Sample"}
+    assert e.look(home, quick=True).parcels and points() == 0
+    e.reg.get("gis-sample").layer.s["town"] = False
+    e.world.asked.clear()
+    case = e.look({**home, "address": "999 Nowhere St"}, quick=True)
+    assert not case.parcels and points() == 1
+
+
+def test_a_hit_that_can_be_another_home_never_wins(e):
+    """Two lists know this street and number. One has it somewhere else than the map, the other has it here, under another owner."""
+    def lst(key, who, how):
+        row = {"owners": [who], "apn": key, "how": how, "mail": None}
+        return SimpleNamespace(key=key, name=key, origin="Sample County", s={}, by_map=False, parcel=lambda a: ([Found("parcel", row, key, "", "2026", row)], how))
+    far, near, point = "the street and the house number match, but not where the map has this address", "address matches", "found under the map point only, the record has no address"
+
+    def owners(*lists, quick=False):
+        c = Case(ask("12 Oak St"), "12 Oak St", "", {}, quick=quick)
+        e._parcel(c, [lst(*x) for x in lists])
+        return [g.f.data["owners"][0] for g in c.parcels], c.how
+    a, b, c = ("a", "TESTER ANN", far), ("b", "EXAMPLE JOHN", near), ("c", "SAMPLE PAT", point)
+    for quick in (False, True):
+        assert owners(a, b, c, quick=quick) == (["EXAMPLE JOHN"], near) and owners(c, b, b, quick=quick) == (["EXAMPLE JOHN", "EXAMPLE JOHN"], near)
+        assert owners(a, c, quick=quick) == (["TESTER ANN", "SAMPLE PAT"], far)                            # nothing better: kept, and marked
+    r = {"name": "TESTER ANN", "origin": "county", "source": "a", "reliability": 90, "as_of": date.today().isoformat(), "stance": "agrees"}
+    say = lambda how: (scoring.owner([{**r, "how": how}])["band"], scoring.owner([{**r, "how": how}])["why"][1]["text"])
+    assert say("far") == ("uncertain", far) and say("point") == ("uncertain", "found by map position only") and say("close")[0] == say("exact")[0] == "probable"
+
+
+def test_a_number_is_only_as_good_as_the_owner(e):
+    """John Q's number comes from a record at this very home. It stays good when nobody is sure about the owner, but not when a newer record names somebody else, and not when the record is from another address."""
+    pid = e.research({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Sample"})["property_id"]
+    with e.db() as s:
+        p = s.get(Property, pid)
+        own, x = s.scalar(select(Score).where(Score.property_id == pid, Score.kind == "owner")), s.scalar(select(Score).where(Score.property_id == pid, Score.subject == "+13302624411"))
+        assert (own.band in ("verified", "probable"), x.grade) == (True, "MEDIUM")
+
+        def grade(band, at=None):
+            own.band = band
+            if at:
+                x.basis = {**x.basis, "claims": [{**c, "at": at} for c in x.basis["claims"]]}
+            s.flush()
+            e._grade(s, p, x)
+            return x.grade, x.grade_why
+        assert grade("uncertain")[0] == "MEDIUM"
+        assert grade("conflicting") == ("LOW", "it is this person's, but another record names somebody else as the owner of this home")
+        assert grade("uncertain", "77 FARAWAY LN, OTHERTOWN, OH 44888") == ("LOW", "it is this person's, but it is not sure that this person owns the home")
+        assert grade("probable")[0] == "MEDIUM"
+
+
+def test_the_map_service_is_left_alone_when_it_is_silent():
+    asked = []
+    c = Census(client(lambda r: asked.append(1) or httpx.Response(500)))
+    for _ in range(5):
+        with pytest.raises(SourceError):
+            c.find("12 Oak St, Sampleton, OH 44999", quick=True)
+    assert len(asked) == 3
+    c.until = 0                                                                                        # ten minutes later
+    c.http = client(lambda r: httpx.Response(200, json={"result": {"addressMatches": []}}))
+    assert c.find("12 Oak St, Sampleton, OH 44999") is None and c.silent == 0

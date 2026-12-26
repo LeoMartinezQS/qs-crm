@@ -122,11 +122,15 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
     python tools/phones.py check                # does every packaged source answer
     python tools/phones.py 50 OR                # one press each on 50 random homes in Oregon, counts only
     python tools/live.py 600                    # a bulk run against the live county sites, counts only
+    python tools/audit.py out.json              # are the columns of the county lists what their names say
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
 
 This repository is public. No name, home, phone or key belongs in it, not in a test either.
 
 **A new county:** add its layer to `data/layers.json` (the columns it uses are named under `cols`) and its key to the county's `sources` in `data/counties.json`. `tools/discover.py` does the looking and `tools/build_registry.py` writes both files.
+**Columns that are not what their names say:** in many county lists the column that sounds like the home's address holds the owner's mailing address, or the mailing address is only its street. `tools/audit.py` reads 240 lines of a list and compares, with the rules in `skiptrace/sources/columns.py`. What came out, with corrections by hand, is in `tools/found/columns.json`, and `tools/build_registry.py` puts it into the data (`seen` = the day somebody looked). A list without that day is looked at by the program itself the first time it is used, and again after 90 days.
+**Lists that do not say the town:** 12 Oak St can be the Oak St of another town in the same county. In such a list the home within about 2 km of the map point counts (US Census geocoder). One with the same street and number somewhere else is kept only when nothing better turns up, and marked as not sure.
+**An owner who is not sure:** a number is never better than Low then, unless its record is from this very home (`_grade` in `skiptrace/engine.py`).
 **A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, or `"RentalRegister"` for a county's list with one line for each rental home).
 
 ## Updates

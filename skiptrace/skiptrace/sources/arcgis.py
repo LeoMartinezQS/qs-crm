@@ -54,7 +54,7 @@ def tidy(name) -> str:
     return re.sub(r"\s*,(\s*,)+", ",", re.sub(r"&\s*,", "&", squash(name))).strip(" ,&")
 
 
-NO_OWNER = R(r"^(UNAVAILABLE|UNKNOWN|NOT AVAILABLE|CONFIDENTIAL|REDACTED|PRIVATE|WITHHELD|N/?A|NONE|NULL|OWNER|CURRENT OWNER|NAME WITHHELD.*|SEE COUNTY.*|\*+|X+|-+|0)( OWNER)?$")
+NO_OWNER = R(r"^(UNAVAILABLE|UNKNOWN|NOT AVAILABLE|CONFIDENTIAL(/.*)?|UNDEFINED(:.*)?|PENDING RESEARCH|REDACTED|PRIVATE|WITHHELD|N/?A|NONE|NULL|OWNER|CURRENT OWNER|NAME WITHHELD.*|SEE COUNTY.*|\*+|X+|-+|0)( OWNER)?$")
 
 
 def classify(fields: list[dict]) -> dict[str, str]:
@@ -118,6 +118,16 @@ class Layer:
             v = next((x for k, x in row.items() if k.lower() == col.lower()), None)
         return "" if v is None else squash(v)
 
+    def owner(self, row: dict) -> str:
+        """The owner as one text. Some lists keep the last and the first name in two columns."""
+        last, first = self.get(row, "owner"), self.get(row, "owner_first")
+        return f"{last}, {first}" if last and first else last
+
+    @property
+    def town(self) -> bool:
+        """Does this list say in which town a home is? Where it does not, 12 Oak St can be the Oak St of another town in the same county."""
+        return self.s.get("town", bool(self.c.get("site_city") or self.c.get("site_zip") or self.s.get("home_city")))
+
     def site(self, row: dict) -> Addr:
         st = self.s.get("state", "")
         street = self.get(row, "site")
@@ -136,7 +146,13 @@ class Layer:
         return a
 
     # -------------------------------------------------------------- searches
-    def by_address(self, a: Addr) -> list[dict]:
+    @staticmethod
+    def box(lat: float, lon: float, d: float) -> dict:
+        """Everything within d degrees of a map point. 0.01 is about 1.1 km."""
+        return {"geometry": f"{lon - d * 1.3:.6f},{lat - d:.6f},{lon + d * 1.3:.6f},{lat + d:.6f}", "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
+
+    def by_address(self, a: Addr, geom: dict | None = None) -> list[dict]:
+        """geom: only homes that lie there (see box)."""
         if not a.number or not a.name:
             return []
         word = max((w for w in a.name.split() if w not in ("CR", "SR", "US", "HWY")), key=len, default=a.name)
@@ -144,7 +160,7 @@ class Layer:
         rows, doors = [], [q(n) for n in a.numbers]
         if self.c.get("site"):
             s = self.c["site"]
-            ask = lambda pats, **k: self.query(" OR ".join(f"UPPER({s}) LIKE '{x}%{q(word)}%'" for x in pats), n=200, **k)
+            ask = lambda pats, **k: self.query(" OR ".join(f"UPPER({s}) LIKE '{x}%{q(word)}%'" for x in pats), geom=geom, n=200, **k)
             rows = ask([n + x for n in doors for x in " -/&"])                          # 120 CEDAR ST, and both doors of a two-family home: 120 122, 120-122, 120/122, 120& 122
             if not rows and self.s.get("padded"):
                 rows = ask(["%" + n + " " for n in doors])
@@ -156,7 +172,7 @@ class Layer:
         if not rows and self.c.get("street") and self.c.get("num"):
             quote = self.s.get("num_is_text", True)
             num = ", ".join(f"'{n}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
-            rows = self.query(f"{self.c['num']} IN ({num}) AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", n=200)
+            rows = self.query(f"{self.c['num']} IN ({num}) AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", geom=geom, n=200)
         return rows
 
     def by_apn(self, apn: str) -> list[dict]:
@@ -170,11 +186,11 @@ class Layer:
         return rows
 
     def by_owner(self, name: str, n: int = 100) -> list[dict]:
-        col = self.c.get("owner")
+        cols = [self.c[k] for k in ("owner", "owner_first") if self.c.get(k)]
         words = [w for w in re.sub(r"[^A-Z0-9 ]", " ", upper(name)).split() if len(w) > 1 and w not in ("LLC", "INC", "THE", "AND", "TRUST")][:4]
-        if not col or not words:
+        if not cols or not words:
             return []
-        return self.query(" AND ".join(f"UPPER({col}) LIKE '%{q(w)}%'" for w in words), n=n)
+        return self.query(" AND ".join("(" + " OR ".join(f"UPPER({c}) LIKE '%{q(w)}%'" for c in cols) + ")" for w in words), n=n)
 
     def by_point(self, lat: float, lon: float) -> list[dict]:
         return self.query(geom={"geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}, n=10)
@@ -182,8 +198,7 @@ class Layer:
     def around(self, lat: float, lon: float, a: Addr) -> list[dict]:
         """Every parcel within about 140 metres of a map point. For whole-state layers of millions of rows, where a search by address text takes a minute and a search by place a second.
         Which of them is the home is still decided by its address, never by the point."""
-        d = 0.0013
-        box = {"geometry": f"{lon - d * 1.3:.6f},{lat - d:.6f},{lon + d * 1.3:.6f},{lat + d:.6f}", "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
+        box = self.box(lat, lon, 0.0013)
         rows = self.query(geom=box, n=500, timeout=60)
         if len(rows) >= 500 and self.c.get("site") and a.number:      # a tower with hundreds of units: only those with this house number
             rows = self.query(f"{self.c['site']} LIKE '{q(a.number)} %'", geom=box, n=500, timeout=60)
@@ -192,7 +207,7 @@ class Layer:
     def record(self, row: dict) -> dict:
         """The row in the engine's own words. Nothing is guessed: what the county did not fill in stays empty."""
         g = lambda k: self.get(row, k)
-        own = [x for x in (tidy(g("owner")), tidy(g("owner2"))) if x and not NO_OWNER.match(x.upper())]
+        own = [x for x in (tidy(self.owner(row)), tidy(g("owner2"))) if x and not NO_OWNER.match(x.upper())]
         mail_street, mail_city = " ".join(x for x in (g("mail"), g("mail2")) if x), g("mail_city")
         from ..text import parse_line
         if self.s.get("mail_lines"):                       # loose lines, the last one filled is city, state and ZIP
@@ -275,16 +290,20 @@ def day(v) -> str:
     return d.strftime("%Y-%m-%d") if 1800 < d.year <= datetime.now().year + 1 else ""
 
 
-def pick_site(layer: Layer, rows: list[dict], want: Addr) -> tuple[dict | None, str, list[dict]]:
-    """The one row that is this address. Several units, or a street type that does not fit, is never settled by guessing."""
+def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False) -> tuple[dict | None, str, list[dict]]:
+    """The one row that is this address. Several units, or a street type that does not fit, is never settled by guessing.
+    there: the rows lie where the map has the address that is looked for, so a home whose town is not on the list is in that town."""
     exact, close, clash = [], [], []
     for r in rows:
-        how, why = compare_addr(layer.site(r), want)
+        at = layer.site(r)
+        if there and not at.city and not at.zip:
+            at = Addr(**{**at.__dict__, "city": want.city, "zip": want.zip})
+        how, why = compare_addr(at, want)
         (exact if how == "exact" else close if how == "close" else clash if how == "conflict" else []).append((r, why))
     pool = exact or close
     if not pool:
         return None, ("only a different " + clash[0][1]) if clash else "no parcel with this address", [r for r, _ in clash]
-    owners = {upper(layer.get(r, "owner")) for r, _ in pool}
+    owners = {upper(layer.owner(r)) for r, _ in pool}
     if len(pool) > 1 and len(owners) > 1:
         return None, f"{len(pool)} parcels share this address (units or a split lot)", [r for r, _ in pool]
     return pool[0][0], ("address matches" if exact else "address matches, " + pool[0][1]), [r for r, _ in pool]
@@ -338,7 +357,7 @@ def probe(layer: Layer, ring: dict | None, housing: int, geo=None) -> dict:
         tried += 1
         try:
             hit, _, pool = pick_site(layer, layer.around(*at, x["site"]) if at else layer.by_address(x["site"]), x["site"])
-            ok += bool(any(upper(layer.get(p, "owner")) == upper(layer.get(r, "owner")) for p in pool))
+            ok += bool(any(upper(layer.owner(p)) == upper(layer.owner(r)) for p in pool))
         except SourceError:
             pass
     out["lookups"], out["lookups_ok"] = tried, ok

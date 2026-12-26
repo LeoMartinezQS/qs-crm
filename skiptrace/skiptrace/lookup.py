@@ -73,6 +73,22 @@ def number(s, x: Score) -> dict:
     return out
 
 
+def doubt_words(band: str, sm: dict) -> str:
+    """Why nobody is sure about the owner. sm: what the search kept about itself."""
+    how = sm.get("how") or ""
+    if sm.get("outcome") == "owner from the CRM":
+        return "no free county list names the owner of this home, so this is the name the CRM has"
+    if band == "conflicting":
+        return "another record names somebody else"
+    if sm.get("late"):
+        return f"the better list, {sm['late']}, did not answer, so this can be an earlier owner"
+    if "not where the map" in how:
+        return "the county's list has this street and house number, but not where the map has it, so it can be a home in another town"
+    if "map point only" in how:
+        return "the home was only found by its place on the map"
+    return "the record is old or incomplete"
+
+
 def answer(e, pid: int) -> dict:
     with e.db() as s:
         p = s.get(Property, pid)
@@ -93,7 +109,7 @@ def answer(e, pid: int) -> dict:
     good = [n for n in phones if n["confidence"] in scoring.GOOD]
     doubt = [n for n in phones if n["confidence"] == "LOW"]
     status = "found" if good else "weak" if doubt else "several" if not p.owner and sm.get("outcome") == "several parcels" else "later" if not p.owner and sm.get("outcome") == "source did not answer" else "no owner" if not p.owner else "none"
-    flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + ("no free county list names the owner of this home, so this is the name the CRM has" if sm.get("outcome") == "owner from the CRM" else "another record names somebody else" if own.band == "conflicting" else f"the better list, {sm['late']}, did not answer, so this can be an earlier owner" if sm.get("late") else "the record is old or incomplete")
+    flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + doubt_words(own.band, sm)
     if kind in ("trust", "estate") and not flag:
         flag = f"The owner is {'a trust' if kind == 'trust' else 'an estate'}: the person to speak to is the {'trustee' if kind == 'trust' else 'executor or an heir'}, and the record may not name them."
     words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the whole list", "by_phone": "who else has the number", "owned_by": "other homes"}

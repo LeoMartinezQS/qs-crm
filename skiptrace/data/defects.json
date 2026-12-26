@@ -216,5 +216,29 @@
   "fix": "Deleting is a step of its own. How many lines went is kept in the history.",
   "retest": "Test that loads a list, deletes it and looks at what is left.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "In many county lists a column was not what its name says: the home's address was where the owner gets mail, the mailing address was only its street, or the owner stood in two columns.",
+  "cause": "The columns were picked by their names, and every county names them in its own way.",
+  "fix": "959 of the 1,756 lists were read and compared line by line. 321 got better columns, and 44 were taken out because they can't say who owns a home. The other lists are checked by the program itself the first time it uses them.",
+  "retest": "Tests with made-up lists for every kind of mistake, and the same comparison again on the real lists.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "medium",
+  "what": "More than half of the county lists do not say in which town a home is, so 12 Oak St could be the Oak St of another town.",
+  "cause": "Such a list was searched by street and house number only.",
+  "fix": "The map decides: the home at the map point counts. One with the same street and number somewhere else is marked as not sure.",
+  "retest": "174 homes from 60 real lists: 162 right, none wrong, 6 with several owners, 6 not found. With a map point 5 km off, 157 of them were still found, all marked as not sure. Asked in another county's list, none came up.",
+  "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "A number could count as good although it was not sure that its person owns the home.",
+  "cause": "The class looked at the number and at the person, not at the ownership.",
+  "fix": "When another record names somebody else as the owner, or nobody is sure, the number is Low with that reason. A record from this very home still counts when no other owner is named.",
+  "retest": "Test with a sure, an unsure and a disputed owner.",
+  "at": "2026-12-26"
  }
 ]

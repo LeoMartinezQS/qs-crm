@@ -10,6 +10,7 @@ import tempfile
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -40,16 +41,24 @@ def main(want: int, out: Path | None, state: str = ""):
     def take(c):
         try:
             for key in c["sources"]:
-                layer, rows = e.reg.get(key).layer, []
+                src = e.reg.get(key)
+                src.look()                                             # as at its first use: is every column what its name says
+                layer, good, bare = src.layer, [], []
                 for start in (rnd.randrange(0, 3000), 0):
-                    rows = layer.query(n=40, offset=start) if start else layer.query(n=60)
-                    good = []
-                    for r in rows:
+                    for r in layer.query(n=40, offset=start) if start else layer.query(n=60):
                         d = layer.record(r)
-                        if d["owners"] and d["site"].number and d["site"].name and (d["site"].zip or d["site"].city or not layer.s.get("near")):
-                            good.append(({**c, "name": ""} if layer.s.get("near") else c, d["site"], d["owners"], (d["apn"], d["as_of"], layer.s["name"])))
+                        a, m = d["site"], d["mail"]
+                        if not d["owners"] or not a.number or not a.name:
+                            continue
+                        if not a.city and not a.zip and m and (m.number, m.name, m.state) == (a.number, a.name, c["state"]):     # the list does not say the town, but this owner gets the bill at home, so the bill does
+                            a = replace(a, city=m.city, zip=m.zip)
+                        (good if a.city or a.zip else bare).append(({**c, "name": ""} if layer.s.get("near") else c, a, d["owners"], (d["apn"], d["as_of"], layer.s["name"], layer.town)))
                     if good:
-                        return rnd.sample(good, min(per, len(good)))
+                        break
+                if not good and not layer.s.get("near"):
+                    good = bare                                        # no town anywhere: asked with the county alone
+                if good:
+                    return rnd.sample(good, min(per, len(good)))
         except Exception as x:
             return [(c, None, type(x).__name__, None)]
         return [(c, None, "no whole address in the sample", None)]
@@ -72,13 +81,15 @@ def main(want: int, out: Path | None, state: str = ""):
         if s["state"] not in ("queued", "running"):
             break
     took = time.time() - t
-    n, by, why, other = Counter(), defaultdict(Counter), Counter(), Counter()
+    n, by, why, other, special = Counter(), defaultdict(Counter), Counter(), Counter(), defaultdict(Counter)
     with e.db() as s:
         for it in s.scalars(select(Item).where(Item.job_id == j["id"])):
-            c, a, own, (apn, year, name) = homes[it.row - 2]
+            c, a, own, (apn, year, name, town) = homes[it.row - 2]
             p = s.get(Property, it.property_id) if it.property_id else None
             n["lines"] += 1
             by[c["state"]]["homes"] += 1
+            kind = "asked without a town" if not a.city and not a.zip else "" if town else "the list does not say the town"
+            special[kind]["homes"] += 1
             if not p or not p.owner:
                 n["no owner"] += 1
                 why[it.outcome or it.state] += 1
@@ -86,10 +97,15 @@ def main(want: int, out: Path | None, state: str = ""):
                 continue
             n["owner"] += 1
             by[c["state"]]["owner"] += 1
+            special[kind]["owner"] += 1
             x, y = parse_owner(own[0], None), parse_owner(p.owner, None)
             same = upper(own[0]) in upper(p.owner) or upper(p.owner) in upper(own[0]) or (x.business and biz_core(own[0]) == biz_core(p.owner)) or any(name_strength(q, r)[0] >= 0.6 for q in x.people for r in y.people)
             n["same owner"] += bool(same)
             by[c["state"]]["same owner"] += bool(same)
+            special[kind]["same owner"] += bool(same)
+            tie = "home found by " + {"exact": "its address", "close": "its address, a part is missing", "apn": "its parcel number", "point": "the map point only, marked as unsure", "far": "its address at another place than the map, marked as unsure"}[e._tie({"how": (p.summary or {}).get("how") or ""})]
+            special[tie]["homes"] += 1
+            special[tie]["same owner"] += bool(same)
             if not same:                                              # what a different owner comes from, in words that name nobody
                 plain = lambda x: "".join(ch for ch in str(x or "").upper() if ch.isalnum())
                 srcs = p.summary.get("sources", [])
@@ -103,7 +119,7 @@ def main(want: int, out: Path | None, state: str = ""):
                 sc = [v for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == k)) if v.value >= 50]
                 n["with " + k + " 50 or more"] += bool(sc)
                 n["with " + k + " 60 or more"] += any(v.value >= 60 and v.band != "conflicting" for v in sc)
-    res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "another owner because": dict(other), "not sampled": dict(silent), "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
+    res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "another owner because": dict(other), "not sampled": dict(silent), **{k: dict(v) for k, v in special.items() if k}, "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
     print(json.dumps(res, indent=1), flush=True)
     if out:
         out.write_text(json.dumps(res, indent=1))
