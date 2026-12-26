@@ -21,7 +21,7 @@ from .registry import Registry
 from .resolve import name_strength, same_business, same_person, turned
 from .sources.base import Ask, Connector, Found
 from .sources.others import Census
-from .text import Addr, Name, biz_core, biz_key, compare_addr, make_addr, owner_kind, parse_line, parse_owner, squash, state2, upper
+from .text import Addr, Name, biz_core, biz_key, compare_addr, make_addr, owner_kind, parse_line, parse_owner, passed, squash, state2, upper
 
 INHERIT = re.compile(r"EXECUT|ADMINISTRAT|\bHEIR|PROBATE|INHERIT|PERSONAL REP|\bWILL\b|DISTRIBUTION|DESCENT|\bEXED\b|DEVISE", re.I)
 FORCED = re.compile(r"SHERIFF|FORECLOS|TRUSTEE'?S? DEED|TAX DEED|REFEREE|\bREFD\b|\bREF\b|LIS PENDENS|NOTICE OF DEFAULT|MARSHAL|IN LIEU", re.I)
@@ -334,7 +334,12 @@ class Engine:
         for g in case.parcels:
             if g.f.data["owners"]:
                 own = g.f.data["owners"]
-                return parse_owner(" & ".join(own) if owner_kind(own[0]) == "person" else own[0], *_habits(g.src))
+                kinds = [owner_kind(x) for x in own]
+                if kinds[0] != "person" and not (kinds[0] == "estate" and not {"business", "government", "church"} & set(kinds)):
+                    own = own[:1]                                                   # a company or a trust, and more of its name or its address on the next line
+                p = parse_owner(" & ".join(own), *_habits(g.src))
+                p.lines = own
+                return p
         said = "" if case.several else self.known(case)
         return parse_owner(said, None if case.crm.get("owner") else False) if said else None
 
@@ -870,7 +875,7 @@ class Engine:
             for n in party.people:
                 v = same_person(n, x, places, there)
                 if (rank[v.decision], v.score) > (rank[best[0]], best[1]):
-                    best = (v.decision, v.score, v.why, n.display())
+                    best = (v.decision, v.score, v.why + [scoring.PASSED] * passed(party, n), n.display())
             for n, ad, role in officers:
                 v = same_person(n, x, [ad] if ad else [], there)
                 if v.decision != "different" and (rank[v.decision], v.score) > (rank[best[0]], best[1]):

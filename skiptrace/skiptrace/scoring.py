@@ -148,6 +148,7 @@ GOOD = ("VERIFIED", "HIGH", "MEDIUM")             # goes on the lead by itself. 
 OLD = 8                                           # years. Older than this and the record is called old: 75 of 100 such numbers were still right in the test on known people
 SHARED = {"office": "an office line, which other people answer too", "agent": "the line of the registered agent, who does not have to be the owner",
           "manager": "the line of the agent on the county's register of rental homes, who does not have to be the owner"}
+PASSED = "the tax roll names this person's estate"                                # the owner has probably died: whatever number they had is not the way to whoever decides now
 CLASH = re.compile(r"^different middle names|\b(?:Jr|Sr|II|III|IV|Ii|Iii|Iv) against ", re.I)       # what same_person says when a part of the name speaks against it
 DEAD = {"incorrect": "the team marked it as wrong", "wrong_person": "the team reached somebody else on it", "disconnected": "the team found it disconnected"}
 HOW_LONG = [(2, 88), (OLD, 80), (99, 75)]         # what the test above CONTACT_AGE found, by the age of the form
@@ -161,7 +162,7 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     MEDIUM      one good record ties it to this owner by name and address. Nobody else confirms it
     LOW         it is this owner's record but old, of an age nobody knows, shared or given to somebody else as well, or the whole name fits in the same town at another address,
                 or a register gives it for the owner or the agent of this very home, under another name than the tax roll,
-                or it is this person's, but it is not sure that this person owns the home (engine._grade)
+                or it is this person's, but it is not sure that this person owns the home (engine._grade), or the owner is this person's estate
     UNVERIFIED  the number is real, but the record does not show that it is the owner's: a relative at the address, or only a name that fits"""
     word = "number" if kind == "phone" else "email"
     if mark == "correct":
@@ -194,6 +195,8 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     kinds = {r.get("role") or "self" for r in same}
     if kinds <= set(SHARED):
         return "LOW", SHARED[sorted(kinds)[0]]
+    if all(PASSED in r["why"] for r in same):
+        return "LOW", f"it was this person's {word}, but the tax roll names their estate or heirs as the owner, so they have probably died. Whoever answers may be a relative or a stranger"
     if others:
         later = max((r.get("as_of") or "" for r in others), default="") > newest
         return "LOW", f"{'a newer' if later else 'another'} record gives the same {word} to somebody else: {others[0]['name'].title()}"

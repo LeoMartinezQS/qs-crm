@@ -443,6 +443,7 @@ class Party:
     people: list = field(default_factory=list)
     business: str = ""            # normalized business name
     care_of: str = ""
+    lines: list = field(default_factory=list)     # the owner lines of the roll, when it has more than one
 
 
 def owner_kind(raw: str) -> str:
@@ -460,6 +461,15 @@ def owner_kind(raw: str) -> str:
     if re.search(_TRUST, t):
         return "trust"
     return "person"
+
+
+def passed(party: Party, who: Name) -> bool:
+    """The roll writes "estate" or "heirs" next to this very name, so the person has probably died. Of owners on lines of their own it is only the one it stands with."""
+    if party.kind != "estate":
+        return False
+    parts = [upper(x) for x in party.lines or party.raw.split(";") if x.strip()]
+    mine = [x for x in parts if {who.first, who.last} <= set(re.findall(r"[A-Z0-9'-]+", x))] or parts
+    return any(re.search(_ESTATE, x) for x in mine)
 
 
 def biz_key(raw: str) -> str:

@@ -24,7 +24,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 | Verified by the owner | The owner confirmed it to you. No record can earn this |
 | High confidence | Two separate offices give the same number for this owner, and nothing speaks against it |
 | Medium confidence | One official record ties it to the owner by name and address, and nobody else confirms it |
-| Low confidence | The record is old or nobody knows how old, the number is shared or an agent's, another record gives it to somebody else, or the county's register of rental homes has it for this very home under another name |
+| Low confidence | The record is old or nobody knows how old, the number is shared or an agent's, another record gives it to somebody else, the owner of record is this person's estate, or the county's register of rental homes has it for this very home under another name |
 | Unverified | The number exists, but no record shows that it is this owner's: a relative at the address, or only a name that fits |
 | No verified number was found | None of the free records that cover the home prints a phone for the owner |
 

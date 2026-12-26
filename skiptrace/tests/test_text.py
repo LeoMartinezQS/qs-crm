@@ -1,7 +1,7 @@
 import pytest
 from skiptrace import contacts, scoring, tables
 from skiptrace.resolve import dedupe, same_business, same_person
-from skiptrace.text import Name, compare_addr, make_addr, owner_kind, parse_line, parse_owner, parse_street, read_line, two_lines
+from skiptrace.text import Name, compare_addr, make_addr, owner_kind, parse_line, parse_owner, parse_street, passed, read_line, two_lines
 
 
 @pytest.mark.parametrize("a,b,how", [
@@ -150,6 +150,14 @@ def test_email():
 
 def r(**k):
     return dict(name="X", origin="assessor", source="Assessor", reliability=90, as_of="2026", stance="agrees", how="exact") | k
+
+
+def test_whose_estate_it_is():
+    """Only the person the word stands with counts as dead, not the other owners of the home."""
+    late = lambda raw: [(n.display(), passed(p, n)) for p in [parse_owner(raw, True, "last")] for n in p.people]
+    assert late("EXAMPLE,JOHN EST") == [("John Example", True)] and late("ESTATE OF HAROLD SPECIMEN") == [("Harold Specimen", True)]
+    assert late("EXAMPLE,JOHN EST; EXAMPLE,JANE") == [("John Example", True), ("Jane Example", False)]
+    assert late("EXAMPLE,JOHN") == [("John Example", False)] and late("EXAMPLE JANE LIFE ESTATE") == [("Jane Example", False)]
 
 
 def test_owner_score_bands():

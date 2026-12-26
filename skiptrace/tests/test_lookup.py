@@ -1,6 +1,7 @@
 """One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
 import sqlite3
 import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from skiptrace.engine import Case
 from skiptrace.net import Client, SourceError
 from skiptrace.registry import cost, data_file
 from skiptrace.sources.base import Ask, Table, _names
-from skiptrace.text import Name, make_addr, parse_line
+from skiptrace.text import Name, make_addr, parse_line, passed
 from test_api import Crm, Door, until
 from world import AD, COUNTIES, HOMES, LAYER, SOURCES, World, engine, home
 
@@ -248,6 +249,18 @@ def test_whom_to_ask_for(e):
     e.reg.seed(SOURCES + [{**SOURCES[2], "key": "late", "url": "https://data.sample.test/resource/late.json", "contacts": [{"by": "person", "name": "n", "person": "n", "phone": "tel", "addr": AD, "ref": "n", "as_of": "d", "title": "phone", "name_order": "last"}]}], [LAYER], COUNTIES)
     r = e.lookup({"address": "404 Birch Ct, Sampleton, OH 44999"})
     assert r["owner"]["kind"] == "estate" and all(p["first"] == "" for p in r["phones"]), r["phones"]   # nobody writes "Hi Harold" to the family
+    assert r["status"] == "weak" and phones(r)["(330) 262-6161"]["confidence"] == "LOW" and "have probably died" in phones(r)["(330) 262-6161"]["why"]      # Harold's own number, and Harold is dead
+
+
+def test_the_living_owner_next_to_an_estate(e):
+    """One line for the estate, one for the owner who is alive: both are looked for, and only the first counts as dead."""
+    def told(*own):
+        p = e.party(SimpleNamespace(parcels=[SimpleNamespace(f=SimpleNamespace(data={"owners": list(own)}), src=SimpleNamespace(s={"last_first": True, "comma": "last"}))]))
+        return p.kind, [(n.display(), passed(p, n)) for n in p.people]
+    assert told("EXAMPLE,JOHN EST", "EXAMPLE,JANE") == ("estate", [("John Example", True), ("Jane Example", False)])
+    assert told("EXAMPLE,JANE", "EXAMPLE,JOHN EST") == ("estate", [("Jane Example", False), ("John Example", True)])
+    assert told("EXAMPLE,JOHN EST", "%PAUL LAWYER") == ("estate", [("John Example", True)]) and told("EXAMPLE,JOHN EST", "SAMPLE BANK NA") == ("estate", [("John Example", True)])
+    assert told("EXAMPLE,JOHN", "EXAMPLE,JANE") == ("person", [("John Example", False), ("Jane Example", False)])
 
 
 def test_a_home_held_in_a_trust(e):
