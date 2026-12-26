@@ -12,7 +12,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 
 ## Use it
 
-* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in a North Carolina county takes a minute or two, because that county's voter list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
+* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in Florida, in Dayton, Ohio and in each North Carolina county takes a minute or two, because the official list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
 * **Any address:** **Skip trace > Find a phone number**.
 * **Text this number** opens your own text template. Nothing is sent before you press Send.
 * **Mark as** keeps what you found out. "Correct" makes the number Verified. "Wrong person", "Incorrect" and "Disconnected" take it off the lead, and it is not brought back.
@@ -22,7 +22,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 | Verified by the owner | The owner confirmed it to you. No record can earn this |
 | High confidence | Two separate offices give the same number for this owner, and nothing speaks against it |
 | Medium confidence | One official record ties it to the owner by name and address, and nobody else confirms it |
-| Low confidence | The record is old, the number is shared or an agent's, or another record gives it to somebody else |
+| Low confidence | The record is old or nobody knows how old, the number is shared or an agent's, another record gives it to somebody else, or the county's register of rental homes has it for this very home under another name |
 | Unverified | The number exists, but no record shows that it is this owner's: a relative at the address, or only a name that fits |
 | No verified number was found | None of the free records that cover the home prints a phone for the owner |
 
@@ -31,7 +31,7 @@ The program never says that a number is active, that somebody answers it, or tha
 ## What it knows and what it does not
 
 * **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the owner the CRM has from the daily county lookup, or the one typed in on the lead, is used and marked as such.
-* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, license and permit registers of some states and cities, rental registers, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
+* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, Florida's licenses for rental homes and contractors, the register of rental homes of Dayton, Ohio (Montgomery County), license, permit and rental registers of some other states and cities, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
 * **Points** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. They are not a percentage of certainty. Where they were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
 
 ## Rules built in
@@ -122,12 +122,20 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
     python tools/phones.py check                # does every packaged source answer
     python tools/phones.py 50 OR                # one press each on 50 random homes in Oregon, counts only
     python tools/live.py 600                    # a bulk run against the live county sites, counts only
+    python tools/audit.py out.json              # are the columns of the county lists what their names say
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
 
 This repository is public. No name, home, phone or key belongs in it, not in a test either.
 
 **A new county:** add its layer to `data/layers.json` (the columns it uses are named under `cols`) and its key to the county's `sources` in `data/counties.json`. `tools/discover.py` does the looking and `tools/build_registry.py` writes both files.
-**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code.
+**Columns that are not what their names say:** in many county lists the column that sounds like the home's address holds the owner's mailing address, or the mailing address is only its street. `tools/audit.py` reads 240 lines of a list and compares, with the rules in `skiptrace/sources/columns.py`. What came out, with corrections by hand, is in `tools/found/columns.json`, and `tools/build_registry.py` puts it into the data (`seen` = the day somebody looked). A list without that day is looked at by the program itself the first time it is used, and again after 90 days.
+**The kind of street and the direction in columns of their own:** a list says `12 OAK` and keeps `AVE` and `N` somewhere else. `parts` in `skiptrace/sources/columns.py` finds these columns (`type`, `dir` and `post`): the owners who live in their home get their mail at the whole address. Without such owners the name of the column decides.
+**The town in the line of the street:** one list in eight writes `12 OAK ST AKRON OH 44306` there, with or without columns for the town. `read_line` in `skiptrace/text.py` takes such a line apart, for homes and for mailing addresses. A new way to write it belongs into `test_the_town_in_the_street_line`.
+**One street, several spellings:** a list says `2 ST`, `2ND ST` or `SECOND ST`, `MCDONALD` or `MC DONALD`, `LAKEVIEW` or `LAKE VIEW`, `VLY VW` or `VALLEY VIEW`. The words with their short forms are `WORDS` in `skiptrace/text.py`. `Layer._like` in `skiptrace/sources/arcgis.py` asks for all of them at once, and `parse_street` in `skiptrace/text.py` makes them the same when the answers are compared.
+**Lists that do not say the town:** 12 Oak St can be the Oak St of another town in the same county. In such a list the home within about 2 km of the map point counts (US Census geocoder). One with the same street and number somewhere else is kept only when nothing better turns up, and marked as not sure. The point alone never names an owner: of 86 homes with a parcel right under it, that was another home's for 67.
+**Lists that only say where the owners get their mail**, such as San Antonio's: asked last, close to the map point, and only for the parcel whose owner gets mail at the home that is looked for (`Parcels._lives`). Owners who live elsewhere are not found there.
+**An owner who is not sure:** a number is never better than Low then, unless its record is from this very home (`_grade` in `skiptrace/engine.py`).
+**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, or `"RentalRegister"` for a county's list with one line for each rental home).
 
 ## Updates
 

@@ -6,7 +6,10 @@ Rules, so that the coverage page never says more than was seen:
   tested   = a layer published by a government office was read live: at least 40% of the county's homes are in it, 80% of the sampled parcels have an
              owner, and addresses taken from it were found again by address search.
   partial  = the same reading worked, but the layer holds fewer homes, or it is a copy put online by a company, not by the government.
-  manual   = no free layer with owner names was found, or its terms don't allow this use. The assessor's own page has to be read by a person."""
+  manual   = no free layer with owner names was found, or its terms don't allow this use. The assessor's own page has to be read by a person.
+
+found/columns.json holds what audit.py and a person saw in the lines of each list: better columns, whether it says in which town a home is, and which lists are of no use because they
+don't say where the homes are. A list that is not in there is looked at by the program itself, the first time it uses it."""
 import csv
 import glob
 import hashlib
@@ -18,11 +21,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from skiptrace.sources.arcgis import license_of                                     # noqa: E402
+from skiptrace.sources.arcgis import license_of, squash                                     # noqa: E402
 
 GOVT = re.compile(r"\b(county|counties|parish|city|cities|town|township|village|borough|state|commonwealth|department|dept|division|bureau|office of|assessors?|appraisers?|auditors?|cadastral|regional|region|council of governments|cog|mpo|metropolitan|planning|commission|district|authority|government|govt|municipal\w*|public works|university|geological|gis ?(council|consortium)|geospatial|survey|national guard|forest|usda|fema|noaa|blm|cadastre|treasurer|clerk|utilit\w+|water|fire|sheriff|emergency|911)\b", re.I)
 FIRM = re.compile(r"\b(inc|llc|llp|ltd|corp|corporation|company|consult\w*|engineer\w*|solutions|technologies|associates|energy|solar|wind|pipeline|realty|real estate|group|partners|architects?|esri|surveying|title|magnasoft|gdit|hdr|bge|university|college|school of|student\w*)\b", re.I)
 HOST = re.compile(r"(\.gov|\.us|\.state\.\w\w\.us|county|\.org|co\.\w+\.\w\w\.us|cityof|parish)", re.I)
+
+
+def office(t):
+    """Many publishers use an email address as the name of their account or put one into their terms: only the part after the @ is kept"""
+    return re.sub(r"[\w.+'-]+@((?:[A-Za-z0-9-]+\.)*[A-Za-z0-9-]+)\w*", r"\1", t or "")
 
 
 def main(names):
@@ -70,6 +78,8 @@ def main(names):
             home.setdefault(x["url"], Counter())[r["state"]] += 1
     for r in found.values():
         r["sources"] = [x for x in r["sources"] if home[x["url"]].most_common(1)[0][0] == r["state"]]
+    p = HERE / "found" / "columns.json"
+    looked = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     layers, uses = {}, Counter(s["url"] for r in found.values() for s in r["sources"])
 
     def who(s):
@@ -80,7 +90,7 @@ def main(names):
         if m:
             o = orgs.get(m.group(1), {})
             n = o.get("name") or ""
-            return n or f"ArcGIS user {s['owner']}", bool(n and GOVT.search(n) and not FIRM.search(n)) or bool(s.get("statewide") and s.get("official"))
+            return n or f"ArcGIS user {office(s['owner'])}", bool(n and GOVT.search(n) and not FIRM.search(n)) or bool(s.get("statewide") and s.get("official"))
         h = s["url"].split("/")[2]
         return h, bool(HOST.search(h)) and not re.search(r"\.com$", h) or bool(s.get("statewide") and s.get("official"))
 
@@ -93,10 +103,13 @@ def main(names):
             place = r["county"] + ", " + r["state"] if not many else r["state"]
             kind, words = license_of(s.get("license_text") or "") if s["license"] != "restricted" else ("restricted", s["license_text"])
             layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
-                         "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": words[:400], "cost": "free", "edited": s["edited"] or "",
+                         "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": office(words)[:400], "cost": "free", "edited": s["edited"] or "",
                          "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text", "num_is_text")}
+            layers[k].update({a: b for a, b in looked.get(k, {}).items() if a in ("cols", "town", "seen")})
         return layers[k]
+
+    mailed = lambda a, s: looked.get(a["key"], {}).get("mail", s["probe"].get("mail", 0))          # how many lines have the owner's mailing address
 
     tables = {}
     for spec in json.loads((HERE / "table_parcels.json").read_text()):
@@ -118,7 +131,15 @@ def main(names):
             continue
         out["checked"] = r.get("checked", "")
         good = [s for s in r["sources"] if s["license"] != "restricted"]
-        ls = sorted(((layer(r, s), s) for s in good), key=lambda x: (x[1]["verdict"] == "tested" and bool(x[0].get("government")), x[1]["verdict"] == "tested", bool(x[0].get("government")), x[1]["probe"].get("mail", 0) >= .5, x[1]["edited"] or ""), reverse=True)
+        ls = sorted(((layer(r, s), s) for s in good), key=lambda x: (x[1]["verdict"] == "tested" and bool(x[0].get("government")), x[1]["verdict"] == "tested", bool(x[0].get("government")), mailed(*x) >= .5, x[1]["edited"] or ""), reverse=True)
+        of_no_use = [looked[a["key"]]["drop"] for a, _ in ls if looked.get(a["key"], {}).get("drop")]
+        ls = [(a, s) for a, s in ls if not looked.get(a["key"], {}).get("drop")]
+        lives = lambda a: not a["cols"].get("site") and not a["cols"].get("street")      # it says only where the owners get their mail, so it finds a home when its owner lives there: asked last, and not where a good list covers the county
+        covered = fips in tables and tables[fips][1].get("verdict") == "tested" or any(s["verdict"] == "tested" and a.get("government") and not lives(a) for a, s in ls)
+        ls = [x for x in ls if not lives(x[0])] + [x for x in ls if lives(x[0]) and not covered]
+        for a, s in ls:
+            if not s["probe"].get("uncounted"):
+                a.setdefault("share", {})[fips] = min(1, round(s["probe"].get("share", 0), 3))                 # of the homes of this county
         out["sources"] = [a["key"] for a, _ in ls]
         if fips in tables and tables[fips][1].get("verdict") in ("tested", "partial"):
             spec, got = tables[fips]
@@ -128,24 +149,28 @@ def main(names):
         if ls:
             a, s = ls[0]
             pr = s["probe"]
-            out.update(status="tested" if s["verdict"] == "tested" and a.get("government") else "partial", gis=1, parcels=1, api=1, share=min(100, round(100 * pr.get("share", 0))), owner=round(100 * pr.get("owner", 0)), mailing=round(100 * pr.get("mail", 0)), license=a["license"])
+            out.update(status="tested" if s["verdict"] == "tested" and a.get("government") and not lives(a) else "partial", gis=1, parcels=1, api=1, share=min(100, round(100 * pr.get("share", 0))), owner=round(100 * pr.get("owner", 0)), mailing=round(100 * mailed(a, s)), license=a["license"])
             out["bulk"] = 1
             if not a.get("government"):
                 out["note"] = ("The publisher of this layer gives no name" if a["publisher"].startswith("ArcGIS user") else f"This layer was put online by {a['publisher']}, not by a government office") + ". Compare it with the assessor's page."
             elif s["verdict"] == "partial":
                 out["note"] = s.get("note") or "How many homes this list holds could not be counted." if s.get("note") or pr.get("uncounted") else f"The layer holds about {out['share']}% of the homes in the county, or its owner names are not complete."
+            if any(lives(a) and s["probe"].get("share", 0) >= .4 for a, s in ls):
+                out["note"] = squash(out.get("note", "") + f" {'This' if lives(a) else 'Another'} list only says where the owners get their mail, so it finds a home when its owner lives there.")
         else:
             bad = [s for s in r["sources"] if s["license"] == "restricted"]
             if bad:
                 out["restrictions"] = bad[0]["license_text"][:400]
                 out["note"] = "A parcel layer with owner names exists, but its terms don't allow this use. It is switched off."
                 layer(r, bad[0])
+            elif of_no_use:
+                out["note"] = f"A free list with owner names was found, but it is of no use here: {of_no_use[0]}."
             elif r.get("with_owner_column"):
                 out["note"] = "A layer with an owner column was found, but the test look-ups in this county failed."
             else:
                 out["note"] = "No free parcel layer with owner names was found."
         counties.append(out)
-    layers = [x for x in layers.values()]
+    layers = [x for x in layers.values() if not looked.get(x["key"], {}).get("drop")]
     d = HERE.parent / "data"
     (d / "layers.json").write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in layers) + "\n]\n", encoding="utf-8")
     (d / "counties.json").write_text("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in counties) + "\n]\n", encoding="utf-8")

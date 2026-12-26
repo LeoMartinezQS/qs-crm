@@ -206,10 +206,10 @@ class Table(Connector):
     def _by_address(self, m: dict, a: Ask) -> str:
         if not a.addr.number or not a.addr.name or self.s.get("states", [a.addr.state])[0] != a.addr.state:
             return ""
-        w = max(a.addr.name.split(), key=len)
+        w, doors = max(a.addr.name.split(), key=len), [q(n) for n in a.addr.numbers]
         if m.get("num"):
-            return f"{self.col(m['num'])} = '{q(a.addr.number)}' AND upper({self.col(m['street'])}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'"
-        return f"upper({self.col(m['site'].lstrip('@'))}) like '{q(a.addr.number)} %{q(w)}%'"
+            return f"{self.col(m['num'])} in ({', '.join(f"'{n}'" for n in doors)}) AND upper({self.col(m['street'])}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'"
+        return "(" + " OR ".join(f"upper({self.col(m['site'].lstrip('@'))}) like '{n} %{q(w)}%'" for n in doors) + ")"
 
     def _by_lot(self, m: dict, a: Ask) -> str:
         """New York City writes the lot as borough, block and lot."""

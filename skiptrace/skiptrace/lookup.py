@@ -56,7 +56,7 @@ def number(s, x: Score) -> dict:
     mark = s.scalar(select(Mark).where(Mark.property_id == x.property_id, Mark.kind == x.kind, Mark.norm == x.subject).order_by(Mark.id.desc()))
     dead = mark or s.scalar(select(Mark).where(Mark.kind == x.kind, Mark.norm == x.subject, Mark.mark == "disconnected").order_by(Mark.id.desc()))
     claims, chk = b.get("claims", []), b.get("check", {})
-    rank = {"same": 0, "review": 1, "household": 2, "nearby": 3, "different": 4}
+    rank = {"same": 0, "home": 1, "review": 2, "household": 3, "nearby": 4, "different": 5}
     claims = sorted(claims, key=lambda c: (c["crm"], rank.get(c["match"], 9), "" if not c["as_of"] else str(9999 - int(c["as_of"][:4] or 0))))
     top = claims[0] if claims else {}
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]
@@ -71,6 +71,20 @@ def number(s, x: Score) -> dict:
         out["checks"] = {"format": "valid" if chk.get("ok") else "not valid", "area": chk.get("place") or "", "carrier": "not known", "reachable": "not tested", "subscriber": "not known"}
         out["compliance"] = compliance(s, x.subject)
     return out
+
+
+def doubt_words(band: str, sm: dict) -> str:
+    """Why nobody is sure about the owner. sm: what the search kept about itself."""
+    how = sm.get("how") or ""
+    if sm.get("outcome") == "owner from the CRM":
+        return "no free county list names the owner of this home, so this is the name the CRM has"
+    if band == "conflicting":
+        return "another record names somebody else"
+    if sm.get("late"):
+        return f"the better list, {sm['late']}, did not answer, so this can be an earlier owner"
+    if "not where the map" in how:
+        return "the county's list has this street and house number, but not where the map has it, so it can be a home in another town"
+    return "the record is old or incomplete"
 
 
 def answer(e, pid: int) -> dict:
@@ -93,10 +107,10 @@ def answer(e, pid: int) -> dict:
     good = [n for n in phones if n["confidence"] in scoring.GOOD]
     doubt = [n for n in phones if n["confidence"] == "LOW"]
     status = "found" if good else "weak" if doubt else "several" if not p.owner and sm.get("outcome") == "several parcels" else "later" if not p.owner and sm.get("outcome") == "source did not answer" else "no owner" if not p.owner else "none"
-    flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + ("no free county list names the owner of this home, so this is the name the CRM has" if sm.get("outcome") == "owner from the CRM" else "another record names somebody else" if own.band == "conflicting" else f"the better list, {sm['late']}, did not answer, so this can be an earlier owner" if sm.get("late") else "the record is old or incomplete")
+    flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + doubt_words(own.band, sm)
     if kind in ("trust", "estate") and not flag:
         flag = f"The owner is {'a trust' if kind == 'trust' else 'an estate'}: the person to speak to is the {'trustee' if kind == 'trust' else 'executor or an heir'}, and the record may not name them."
-    words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the county's list", "by_phone": "who else has the number", "owned_by": "other homes"}
+    words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the whole list", "by_phone": "who else has the number", "owned_by": "other homes"}
     free = [{**a, "for": words.get(a["for"], a["for"])} for a in sm.get("asked", [])]
     return {"status": status, "says": STATUS[status], "property": {"id": p.id, "address": p.line, "county": p.county, "state": p.state, "parcel": p.apn, "lead_id": p.lead_id},
             "owner": {"name": p.owner, "kind": kind, "kind_words": WORDS[kind], "mailing": p.mailing, "points": own.value if own else 0, "sure": bool(own and own.band in ("verified", "probable")), "review": flag, "records": recs, "behind": behind[:12]},
