@@ -82,6 +82,7 @@ WORDS = {  # changing a list here makes the next run ask about every home again
               "third party approval", "tax deed"],
     "package": ["cash only", "sold together", "package deal", "portfolio sale", "assignment of contract"],
     "rules": ["55+ community", "age restricted", "senior community", "co-op", "land lease", "income restricted"],
+    "park": ["mobile home", "manufactured home", "double wide", "mobile home park", "modular home", "park approval", "community approval"],
 }
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
@@ -477,6 +478,7 @@ def run():
     homes = ready(score(homes))
     for group in ("rented", "good", "bad", "legal", "package", "rules"):
         words(homes, group)
+    words([h for h in homes if KIND[h["type"]] not in MULTI], "park")
 
     def day(todo):
         return {z: (today - dt.timedelta(days=n)).isoformat() for z, n in listed(todo).items()}
@@ -489,7 +491,7 @@ def run():
     know(homes, "listed", day)
     know(homes, "county", county_of)
     for h in homes:
-        h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
+        h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
     summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": pulled, "short": p["short"], "can_pay": can_pay, "kept": len(homes),
