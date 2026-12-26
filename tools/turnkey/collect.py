@@ -142,12 +142,13 @@ def call(args):
 
 
 class Quiet:
-    """The workbench's output without what our own threads print: run_composio_tool prints every refused request in full."""
+    """The workbench's output without what our own threads print: run_composio_tool prints every refused request in full. It stays in place after
+    a run, and the next run empties this script's names first to free the memory, so it keeps what it needs itself."""
     def __init__(self, out):
-        self.out = out
+        self.out, self.thread, self.ours = out, threading.current_thread, OURS
 
     def write(self, text):
-        return len(text) if threading.current_thread().name.startswith(OURS) else self.out.write(text)
+        return len(text) if self.thread().name.startswith(self.ours) else self.out.write(text)
 
     def __getattr__(self, name):
         return getattr(self.out, name)
@@ -547,8 +548,9 @@ def background():
         note(done=True, error=traceback.format_exc()[-1500:])
 
 
-if type(sys.stdout).__name__ != "Quiet":
-    sys.stdout = Quiet(sys.stdout)
+while type(sys.stdout).__name__ == "Quiet":        # yesterday's
+    sys.stdout = sys.stdout.out
+sys.stdout = Quiet(sys.stdout)
 if "run_composio_tool" in globals() and globals().get("TK_START", True):
     os.makedirs(DIR, exist_ok=True)
     note(done=False, step="started")
