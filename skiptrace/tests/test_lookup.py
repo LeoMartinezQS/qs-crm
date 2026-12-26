@@ -505,6 +505,18 @@ def test_addresses_and_names_as_registers_write_them():
     assert sent[0]["$where"] == "upper(who) like '%O%BRIEN%' AND upper(who) like '%JOH%'"
 
 
+def test_a_whole_address_in_one_field_of_two_lines(e):
+    """Texas writes its notaries like this. There is an email and no phone, and only people from the owner's own town are asked for."""
+    table(e.world, "notaries", [dict(no="1", first="Johnny", last="Example", at="101 Maple Street\nSampleton, OH 44999", mail="john@example.com", since="10/18/2024"), dict(no="2", first="John", last="Example", at="C/O Somebody\n9 Distant St\nFarville, OH 43999", mail="other@example.com", since="10/18/2024"),
+                                dict(no="3", first="Kim", last="Stranger", at="101 Maple St\nSampleton, OH 44999", mail="kim@example.com", since="10/18/2024")])
+    same = dict(first="first", last="last", zips=["at"], email="mail", addr=["@at"], as_of="since", ref="no", title="email on a notary commission")
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "notaries", "name": "Sample notaries", "url": "https://data.sample.test/resource/notaries.json", "contacts": [{"by": "person", **same}, {"by": "address", "site": "@at", **same}]}], [LAYER], COUNTIES)
+    r = e.lookup({"address": HOME})
+    assert [(x["shown"], x["confidence"], x["record_date"]) for x in r["emails"]] == [("john@example.com", "MEDIUM", "2024-10-18")]
+    asked = [x for x in e.world.asked if "notaries.json" in x]
+    assert len(asked) == 2 and all("44999" in x for x in asked)
+
+
 def test_zip_kept_as_a_number_and_a_last_name_with_an_apostrophe():
     spec = {"type": "arcgis", "url": "https://t.test/0", "contacts": [{"by": "person", "first": "F", "last": "L", "phone": "P", "zips": ["Z"], "zip_number": 1}]}
     t, sent = ask_table(spec, [{"F": "John", "L": "O'Brien", "P": 3302624411, "Z": 4499}], JOHN)

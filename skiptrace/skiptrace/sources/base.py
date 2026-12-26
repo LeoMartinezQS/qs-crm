@@ -128,7 +128,7 @@ class Table(Connector):
         if not m:
             return None
         if str(m[0]).startswith("@"):
-            a = parse_line(self.g(row, m[0][1:]))
+            a = parse_line(str(row.get(m[0][1:]) or ""))                      # as it stands: the town can be in a line of its own
             return Addr(**{**a.__dict__, "state": a.state or self.s.get("home_state", "")}) if a.street else None
         street, city, state, z = (list(m) + ["", "", "", ""])[:4]
         c, st, zp = self.g(row, city), self.g(row, state), self.g(row, z)
@@ -213,7 +213,9 @@ class Table(Connector):
         w, doors = max(a.addr.name.split(), key=len), [q(n) for n in a.addr.numbers]
         if m.get("num"):
             return f"{self.col(m['num'])} in ({', '.join(f"'{n}'" for n in doors)}) AND upper({self.col(m['street'])}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'"
-        return "(" + " OR ".join(f"upper({self.col(m['site'].lstrip('@'))}) like '{n} %{q(w)}%'" for n in doors) + ")"
+        at = "(" + " OR ".join(f"upper({self.col(m['site'].lstrip('@'))}) like '{n} %{q(w)}%'" for n in doors) + ")"
+        near = self._near(m, a)
+        return at if near is None else f"{at} AND {near}" if near else ""
 
     def _by_lot(self, m: dict, a: Ask) -> str:
         """New York City writes the lot as borough, block and lot."""

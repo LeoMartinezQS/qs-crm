@@ -374,6 +374,71 @@
   }
  },
  {
+  "key": "tx-notaries",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Texas notaries public",
+  "url": "https://data.texas.gov/resource/gmd3-bnrd.json",
+  "origin": "Texas Secretary of State",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://data.texas.gov/d/gmd3-bnrd (no licence stated, published by the state as open data)",
+  "states": [
+   "TX"
+  ],
+  "near": 1,
+  "home_state": "TX",
+  "contacts": [
+   {
+    "by": "person",
+    "first": "first_name",
+    "last": "last_name",
+    "zips": [
+     "address"
+    ],
+    "email": "email_address",
+    "addr": [
+     "@address"
+    ],
+    "as_of": "effective_date",
+    "ref": "notary_id",
+    "title": "email on a notary commission"
+   },
+   {
+    "by": "address",
+    "site": "@address",
+    "zips": [
+     "address"
+    ],
+    "first": "first_name",
+    "last": "last_name",
+    "email": "email_address",
+    "addr": [
+     "@address"
+    ],
+    "as_of": "effective_date",
+    "ref": "notary_id",
+    "title": "email on a notary commission"
+   }
+  ],
+  "cost": "free",
+  "about": {
+   "page": "https://data.texas.gov/d/gmd3-bnrd",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address. The state brings the list up to date every three months",
+   "phones": "No. Emails only, for 530,000 of 583,000 notaries",
+   "covers": "Texas, everybody with a notary commission of the last five years"
+  }
+ },
+ {
   "key": "wa-lni",
   "cls": "Table",
   "type": "socrata",
