@@ -356,7 +356,7 @@ class FileList(Connector):
         seen = {}
         with self.db() as s:
             for z, num in homes:                                               # a nickname or a married name is found by the address, not by the name
-                for v in s.scalars(q.where(Listed.zip == z, Listed.number == num).limit(400)):
+                for v in s.scalars(q.where(Listed.zip.in_((z, "")), Listed.number == num).limit(400)):      # a list of one county often leaves the ZIP out
                     if parse_street(v.number + " " + v.street).name == homes[z, num].name:
                         seen[v.id] = v
             for x in asks:

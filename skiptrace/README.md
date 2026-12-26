@@ -15,7 +15,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 * **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in Florida, in Dayton, Ohio and in each North Carolina county takes a minute or two, because the official list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
 * **Any address:** **Skip trace > Find a phone number**.
 * **Text this number** opens your own text template. Nothing is sent before you press Send.
-* **A list somebody sent you**, like a county's voters or dog licenses: **Skip trace > Settings > Your own list**. CSV, text with tabs, Excel or a ZIP file of any length. Names and addresses may stand in one column or in pieces. A long list goes on loading in the background, and from then on the button finds its people with the name of the list as the proof. Load only what you have the right to use.
+* **A list somebody sent you**, like a county's voters or dog licenses: **Skip trace > Settings > Your own list**. CSV, text with tabs, Excel or a ZIP file of any length. Names and addresses may stand in one column or in pieces, under the headings of the office and with a title above the list. The phones of agents, managers and tenants are left out. A long list goes on loading in the background, and from then on the button finds its people with the name of the list as the proof. Load only what you have the right to use.
 * **Mark as** keeps what you found out. "Correct" makes the number Verified. "Wrong person", "Incorrect" and "Disconnected" take it off the lead, and it is not brought back.
 
 | Class | What it means |

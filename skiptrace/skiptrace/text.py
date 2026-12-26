@@ -203,7 +203,8 @@ _NAMED = re.compile(r"[,\s]+(" + "|".join(sorted(STATE_NAMES, key=len, reverse=T
 
 def parse_line(line: str) -> Addr:
     """'12 Oak St, Akron, OH 44306', '12 OAK ST AKRON OH 44306' as many rolls write it, and what people type: no ZIP, or the state in full."""
-    t = re.sub(r"[,\s]+(?:USA|U\.S\.A\.?|United States(?: of America)?)\s*$", "", squash(line), flags=re.I)
+    t = squash(re.sub(r"\s*[;\r\n]+\s*", ", ", line)).strip(" ,")                    # two lines in one cell of a sheet
+    t = re.sub(r"[,\s]+(?:USA|U\.S\.A\.?|United States(?: of America)?)$", "", t, flags=re.I)
     if (m := _NAMED.search(t)) and (m.group(2) or "," in t[:m.start()]):                                             # Ohio 44306. Without a ZIP or a comma it is a street: 12 Virginia
         t = f"{t[:m.start()]}, {STATE_NAMES[upper(m.group(1))]} {m.group(2) or ''}".strip()
     m = re.search(r"[,\s]+([A-Za-z]{2})[.,\s]+(\d{5})(?:-?\d{4})?\s*$", t)
@@ -492,6 +493,17 @@ def _person(words: list[str], last_first: bool | None) -> Name | None:
     while len(rest) > 1 and rest[-1] in PARTICLE:
         last, rest = rest[-1] + " " + last, rest[:-1]
     return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is False)
+
+
+def last_first(names) -> bool | None:
+    """Does a list write Doe Jane or Jane Doe? Its given names say it, where there are enough of them. None = nothing says it."""
+    votes = [0, 0]
+    for t in names:
+        w = [x for x in re.sub(r"[^A-Z ]", " ", upper(t)).split() if x not in GEN]
+        if "," not in t and len(w) > 1 and owner_kind(t) == "person" and (w[0] in NICK) != (w[1] in NICK):
+            votes[w[1] in NICK] += 1
+    n = sum(votes)
+    return None if n < 5 or 0.2 < votes[1] / n < 0.8 else votes[1] > votes[0]
 
 
 _TTEE = r"(?:AS\s+)?(?:(?:CO|SUCCESSOR)[\s-]+)?(?:TRUSTEES?|TTEES?|TRS?)"

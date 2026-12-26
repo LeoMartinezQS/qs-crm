@@ -6,11 +6,13 @@ import csv
 import io
 import re
 import zipfile
+from itertools import chain, islice
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 
 MAX_ROWS = 50000
+TITLE = 15                    # a heading stands in one of the first lines
 COLS = {  # what -> headings that mean it, best first
     "address": ["propertyaddress", "siteaddress", "situsaddress", "streetaddress", "address", "address1", "propertystreet", "street", "fulladdress", "location"],
     "city": ["propertycity", "sitecity", "situscity", "city"], "state": ["propertystate", "sitestate", "situsstate", "state", "st"], "zip": ["propertyzip", "propertyzipcode", "sitezip", "situszip", "zip", "zipcode", "postalcode"],
@@ -19,15 +21,18 @@ COLS = {  # what -> headings that mean it, best first
     "phone": ["phone", "phonenumber", "phone1", "mobile", "cell", "telephone"], "email": ["email", "emailaddress", "email1"], "date": ["date", "asof", "lastseen", "updated"]}
 
 
-MORE = {  # and what the heading is called in a list of people from an office: voters, dog licenses, rental homes
-    "address": ["residenceaddress", "residenceaddress1", "residenceaddressline1", "residentialaddress", "resaddress", "resaddress1", "resaddressline1", "homeaddress", "owneraddress", "owneraddress1", "addressline1"],
-    "city": ["residencecity", "residentialcity", "residenceaddresscity", "rescity", "ownercity"], "state": ["residencestate", "residentialstate", "residenceaddressstate", "resstate", "ownerstate"],
-    "zip": ["residencezip", "residencezipcode", "residentialzip", "residenceaddresszip", "reszip", "reszipcode", "ownerzip", "ownerzipcode", "zip5"], "first": ["namefirst", "ownerfirst", "fname", "votersfirstname"],
-    "middle": ["namemiddle", "ownermiddle", "mname"], "last": ["namelast", "ownerlast", "lname", "voterslastname"], "date": ["registrationdate", "dateregistered", "regdate", "licensedate", "dateissued", "issuedate", "issued"],
-    "suffix": ["suffix", "namesuffix", "suffixname"], "house": ["housenumber", "houseno", "streetnumber", "streetno", "addressnumber", "stnbr"], "before": ["predir", "stdir", "streetdir", "streetdirection", "predirection"],
-    "road": ["streetname", "stname"], "kind": ["streettype", "sttype", "streetsuffix"], "after": ["postdir", "postdirection"], "unit": ["unit", "unitnumber", "apt", "aptno", "aptnumber", "apartment"], "area": ["areacode", "phoneareacode", "daytimeareacode"],
-    "mail": ["mailingaddress", "mailingaddress1", "mailingaddressline1", "mailaddress", "mailaddress1"], "mailcity": ["mailingcity", "mailingaddresscity", "mailcity"], "mailstate": ["mailingstate", "mailingaddressstate", "mailstate"], "mailzip": ["mailingzip", "mailingzipcode", "mailingaddresszip", "mailzip"]}
-PHONE = re.compile(r"(?=.*(?:phone|cell|mobile))(?!.*(?:type|ext|fax|area|carrier|status|date|opt|source))")
+# A list of people from an office: voters, dog licenses, rental homes, an appraiser's file. Every office has its own headings, so they are read by the words in them.
+WHO = "owner|licensee|applicant|registrant|customer|taxpayer|landlord|holder|person|voter|resident"
+ROLES = (("mail", "mail|postal|pstl|billing"), ("owner", WHO.replace("|voter|resident", "")), ("site", "rental|prop|prprty|site|situs|premise|parcel|physical|location|building"), ("home", "res|home|voter"))      # whose address it is
+ROLE = rf"(?P<role>(?:{WHO}|mailing|mail|postal|pstl|billing|rental|property|prprty|prop|site|situs|premises?|parcel|physical|location|building|residential|residence|res|home|dog|pet|animal|kennel|primary|principal|current|legal|full|licen[sc]e|street|address|addr|s)*)"
+PLACES = {k: re.compile(ROLE + f"(?:{v})") for k, v in {
+    "house": "(?:house|street|st|address|addr)(?:number|num|no|nbr)", "road": "(?:street|st|road)name", "kind": "(?:street|st|road)(?:type|suffix|suf|sfx)", "before": "(?:pre|st|street|road)(?:direction|dir)", "after": "(?:post|suf)(?:direction|dir)",
+    "unit": "(?:unit|apt|apartment|suite|ste)(?:id|number|num|no|nbr)?", "place": "city(?:state|st)(?:zip(?:code)?)?", "city": "city(?:name)?|town|municipality", "state": "state|st", "zip": "zip(?:code)?5?|postalcode", "address": "(?:address|addr)(?:line)?|street|location|situs"}.items()}
+PEOPLE = {k: re.compile(ROLE + f"(?:{v})") for k, v in {
+    "last": "(?:name)?last(?:name)?|surname|lname", "first": "(?:name)?first(?:name)?|givenname|fname", "middle": "(?:name)?middle(?:name|initial)?|mname|mi", "suffix": "(?:name)?suffix(?:name)?", "owner": f"(?:nameof)?(?:{WHO})s?|(?:full)?names?",
+    "company": "(?:company|business|entity|organi[sz]ation|corporation)(?:name)?|llc", "area": "(?:(?:day|evening)(?:time)?)?(?:tele)?(?:phone)?area(?:code)?",
+    "date": "date|asof|lastseen|(?:last)?updated(?:on)?|(?:date)?(?:issued?|registered|registration|received|submitted|filed|effective|start|application|purchased?)(?:date|on)?"}.items()}
+PHONE = re.compile(r"(?=.*(?:phone|cell|mobile))(?!.*(?:type|ext|fax|area|carrier|status|date|opt|source|agent|manage|mgr|vet|emerg|tenant|occupant|attorney|office|clerk|seller|previous|prior))")      # the owner's, nobody else's
 
 
 def utf8(f) -> bool:
@@ -43,35 +48,53 @@ def utf8(f) -> bool:
         return False
 
 
-def lines(f, filename: str = ""):
-    """(heading, the lines under it, one after the other) of an open file: CSV, text with tabs, Excel, or lists packed into one file. Nothing is kept in the memory, so a list may be as long as it likes."""
+def lines(f, filename: str = "", good=lambda head: True):
+    """(heading, the lines under it, one after the other) of an open file: CSV, text with tabs, Excel, or lists packed into one file. Nothing is kept in the memory, so a list may be as long as it likes.
+    good says whether a line can be the heading: many offices write a title above it."""
     f.seek(0)
-    if f.read(4) != b"PK\x03\x04" and not filename.lower().endswith((".xlsx", ".xlsm")):
-        return _head(_text(f))
+    start = f.read(8)
+    if start[:4] == b"\xd0\xcf\x11\xe0":
+        raise ValueError("This is an Excel file of the old kind. Open it in Excel and save it as .xlsx.")
+    if start[:4] != b"PK\x03\x04" and not filename.lower().endswith((".xlsx", ".xlsm")):
+        return _together([lambda: _text(f, good)], good)
     try:
         z = zipfile.ZipFile(f)
         if "xl/workbook.xml" in z.namelist():
-            return _head([_cell(c) for c in r] for r in load_workbook(f, read_only=True, data_only=True).active.iter_rows(values_only=True))
+            return _together(_sheets(f), good)
+        inside = sorted((x for x in z.infolist() if x.filename.lower().endswith((".csv", ".txt", ".tsv", ".xlsx"))), key=lambda x: -x.file_size)
+        parts = [p for x in inside for p in (_sheets(io.BytesIO(z.read(x))) if x.filename.lower().endswith(".xlsx") else [lambda x=x: _text(z.open(x), good)])]
     except Exception as e:                                                      # noqa: BLE001  openpyxl raises many kinds for a broken file
         raise ValueError("This file can't be opened. Save it again as .xlsx or .csv.") from e
-    inside = sorted((x for x in z.infolist() if x.filename.lower().endswith((".csv", ".txt", ".tsv"))), key=lambda x: -x.file_size)
-    if not inside:
+    if not parts:
         raise ValueError("There is no list in this packed file.")
-    head, first = _head(_text(z.open(inside[0])))
+    return _together(parts, good)
 
-    def every():
-        yield from first
-        for x in inside[1:]:                                                    # one list in several files. A file that only explains the columns has another heading
-            try:
-                h, more = _head(_text(z.open(x)))
-            except ValueError:
-                continue
-            if h == head:
+
+def _sheets(f) -> list:
+    return [lambda s=s: ([_cell(c) for c in r] for r in s.iter_rows(values_only=True)) for s in load_workbook(f, read_only=True, data_only=True).worksheets]
+
+
+def _together(parts, good):
+    """One list in several files or sheets. One that only explains the columns has another heading, and is left out."""
+    every, first = [], None
+    for p in parts:
+        try:
+            every.append((*_head(p(), good), p))
+        except ValueError as e:
+            first = first or e
+    if not every:
+        raise first
+    main = next((x for x in every if good(x[0])), every[0])
+
+    def rows():
+        yield from main[1]
+        for h, more, _ in every:
+            if h == main[0] and more is not main[1]:
                 yield from more
-    return head, every()
+    return main[0], rows()
 
 
-def _text(f):
+def _text(f, good):
     f.seek(0)
     start = f.read(1 << 16)
     wide = start[:2] in (b"\xff\xfe", b"\xfe\xff")
@@ -80,30 +103,31 @@ def _text(f):
     letters = "utf-16" if wide else "utf-8-sig" if utf8(f) else "cp1252"         # what is not UTF-8 is in the old Windows letters
     few = [x for x in start.decode(letters, "replace").splitlines() if x.strip()]
     few = few[:-1][:30] or few                                                  # the last one may be cut off
+    even = {}
     for d in "\t|;,":
-        n = [len(r) for r in csv.reader(few, delimiter=d)]
-        if n and max(n) > 1 and n.count(max(set(n), key=n.count)) >= 0.8 * len(n) and max(set(n), key=n.count) > 1:
-            break
+        r = list(csv.reader(few, delimiter=d))
+        n = [len(x) for x in r]
+        most = max(set(n), key=n.count)
+        if most > 1 and n.count(most) >= 0.8 * len(n):
+            even[d] = any(len(x) == most and good(x) for x in r[:TITLE])
+    d = next((d for d in even if even[d]), next(iter(even), ","))
     f.seek(0)
     return csv.reader(io.TextIOWrapper(f, letters, "replace", newline=""), delimiter=d, quoting=csv.QUOTE_NONE if d in "\t|" and '"' not in "".join(few) else csv.QUOTE_MINIMAL)
 
 
-def _head(rows):
+def _head(rows, good):
     rows = (r for r in rows if any(str(c).strip() for c in r))
-    head = next(rows, None)
-    first = next(rows, None) if head else None
-    if first is None:
+    few = list(islice(rows, TITLE))
+    at = next((i for i, r in enumerate(few) if good([str(c).strip() for c in r])), 0)
+    if len(few) < at + 2:
         raise ValueError("The file needs a heading row and at least one line under it.")
-
-    def every():
-        yield first
-        yield from rows
-    return [str(h).strip() or f"column {i + 1}" for i, h in enumerate(head)], every()
+    head = [str(h).strip() or f"column {i + 1}" for i, h in enumerate(few[at])]
+    return [h + f" ({head[:i].count(h) + 1})" * (h in head[:i]) for i, h in enumerate(head)], chain(few[at + 1:], rows)      # the owner's City behind the home's City
 
 
 def read(data: bytes, filename: str) -> list[dict]:
     """[{heading: text}]. Every cell is text, so ZIP 07030 and parcel 0012 keep their zeros where the file has them."""
-    head, rows = lines(io.BytesIO(data), filename)
+    head, rows = lines(io.BytesIO(data), filename, lambda h: "address" in mapping(h))
     rows = list(rows)
     if len(rows) > MAX_ROWS:
         raise ValueError(f"The file has {len(rows):,} lines. The most in one go is {MAX_ROWS:,}.")
@@ -122,11 +146,34 @@ def _cell(c):
     return str(c)[:10] if hasattr(c, "year") else str(c)
 
 
-def mapping(heads: list[str], people: bool = False) -> dict[str, str]:
-    """{what: the heading that means it}. people: a list of people, where the address of the home is called other things too."""
+def mapping(heads: list[str]) -> dict[str, str]:
+    """{what: the heading that means it}"""
     norm = {re.sub(r"[^a-z0-9]", "", h.lower()): h for h in reversed(heads)}
-    cols = {k: MORE.get(k, []) + COLS.get(k, []) for k in {**COLS, **MORE}} if people else COLS
-    return {what: norm[n] for what, names in cols.items() for n in reversed(names) if n in norm}
+    return {what: norm[n] for what, names in COLS.items() for n in reversed(names) if n in norm}
+
+
+def people(heads: list[str]) -> dict[str, str]:
+    """The same for a list of people from an office. A town behind an address belongs to that address, and the home comes before the place where its owner gets the mail."""
+    m, places, here = {}, {}, ""
+    for h in heads:
+        n = re.sub(r"[^a-z0-9]|(?<!\d)1(?!\d)", "", re.sub(r"\(.*?\)", "", h.lower()))             # OWNER_NAME1, Owner's Name (Last, First)
+        if "email" in n:
+            m.setdefault("email", h)
+            continue
+        what, x = next(((k, x) for k, p in [*PLACES.items(), *PEOPLE.items()] if (x := p.fullmatch(n))), ("", None))
+        if what in PLACES:
+            r = next((r for r, w in ROLES if re.search(w, x["role"])), "")
+            here = r if what in ("address", "house", "road") else here
+            places.setdefault(r or here, {}).setdefault(what, h)
+        elif what == "owner" and not re.search(WHO, n) and not re.fullmatch("(?:legal|full|primary|current)*names?", n):
+            continue                                                            # a dog has a name too
+        elif what and (what not in m or what == "owner" and "name" in n and "name" not in m[what].lower()):
+            m[what] = h
+    has = lambda r: places.get(r, {}).keys() & {"address", "road"}
+    home = next((r for r in ("site", "home", "", "owner", "mail") if has(r)), "")
+    town = {} if {"city", "zip", "place"} & places.get(home, {}).keys() else next((places[r] for r in ("site", "home", "") if r in places and not has(r)), {})      # STREET_NUM, FULL_STREET_NAME, PROPERTY_CITY
+    mail = next((places[r] for r in ("mail", "owner", "") if r != home and "address" in places.get(r, {})), {})
+    return {**town, **places.get(home, {}), **{"mail" + k.replace("address", ""): h for k, h in mail.items() if k in ("address", "city", "state", "zip", "place")}, **m}
 
 
 def phones(heads: list[str]) -> list[str]:

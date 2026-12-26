@@ -453,6 +453,38 @@ def test_a_long_packed_list_goes_on_in_the_background(d, monkeypatch):
     assert (last.gen, last.mail, last.as_of) == ("JR", "PO Box 12, Sampleton, OH 44999", "2025-02-03")
 
 
+OTHERS = ["DOE JAMES ALLEN", "ROE SUSAN KAY", "MADEUP DAVID PAUL", "TESTING ROBERT DALE", "SAMPLE THOMAS RAY", "NOBODY DEBRA LYNN"]
+HEAD = ["Owner Name", "Situs", "Phone"]
+FULL = [[n, f"{i} WILLOW ST", 3302628000 + i] for i, n in enumerate(OTHERS, 10)]
+
+
+def book(**sheets):
+    b = io.BytesIO(tables.to_xlsx({k: (v[0], v[1:]) for k, v in sheets.items()}))
+    return b.getvalue()
+
+
+def packed(files):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for n, x in files.items():
+            z.writestr(n, x)
+    return b.getvalue()
+
+
+@pytest.mark.parametrize("name, body", [
+    ("a.csv", "Sample County,,\nPrinted 12/28/2026,,\n" + "\n".join(",".join(map(str, r)) for r in [HEAD, *FULL, ["EXAMPLE JOHN QUINCY", "101 MAPLE ST", "330-262-7001"]])),
+    ("a.csv", "Name;Address;City State Zip;Phone\nJOHN QUINCY EXAMPLE;101 MAPLE ST;SAMPLETON OH 44999;330.262.7001"),
+    ("a.csv", 'Owner,Address,Phone\n' + "\n".join(f'{n},"{a}; SAMPLETON; OH",{p}' for n, a, p in [*FULL, ["EXAMPLE JOHN QUINCY", "101 MAPLE ST", "3302627001"]])),
+    ("a.xlsx", book(Notes=[["Phones of owners"], ["for", "you"]], A=[HEAD, *FULL], B=[HEAD, ["EXAMPLE JOHN QUINCY", "101 MAPLE ST", 3302627001]])),
+    ("a.zip", packed({"columns.txt": "Column,Meaning\nOwner Name,who owns it\n", "list.xlsx": book(A=[["Sample County"], HEAD, *FULL, ["EXAMPLE JOHN QUINCY", "101 MAPLE ST\nSAMPLETON, OH 44999", 3302627001]])})),
+    ("a.csv", "Property Address,City,State,Zip,Owner,Address,City,State,Zip,Phone,Agent Phone\n101 MAPLE ST,SAMPLETON,OH,44999,EXAMPLE JOHN QUINCY,1 NEW HOME RD,OTHERTOWN,OH,44888,3302627001,3302629999")])
+def test_a_list_as_the_office_sends_it(d, name, body):
+    """A title above the heading, the last name first or not, no town and no ZIP, two sheets, Excel in a ZIP, two addresses under the same headings, the agent's phone next to the owner's."""
+    d("POST", "/files/contacts", files={"file": (name, body, "x")}, data={"name": "Owners of Sample County", "rights": "Public record, sent by the county", "date": "2026-12-28"})
+    p = said(d)
+    assert p["(330) 262-7001"]["confidence"] == "MEDIUM" and "(330) 262-9999" not in p
+
+
 def test_what_is_not_a_list(d):
     ask = lambda name, body, **k: d("POST", "/files/contacts", status=400, files={"file": (name, body, "x")}, data={"name": "Sample list", "rights": "it is ours", **k})["error"]
     assert "heading row" in ask("a.csv", b"only,heads") and "not a CSV" in ask("a.csv", b"\x00\x01,\n\x00") and "can't be opened" in ask("a.zip", b"PK\x03\x04junk")

@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import threading
 import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from itertools import chain, islice
 from pathlib import Path
@@ -26,7 +27,7 @@ from .registry import LISTS, STATUS, cost
 from .review import CrmError, Reviews
 from .scoring import BANDS, measured
 from .sources.others import NC_COUNTIES
-from .text import biz_core, parse_line, state2, upper
+from .text import biz_core, last_first, parse_line, state2, upper
 from .updates import Updates
 
 MAX_BODY = 30 * 1024 * 1024
@@ -563,16 +564,18 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         t = tempfile.TemporaryFile()                                     # the upload itself is gone as soon as this request is answered
         shutil.copyfileobj(file.file, t)
         big = t.tell() > AT_ONCE
-        head, rows = tables.lines(t, file.filename or "")
-        m, calls = tables.mapping(head, people=True), tables.phones(head)
-        if not (calls or "email" in m) or not ({"last", "owner", "company"} & set(m)):
+        good = lambda head: bool(tables.phones(head) or "email" in tables.people(head)) and bool({"last", "owner", "company"} & set(tables.people(head)))
+        head, rows = tables.lines(t, file.filename or "", good)
+        if not good(head):
             raise ValueError("The file needs a name column and a phone or email column.")
+        m, calls = tables.people(head), tables.phones(head)
         few = list(islice(rows, 200))
         rows = chain(few, rows)
         whole = [r[head.index(m["owner"])] for r in few if len(r) > head.index(m["owner"])] if "owner" in m and "last" not in m else []
+        order = last_first(whole)
         key = "file-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or sha(name)[:8])
         spec = {"key": key, "cls": "FileList", "kind": "file", "does": ["contacts"], "name": name.strip()[:200], "url": "file:" + (file.filename or ""), "origin": origin.strip()[:100] or name.strip()[:100], "license": "public", "license_text": rights.strip()[:500], "reliability": 55, "title": "listed in " + name.strip()[:100], "cost": "free",
-                "either": bool(whole) and sum("," in x for x in whole) < len(whole) / 2}         # JANE DOE in one column, and nothing says which half is the last name
+                "either": order is None and bool(whole) and sum("," in x for x in whole) < len(whole) / 2}         # JANE DOE in one column, and nothing says which half is the last name
         with db() as s:
             x = s.scalar(select(Source).where(Source.key == key)) or Source(key=key)
             x.name, x.kind, x.url, x.origin, x.license, x.license_text, x.reliability, x.config, x.enabled = spec["name"], "file", spec["url"], spec["origin"], "public", spec["license_text"], 55, spec, 1
@@ -583,7 +586,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         left = [0]
 
         def fill(tell=lambda n: None):
-            n = e.reg.get(key).put(_listed(head, rows, m, calls, key, date, left), "all", tell)
+            n = e.reg.get(key).put(_listed(head, rows, m, calls, key, date, left, order), "all", tell)
             audit.log(db, u["name"], "contact list loaded", key, lines=n, rights=rights[:200])
             return n
         if big:
@@ -593,26 +596,26 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         except SourceError as x:
             raise ValueError(str(x)) from x
 
-    def _listed(head, rows, m, calls, key, date, left):
+    def _listed(head, rows, m, calls, key, date, left, order):
         """One row for each person and phone. left counts the lines that have no name, or nothing to reach anybody with."""
         from .sources.arcgis import day
         from .text import Name, make_addr, parse_owner
         had, today, made = set(), now()[:10], day(date)
         for i, r in enumerate(rows, 2):
             r = tables.record(head, r)
-            x = {k: "" for k in tables.MORE} | tables.pick(r, m)
+            x = defaultdict(str, tables.pick(r, m))
             nums = list(dict.fromkeys(filter(None, (tables.number(r[c], x["area"]) for c in calls))))
-            em = contacts.email(x.get("email", "")) if "@" in x.get("email", "") else {"ok": False}
-            q = parse_owner(x["owner"], None) if not x["last"] and x.get("owner") else None
+            em = contacts.email(x["email"]) if "@" in x["email"] else {"ok": False}
+            q = parse_owner(x["owner"], order) if not x["last"] and x["owner"] else None
             who = [Name(upper(x["first"]), upper(x["middle"]), upper(x["last"]), upper(x["suffix"]).strip("."))] if x["last"] else [n for n in q.people[:3] if n.last] if q else []
-            org = biz_core(x.get("company") or (q.raw if q and q.business else ""))
+            org = biz_core(x["company"] or (q.raw if q and q.business else ""))
             if not (nums or em["ok"]) or not (who or org):
                 left[0] += 1
                 continue
             street = x["address"] or " ".join(filter(None, (x[k] for k in ("house", "before", "road", "kind", "after"))))
             unit = x["unit"] and (" " if re.match(r"#|(?:UNIT|APT|STE|SUITE|LOT)\b", upper(x["unit"])) else " # ") + x["unit"]
-            a = make_addr(street + unit, x["city"], x["state"], x["zip"]) if x["city"] or x["zip"] else parse_line(street)
-            mail = ", ".join(filter(None, (x["mail"], x["mailcity"], (x["mailstate"] + " " + x["mailzip"]).strip()))) if x["mail"] else ""
+            a = make_addr(street + unit, x["city"], x["state"], x["zip"]) if x["city"] or x["zip"] else parse_line(", ".join(filter(None, (street + unit, x["place"]))))
+            mail = ", ".join(filter(None, (x["mail"], x["mailcity"] or x["mailplace"], (x["mailstate"] + " " + x["mailzip"]).strip()))) if x["mail"] else ""
             when, k = day(x["date"]) or made, 0
             for n in who or [Name()]:
                 for ph in nums or [""]:
