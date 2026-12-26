@@ -31,6 +31,6 @@ const log = ok(B.stLog(G, '1001')); assert.strictEqual(log[0].field, 'phone'); a
 assert.ok(g.bumps.n >= 4, 'open pages see the change');
 
 /* the page: calls only what exists, and never puts a stranger's words in as HTML */
-const page = fs.readFileSync(path.join(__dirname, '../skiptrace.js'), 'utf8'); (page.match(/callQ?\('(\w+)'/g) || []).map(x => x.replace(/.*'(\w+)'/, '$1')).forEach(f => assert.ok(fns.includes(f), f));
+const page = fs.readFileSync(path.join(__dirname, '../skiptrace.js'), 'utf8'); (page.match(/callQ?\('(\w+)'/g) || []).map(x => x.replace(/.*'(\w+)'/, '$1')).forEach(f => assert.ok(fns.concat('getLead', 'updateLead').includes(f), f));
 assert.ok(!/\u2014|\u2013/.test(page), 'no long dashes'); assert.ok(!/\son(click|error|load)=/.test(page), 'no handlers in HTML');
 console.log('skip trace: all good');

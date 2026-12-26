@@ -32,7 +32,9 @@ def lead(i, street, **k):
     return {"Lead ID": i, "Address": street, "City": "Sampleton", "State": "OH", "ZIP": "44999", "County": "Sample", "Tier": "E", "List Price": 90000, "Beds": 3, "Baths": 1, "SqFt": 1200, "Status": "New", "Listing Status": "Active", "First Seen": "2026-12-20", **k}
 
 
-LEADS = [lead("1001", "101 Maple St", **{"Extra Phones": "(330) 262-0001"}), lead("1002", "202 Oak Ave"), lead("1003", "303 Pine Rd"), lead("1004", "404 Birch Ct"), lead("1005", "505 Cedar Ln"), lead("1006", "808 Spruce Way")]
+LEADS = [lead("1001", "101 Maple St", **{"Extra Phones": "(330) 262-0001"}), lead("1002", "202 Oak Ave"), lead("1003", "303 Pine Rd"), lead("1004", "404 Birch Ct"), lead("1005", "505 Cedar Ln"), lead("1006", "808 Spruce Way"),
+         lead("1007", "707 Ash Dr", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Description": "Owner on record: Dummy, William T | Person to look up: William T Dummy | Mail: PO Box 12, Sampleton, OH 44999 | Parcel: 10-009 | Source: made up"}),
+         lead("1008", "606 Elm St", Tier="O", **{"Listing Status": "Not listed", "List Price": "", "Extra Phones": "(330) 262-5050", "Description": "Owner on record: Owner, Unit One | Parcel: 10-007 | Source: made up"})]
 MANY = [home(f"20-{i:04}", f"MADEUP{chr(65 + i % 26)} PERSON{chr(65 + i // 26 % 26)}", f"{1000 + i} QUARRY RD") for i in range(520)]
 
 
@@ -331,6 +333,94 @@ def main():
                 assert not bad, bad
                 assert not errors, errors
                 return f"{len(names)} pages in three sizes, no script error, nothing wider than the window"
+
+            def at(i, w=1440, h=900):
+                pg.set_viewport_size({"width": w, "height": h})
+                pg.evaluate("i => { document.querySelectorAll('.sk-ov').forEach(o => o.shut()); openLead(i); }", i)
+                expect(pg.locator("#skLead")).to_be_visible()
+
+            pop = lambda: pg.locator(".sk-pop")
+
+            @test(15, "The button on a lead brings the number up right there, and the text goes to it")
+            def _():
+                at("1002")
+                home = pg.url
+                pg.click("#skLead")
+                expect(pop()).to_contain_text("(305) 262-1212")
+                expect(pop()).to_contain_text("SAMPLE RENTALS LLC")
+                expect(pop()).to_contain_text("Drew Managerson")
+                assert pg.url == home and pg.locator("#drawer.on").count() == 1, "it left the lead"
+                shot("15-number-on-the-lead")
+                assert "262-1212" not in str(sheet("Leads")[1]["Extra Phones"]), "showing a number must not save it"
+                pop().get_by_role("button", name="Text this number").click()
+                expect(pg.locator("#txMsg")).to_have_value(re.compile("^Hi Drew, is this the owner of 202 Oak Ave\\?"))
+                expect(pg.locator(".txl button")).to_have_count(1)
+                expect(pg.locator("#txKeep")).to_contain_text("also saves the number")
+                shot("15-text")
+                assert not tabs()["quo"] and "262-1212" not in str(sheet("Leads")[1]["Extra Phones"]), "nothing goes out or is saved before he presses Send"
+                pg.click("#txGo")
+                expect(pg.locator("#txBox")).to_have_count(0)
+                q = tabs()["quo"]
+                assert len(q) == 1 and q[0]["to"] == ["+13052621212"], q
+                assert "(305) 262-1212" in sheet("Leads")[1]["Extra Phones"]
+                assert any(x["Field"] == "phone" and x["Lead ID"] == "1002" for x in sheet("Skip Trace Changes")), "its source is in the log"
+                expect(pg.locator("#drawer")).to_contain_text("Text sent to +13052621212")
+                return "Number, owner and manager came up over the lead. One text, only after Send, to the number he picked, and the number was saved with its source"
+
+            @test(16, "No number: it says so and still shows who owns the home, also when it is not listed")
+            def _():
+                at("1007")
+                expect(pg.locator("#textOw")).to_have_count(0)
+                pg.click("#skLead")
+                expect(pop()).to_contain_text("No phone number was found.")
+                expect(pop()).to_contain_text("DUMMY WILLIAM T")
+                expect(pop()).to_contain_text(re.compile("PO BOX 12", re.I))
+                shot("16-no-number")
+                pop().get_by_role("button", name="Look the owner up").click()
+                expect(pop()).to_have_count(0)
+                expect(pg.locator("#pfSec")).to_be_visible()
+                at("1008", 390, 844)                                          # two homes share the address, the lead's parcel number settles it
+                pg.click("#skLead")
+                expect(pop()).to_contain_text("UNIT ONE OWNER")
+                expect(pop()).to_contain_text("(330) 262-5050")
+                assert pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 1
+                shot("16-phone-screen")
+                pop().get_by_role("button", name="Do not contact").click()
+                pg.click("#skBlk")
+                expect(pop()).to_contain_text("No phone number was found.")
+                assert sheet("Leads")[7]["Extra Phones"] == ""
+                return "The owner and mailing address without a number, a parcel number that settles a shared address, and a number that is never to be contacted is off the lead"
+
+            @test(17, "Closed, moved on, not running: the search never gets lost and never shows on another lead")
+            def _():
+                at("1006")
+                pg.click("#skLead")
+                world.delay = 1
+                pop().get_by_role("button", name="Search again").click()
+                expect(pop()).to_contain_text("Asking the public records")
+                shot("17-waiting")
+                pop().locator("[data-x]").click()
+                expect(pg.locator("#skLead")).to_have_text("Searching...")
+                expect(pop()).to_contain_text("FIXTURE ANN MARIE", timeout=30000)
+                pop().get_by_role("button", name="Search again").click()
+                at("1003")
+                expect(pg.locator("#toast")).to_contain_text("808 Spruce Way:", timeout=30000)
+                expect(pop()).to_have_count(0)
+                world.delay = 0
+                eng.kill()
+                pg.click("#skLead")
+                expect(pop()).to_contain_text("The skip trace program is not running")
+                shot("17-not-running")
+                eng.start()
+                pg.click("#skTry")
+                expect(pop()).to_contain_text("PLACEHOLDER")
+                assert not errors, errors
+                pg.keyboard.press("Escape")
+                expect(pop()).to_have_count(0)
+                expect(pg.locator("#drawer.on")).to_have_count(1)
+                return "It opens again on its own lead, says it in one line on another lead, and Try again works after the program is started"
+
+            pg.evaluate("closeLead()")
 
             @test(14, "A late answer of the program does not wipe a search")
             def _():

@@ -115,6 +115,8 @@
     if (/\b(estate|heirs?|deceased|dec|representative|agent|executor)\b/i.test(name) || /[&;]/.test(name) || f['Second name on record']) return d;
     d.seller = /,/.test(name) && who ? who : /\b(llc|inc|corp|lp|llp|trust)\b/i.test(name) ? name : ''; return d;
   }
+  /* The first name for a text to the owner: only when one living person owns the home. */
+  function first(L) { var f = facts(L), n = one(f, 'Person to look up').split(' ')[0]; return n.length > 1 && !one(f, 'Look for the family of') && !f['Second name on record'] && !FIRM.test(one(f, 'Owner on record')) ? n[0].toUpperCase() + n.slice(1).toLowerCase() : ''; }
   function load(then) { return fetch('owner-leads.json?d=' + new Date().toISOString().slice(0, 13)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { X.leads = j.leads || {}; then(j); }).catch(function () {}); }
-  window.OFFM = { is: is, fits: fits, strong: strong, hidden: hidden, sync: sync, top: top, price: price, value: value, tags: tags, head: head, why: why, numbers: numbers, owner: owner, more: more, next: next, signed: signed, contract: contract, load: load, state: X };
+  window.OFFM = { is: is, fact: function (L, k) { return one(facts(L), k); }, first: first, fits: fits, strong: strong, hidden: hidden, sync: sync, top: top, price: price, value: value, tags: tags, head: head, why: why, numbers: numbers, owner: owner, more: more, next: next, signed: signed, contract: contract, load: load, state: X };
 })();
