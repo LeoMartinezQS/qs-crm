@@ -60,15 +60,18 @@
   }
 
   /* A multi-family home is rented by the unit: the safe rent of one unit (its share of the beds and of the price) times the units.
-     n = the number of units when the caller knows it (rental-leads.json), else it is read from the listing text. */
-  function of(L, n) {
-    var o = one(L); if (!o || !o.multi) return o;
+     n = the number of units when the caller knows it (rental-leads.json), else it is read from the listing text.
+     paid = what the whole home is rented for today, when someone read that in its listing (turnkey-leads.json). It counts like any lease. */
+  function of(L, n, paid) {
+    var o = one(L); if (!o) return o; paid = num(paid);
+    function leased() { if (paid > 0 && !o.lease) { o.lease = { v: paid, s: '' }; o.use = Math.min(paid, o.likely); o.from = 'lease'; } return o; }
+    if (!o.multi) return leased();
     n = Math.round(num(n)) || units(L.Description); if (!(n >= 2 && n <= 12)) n = 2;
     var beds = Math.round(num(L.Beds)), price = num(L['List Price']) || num(L['Value Est']);
     var u = one({ ZIP: L.ZIP, State: L.State, Type: 'single_family', Beds: Math.max(1, Math.round((beds || n * 2) / n)), 'List Price': price / n });
     if (!u) return o;
     o.units = n; o.unitBeds = u.beds; o.unitSafe = u.safe; o.likely = u.likely * n; o.safe = u.safe * n; o.cut = u.cut; o.cheap = u.cheap; o.use = o.safe; o.from = 'safe';
-    return o;
+    return leased();
   }
   root.RENTS = { of: of, lease: lease, units: units, rates: R };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.RENTS;
