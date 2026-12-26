@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from .review import CrmError, Reviews
 from .scoring import BANDS, measured
 from .sources.others import NC_COUNTIES
 from .text import biz_core, parse_line, state2, upper
+from .updates import Updates
 
 MAX_BODY = 30 * 1024 * 1024
 DEFAULTS = {"keep_days": 0, "skip_days": 30, "purpose": ""}
@@ -41,11 +43,14 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
         if work:
             n = jobs.start()
             audit.log(db, "engine", "engine started", __version__, lines_picked_up=n)
+            updates.start()
         yield
+        updates.stop()
         jobs.stop()
 
     app = FastAPI(title="SkipTrace engine", version=__version__, lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.engine, app.state.jobs, app.state.access = e, jobs, access
+    updates = Updates(cfg, jobs.busy)
+    app.state.engine, app.state.jobs, app.state.access, app.state.updates = e, jobs, access, updates
     app.add_middleware(CORSMiddleware, allow_origins=cfg.origins, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["x-token", "x-crm-key", "content-type"], allow_private_network=True, max_age=600)
     see, do, judge, admin = (Depends(access.need(r)) for r in ("viewer", "researcher", "reviewer", "admin"))
 
@@ -61,7 +66,12 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             return JSONResponse({"error": "The size of the request is missing"}, 411)
         if int(req.headers.get("content-length") or 0) > MAX_BODY:
             return JSONResponse({"error": "That file is too big. The most is 30 MB."}, 413)
+        counts = req.url.path not in ("/health", "/updates")               # somebody is using the program
+        if counts:
+            updates.used = time.time()
         r = await go(req)
+        if counts:
+            updates.used = time.time()
         r.headers["Cache-Control"], r.headers["X-Content-Type-Options"] = "no-store", "nosniff"
         return r
 
@@ -98,6 +108,17 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
     @app.get("/me")
     def me(u=see):
         return {"name": u["name"], "role": u["role"], "level": u["level"], "version": __version__}
+
+    @app.get("/updates")
+    def update_state(u=see):
+        return {"version": __version__, "automatic": updates.on, "newer": updates.found, "said": updates.said, "checked": updates.checked}
+
+    @app.post("/updates")
+    def update_now(u=do):
+        """Looks for a new version and installs it, unless a list is running."""
+        said = updates.go(now=True)
+        audit.log(db, u["name"], "looked for an update", updates.found or __version__, said=said)
+        return {"version": __version__, "newer": updates.found, "said": said}
 
     @app.get("/dashboard")
     def dashboard(u=see):

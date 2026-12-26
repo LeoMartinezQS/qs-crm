@@ -64,3 +64,7 @@ This repository is public. No name, home, phone or key belongs in it, not in a t
 
 **A new county:** add its layer to `data/layers.json` (the columns it uses are named under `cols`) and its key to the county's `sources` in `data/counties.json`. `tools/discover.py` does the looking and `tools/build_registry.py` writes both files.
 **A new register:** an entry in `data/sources.json`. Tables on Socrata and Carto need no code.
+
+## Updates
+
+The installed program looks for a new release once an hour. It installs one by itself when no list runs and nobody has used it for three minutes: `skiptrace/updates.py`. The file must have the fingerprint GitHub lists for it. A copy of the old version does the work and comes back when the new one does not start. `ST_UPDATES=0` switches it off. A copy of the code and the container never update themselves.

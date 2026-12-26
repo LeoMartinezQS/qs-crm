@@ -43,9 +43,9 @@ def _fresh(s: Sum, as_of: str, what: str, table):
     return a
 
 
-def owner(records: list[dict], ruling: str = "") -> dict:
+def owner(records: list[dict], ruling: str = "", late: str = "") -> dict:
     """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|point}. The first 'agrees' record is the one the owner was read from.
-    ruling: confirmed | wrong, when a reviewer settled it."""
+    ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do."""
     ok = [r for r in records if r["stance"] == "agrees"]
     if not ok:
         return {"value": 0, "band": "not_found", "why": [{"points": 0, "text": "no record names the owner"}]}
@@ -68,6 +68,8 @@ def owner(records: list[dict], ruling: str = "") -> dict:
     bad = [r for r in records if r["stance"] == "conflicts"]
     for r in bad[:3]:
         s.add(-30, f"{r['source']} names someone else: {r['name']}")
+    if late:
+        s.add(-20, f"{late} is the better list and gave no answer, so this can be an earlier owner")
     old = [r for r in records if r["stance"] == "outdated"]
     if old:
         s.add(0, f"{len(old)} older record{'s name' if len(old) > 1 else ' names'} an earlier owner, which is normal after a sale")

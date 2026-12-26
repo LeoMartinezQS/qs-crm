@@ -41,35 +41,35 @@ def main(want: int, out: Path | None):
                     for r in rows:
                         d = layer.record(r)
                         if d["owners"] and d["site"].number and d["site"].name and (d["site"].zip or d["site"].city or not layer.s.get("near")):
-                            good.append(({**c, "name": ""} if layer.s.get("near") else c, d["site"], d["owners"]))
+                            good.append(({**c, "name": ""} if layer.s.get("near") else c, d["site"], d["owners"], (d["apn"], d["as_of"], layer.s["name"])))
                     if good:
                         return rnd.sample(good, min(per, len(good)))
         except Exception as x:
-            return [(c, None, type(x).__name__)]
-        return [(c, None, "no whole address in the sample")]
+            return [(c, None, type(x).__name__, None)]
+        return [(c, None, "no whole address in the sample", None)]
     with ThreadPoolExecutor(12) as pool:
         got = [x for g in pool.map(take, tested) for x in g]
     silent = Counter(x[2] for x in got if x[1] is None)
     homes = {}
-    for c, a, own in got:
+    for c, a, own, row in got:
         if a:
-            homes.setdefault(a.key, (c, a, own))
+            homes.setdefault(a.key, (c, a, own, row))
     homes = list(homes.values())[:want]
     print(f"{len(homes)} homes from {len({h[0]['fips'] for h in homes})} counties in {len({h[0]['state'] for h in homes})} states. Not sampled: {dict(silent)}", flush=True)
     jobs = Jobs(e)
     jobs.start()
     t = time.time()
-    j = jobs.create("live", [{"address": a.street, "city": a.city, "state": c["state"], "zip": a.zip, "county": c["name"]} for c, a, _ in homes], "live test")
+    j = jobs.create("live", [{"address": a.street, "city": a.city, "state": c["state"], "zip": a.zip, "county": c["name"]} for c, a, *_ in homes], "live test")
     while time.time() - t < 1500:
         time.sleep(5)
         s = jobs.status(j["id"])
         if s["state"] not in ("queued", "running"):
             break
     took = time.time() - t
-    n, by, why = Counter(), defaultdict(Counter), Counter()
+    n, by, why, other = Counter(), defaultdict(Counter), Counter(), Counter()
     with e.db() as s:
         for it in s.scalars(select(Item).where(Item.job_id == j["id"])):
-            c, a, own = homes[it.row - 2]
+            c, a, own, (apn, year, name) = homes[it.row - 2]
             p = s.get(Property, it.property_id) if it.property_id else None
             n["lines"] += 1
             by[c["state"]]["homes"] += 1
@@ -84,11 +84,18 @@ def main(want: int, out: Path | None):
             same = upper(own[0]) in upper(p.owner) or upper(p.owner) in upper(own[0]) or (x.business and biz_core(own[0]) == biz_core(p.owner)) or any(name_strength(q, r)[0] >= 0.6 for q in x.people for r in y.people)
             n["same owner"] += bool(same)
             by[c["state"]]["same owner"] += bool(same)
+            if not same:                                              # what a different owner comes from, in words that name nobody
+                plain = lambda x: "".join(ch for ch in str(x or "").upper() if ch.isalnum())
+                srcs = p.summary.get("sources", [])
+                sure = any(v.value >= 60 for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == "owner")))
+                n["another owner, not flagged"] += sure
+                n["another owner, flagged as unsure"] += not sure
+                other[f"{c['state']}: {'same' if plain(apn) == plain(p.apn) else 'another'} parcel, {'same' if name in srcs else 'another'} list"] += 1
             n["with mailing address"] += bool(p.mailing)
             for k in ("phone", "email"):
                 sc = [v for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == k)) if v.value >= 50]
                 n["with " + k + " 50 or more"] += bool(sc)
-    res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "not sampled": dict(silent), "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
+    res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "another owner because": dict(other), "not sampled": dict(silent), "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
     print(json.dumps(res, indent=1), flush=True)
     if out:
         out.write_text(json.dumps(res, indent=1))

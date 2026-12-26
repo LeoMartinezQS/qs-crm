@@ -9,6 +9,8 @@ from pathlib import Path
 
 CRM_API = "https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec"
 CRM_PAGE = "https://leomartinezqs.github.io/qs-crm/"
+UPDATE_PAGE = "https://api.github.com/repos/LeoMartinezQS/qs-crm/releases/tags/skiptrace"
+UPDATE_FILES = "https://github.com/LeoMartinezQS/qs-crm/releases/download/skiptrace/"
 
 
 def home() -> Path:
@@ -40,6 +42,8 @@ class Config:
         self.origins = [x for x in str(get("origins", "https://leomartinezqs.github.io")).split(",") if x]
         self.hosts = [x for x in str(get("hosts", f"127.0.0.1:{self.port},localhost:{self.port}")).split(",") if x]
         self.workers = int(get("workers", 12))
+        self.updates = str(get("updates", "1")) not in ("0", "", "False")          # 0: the installed program does not update itself
+        self.update_page, self.update_files = str(get("update_page", UPDATE_PAGE)), str(get("update_files", UPDATE_FILES))
         self.contact = str(get("contact", ""))                    # some official sites (SEC) want a contact address from programs that read them
 
 
