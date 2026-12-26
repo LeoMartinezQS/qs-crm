@@ -69,7 +69,7 @@ MULTI = ("multiFamily", "apartment")
 GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three boxes
 FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "lat", "lng", "url", "new")
 
-WORDS = {  # changing a list here makes the next run ask about every home again
+WORDS = {  # changing a list here makes the next run ask about every home again, for that list only
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units"],
     "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "both sides", "each side",
@@ -88,10 +88,11 @@ WORDS = {  # changing a list here makes the next run ask about every home again
     "hidden": ["wholesalers", "cash offers only", "hard money"],                    # always right so far, and mostly below the first lines
     "doubt": ["assignments", "proof of funds", "package", "purchased together", "neighboring", "adjacent", "also available", "structural",
               "foundation", "roof leak", "needs a new roof", "gutted", "boarded", "winterized", "rooming house", "vacate"],  # half right: open these first
+    "repairs": ["violations", "vandalized"],            # rare: work the buyer takes over ("point of sale" and "deferred maintenance" find the good homes too)
     "rules": ["55+ community", "age restricted", "senior community", "co-op", "land lease", "income restricted"],
     "park": ["mobile home", "manufactured home", "double wide", "mobile home park", "modular home", "park approval", "community approval"],
 }
-ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt")   # the groups that every home is asked about
+ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt", "repairs")   # the groups that every home is asked about
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
