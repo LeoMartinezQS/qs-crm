@@ -11,10 +11,15 @@ free and needs no account; it never opens a Zillow page.
              (worked out with score.js for every ZIP code).
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
              a lease in the listing that is above the careful rent.
-  3. look    the search also looks through the listing text. WORDS are asked for the homes that are left, so every home gets the words its
-             listing holds: condition, tenants, number of units, court sales, packages. It is a loose search, close words count too.
-  4. finish  the day each home was listed, its HOA fee and its exact county.
+  3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, one that
+             needs a lease when it says it is rented. The HOA fee takes out some more. For the homes that are left it asks every word in
+             WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only words that proved right on 600
+             listings that were read in full are in the list (many others match nearly everything: "currently rented", "fully renovated").
+  4. finish  the day each home was listed and its exact county.
+What the listings said is kept in memo.json.gz for MEMO_DAYS, so the next days only ask about new homes.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
+THE SANDBOX ONLY RUNS WHILE A CALL TO IT IS OPEN. Between two calls everything stands still and the searches that were on their way are lost.
+So keep one open until status.json says done: `sleep 50; cat /tmp/tk/status.json`, again and again. That is about 350 searches a call.
 Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
@@ -30,16 +35,19 @@ import threading
 import time
 import traceback
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+
+import requests
 
 DIR = "/mnt/files/tk"
 LOCAL = "/tmp/tk"                                   # the page's calculator, and the status while a step runs
 REPO = "https://raw.githubusercontent.com/LeoMartinezQS/qs-crm/"
 BRANCH = globals().get("TK_BRANCH", "main")
 RESUME = globals().get("TK_RESUME", False)
-CALL_SECONDS = 50
-THREADS = 8
+CALL_SECONDS = 15
+THREADS = 16
 LOW = 75_000
 TOP = {  # the highest price worth asking for: houses, townhouses and condos (multi-family has no ceiling)
     "MI": ("Michigan", 280_000), "FL": ("Florida", 640_000), "AL": ("Alabama", 255_000), "TN": ("Tennessee", 340_000), "OH": ("Ohio", 300_000),
@@ -51,22 +59,25 @@ GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three b
 FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "lat", "lng", "url", "new")
 Z = {k: i for i, k in enumerate(FIELDS)}
 
-WORDS = {
-    "good": ["turnkey", "turn key", "move-in ready", "rent ready", "fully renovated", "fully remodeled", "fully updated", "renovated", "remodeled",
-             "updated", "new roof", "new hvac", "new furnace", "new flooring", "fresh paint", "new kitchen", "well maintained", "excellent condition"],
-    "rented": ["tenant occupied", "fully occupied", "fully leased", "currently rented", "long-term tenants", "section 8 tenant"],
-    "vacant": ["vacant"],
-    "bad": ["needs work", "needs repairs", "TLC", "fixer upper", "handyman", "investor special", "needs updating", "needs renovation", "rehab project",
-            "fire damage", "water damage", "foundation issues", "mold", "cash only", "condemned", "uninhabitable", "gutted", "unfinished renovation",
-            "as-is", "sweat equity", "bring your vision", "needs roof", "tear down", "boarded up", "storm damage", "sight unseen"],
-    "legal": ["auction", "foreclosure", "short sale", "bank owned", "REO", "HUD home", "court approval", "probate", "receivership", "bankruptcy",
+WORDS = {  # changing a list here makes the next run ask about every home again
+    "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
+              "eight units", "eleven units", "twelve units"],
+    "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
+    "good": ["turnkey", "turn key", "move-in ready", "rent ready", "fully updated", "recently updated", "updated kitchen", "updated bathroom", "new roof",
+             "new hvac", "new furnace", "new flooring", "fresh paint", "freshly painted", "new kitchen", "new windows", "new plumbing", "well maintained",
+             "excellent condition"],
+    "bad": ["needs work", "needs repairs", "needs TLC", "TLC", "fixer", "investor special", "needs updating", "needs renovation", "needs rehab",
+            "rehab project", "full rehab", "repairs needed", "ready for renovation", "bring your vision", "bring your contractor", "blank canvas",
+            "diamond in the rough", "sweat equity", "as-is", "as is condition", "fire damage", "water damage", "storm damage", "flood damage",
+            "condemned", "uninhabitable"],
+    "legal": ["auction", "foreclosure", "short sale", "bank owned", "HUD home", "court approval", "probate", "estate sale", "receivership", "bankruptcy",
               "third party approval", "tax deed"],
-    "package": ["portfolio sale", "package deal", "sold together", "must be sold with", "assignment of contract"],
-    "rules": ["55+ community", "co-op", "land lease", "no rentals allowed", "income restricted", "owner occupants only", "rented by the room", "mobile home"],
+    "package": ["cash only", "sold together", "package deal", "portfolio sale", "assignment of contract"],
+    "rules": ["55+ community", "age restricted", "senior community", "co-op", "land lease", "income restricted"],
 }
-UNITS = {3: ["triplex", "three units", "three family"], 4: ["fourplex", "quadplex", "four units", "four family"], 5: ["five units", "5 unit building"],
-         6: ["six units", "6 unit building"], 7: ["seven units"], 8: ["eight units", "8 unit building"], 9: ["nine units"], 10: ["ten units", "10 unit building"],
-         11: ["eleven units"], 12: ["twelve units", "12 unit building"], 16: ["sixteen units", "16 unit building"], 20: ["twenty units", "20 unit building"]}
+UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
+         "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
+MEMO_DAYS = 14
 HOA = [1, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000]
 BOX = .00003                                        # half the side of the little square drawn round each home, in degrees (about 3 meters)
 CHUNK, WIDE = 45, 1.0                               # homes in one search, and how far apart they may be: wider and Zillow blurs the squares
@@ -97,19 +108,27 @@ def saved(name):
 
 # ---------- Zillow's search ----------
 def call(args):
-    """run_composio_tool, given up after CALL_SECONDS: a call can hang for good."""
-    box = []
+    """run_composio_tool. It waits for ever when an answer gets lost, and a lost call keeps one of the few places Composio gives us, so
+    after a while nothing moves. A search takes about a second: give up after CALL_SECONDS and let ask() try again."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):  # it prints every refused request in full
+            return run_composio_tool("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", args)  # noqa: F821
+    except Exception as e:
+        return None, repr(e)
 
-    def run():
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):  # it prints every refused request in full
-                box.append(run_composio_tool("ZILLOW_MCP_ZILLOW_PROPERTY_SEARCH", args))  # noqa: F821
-        except Exception as e:
-            box.append((None, repr(e)))
-    t = threading.Thread(target=run, daemon=True)
-    t.start()
-    t.join(CALL_SECONDS)
-    return box[0] if box else (None, f"no answer in {CALL_SECONDS} seconds")
+
+@contextlib.contextmanager
+def time_limit():
+    """Every request that names no time limit gets CALL_SECONDS while the run lasts."""
+    plain = requests.sessions.Session.request
+
+    def request(self, method, url, **kw):
+        return plain(self, method, url, **{**kw, "timeout": kw.get("timeout") or CALL_SECONDS})
+    requests.sessions.Session.request = request
+    try:
+        yield
+    finally:
+        requests.sessions.Session.request = plain
 
 
 def ask(filters, region):
@@ -146,7 +165,7 @@ def smaller(job, n):
     state, kind, (first, last), (low, high), new = job
     if high > low:
         k = min(40, high - low + 1, max(2, math.ceil(n / 70)))
-        edge = sorted({low, *(round(low * (high / low) ** (i / k)) for i in range(1, k)), high + 1})
+        edge = sorted({low, *(max(low + 1, round(low * (high / low) ** (i / k))) for i in range(1, k)), high + 1})  # two neighboring prices have to part too
         return [(state, kind, (first, last), (a, b - 1), new) for a, b in zip(edge, edge[1:])]
     if last is None:
         return [(state, kind, (first, 2 * first), (low, high), new), (state, kind, (2 * first + 1, None), (low, high), new)] if first < 2000 else None
@@ -310,9 +329,10 @@ def look(homes, words, what):
 
 
 def hoa(homes):
-    """{zpid: [from, to]} monthly HOA fee. A home whose listing gives no HOA data is not in it; no fee is [0, 0]."""
-    out, start = {z: [0, 0] for z in matches(homes, {"exclude": ["noHoaData"]})}, time.time()
-    left = [h for h in homes if h["zpid"] in out]
+    """{zpid: [from, to]} monthly HOA fee; None when the listing gives no HOA data, [0, 0] when there is no fee."""
+    out, start = {h["zpid"]: None for h in homes}, time.time()
+    out.update((z, [0, 0]) for z in matches(homes, {"exclude": ["noHoaData"]}))
+    left = [h for h in homes if out[h["zpid"]]]
     for i, low in enumerate(HOA):
         note(step="HOA fees", fee=low, homes=len(left), seconds=round(time.time() - start))
         got = matches(left, {"exclude": ["noHoaData"], "hoaFeesPerMonth": {"min": low}})
@@ -353,61 +373,82 @@ def county(h):
 
 # ---------- the whole run ----------
 def run():
-    start = time.time()
-    p = saved("pull") or pull()
-    homes = saved("paper")
+    start, today = time.time(), datetime.now(timezone.utc).date()
+    p, homes = saved("pull") or pull(), saved("paper")
     if homes is None:
         note(step="score")
         where = counties()
         homes = score(dict(zip(FIELDS, r), county=where.get(r[Z["zip"]], "")) for r in p["rows"])
         save("paper", homes)
-    t = saved("words")
-    if t is None:
-        t = {"words": {}, "failed": []}
+    can_pay, memo, path = len(homes), {}, f"{DIR}/memo.json.gz"
+    if os.path.exists(path):
+        with gzip.open(path, "rt") as f:
+            memo = json.load(f)
+    old, failed = (today - timedelta(days=MEMO_DAYS)).isoformat(), []
 
-        def more(some, words, what):
-            got, failed = look(some, words, what)
-            for w, ids in got.items():
-                t["words"][w] = sorted(set(t["words"].get(w, [])) | set(ids))
-            t["failed"] += failed
-        more([h for h in homes if KIND[h["type"]] in MULTI], ["duplex", "two units"] + [w for ws in UNITS.values() for w in ws], "units")
-        # A home that pays only with a lease in its listing is worth a look only when the listing says it is rented.
-        more([h for h in homes if h["byLease"]], WORDS["rented"], "rented")
-        many = {z for ws in UNITS.values() for w in ws for z in t["words"][w]}
-        rented = {z for w in WORDS["rented"] for z in t["words"][w]}
-        keep = [h for h in homes if h["pays"] or h["need"] and h["zpid"] in many or h["byLease"] and h["zpid"] in rented]
-        t["keep"] = [h["zpid"] for h in keep]
-        more([h for h in keep if not h["byLease"]], WORDS["rented"], "rented")
-        for group in ("good", "vacant", "bad", "legal", "package", "rules"):
-            more(keep, WORDS[group], group)
-        save("words", t)
-    ids = set(t["keep"])
-    keep, by = [h for h in homes if h["zpid"] in ids], {}
-    for w, zs in t["words"].items():
-        for z in zs:
-            by.setdefault(z, []).append(w)
-    fees, days = saved("hoa"), saved("days")
-    if fees is None:
-        fees = hoa(keep)
-        save("hoa", fees)
-    if days is None:
-        days = listed(keep)
-        save("days", days)
-    note(step="counties")
+    def know(some, what, find, version=0):
+        """memo[zpid][what] = [the day it was asked, the answer, version] for every home in `some`; find(homes) -> {zpid: answer}"""
+        def fresh(h):
+            m = memo.get(h["zpid"], {}).get(what)
+            return m and m[0] >= old and m[2] == version
+        todo = [h for h in some if not fresh(h)]
+        note(step=what, homes=len(todo), of=len(some), seconds=round(time.time() - start))
+        for z, answer in find(todo).items():
+            memo.setdefault(z, {})[what] = [today.isoformat(), answer, version]
+        save("memo", memo)
+
+    def words(some, group):
+        def find(todo):
+            got, lost = look(todo, WORDS[group], group)
+            failed.extend(lost)
+            again, has = {z for _, zs in lost for z in zs}, {w: set(zs) for w, zs in got.items()}
+            return {h["zpid"]: [w for w in WORDS[group] if h["zpid"] in has[w]] for h in todo if h["zpid"] not in again}  # the lost ones are asked tomorrow
+        know(some, group, find, zlib.crc32("|".join(WORDS[group]).encode()))
+
+    def said(h, what, nothing=()):
+        return memo.get(h["zpid"], {}).get(what, [0, nothing])[1]
+
+    def ready(some):
+        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the lease on them."""
+        for h in some:
+            h["units"] = max([UNITS[w] for w in said(h, "units")], default=0)
+        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or h["byLease"] and said(h, "rented")]
+    words([h for h in homes if KIND[h["type"]] in MULTI], "units")
+    words([h for h in homes if h["byLease"]], "rented")
+    homes = ready(homes)
+    know([h for h in homes if KIND[h["type"]] not in MULTI], "hoa", hoa)
+    for h in homes:
+        h["hoa"] = (said(h, "hoa") or [0])[0]
+    homes = ready(score(homes))
+    for group in ("rented", "good", "bad", "legal", "package", "rules"):
+        words(homes, group)
+
+    def day(todo):
+        return {z: (today - timedelta(days=n)).isoformat() for z, n in listed(todo).items()}
+
+    def since(h):
+        return (today - date.fromisoformat(said(h, "listed"))).days
+    for h in homes:  # a home that was taken off and listed again starts over
+        if said(h, "listed") and max(g[0] for g in GROUPS if g[0] <= max(GROUPS[0][0], since(h))) != h["days"]:
+            del memo[h["zpid"]]["listed"]
+    know(homes, "listed", day)
     with ThreadPoolExecutor(THREADS) as pool:
-        exact = list(pool.map(county, keep))
-    for h, c in zip(keep, exact):
-        h.update(words=by.get(h["zpid"], []), hoa=fees.get(h["zpid"]), days=days.get(h["zpid"], h["days"]), county=c or h["county"], county_exact=bool(c))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": len(p["rows"]), "short": p["short"], "can_pay": len(homes), "kept": len(keep),
-               "failed_searches": len(t["failed"]), "seconds": round(time.time() - start)}
-    save("homes", {"summary": summary, "homes": keep})
+        know(homes, "county", lambda todo: {h["zpid"]: c for h, c in zip(todo, pool.map(county, todo)) if c})
+    for h in homes:
+        h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
+                 days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": len(p["rows"]), "short": p["short"], "can_pay": can_pay, "kept": len(homes),
+               "failed_searches": len(failed), "seconds": round(time.time() - start)}
+    save("homes", {"summary": summary, "homes": homes})
     return summary
 
 
 def background():
     """A workbench call is cut off after three minutes, so the work runs on its own and /tmp/tk/status.json says how it goes."""
     try:
-        note(done=True, summary=run())
+        with time_limit():
+            summary = run()
+        note(done=True, summary=summary)
     except Exception:
         note(done=True, error=traceback.format_exc()[-1500:])
 
