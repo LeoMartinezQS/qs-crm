@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var FEE = 5000, SHARE = .7, FRANK = 50000, STRONG = 70, X = { leads: {} };
-  var SIGN = { lender: 'lender has filed', taxes: 'unpaid taxes', presale: 'asked for a pre-sale inspection', deceased: 'owner deceased', estate: 'estate or heirs', inherited: 'inherited', empty: 'empty', away: 'owner out of state', fines: 'unpaid city fines', tickets: 'city tickets', fire: 'fire', elsewhere: 'owner elsewhere', several: 'owner has several homes', 'long': 'owned a long time', contact: 'contact on record' };
+  var SIGN = { lender: 'lender has filed', taxes: 'unpaid taxes', presale: 'asked for a pre-sale inspection', deceased: 'owner deceased', estate: 'estate or heirs', inherited: 'inherited', empty: 'empty', away: 'owner out of state', fines: 'unpaid city fines', tickets: 'city tickets', fire: 'fire', elsewhere: 'owner elsewhere', several: 'owner has several homes', 'long': 'owned a long time', company: 'company owner', recent: 'bought recently', violation: 'city housing violation', contact: 'contact on record' };
   var ABOUT = {
     Chris: 'Cash, as-is, any condition, and he can close in 30 days. Get the signed agreement with the owner first, then send him the address, the value with sold homes, the repairs, the price and the terms. He also takes creative deals when everything he pays to get in is 20% of the price or less and it makes 20% cash on cash.',
     Frank: 'Cash, single homes in seven Detroit ZIPs. He pays $50,000 at most.'
