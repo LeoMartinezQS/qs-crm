@@ -32,14 +32,19 @@ function parse(t) {
   var h = rows.shift(); return rows.map(function (x) { var o = {}; h.forEach(function (k, i) { o[k] = x[i]; }); return o; });
 }
 
+/* A row of the bot's report as the page's lead. */
+function lead(x) {
+  return { 'Lead ID': x.property_id, Tier: x.tier, 'List Price': x.list_price, Address: x.address, City: x.city, State: x.state, ZIP: x.zip, County: x.county, Beds: x.beds, Baths: x.baths, SqFt: x.sqft, Type: x.type,
+    'Listing Status': 'Active', 'Value Est': x.value_est, 'Rent Est': x.rent_est, 'Rent Source': x.rent_source, 'Repair Est': x.repair_est, 'Est Loan Balance': x.est_loan_balance, 'Est Existing Payment': x.est_existing_payment,
+    Math: x.math_note, Description: x.text, HOA: x.hoa_fee, Reason: x.reason };
+}
+
 /* rows = the bot's report (its column names). Returns what goes in rental-leads.json. */
 function build(rows, day) {
   var c = page(), units = {}, leads = {}, near = {};
   rows.forEach(function (x) {
     if ((x.listing_status || 'Active') !== 'Active') return;
-    var L = { 'Lead ID': x.property_id, Tier: x.tier, 'List Price': x.list_price, Address: x.address, City: x.city, State: x.state, ZIP: x.zip, County: x.county, Beds: x.beds, Baths: x.baths, SqFt: x.sqft, Type: x.type,
-      'Listing Status': 'Active', 'Value Est': x.value_est, 'Rent Est': x.rent_est, 'Rent Source': x.rent_source, 'Repair Est': x.repair_est, 'Est Loan Balance': x.est_loan_balance, 'Est Existing Payment': x.est_existing_payment,
-      Math: x.math_note, Description: x.text, HOA: x.hoa_fee, Reason: x.reason };
+    var L = lead(x);
     var ro = c.rentOf(L); if (ro && ro.units) units[x.property_id] = ro.units;
     var v = c.calcDefaults(L); if (!(v.asking > 0) || !(v.rent > 0) || c.priceOff(L)) return;
     /* Leo, Dec 25 2026: repairs count as $0 here, and only homes in livable, good or turnkey condition belong in the list.
@@ -60,7 +65,7 @@ function build(rows, day) {
   return { updated: day || new Date().toISOString().slice(0, 10), units: units, leads: leads, near: near };
 }
 
-module.exports = { build: build, parse: parse, page: page };
+module.exports = { page: page, lead: lead, build: build, parse: parse };
 if (require.main === module) {
   var src = process.argv[2]; if (!src) { console.error('usage: node tools/rentals/build.js path/to/latest.csv'); process.exit(1); }
   var out = build(parse(fs.readFileSync(src, 'utf8'))), was = null, same = function (a, b) { return JSON.stringify([a.units, a.leads, a.near]) === JSON.stringify([b.units, b.leads, b.near]); };

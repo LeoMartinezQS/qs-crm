@@ -74,7 +74,7 @@
     E.pick = { list: calc, from: 'the calculator', wait: !!sent }; picks();
     if (sent) callQ('getEmail', { addr: sent.addr, dir: 'out', at: sent.a.at, when: sent.a.when, subject: '', hint: L.Address }).then(function (r) { var m = r && r.found && r.messages[r.focus]; return m ? D.offers(m.html || m.body) : []; }, function () { return []; }).then(function (o) {
       if (!here()) return; E.pick = o.length ? { list: o, from: 'the offer you sent ' + String(sent.a.when || '').split(/,? \d{1,2}:/)[0] } : { list: calc, from: 'the calculator', lost: 1 }; picks(); if (o.length === 1 && !E.touched) take(0); });
-    else { var i = calc.map(function (o) { return o.pay; }).indexOf(CK.tab === 'flip' ? 'cash' : CK.tab); if (i >= 0) take(i); }
+    else { var i = calc.map(function (o) { return o.pay; }).indexOf(CK.tab === 'flip' || CK.tab === 'br' ? 'cash' : CK.tab); if (i >= 0) take(i); }
     if (!pfUrl()) return;
     pfCall('getOwner', id).then(function (r) { var o = r && r.owner || {}, n = o.manual_owner || o.owner_name; if (!n || !here() || E.deal.seller) return;
       E.deal.seller = n; var i = $('#ctr [data-k=seller]'); if (i) i.value = n; note('The seller name is the owner of record. Check it against the title before you send anything.'); preview(); }, function () {});

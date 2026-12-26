@@ -123,3 +123,9 @@ The daily scan does not know about homes added by hand, so the sync never marks 
 3. **Deploy > Manage deployments > edit > Version: New version > Deploy**. The link stays the same.
 
 It adds two tabs when first used: **Owner Records** and **Skip Trace Changes**. The program itself is described in `skiptrace/README.md`.
+
+---
+
+# Starred homes: backend part (one backend update)
+
+The star next to an address marks a home, and **Starred** above the lead list shows only those. Add `apps-script/CRM-backend-stars.gs` to the CRM backend, add `stars: stars, saveStars: saveStars` to the functions in `doPost`, then deploy a new version (same /exec link). It adds one tab when first used: **Starred**. Until then stars work, but stay on the device they were made on. They are sent to the Sheet by themselves once the backend is updated.

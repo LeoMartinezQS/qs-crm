@@ -78,6 +78,7 @@
   function result() {
     var v = CK.v, name = CTABS.filter(function (x) { return x[0] === CK.tab; })[0][1], r;
     if (CK.tab === 'flip') { r = cFlip(v); return r.ready ? name + ': offer ' + cm(r.offer) + ', all in ' + pc(r.pa) + ' of ARV' : ''; }
+    if (CK.tab === 'br') { r = cBR(v); return r.ready ? name + ': price ' + cm(r.P) + ', all in ' + pc(r.pa, 0) + ' of ARV, ' + cm(Math.max(0, r.left)) + ' left in the deal, cash flow ' + cm(r.cfm) + ' a month' : ''; }
     if (CK.tab === 'ry') { r = ryModel(v); return r.ready && r.dscr ? name + ': price ' + cm(r.P) + ', DSCR ' + r.dscr.toFixed(2) : ''; }
     r = { cash: cCash, sf: cSF, st: cST, hy: cHY }[CK.tab](v);
     return r.ready ? name + ': offer ' + cm(CK.tab === 'cash' ? r.offer : r.P) + ', cash flow ' + cm(r.cfm) + ' a month, ' + pc(r.coc) + ' cash on cash, ' + cm(r.entry) + ' to enter' : '';
