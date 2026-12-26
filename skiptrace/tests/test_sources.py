@@ -100,7 +100,8 @@ def test_voter_file(e):
         assert not {"party", "birth", "birth_year", "race"} & set(s.scalars(select(Listed)).first().__table__.columns.keys())
     f = c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE")))
     assert [(x.data["phone"], x.data["address"].key, x.as_of) for x in f] == [("9192624411", HOME.key, "2020-01-02")]
-    assert [x.data["phone"] for x in c.contacts(Ask(HOME, person=Name("LOPEZ", "ANA M", "MARTINEZ")))] == ["9192624414"]
+    got = c.contacts(Ask(HOME, person=Name("LOPEZ", "ANA M", "MARTINEZ")))
+    assert [x.data["phone"] for x in got] == ["9192624411", "9192624414"]                              # whoever is registered at the home comes back too. Whose number it is gets decided later
     with pytest.raises(SourceError):
         voters(e, status=503).load("Alamance")
     with pytest.raises(Exception):

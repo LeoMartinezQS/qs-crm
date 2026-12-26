@@ -1,57 +1,28 @@
-name: Phone sources, metadata only
-# counts only: phone columns in county parcel lists, people with a phone in the FCC licence files
+name: Phone sources, counts only
+# temporary, on the skip trace branch only: does every free source answer, and how many homes does one press find a number for? No name, address or phone is printed
 on:
   push:
     branches: [claude/project-thread-ubqmc3]
     paths: [.github/workflows/voters.yml]
 permissions: { contents: read }
 jobs:
-  tables:
-    if: contains(github.event.head_commit.message, '[tables]')
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
-    strategy: { fail-fast: false, matrix: { kind: [socrata, arcgis] } }
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q httpx
-      - run: python skiptrace/tools/phone_tables.py ${{ matrix.kind }} ${{ matrix.kind }}.json
-      - uses: actions/upload-artifact@v4
-        with: { name: '${{ matrix.kind }}', path: '${{ matrix.kind }}.json' }
-  fields:
-    if: contains(github.event.head_commit.message, '[fields]')
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: skiptrace/requirements.txt }
+      - run: pip install -q -r skiptrace/requirements.txt && python skiptrace/tools/phones.py check
+  homes:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { kind: [parcels, fcc] } }
+    strategy:
+      fail-fast: false
+      matrix:
+        place: ['60 27053', '50 32003', '50 12011', '50 12095', '30 12111', '50 53033', '50 22071', '50 48453', '50 OR', '50 CT', '30 51810', '50 CO', '50 36005 36047 36061 36081 36085', '40 NC', '60 MI AL OH FL GA']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q httpx && python skiptrace/tools/phone_fields.py ${{ matrix.kind }}
-  places:
-    if: contains(github.event.head_commit.message, '[places]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q duckdb && python skiptrace/tools/overture_places.py && ls -la places.parquet
-      - run: |
-          cat > pub.pem <<'KEY'
-          -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAoS/xOZhsWIXmY9Hh7cgh
-          DYQbAx19kvBnD2gbIh1VCM21Mj1WpPu36VW3Afu50zBoRWP/HY5Xq95Ed7mRClMo
-          y0uXUL3Qmj5x4Q8XTbRx1fX120bbxZ6rhuu9M6roFmX7WhOWKOvBTULryHvebtne
-          XMYbHG90AkBLshq5O5UfIff4g1rP47AosW2UbYVRKGvQD+/yUoJIywTP6e2b01je
-          Hstaly3DEO1c9uUY0UXl77btDmBgV2k8HaY6kFjuJdmlAGG8e26CXaECZnaC0Qox
-          gkkzRD0UCcKQfzYMlivqNYSqV4sK1IWeDazwwJEyTMvCxWJeqOyZc4j7a7PmUgAU
-          popCSWk5dRC/xi/4zKUHvEpODA69KTe8LktS6Anw8J4CzlnLv6Ha5dd4G7Mj3ouy
-          4/MsAlP2V2mcp7qhJjytEgasJnf6AjfHyZ1mirTTpe6JPgOdNJrPKJfYc60enGBb
-          niz8DE4CiX3PPgO/dyHBVjb1b/ONQqUQKOSnSr4uxGW7AgMBAAE=
-          -----END PUBLIC KEY-----
-          KEY
-          openssl rand -hex 32 > k && openssl enc -aes-256-ctr -pbkdf2 -pass file:k -in places.parquet -out places.enc && openssl pkeyutl -encrypt -pubin -inkey pub.pem -in k -out k.enc && rm k places.parquet
-      - uses: actions/upload-artifact@v4
-        with: { name: places, path: '*.enc', compression-level: 0, retention-days: 1 }
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: skiptrace/requirements.txt }
+      - run: pip install -q -r skiptrace/requirements.txt && python skiptrace/tools/phones.py ${{ matrix.place }}

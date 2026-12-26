@@ -1,0 +1,346 @@
+"""One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
+import sqlite3
+import time
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from skiptrace import lookup, registry, scoring
+from skiptrace.db import Mark, Score, Source
+from skiptrace.engine import Case
+from skiptrace.net import Client, SourceError
+from skiptrace.registry import cost, data_file
+from skiptrace.sources.base import Ask, Table, _names
+from skiptrace.text import Name, make_addr, parse_line
+from test_api import Crm, Door
+from world import AD, COUNTIES, LAYER, SOURCES, World, engine
+
+HOME = "101 Maple St, Sampleton, OH 44999"
+FIRM = "202 Oak Ave, Sampleton, OH 44999"
+
+
+@pytest.fixture
+def d(e, monkeypatch):
+    x = Door(e, Crm(), monkeypatch, work=False)
+    with x.c:
+        yield x
+
+
+def table(world, name, rows):
+    cols = list(rows[0])
+    world.lite.execute(f"create table {name} ({','.join(c + ' text' for c in cols)})")
+    world.lite.executemany(f"insert into {name} values ({','.join('?' * len(cols))})", [[r[c] for c in cols] for r in rows])
+
+
+def phones(r):
+    return {p["shown"]: p for p in r["phones"]}
+
+
+# ------------------------------------------------------------------ nothing that costs money
+def test_a_host_that_is_not_on_the_free_list_is_never_asked(e):
+    with pytest.raises(SourceError, match="not on the list of free sources"):
+        e.http.json("https://phones-for-money.test/v1/search", {"q": "x"})
+    assert not [u for u in e.world.asked if "money" in u]
+
+
+@pytest.mark.parametrize("what,words", [("paid", "costs money"), ("unknown", "Nobody knows"), (None, "Nobody knows")])
+def test_paid_and_unknown_sources_stay_off(d, what, words):
+    spec = {**SOURCES[2], "key": "other", "url": "https://other.test/resource/permits.json"}
+    spec.pop("cost")
+    d.e.reg.seed(SOURCES + [{**spec, "cost": what} if what else spec], [LAYER], COUNTIES)
+    d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert not [u for u in d.e.world.asked if "other.test" in u]
+    row = next(r for r in d("GET", "/sources?n=200")["rows"] if r["key"] == "other")
+    assert row["enabled"] == 0 and row["cost"] == (what or "unknown")
+    assert words in d("POST", f"/sources/{row['id']}", status=400, json={"enabled": 1})["error"]
+    d.e.reg.seed(SOURCES + [spec], [LAYER], COUNTIES)                             # and a new version of the program does not switch it on either
+    with d.e.db() as s:
+        assert s.scalar(select(Source.enabled).where(Source.key == "other")) == 0
+
+
+def test_a_source_that_is_switched_off_is_not_asked(d):
+    row = next(r for r in d("GET", "/sources?n=200")["rows"] if r["key"] == "permits")
+    d("POST", f"/sources/{row['id']}", json={"enabled": 0})
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert r["phones"] == [] and r["status"] == "none" and r["says"] == "No verified number was found" and not [u for u in d.e.world.asked if "permits" in u]
+
+
+def test_a_site_may_move_a_page_but_not_send_us_somewhere_else(e):
+    go = {"/old": "https://www.sample.test/new", "/away": "https://people.test/new"}
+    e.http.http._transport = httpx.MockTransport(lambda r: httpx.Response(302, headers={"location": go[r.url.path]}) if r.url.path in go else httpx.Response(200, json={"ok": r.url.host}))
+    e.http.http._mounts.clear()
+    assert e.http.json("https://gis.sample.test/old") == {"ok": "www.sample.test"}
+    with pytest.raises(SourceError, match="people.test"):
+        e.http.json("https://gis.sample.test/away")
+
+
+def test_every_packaged_source_is_free_and_says_so():
+    import json
+    load = lambda f: json.loads(data_file(f).read_text(encoding="utf-8"))
+    for x in load("sources.json"):
+        assert cost(x) == "free" and x["license"] != "restricted", x["key"]
+        a = x["about"]
+        assert set(a) == {"page", "account", "card", "charge", "commercial", "keep", "limits", "phones", "covers"} and all(a.values()), x["key"]
+        assert a["account"] == a["card"] == "None" and a["charge"].startswith("None") and a["page"].startswith("https://"), x["key"]
+        if x["cls"] == "Table":
+            cols = set()
+            _names([x.get(k) for k in ("entity", "contacts", "transfers", "tax")], cols)
+            assert cols or x["key"] == "nyc-acris", x["key"]
+            assert not [c for c in cols if c.startswith(("@", "="))], x["key"]
+    assert all(cost(x) == "free" for x in load("layers.json"))
+
+
+# ------------------------------------------------------------------ one press
+def test_one_press(e):
+    r = e.lookup({"address": HOME})
+    p = phones(r)["(330) 262-4411"]
+    assert (r["status"], r["owner"]["name"], r["owner"]["kind"], r["cost"], r["property"]["parcel"]) == ("found", "EXAMPLE JOHN Q", "person", 0, "10-001")
+    assert (p["confidence"], p["fit"], p["record_date"], p["verification"]) == ("MEDIUM", "same", "2026-01-15", "not confirmed by the owner yet")
+    assert p["sources"][0]["source"] == "Sample licences" and p["sources"][0]["url"].startswith("https://data.sample.test") and "same address" in p["sources"][0]["match"]
+    assert p["compliance"]["dnc"] == "not checked" and p["compliance"]["may_contact"] == "not cleared" and p["checks"]["reachable"] == "not tested" and p["type"] == "not known"
+    assert [x["confidence"] for x in r["phones"]] == sorted((x["confidence"] for x in r["phones"]), key=scoring.GRADES.index)          # the surest first
+    q = phones(r)["(330) 262-7777"]
+    assert q["confidence"] == "UNVERIFIED" and "relative" in q["why"]                                                                  # John R at John Q's home
+    assert lookup.answer(e, r["property"]["id"])["phones"] == r["phones"]                                                              # read again without asking anybody
+
+
+def test_nothing_is_made_up(e):
+    r = e.lookup({"address": "707 Ash Dr, Sampleton, OH 44999"})
+    assert r["owner"]["name"] == "DUMMY WILLIAM T" and r["phones"] == [] and r["status"] == "none"
+    r = e.lookup({"address": "999 Nowhere St, Sampleton, OH 44999"})
+    assert r["status"] == "no owner" and r["phones"] == []
+    r = e.lookup({"address": "606 Elm St, Sampleton, OH 44999"})
+    assert r["status"] == "several" and r["phones"] == [] and len(r["owner"]["records"]) == 2
+
+
+def test_company_owner_and_its_agent(tmp_path, db_url):
+    w = World()
+    table(w, "agents", [dict(number="L100", who="PAT AGENTSON", tel="305-262-9999", street="1 LAWYER PLZ", city="ELSEWHERE", state="FL", zip="33999")])
+    e = engine(tmp_path, w, db_url)
+    firms = {**SOURCES[1], "entity": {**SOURCES[1]["entity"], "more": [{"table": "agents", "key": "number", "on": "number", "name": "who", "title": "Registered agent", "addr": AD, "phone": "tel"}]}}
+    e.reg.seed([SOURCES[0], firms, SOURCES[2]], [LAYER], COUNTIES)
+    r = e.lookup({"address": FIRM})
+    assert r["owner"]["kind"] == "llc" and {(b["name"], b["agent"]) for b in r["owner"]["behind"]} == {("Drew Managerson", False), ("Pat Agentson", True)}
+    assert phones(r)["(305) 262-1212"]["confidence"] == "MEDIUM"
+    a = phones(r)["(305) 262-9999"]
+    assert a["confidence"] == "LOW" and a["role"] == "agent" and "does not have to be the owner" in a["why"]
+    w.lite.execute("update agents set who = 'DREW MANAGERSON'")                                       # the manager is the agent as well: then it is the manager's own line
+    assert phones(e.lookup({"address": FIRM}))["(305) 262-9999"]["role"] == "self"
+    e.eng.dispose()
+
+
+def test_a_relative_and_whoever_shares_the_office_are_not_the_owner(e):
+    e.reg.seed(SOURCES + [{"key": "people", "cls": "FileList", "kind": "file", "does": ["contacts"], "name": "Sample register of people", "url": "", "origin": "Sample register", "reliability": 70, "license": "public"}], [LAYER], COUNTIES)
+    who = lambda first, last, num, street, zip_, tel: dict(source="people", part="all", state="OH", ref=first, first=first, last=last, number=num, street=street, zip=zip_, phone=tel, as_of="2026-01-01")
+    e.reg.get("people").put([who("JANE", "EXAMPLE", "101", "MAPLE ST", "44999", "3302628001"), who("KIM", "STRANGER", "101", "MAPLE ST", "44999", "3302628002"), who("LEE", "OFFICEMATE", "900", "HARBOR BLVD # 4", "33999", "3052628003")], "all")
+    r = e.lookup({"address": HOME})
+    p = phones(r)["(330) 262-8001"]
+    assert (p["fit"], p["confidence"], p["belongs_to"]) == ("household", "UNVERIFIED", "Jane Example") and "No record says the owner uses it" in p["why"]
+    assert "(330) 262-8002" not in phones(r)                                                           # another family name at the address: not even shown
+
+
+def test_the_state_list_helps_when_the_county_has_none(e, monkeypatch):
+    monkeypatch.setitem(registry.WHOLE, "OH", ("gis-state",))
+    e.reg.seed(SOURCES, [LAYER, {**LAYER, "key": "gis-state", "name": "The whole state", "url": LAYER["url"].replace("/P/", "/STATE/")}], COUNTIES)
+    r = e.lookup({"address": "101 Maple St", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Nodata"})
+    assert r["owner"]["name"] == "EXAMPLE JOHN Q" and r["owner"]["records"][0]["source"] == "The whole state"
+
+
+def test_one_slow_office_does_not_hold_up_the_rest(e):
+    class Src:
+        def __init__(self, key, sec):
+            self.key, self.name, self.sec = key, key, sec
+
+        def contacts(self, a):
+            time.sleep(self.sec)
+            return [self.key]
+    case, t = Case(Ask(), ""), time.time()
+    fast, slow = Src("fast", 0), Src("slow", 1.5)
+    out = e._ask_all(case, [(slow, slow.contacts, None), (fast, fast.contacts, None)], 0.3)
+    assert [(s.key, r) for s, r in out] == [("slow", []), ("fast", ["fast"])] and time.time() - t < 1
+    assert case.errors == ["slow: no answer within 0 seconds"] and [a["error"] for a in case.asked if a["key"] == "fast"] == [""]
+
+
+# ------------------------------------------------------------------ what a number is called
+def claim(**k):
+    return {"match": "same", "match_score": 90, "origin": "Office A", "as_of": "2026-01-01", "role": "self", "crm": False, "named": "JOHN EXAMPLE", "why": [], **k}
+
+
+OTHER = [{"name": "STRANGER KIM", "as_of": "2026-05-05", "origin": "Office B"}]
+
+
+@pytest.mark.parametrize("want,claims,others,mark", [
+    ("VERIFIED", [], (), "correct"),
+    ("HIGH", [claim(), claim(origin="Office B")], (), ""),
+    ("MEDIUM", [claim()], (), ""),
+    ("MEDIUM", [claim(), claim(as_of="2025-01-01")], (), ""),                       # the same office twice is one office
+    ("MEDIUM", [claim(), claim(origin="Office B", role="agent")], (), ""),
+    ("MEDIUM", [claim(as_of="")], (), ""),
+    ("LOW", [claim(as_of="2011-01-01")], (), ""),
+    ("LOW", [claim(role="office")], (), ""),
+    ("LOW", [claim(role="agent")], (), ""),
+    ("LOW", [claim(), claim(origin="Office B")], OTHER, ""),
+    ("LOW", [claim(match="review", match_score=66)], (), ""),
+    ("LOW", [claim()], (), "shared"),
+    ("UNVERIFIED", [claim(match="review", match_score=55)], (), ""),
+    ("UNVERIFIED", [claim(match="review", match_score=60, why=["different middle names (Q, R)"])], (), ""),
+    ("UNVERIFIED", [claim(match="review", match_score=60, why=["Jr against Sr"])], (), ""),
+    ("UNVERIFIED", [claim(match="household")], (), ""),
+    ("UNVERIFIED", [claim(match="nearby")], (), ""),
+    ("UNVERIFIED", [claim(match="different", crm=True)], (), ""),
+    ("UNVERIFIED", [claim()], (), "incorrect"),
+    ("UNVERIFIED", [claim()], (), "wrong_person"),
+    ("UNVERIFIED", [claim()], (), "disconnected"),
+])
+def test_grades(want, claims, others, mark):
+    g, why = scoring.grade("phone", claims, {"ok": True}, others, mark)
+    assert g == want and why
+
+
+def test_a_number_that_cannot_exist():
+    assert scoring.grade("phone", [claim()], {"ok": False, "why": "too short"})[0] == "UNVERIFIED"
+
+
+# ------------------------------------------------------------------ what the team found out
+def test_marks(d):
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    pid = r["property"]["id"]
+    say = lambda mark, value="(330) 262-4411", status=200, who="key-maker": d("POST", "/api/skiptrace/mark", who, status, json={"property": pid, "kind": "phone", "value": value, "mark": mark})
+    assert phones(say("correct"))["(330) 262-4411"]["confidence"] == "VERIFIED"
+    out = say("incorrect")
+    assert "(330) 262-4411" not in phones(out) and [(x["shown"], x["confidence"], x["mark"]) for x in out["ruled_out"]] == [("(330) 262-4411", "UNVERIFIED", "incorrect")]
+    again = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert "(330) 262-4411" not in phones(again) and again["ruled_out"]                                 # a new search does not bring it back
+    assert phones(say("none"))["(330) 262-4411"]["confidence"] == "MEDIUM"
+    assert phones(say("shared"))["(330) 262-4411"]["confidence"] == "LOW"
+    say("review")
+    m = d("GET", "/api/skiptrace/marks")
+    assert m["total"] == 1 and m["rows"][0]["address"].startswith("101 MAPLE ST") and m["rows"][0]["by"] == "Max"
+    say("disconnected")
+    assert d("GET", "/api/skiptrace/marks")["total"] == 0
+    assert "not one of the numbers" in say("correct", "(330) 262-0000", 400)["error"] and "Say what you found out" in say("maybe", status=400)["error"]
+    say("correct", status=403, who="key-viewer")
+    with d.e.db() as s:
+        assert len(s.scalars(select(Mark)).all()) == 6                                                  # every ruling is kept
+
+
+def test_a_dead_number_is_dead_everywhere(e):
+    r = e.lookup({"address": "303 Pine Rd, Sampleton, OH 44999"})
+    n = next(iter(r["phones"]))
+    e.mark(r["property"]["id"], "phone", n["value"], "disconnected", "Max")
+    e.world.lite.execute("update permits set street = '101 MAPLE ST', city = 'SAMPLETON', zip = '44999', person = 'EXAMPLE JOHN Q' where lic = 'P5'")
+    r = e.lookup({"address": HOME})
+    assert "(330) 262-3030" in {x["shown"] for x in r["ruled_out"]} and "(330) 262-3030" not in phones(r)
+
+
+def test_what_the_crm_already_knows(e):
+    crm = {"phones": ["(330) 262-0001"], "contacts": [{"phone": "(330) 262-0001", "name": "", "verdict": "wrong", "source": "typed in", "date": "2026-12-01"}]}
+    r = e.lookup({"address": HOME, "lead_id": "1001", "crm": crm})
+    assert [(x["shown"], x["mark"]) for x in r["ruled_out"]] == [("(330) 262-0001", "incorrect")]
+    r = e.lookup({"address": HOME, "lead_id": "1001", "crm": {**crm, "contacts": [{**crm["contacts"][0], "verdict": "owner"}]}})
+    assert phones(r)["(330) 262-0001"]["confidence"] == "VERIFIED"
+
+
+# ------------------------------------------------------------------ typed by hand
+@pytest.mark.parametrize("line", ["101 Maple St, Sampleton, OH 44999", "101 maple street sampleton oh 44999", "101 Maple St, Sampleton, Ohio", "101 Maple St, Sampleton, OH, USA"])
+def test_typed_addresses(e, line):
+    assert e.lookup(lookup.clean_line({"address": line}))["owner"]["name"] == "EXAMPLE JOHN Q"
+
+
+@pytest.mark.parametrize("b,words", [({}, "Type the home's address"), ({"address": "  "}, "Type the home's address"), ({"address": "101 Maple St"}, "Add the state"), ({"address": "Maple St, Sampleton, OH"}, "house number"),
+                                     ({"address": "1 A St, X, OH\n2 B St, X, OH"}, "one address at a time"), ({"address": "1 " + "A" * 220}, "too long")])
+def test_bad_addresses(d, b, words):
+    assert words in d("POST", "/api/skiptrace/lookup", status=400, json=b)["error"]
+
+
+# ------------------------------------------------------------------ how a register is read
+def ask_table(spec, rows, a):
+    sent = []
+
+    def web(r):
+        sent.append(dict(r.url.params))
+        if "records" in str(spec.get("type")) or spec["type"] == "ckan":
+            return httpx.Response(200, json={"success": True, "result": {"records": rows}})
+        return httpx.Response(200, json={"features": [{"attributes": x} for x in rows]} if spec["type"] == "arcgis" else rows)
+    c = Client(gap=0, timeout=5, transport=httpx.MockTransport(web))
+    c.gaps.clear()
+    return Table({"key": "t", "name": "T", "url": "https://t.test/resource/t.json", **spec}, c), sent
+
+
+JOHN = Ask(make_addr("101 Maple St", "Sampleton", "OH", "04499"), person=Name("JOHN", "", "OBRIEN"), places=[make_addr("PO Box 7", "Othertown", "OH", "44888")])
+
+
+def test_the_federal_company_list():
+    row = {"LEGAL_NAME": "SAMPLE HAULING LLC", "COMPANY_OFFICER_1": "JOHN OBRIEN", "COMPANY_OFFICER_2": "MARY SAMPLE", "PHONE": "3302624411", "CELL_PHONE": "3302624412", "EMAIL_ADDRESS": "J@SAMPLE.TEST", "PHY_STREET": "101 MAPLE ST", "PHY_CITY": "SAMPLETON", "PHY_STATE": "OH", "PHY_ZIP": "04499-1234",
+           "CARRIER_MAILING_STREET": "", "CARRIER_MAILING_CITY": "", "CARRIER_MAILING_STATE": "", "CARRIER_MAILING_ZIP": "", "MCS150_DATE": "20240501", "ADD_DATE": "20100203", "STATUS_CODE": "I", "DOT_NUMBER": "1"}
+    import json
+    spec = next(x for x in json.loads(data_file("sources.json").read_text(encoding="utf-8")) if x["key"] == "us-dot")
+    t, sent = ask_table(spec, [row], JOHN)
+    f = t.contacts(JOHN)
+    assert [(x.data["phone"], x.data["email"]) for x in f] == [("3302624411", "J@SAMPLE.TEST"), ("3302624412", "")] and f[0].as_of == "2024-05-01"
+    assert f[0].data["named"] == "JOHN OBRIEN & MARY SAMPLE" and f[0].data["org"] == "SAMPLE HAULING LLC" and f[0].data["address"].key == JOHN.addr.key
+    assert f[0].data["title"].endswith("on file since 2010, not active any more")
+    q = sent[0]["sql"]
+    assert q.startswith('SELECT * FROM "0316abfd') and 'upper("COMPANY_OFFICER_1") like \'%O%BRIEN%\'' in q and '"PHY_ZIP" like \'%04499%\'' in q and '"CARRIER_MAILING_ZIP" like \'%44888%\'' in q and len(sent) == 1
+    assert len(t.by_phone("3302624412")) == 1 and '"CELL_PHONE" in (\'3302624412\'' in sent[-1]["sql"]
+
+
+def test_addresses_and_names_as_registers_write_them():
+    spec = {"type": "socrata", "home_state": "OH", "contacts": [{"by": "person", "name": "who", "person": "who", "cut": r"\s+-\s+[^-]*$", "phone": "tel", "addrs": [["@mail"], ["street", "=Sampleton", None, None]], "since": "begun", "title": "licence"}]}
+    t, sent = ask_table(spec, [{"who": "O'BRIEN, JOHN - Managing Member", "tel": "(330)262-4411", "mail": "PO Box 7, Othertown, OH", "street": "101 MAPLE ST", "begun": "2019-02-03T00:00:00"}], JOHN)
+    d = t.contacts(JOHN)[0].data
+    assert d["named"] == "O'BRIEN, JOHN" and [x.line() for x in [d["address"], *d["more"]]] == ["PO BOX 7, OTHERTOWN, OH", "101 MAPLE ST, SAMPLETON, OH"] and d["title"] == "licence, on file since 2019"
+    assert sent[0]["$where"] == "upper(who) like '%O%BRIEN%' AND upper(who) like '%JOH%'"
+
+
+def test_zip_kept_as_a_number_and_a_last_name_with_an_apostrophe():
+    spec = {"type": "arcgis", "url": "https://t.test/0", "contacts": [{"by": "person", "first": "F", "last": "L", "phone": "P", "zips": ["Z"], "zip_number": 1}]}
+    t, sent = ask_table(spec, [{"F": "John", "L": "O'Brien", "P": 3302624411, "Z": 4499}], JOHN)
+    assert t.contacts(JOHN)[0].data["phone"] == "3302624411"
+    assert sent[0]["where"] == "upper(L) in ('OBRIEN', 'O''BRIEN', 'O BRIEN') AND upper(F) like 'JOH%' AND (Z in (4499, 44888))"
+
+
+def test_a_register_that_names_the_owner_of_this_very_home(tmp_path, db_url):
+    """A rental licence for the home gives the owner's phone, also when the owner is a company and a person signed for it. A licence from before the last sale does not count."""
+    w = World()
+    table(w, "rentals", [dict(site="202 OAK AVE", who="DREW MANAGERSON", tel="3052627000", street="1 ANYWHERE LN", city="ELSEWHERE", state="FL", zip="33999", issued="2026-09-01"),
+                         dict(site="204 OAK AVE", who="PAST LANDLORD", tel="3052627001", street="2 ANYWHERE LN", city="ELSEWHERE", state="FL", zip="33999", issued="2018-01-01")])
+    e = engine(tmp_path, w, db_url)
+    reg = {"key": "rentals", "cls": "Table", "type": "socrata", "kind": "contact", "does": ["contacts"], "name": "Sample rental licences", "url": "https://data.sample.test/resource/rentals.json", "origin": "City of Sampleton", "reliability": 80, "license": "open", "cost": "free", "states": ["OH"], "fips": ["39999"],
+           "contacts": [{"by": "address", "site": "site", "name": "who", "person": "who", "phone": "tel", "addr": AD, "as_of": "issued", "title": "owner on the rental licence", "says_owner": 1}]}
+    e.reg.seed([SOURCES[0], SOURCES[2], reg], [LAYER], COUNTIES)                                          # without the company register, so that only the licence ties the person to the home
+    p = phones(e.lookup({"address": FIRM}))["(305) 262-7000"]
+    assert p["confidence"] == "MEDIUM" and "names them as its owner" in p["sources"][0]["match"]
+    assert "(305) 262-7001" not in phones(e.lookup({"address": "204 Oak Ave, Sampleton, OH 44999"}))
+    e.eng.dispose()
+
+
+def test_heirs_and_several_people_in_one_field():
+    from skiptrace.text import parse_owner
+    p = parse_owner("LOREN ROBERT A HEIRS OR DEVISEES")
+    assert p.kind == "estate" and [n.display() for n in p.people] == ["Robert A Loren"]
+    assert parse_line("12 Oak St, Akron, OH").state == "OH"
+
+
+# ------------------------------------------------------------------ an older database
+def test_an_older_database_gets_the_new_columns_and_a_copy_is_kept(tmp_path):
+    e = engine(tmp_path)
+    pid = e.lookup({"address": HOME})["property"]["id"]
+    file = e.eng.url.database
+    e.eng.dispose()
+    with sqlite3.connect(file) as c:                                              # the way version 1.0.38 made it
+        c.execute("drop table contact_mark")
+        for col in ("grade", "grade_why", "basis"):
+            c.execute(f"alter table score drop column {col}")
+    c.close()
+    e = engine(tmp_path)
+    with e.db() as s:
+        rows = s.scalars(select(Score).where(Score.property_id == pid)).all()
+        assert rows and all(x.grade == "" and x.basis == {} for x in rows)
+    r = lookup.answer(e, pid)
+    assert r["owner"]["name"] == "EXAMPLE JOHN Q" and r["phones"] and all(p["confidence"] == "UNVERIFIED" for p in r["phones"])      # an answer from before says nothing about how sure it is
+    assert phones(e.lookup({"address": HOME}))["(330) 262-4411"]["confidence"] == "MEDIUM"
+    e.eng.dispose()
+    old = list(tmp_path.glob("backup-*.db"))
+    assert len(old) == 1 and sqlite3.connect(old[0]).execute("select count(*) from score").fetchone()[0] == len(rows)

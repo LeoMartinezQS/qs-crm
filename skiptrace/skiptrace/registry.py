@@ -27,6 +27,8 @@ REST, REST_BLOCKED = 600, 86400                # seconds. A source that refused 
 
 def cost(d: dict) -> str:
     """free | paid | unknown. Free means: no price, no card, no account that has to be bought, and no trial that ends."""
+    if d.get("cls") == "FileList":                       # a list the team loaded itself, or the CRM
+        return "free"
     return d.get("cost") if d.get("cost") in ("free", "paid") else "unknown"
 
 

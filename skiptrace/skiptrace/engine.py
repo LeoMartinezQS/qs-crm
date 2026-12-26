@@ -644,7 +644,7 @@ class Engine:
         s.execute(delete(Score).where(Score.property_id == p.id, Score.kind.in_(("phone", "email"))))
         rows = list(case.contacts)
         for g, raw, d in firms:                                                    # a register that prints the company's own phone or email, or the agent's
-            one = lambda title, role, name, x: rows.append(Got(g.src, Found("contact", g.f.raw, g.f.ref, g.f.url, g.f.as_of, {"named": name, "org": d["name"], "address": x["address"], "phone": x.get("phone", ""), "email": x.get("email", ""), "title": title, "line_type": "", "role": role})))
+            one = lambda title, role, name, x: rows.append(Got(g.src, Found("contact", g.f.raw, g.f.ref, g.f.url, g.f.as_of, {"named": name, "org": d["name"], "address": x["address"], "phone": x.get("phone", ""), "email": x.get("email", ""), "title": title, "line_type": "", "role": role, "firm": "the register's own entry for this company"})))
             if d.get("phone") or d.get("email"):
                 one("company contact on the register", "company", d["name"], d)
             heads = [q.people[0] for q in (parse_owner(o["name"], None) for o in d["people"] if o["name"] and "agent" not in o["title"].lower()) if q.people]
@@ -811,7 +811,7 @@ class Engine:
             there = there + [d["site"]]
         if party.business and d["org"]:
             v = same_business(party.raw, d["org"])
-            tie = next((f"same address, {x.street.title()}" for x in there for y in places if compare_addr(x, y)[0] in ("exact", "close")), "")
+            tie = d.get("firm") or next((f"same address, {x.street.title()}" for x in there for y in places if compare_addr(x, y)[0] in ("exact", "close")), "")
             if v.decision == "same" and not tie:
                 v.decision, v.score, v.why = "review", 55, v.why + ["no address in common, so it may be another company with this name"]
             elif v.decision == "same":

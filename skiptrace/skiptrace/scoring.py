@@ -4,6 +4,7 @@ A score is a sum of named points and every point is shown. It is a measure of ho
 What was measured on known cases is kept beside it (see benchmark.py), and where nothing was measured the engine says so."""
 from __future__ import annotations
 
+import re
 from datetime import date
 
 MODEL = "2026-12"
@@ -145,6 +146,7 @@ GRADES = ("VERIFIED", "HIGH", "MEDIUM", "LOW", "UNVERIFIED")
 GOOD = ("VERIFIED", "HIGH", "MEDIUM")             # goes on the lead by itself. Everything below waits for a person
 OLD = 8                                           # years. Older than this and the record is called old: 75 of 100 such numbers were still right in the test on known people
 SHARED = {"office": "an office line, which other people answer too", "agent": "the line of the registered agent, who does not have to be the owner"}
+CLASH = re.compile(r"^different middle names|\b(?:Jr|Sr|II|III|IV|Ii|Iii|Iv) against ", re.I)       # what same_person says when a part of the name speaks against it
 DEAD = {"incorrect": "the team marked it as wrong", "wrong_person": "the team reached somebody else on it", "disconnected": "the team found it disconnected"}
 HOW_LONG = [(2, 88), (OLD, 80), (99, 75)]         # what the test above CONTACT_AGE found, by the age of the form
 
@@ -170,6 +172,9 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     if not same:
         near = [r for r in claims if r["match"] in ("household", "nearby")]
         may = max((r for r in claims if r["match"] == "review" and not r.get("crm")), key=lambda r: r["match_score"], default=None)
+        clash = next((w for w in (may or {}).get("why", []) if CLASH.search(w)), "")
+        if clash:                                         # John Q and John R at one address: father and son, more often than a slip of the pen
+            return "UNVERIFIED", f"the name fits only in part, {clash}, so it can be a relative or another person"
         if may and may["match_score"] >= 60 and not near:
             return "LOW", "the name fits and it is the same town, but the record has another address, so it can be another person with this name"
         if near:

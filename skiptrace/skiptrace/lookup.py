@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from . import contacts, scoring
 from .db import Business, DncList, DncNumber, Evidence, Link, Mark, Person, Property, RawRecord, Score, Source, Suppressed
-from .text import biz_key, parse_owner
+from .text import biz_key, parse_line, parse_owner, state2
 
 ORDER = {g: i for i, g in enumerate(scoring.GRADES)}
 TOLD = {"owner": "correct", "wrong": "incorrect", "disconnected": "disconnected"}
@@ -106,4 +106,10 @@ def clean_line(b: dict) -> dict:
         raise ValueError("That is too long for one address. This looks up one home at a time.")
     if re.search(r"[\n\r]", str(out.get("address") or "").strip()):
         raise ValueError("Type one address at a time.")
+    if not out.get("zip"):
+        a = parse_line(str(out.get("address") or ""))
+        if not a.state and not state2(out.get("state")):
+            raise ValueError("Add the state, for example 12 Oak St, Akron, OH 44306.")
+        if out.get("address") and not (a.number or a.po_box or out.get("apn")):
+            raise ValueError("The address needs a house number, for example 12 Oak St, Akron, OH 44306.")
     return out
