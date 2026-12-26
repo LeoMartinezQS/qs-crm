@@ -651,6 +651,33 @@
   }
  },
  {
+  "key": "us-sba",
+  "cls": "SmallFirms",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Small Business Administration, directory of small firms",
+  "url": "https://search.certifications.sba.gov/_api/v2/search",
+  "page": "https://search.certifications.sba.gov",
+  "origin": "US Small Business Administration",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.sba.gov/about-sba/open-government/about-the-sba-gov-website/ (government information there is in the public domain and may be copied and passed on)",
+  "cost": "free",
+  "about": {
+   "page": "https://search.certifications.sba.gov",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes. The agency says that its information is in the public domain. Firms are asked when they register whether they want to be found, and can have their phone or email left out",
+   "keep": "No limit stated",
+   "limits": "No key needed. It is the question that the public search page itself sends, one for each ZIP code, not a service described for programs, so it can change",
+   "phones": "Yes, of the firm, with a contact person, an email and the address",
+   "covers": "All states: small firms that registered to do business with the government"
+  }
+ },
+ {
   "key": "sec-edgar",
   "cls": "Edgar",
   "kind": "business",
@@ -1633,6 +1660,159 @@
    "keep": "No limit stated",
    "limits": "No key needed. At most 2,000 records in one answer",
    "phones": "Yes, with the owner's name and mailing address",
+   "covers": "Broward County, Florida"
+  }
+ },
+ {
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "key": "fl-broward-owners",
+  "name": "Broward County business tax, owners with their mobile phones",
+  "url": "https://services.arcgis.com/JMAJrTsHNLrSsWf5/arcgis/rest/services/RTT_Data/FeatureServer/0",
+  "origin": "Broward County business tax",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.arcgis.com/home/item.html?id=486dfa14806b4d909d0b55c88ac39c45 (the county's terms of use: any lawful use)",
+  "cost": "free",
+  "home_state": "FL",
+  "fips": [
+   "12011"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "Owner_Name",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "org": "Business_Name",
+    "person": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   },
+   {
+    "by": "business",
+    "name": "Owner_Name",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "org": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   },
+   {
+    "by": "business",
+    "name": "Business_Name",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "org": "Business_Name",
+    "person": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   },
+   {
+    "by": "address",
+    "site": "@Mailing_Address",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "name": "Owner_Name",
+    "org": "Owner_Name",
+    "person": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   }
+  ],
+  "about": {
+   "page": "https://services.arcgis.com/JMAJrTsHNLrSsWf5/arcgis/rest/services/RTT_Data/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not limited: the county's terms only ask for lawful use",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 1,000 records in one answer",
+   "phones": "Yes: 102,000 owners of businesses and rented homes, 36,000 lines with a mobile phone, 26,000 with an email",
    "covers": "Broward County, Florida"
   }
  },

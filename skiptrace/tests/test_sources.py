@@ -1,5 +1,6 @@
 """The connectors that do not answer like a map layer or a plain table, against answers in the shape the live ones give. Every name, number and address is invented."""
 import io
+import json
 import zipfile
 
 import httpx
@@ -8,7 +9,7 @@ import pytest
 from skiptrace.net import Client, SourceError
 from skiptrace.sources.arcgis import RowsLayer
 from skiptrace.sources.base import Ask
-from skiptrace.sources.others import CountyLists, Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, StateLists
+from skiptrace.sources.others import CountyLists, Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, SmallFirms, StateLists
 from skiptrace.text import Name, make_addr
 
 HOME = make_addr("101 Maple St", "Sampleton", "NC", "27999")
@@ -43,6 +44,31 @@ def test_sec_only_with_a_contact():
     assert Edgar(spec, client(lambda r: pytest.fail("asked without a contact address"))).entity(Ask(HOME, business="SAMPLE HOMES INC")) == []
     x = Edgar({**spec, "contact": "office@sample.test"}, client(web)).entity(Ask(HOME, business="SAMPLE HOMES INC"))[0].data
     assert (x["name"], x["phone"], x["address"].line()) == ("SAMPLE HOMES INC", "9192624400", "1 TOWER PLZ, SAMPLETON, NC 27999")
+
+
+def test_the_directory_of_small_firms():
+    """One question for each ZIP code, however many people are looked for there. A phone that the firm hides is not taken, and a number under many names is an adviser's."""
+    asked, firm = [], dict(public_display=True, display_phone=True, display_email=True, sam_extract_code="A", last_update_date="1767225600", city="Sampleton", state="North Carolina", zipcode="27999", cage_code="1ABC2", current_principals=None, address_2=None, dba_name=None)
+    rows = [{**firm, "uei": "A1", "legal_business_name": "SAMPLE CLEANING LLC", "contact_person": "John Example", "address_1": "101 MAPLE ST", "phone": "9192624411", "email": "john@example.com"},
+            {**firm, "uei": "B2", "legal_business_name": "HIDDEN GARDENS LLC", "contact_person": "John Q Example", "address_1": "7 OTHER RD", "phone": "9192624412", "display_phone": False, "email": "garden@example.com", "sam_extract_code": "E"},
+            {**firm, "uei": "C3", "legal_business_name": "STRANGER INC", "contact_person": "Kim Stranger", "address_1": "9 FAR AVE", "phone": "9192624413", "email": None},
+            {**firm, "uei": "D4", "legal_business_name": "TWO BOSSES LLC", "contact_person": "Pat Office", "current_principals": "John Example - Member; Kim Stranger - Member", "address_1": "8 TRADE CT", "phone": "9192624414", "email": None},
+            {**firm, "uei": "E5", "legal_business_name": "NOT FOR THE PUBLIC LLC", "contact_person": "John Example", "address_1": "101 MAPLE ST", "phone": "9192624415", "email": None, "public_display": False}]
+
+    def web(r):
+        asked.append(json.loads(r.content)["location"]["zipCodes"])
+        return httpx.Response(200, json={"status": 200, "results": rows})
+    c = SmallFirms({"key": "sba", "url": "https://sba.test/search", "page": "https://sba.test", "name": "SBA"}, client(web))
+    got = lambda **k: [(f.ref, f.data["named"], f.data["phone"], f.data["email"], f.data["role"]) for f in c.contacts(Ask(HOME, places=[HOME], **k))]
+    mine = ("A1", "John Example", "9192624411", "john@example.com", "self")
+    assert got(person=Name("JOHN", "", "EXAMPLE")) == [mine, ("B2", "John Q Example", "", "garden@example.com", "self"), ("D4", "John Example", "9192624414", "", "office")]
+    assert got(business="Two Bosses, L.L.C.") == [mine, ("D4", "Pat Office", "9192624414", "", "self")]          # who gets mail at the home comes along: it can be a relative
+    assert [[x["value"] for x in z] for z in asked] == [["27999"]]
+    f = c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE"), places=[HOME]))
+    assert (f[0].as_of, f[0].url, f[0].data["address"].line()) == ("2026-01-01", "https://sba.test/profile/A1/1ABC2", "101 MAPLE ST, SAMPLETON, NC 27999") and "run out" in f[1].data["title"]
+    rows += [{**firm, "uei": f"X{i}", "legal_business_name": f"CLIENT {i} LLC", "contact_person": f"Client {i}", "address_1": f"{i} ELM ST", "phone": "9192624411"} for i in (1, 2)]
+    c._had.clear()
+    assert "3 firms with different people" in c.contacts(Ask(HOME, person=Name("JOHN", "", "EXAMPLE"), places=[HOME]))[0].data["doubt"]
 
 
 def test_nyc_rental_register():

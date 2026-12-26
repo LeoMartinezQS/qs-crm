@@ -227,6 +227,74 @@ class Npi(Connector):
             return str(e)
 
 
+class SmallFirms(Connector):
+    """The directory of small firms of the US Small Business Administration: every firm that registered to do business with the government and did not ask to be left out.
+
+    It is asked the way its own search page asks, for one ZIP code: where the home is and where the tax bill goes. The site takes no part of the question away, so the whole form is sent."""
+    kind, does = "contact", ("contacts",)
+    KEEP, MANY = 600, 3                                                        # seconds an answer is kept, for the next person who is looked for at the same home. MANY: a number of so many different people is an adviser's
+    FORM = {"searchProfiles": {"searchTerm": ""}, "location": {"states": [], "zipCodes": [], "counties": [], "districts": [], "msas": []}, "sbaCertifications": {"activeCerts": [], "isPreviousCert": False, "operatorType": "Or"},
+            "naics": {"codes": [], "isPrimary": False, "operatorType": "Or"}, "selfCertifications": {"certifications": [], "operatorType": "Or"}, "keywords": {"list": [], "operatorType": "Or"}, "lastUpdated": {"date": {"label": "Anytime", "value": "anytime"}},
+            "samStatus": {"isActiveSAM": False}, "qualityAssuranceStandards": {"qas": []}, "bondingLevels": {"constructionIndividual": "", "constructionAggregate": "", "serviceIndividual": "", "serviceAggregate": ""},
+            "businessSize": {"relationOperator": "at-least", "numberOfEmployees": ""}, "annualRevenue": {"relationOperator": "at-least", "annualGrossRevenue": ""}, "entityDetailId": ""}
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self._had, self._one = {}, threading.Lock()
+
+    def _firms(self, z: str) -> list[dict]:
+        with self._one:                                                        # several people are looked for side by side: the first one asks, the others read along
+            at, rows = self._had.get(z, (0, []))
+            if time.time() - at > self.KEEP:
+                word = {"label": z, "value": z, "originalLabel": z, "originalValue": z}
+                j = self.http.json(self.s["url"], body={**self.FORM, "location": {**self.FORM["location"], "zipCodes": [word]}})
+                if not isinstance(j, dict) or not isinstance(j.get("results"), list):
+                    raise SourceError("bad", "the directory of small firms answered in another shape")
+                open_ = lambda r, k: r.get(k) if r.get("display_" + k) is not False else None              # a firm can have its phone or email left out: that is kept, even if the site should send it once
+                rows = [{**r, "phone": open_(r, "phone"), "email": open_(r, "email")} for r in j["results"] if r.get("public_display") is not False]
+                rows = [r for r in rows if r["phone"] or r["email"]]
+                self._had = {k: v for k, v in self._had.items() if time.time() - v[0] < self.KEEP} | {z: (time.time(), rows)}
+            return rows
+
+    def contacts(self, a: Ask):
+        out, homes = [], [a.addr, *a.places]
+        for z in list(dict.fromkeys(p.zip for p in homes if p.zip))[:3]:
+            rows = self._firms(z)
+            for r in rows:
+                g = lambda k: squash(r.get(k))
+                at = make_addr(squash(g("address_1") + " " + g("address_2")), g("city"), g("state"), g("zipcode"))
+                boss = [squash(re.split(r"\s+-\s+", x)[0]) for x in g("current_principals").split(";")]       # "Jane Roe - President; John Doe - Member"
+                here = any(compare_addr(at, y)[0] in ("exact", "close") for y in homes if y.number)
+                firm = bool(a.business) and any(biz_core(a.business) == biz_core(g(k)) for k in ("legal_business_name", "dba_name") if g(k))
+                who = next((n for n in [g("contact_person"), *boss] if a.person and self._is(a.person, n)), "")
+                if not (here or firm or who):
+                    continue
+                person, phone = who or g("contact_person"), g("phone")
+                also = {upper(x.get("contact_person")) for x in rows if phone and squash(x.get("phone")) == phone}
+                d = {"named": person, "org": g("legal_business_name"), "address": at if at.street else None, "phone": phone, "email": g("email"), "line_type": "", "order": "first",
+                     "role": "self" if person == g("contact_person") or firm else "office",                     # somebody else answers for the firm
+                     "title": "contact of a firm in the government's directory of small firms" + (", registration has run out" if g("sam_extract_code") == "E" else ""),
+                     "doubt": f"{len(also)} firms with different people give the same number there, so it can be an adviser's" if len(also) >= self.MANY else ""}
+                up = g("last_update_date")
+                out.append(Found("contact", {k: r.get(k) for k in ("uei", "legal_business_name", "dba_name", "contact_person", "current_principals", "address_1", "address_2", "city", "state", "zipcode", "phone", "email", "last_update_date", "sam_extract_code")},
+                                 g("uei"), f"{self.s['page']}/profile/{g('uei')}/{g('cage_code')}", datetime.fromtimestamp(int(up), timezone.utc).date().isoformat() if up.isdigit() else "", d))
+        return out
+
+    @staticmethod
+    def _is(n: Name, text: str) -> bool:
+        """Can this be the person who is looked for? The engine decides, here only the ones who can't be are left out."""
+        w = re.sub(r"[^A-Z ]", " ", upper(text)).split()
+        last = re.sub(r"[^A-Z ]", " ", upper(n.last)).split()
+        return bool(last and n.first) and set(last) <= set(w) and any(x[:1] == upper(n.first)[:1] for x in w if x not in last)
+
+    def check(self):
+        try:
+            rows = self._firms(self.s.get("try", "05401"))
+        except SourceError as e:
+            return str(e)
+        return "" if any(r.get("contact_person") and r.get("address_1") and r.get("zipcode") for r in rows) else "the answer looks different"
+
+
 class Hpd(Connector):
     """New York City's register of rental buildings: which company owns the building and which person stands behind it."""
     kind, does = "business", ("entity",)
