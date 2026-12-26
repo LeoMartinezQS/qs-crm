@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace QuickSell.Recorder.App;
@@ -79,6 +80,27 @@ public static class Config
             catch (Exception e) when (e is CryptographicException or FormatException) { Log.Error("The CRM has to be connected again. Press Open CRM", e); }
         }
         if (S.Token == "") { S.Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant(); Save(); }
+    }
+
+    /// <summary>Keeps a list from the CRM for the next start, readable only by this Windows user.</summary>
+    public static void Keep(string name, object list)
+    {
+        try
+        {
+            var to = Path.Combine(Folder, name + ".list");
+            File.WriteAllBytes(to + ".new", ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(list, Json.Options), null, DataProtectionScope.CurrentUser));
+            Busy.Wait(() => File.Move(to + ".new", to, true));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { Log.Error($"The list \"{name}\" could not be kept", e); }
+    }
+
+    /// <summary>The list from last time. Null when there is none, or when it is older than 3 days: homes and people on a number change.</summary>
+    public static T? Kept<T>(string name) where T : class
+    {
+        var from = new FileInfo(Path.Combine(Folder, name + ".list"));
+        if (!from.Exists || DateTime.UtcNow - from.LastWriteTimeUtc > TimeSpan.FromDays(3)) return null;
+        try { return JsonSerializer.Deserialize<T>(ProtectedData.Unprotect(File.ReadAllBytes(from.FullName), null, DataProtectionScope.CurrentUser), Json.Options); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or JsonException) { Log.Error($"The list \"{name}\" from last time could not be read", e); return null; }
     }
 
     public static void Save()

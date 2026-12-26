@@ -35,6 +35,7 @@ public sealed partial class Transcriber : IDisposable
         foreach (var (start, samples) in Speech(sound))
         {
             stop.ThrowIfCancellationRequested();
+            if (Quiet(samples)) continue;
             using var s = recognizer.CreateStream();
             s.AcceptWaveform(SideWriter.Rate, samples);
             recognizer.Decode(s);
@@ -44,6 +45,20 @@ public sealed partial class Transcriber : IDisposable
             progress?.Invoke(Math.Min(1, (start + samples.Length) / (double)Math.Max(1, sound.Length)));
         }
         return lines;
+    }
+
+    /// <summary>Nothing in it is louder than -60 dB. Speech is at -20 to -40, and from near silence the model makes up a word such as "Yeah".</summary>
+    public static bool Quiet(float[] samples)
+    {
+        const int window = SideWriter.Rate / 33;
+        for (var at = 0; at < samples.Length; at += window)
+        {
+            var part = samples.AsSpan(at, Math.Min(window, samples.Length - at));
+            var sum = 0.0;
+            foreach (var x in part) sum += x * x;
+            if (sum / part.Length > 1e-6) return false;
+        }
+        return true;
     }
 
     IEnumerable<(int Start, float[] Samples)> Speech(float[] sound)

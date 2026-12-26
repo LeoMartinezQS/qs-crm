@@ -47,9 +47,12 @@ static class OnWindows
         Process? p = null;
         HttpClient? http = null;
 
-        async Task Open()
+        async Task Open(bool lists = true)
         {
-            p = Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app, ["QS_RECORDER_BOOK"] = """{"3305550177":[{"id":"8","address":"9 Test Rd","city":"Test City","state":"PA","name":"Sam Example"}]}""", ["QS_RECORDER_NAMES"] = """{"🔵 QS 12 Sample Ave":["3305550144"],"⭐ QS 9 Test Rd / 10 Test Rd":["3305550177"]}""" } })!;
+            var start = new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app } };
+            /* Without them it has to go by what it kept, as when there is no internet. */
+            if (lists) (start.Environment["QS_RECORDER_BOOK"], start.Environment["QS_RECORDER_NAMES"]) = ("""{"3305550177":[{"id":"8","address":"9 Test Rd","city":"Test City","state":"PA","name":"Sam Example"}]}""", """{"🔵 QS 12 Sample Ave":["3305550144"],"⭐ QS 9 Test Rd / 10 Test Rd":["3305550177"]}""");
+            p = Process.Start(start)!;
             for (var i = 0; i < 100; i++)
             {
                 await Task.Delay(300);
@@ -233,6 +236,19 @@ static class OnWindows
                 var c = await Finished(id, 120);
                 T.Is(c != null && (double)c["seconds"]! > 12, $"the recording is saved up to that moment ({c?["seconds"]} of 15 seconds)");
                 T.Is(Side(c, "them").Contains("January"), "and its transcript is written after the restart");
+            }
+
+            Console.WriteLine("\nStarted without internet");
+            p!.Kill(true);
+            p.WaitForExit();
+            await Open(false);
+            foreach (var (number, name, both) in new[] { ("3305550144", "🔵 QS 12 Sample Ave", true), ("3305550177", "⭐ QS 9 Test Rd / 10 Test Rd", false) })
+            {
+                using var dialed = Go(quo, "link", them, "14", $"openphone://dial?number=%2B1{number}&action=call", "now", name);
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording" && s["phone"]!.ToString().EndsWith(number), 12), "the name is known from last time");
+                await Task.Delay(1000);
+                T.Eq((bool)(await Status())["onlyYou"]!, !both, both ? "both sides are recorded" : "only your side when that contact's home is in Pennsylvania");
+                T.Is(await Until(x => x["phase"]!.ToString() == "idle", 40), "it ends");
             }
 
             Console.WriteLine("\nAn update, pressed during a call");
