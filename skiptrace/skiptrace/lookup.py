@@ -12,6 +12,7 @@ from .db import Business, DncList, DncNumber, Evidence, Link, Mark, Person, Prop
 from .text import biz_key, parse_owner
 
 ORDER = {g: i for i, g in enumerate(scoring.GRADES)}
+TOLD = {"owner": "correct", "wrong": "incorrect", "disconnected": "disconnected"}
 WORDS = {"llc": "LLC", "corporation": "Corporation", "partnership": "Partnership", "company": "Company", "person": "Individual", "joint": "Joint owners", "trust": "Trust", "estate": "Estate or heirs", "church": "Church or congregation",
          "government": "Government", "unknown": "Not known"}
 STATUS = {"found": "Number found", "weak": "Only numbers that are not verified", "none": "No verified number was found", "no owner": "The owner was not found", "several": "Several parcels share this address", "later": "A source did not answer"}
@@ -55,7 +56,7 @@ def number(s, x: Score) -> dict:
     line = next((c.get("line_type") for c in claims if c.get("line_type")), "") or chk.get("type", "")
     out = {"kind": x.kind, "value": x.subject, "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "confidence": x.grade or "UNVERIFIED", "why": x.grade_why, "points": x.value,
            "belongs_to": top.get("named", ""), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": scoring.lasting(max(dates, default="")) if top.get("match") == "same" and x.kind == "phone" else "",
-           "type": line or "not known", "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else "", "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
+           "type": line or "not known", "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
            "verification": "confirmed by the owner" if x.grade == "VERIFIED" else "not confirmed by the owner yet",
            "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"], "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],
            "against": [{"source": o["source"], "name": o["name"], "record_date": o["as_of"]} for o in b.get("others", [])]}
@@ -81,18 +82,18 @@ def answer(e, pid: int) -> dict:
             behind.append({"name": who.display, "title": l.title or l.role, "agent": l.role == "agent"})
         sm = p.summary or {}
     kind = owner_kind(p.owner, p.owner_kind)
-    dead = ("incorrect", "wrong_person", "disconnected")
-    phones = [n for n in found if n["kind"] == "phone" and n["mark"] not in dead]
+    phones = [n for n in found if n["kind"] == "phone" and n["mark"] not in scoring.DEAD]
     good = [n for n in phones if n["confidence"] in scoring.GOOD]
     doubt = [n for n in phones if n["confidence"] not in scoring.GOOD and not (n["on_lead"] and len(n["sources"]) == 1)]
     status = "found" if good else "weak" if doubt else "several" if not p.owner and sm.get("outcome") == "several parcels" else "later" if not p.owner and sm.get("outcome") == "source did not answer" else "no owner" if not p.owner else "none"
     flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + ("another record names somebody else" if own.band == "conflicting" else f"the better list, {sm['late']}, did not answer, so this can be an earlier owner" if sm.get("late") else "the record is old or incomplete")
     if kind in ("trust", "estate") and not flag:
         flag = f"The owner is {'a trust' if kind == 'trust' else 'an estate'}: the person to speak to is the {'trustee' if kind == 'trust' else 'executor or an heir'}, and the record may not name them."
-    free = [a for a in sm.get("asked", []) if a["for"] != "by_phone"]
+    words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the county's list", "by_phone": "who else has the number", "owned_by": "other homes"}
+    free = [{**a, "for": words.get(a["for"], a["for"])} for a in sm.get("asked", [])]
     return {"status": status, "says": STATUS[status], "property": {"id": p.id, "address": p.line, "county": p.county, "state": p.state, "parcel": p.apn, "lead_id": p.lead_id},
             "owner": {"name": p.owner, "kind": kind, "kind_words": WORDS[kind], "mailing": p.mailing, "points": own.value if own else 0, "sure": bool(own and own.band in ("verified", "probable")), "review": flag, "records": recs, "behind": behind[:12]},
-            "phones": phones, "emails": [n for n in found if n["kind"] == "email" and n["mark"] not in dead], "ruled_out": [n for n in found if n["mark"] in dead],
+            "phones": phones, "emails": [n for n in found if n["kind"] == "email" and n["mark"] not in scoring.DEAD], "ruled_out": [n for n in found if n["mark"] in scoring.DEAD],
             "asked": free, "cost": 0, "currency": "USD", "errors": sm.get("errors", []), "notes": sm.get("notes", []), "outcome": sm.get("outcome", ""), "researched": p.researched, "rules": RULES}
 
 

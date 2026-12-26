@@ -1,4 +1,4 @@
-"""What every connector gives back, and the generic reader for open-data tables (Socrata, Carto, ArcGIS).
+"""What every connector gives back, and the generic reader for open-data tables (Socrata, Carto, CKAN, ArcGIS).
 
 A connector never decides whose number something is. It hands over what a record says, the record itself and where it came from."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from ..net import Client, SourceError
-from ..text import Addr, biz_core, make_addr, squash, upper
+from ..text import Addr, biz_core, make_addr, owner_kind, parse_line, squash, upper
 from .arcgis import day, num, q
 
 
@@ -72,17 +72,28 @@ class Connector:
 class Table(Connector):
     """Open-data tables described in data/sources.json.
 
-    spec: type socrata|carto|arcgis, url, table (carto), and one part for each thing it does:
+    spec: type socrata|carto|ckan|arcgis, url, table (carto and ckan), and one part for each thing it does:
       entity:    {name, fields: {number, status, formed, type, ...}, people: [{first, middle, last | name | org, title, addr: [street, city, state, zip]}], addr, phone, email}
-      contacts:  {by: business|person|address|lot, name | first+last, phone, email, addr | addrs, zips, site, as_of, title, role}
+      contacts:  {by: business|person|address|lot, name | first+last, org, phone, email, addr | addrs, zips, site, as_of, since, title, role, cut, says_owner}
                  role: self (their own line) | company | agent | office. zips: the ZIP columns, so that only records from the owner's own towns come back
+                 cut: what does not belong to a name. since: a date that says how long the record exists, not how old the number is
+                 says_owner: the record is a register that names the owner of the home itself, a rental licence for example
+                 name, person and phone can be lists: several people on one record, or several numbers
+                 gone: [column, value] that marks a record as closed
+      an address is [street, city, state, ZIP]. '=Fort Pierce' stands for the words themselves, ['@column'] for one column with the whole address
       transfers: {apn, date, price, deed, kind, seller, buyer} or {steps} for deeds kept in several tables
       tax:       {apn, owed, years, note}"""
 
     # ---------------------------------------------------------- asking
+    def col(self, c: str) -> str:
+        """A column the way the source wants it written: CKAN reads capitals only between quotes."""
+        return f'"{c}"' if self.s["type"] == "ckan" else c
+
     def rows(self, where: str, *, table: str = "", limit: int = 50, order: str = "") -> list[dict]:
-        if self.s["type"] == "carto":
-            sql = f"SELECT * FROM {table or self.s['table']} WHERE {where}" + (f" ORDER BY {order}" if order else "") + f" LIMIT {limit}"
+        if self.s["type"] in ("carto", "ckan"):
+            sql = f"SELECT * FROM {self.col(table or self.s['table'])} WHERE {where}" + (f" ORDER BY {order}" if order else "") + f" LIMIT {limit}"
+            if self.s["type"] == "ckan":
+                return (self.http.json(self.s["url"], {"sql": sql}).get("result") or {}).get("records") or []
             return self.http.json(self.s["url"], {"q": sql}).get("rows", [])
         if self.s["type"] == "arcgis":
             p = {"where": where, "outFields": "*", "returnGeometry": "false", "resultRecordCount": limit, "f": "json", **({"orderByFields": order} if order else {})}
@@ -98,17 +109,23 @@ class Table(Connector):
         from urllib.parse import quote
         if self.s["type"] == "arcgis":
             return self.s["url"] + "/query?outFields=*&returnGeometry=false&f=html&where=" + quote(where)
+        if self.s["type"] == "ckan":
+            return self.s["url"] + "?sql=" + quote(f"SELECT * FROM {self.col(self.s['table'])} WHERE {where} LIMIT 50")
         return self.s["url"] + ("?q=" if self.s["type"] == "carto" else "?$where=") + quote(where)
 
     @staticmethod
     def g(row: dict, cols) -> str:
         cols = [cols] if isinstance(cols, str) else cols or []
-        return squash(" ".join(squash(row.get(c)) for c in cols if squash(row.get(c)) and squash(row.get(c)).upper() not in ("NULL", "NONE", "N/A")))
+        vals = (c[1:] if c.startswith("=") else squash(row.get(c)) for c in cols)
+        return squash(" ".join(v for v in vals if v and v.upper() not in ("NULL", "NONE", "N/A")))
 
     def addr(self, row: dict, m) -> Addr | None:
         """m = [street, city, state, ZIP]; one column that holds 'CITY ST ZIP' is given as city only."""
         if not m:
             return None
+        if str(m[0]).startswith("@"):
+            a = parse_line(self.g(row, m[0][1:]))
+            return Addr(**{**a.__dict__, "state": a.state or self.s.get("home_state", "")}) if a.street else None
         street, city, state, z = (list(m) + ["", "", "", ""])[:4]
         c, st, zp = self.g(row, city), self.g(row, state), self.g(row, z)
         if c and not st:
@@ -124,7 +141,8 @@ class Table(Connector):
         w = biz_core(name).split()
         if not w:
             return ""
-        return f"upper({col}) like '{q(w[0])}%'" + "".join(f" AND upper({col}) like '%{q(x)}%'" for x in w[1:6])
+        c = f"upper({self.col(col)})"
+        return f"{c} like '{q(w[0])}%'" + "".join(f" AND {c} like '%{q(x)}%'" for x in w[1:6])
 
     def entity(self, a: Ask) -> list[Found]:
         m = self.s.get("entity")
@@ -162,48 +180,89 @@ class Table(Connector):
     def contacts(self, a: Ask) -> list[Found]:
         out = []
         for m in self.s.get("contacts", []):
-            where = ""
-            if m["by"] == "business" and a.business:
-                where = self._name_where(m["name"], a.business)
-            elif m["by"] == "person" and a.person and a.person.first and a.person.last:
-                where = f"upper({m['last']}) = '{q(a.person.last)}' AND upper({m['first']}) like '{q(a.person.first[:3])}%'" if m.get("last") else \
-                    f"upper({m['name']}) like '%{q(a.person.last)}%' AND upper({m['name']}) like '%{q(a.person.first[:3])}%'"
-                near = self._near(m, a)
-                if where and near is not None:
-                    where = near and f"{where} AND {near}"
-            elif m["by"] == "address" and a.addr.number and a.addr.name and self.s.get("states", [a.addr.state])[0] == a.addr.state:
-                w = max(a.addr.name.split(), key=len)
-                where = f"{m['num']} = '{q(a.addr.number)}' AND upper({m['street']}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'" if m.get("num") else f"upper({m['site']}) like '{q(a.addr.number)} %{q(w)}%'"
-            elif m["by"] == "lot" and re.fullmatch(r"[1-5]\d{9}", self._apn(a.apn)):           # New York City writes the lot as borough, block and lot
-                bbl = self._apn(a.apn)
-                pad = lambda n, *w: ", ".join(f"'{str(int(n)).zfill(k)}'" for k in (0, *w))
-                where = f"{m['lot'][0]} = '{('MANHATTAN', 'BRONX', 'BROOKLYN', 'QUEENS', 'STATEN ISLAND')[int(bbl[0]) - 1]}' AND {m['lot'][1]} in ({pad(bbl[1:6], 5)}) AND {m['lot'][2]} in ({pad(bbl[6:], 4, 5)})"
-            if not where:
-                continue
-            if m.get("where"):
-                where += f" AND ({m['where']})"
-            out += [f for f in (self._contact(r, m, where, a) for r in self.rows(where, limit=m.get("limit", 40), order=m.get("order", ""))) if f]
+            where = {"business": self._by_business, "person": self._by_person, "address": self._by_address, "lot": self._by_lot}[m["by"]](m, a)
+            if where:
+                where += f" AND ({m['where']})" if m.get("where") else ""
+                for r in self.rows(where, limit=m.get("limit", 40), order=m.get("order", "")):
+                    out += self._contact(r, m, where, a)
         return out
 
-    @staticmethod
-    def _near(m: dict, a: Ask) -> str | None:
+    def _by_business(self, m: dict, a: Ask) -> str:
+        return self._name_where(m["name"], a.business) if a.business else ""
+
+    def _by_person(self, m: dict, a: Ask) -> str:
+        n = a.person
+        if not n or not n.first or not n.last:
+            return ""
+        if m.get("last"):
+            who = f"upper({self.col(m['last'])}) in ({', '.join(chr(39) + q(x) + chr(39) for x in _spelled(n.last))}) AND upper({self.col(m['first'])}) like '{q(n.first[:3])}%'"
+        else:
+            last = re.sub(r"[ -]", "%", n.last if len(_spelled(n.last)) == 1 or " " in n.last else n.last[0] + "%" + n.last[1:])
+            who = " OR ".join(f"upper({c}) like '%{q(last)}%' AND upper({c}) like '%{q(n.first[:3])}%'" for c in map(self.col, _list(m["name"])))
+            who = f"({who})" if len(_list(m["name"])) > 1 else who
+        near = self._near(m, a)
+        return who if near is None else f"{who} AND {near}" if near else ""
+
+    def _by_address(self, m: dict, a: Ask) -> str:
+        if not a.addr.number or not a.addr.name or self.s.get("states", [a.addr.state])[0] != a.addr.state:
+            return ""
+        w = max(a.addr.name.split(), key=len)
+        if m.get("num"):
+            return f"{self.col(m['num'])} = '{q(a.addr.number)}' AND upper({self.col(m['street'])}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'"
+        return f"upper({self.col(m['site'].lstrip('@'))}) like '{q(a.addr.number)} %{q(w)}%'"
+
+    def _by_lot(self, m: dict, a: Ask) -> str:
+        """New York City writes the lot as borough, block and lot."""
+        bbl = self._apn(a.apn)
+        if not re.fullmatch(r"[1-5]\d{9}", bbl):
+            return ""
+        pad = lambda n, *w: ", ".join(f"'{str(int(n)).zfill(k)}'" for k in (0, *w))
+        return f"{m['lot'][0]} = '{('MANHATTAN', 'BRONX', 'BROOKLYN', 'QUEENS', 'STATEN ISLAND')[int(bbl[0]) - 1]}' AND {m['lot'][1]} in ({pad(bbl[1:6], 5)}) AND {m['lot'][2]} in ({pad(bbl[6:], 4, 5)})"
+
+    def _near(self, m: dict, a: Ask) -> str | None:
         """Only people in the owner's own towns: where the home is and where the tax bill goes. None: this table has no ZIP to ask by. '': no ZIP is known, so it is not asked."""
         if not m.get("zips"):
             return None
         zips = sorted({p.zip for p in [a.addr, *a.places] if p.zip})[:4]
-        return "(" + " OR ".join(f"{c} like '%{z}%'" for c in m["zips"] for z in zips) + ")" if zips else ""
+        if m.get("zip_number"):                                        # kept as a number: 2138 for 02138
+            return "(" + " OR ".join(f"{self.col(c)} in ({', '.join(str(int(z)) for z in zips)})" for c in m["zips"]) + ")" if zips else ""
+        return "(" + " OR ".join(f"{self.col(c)} like '%{z}%'" for c in m["zips"] for z in zips) + ")" if zips else ""
 
-    def _contact(self, r: dict, m: dict, where: str, a: Ask) -> Found | None:
-        name = self.g(r, m.get("org")) or self.g(r, m.get("name")) or squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last")))
-        person = squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last"))) if m.get("last") else self.g(r, m.get("person"))
+    def _named(self, r: dict, m: dict, cols) -> str:
+        """The person or people on the record. With several columns only the ones that hold a person count: the other can be the company."""
+        cut = lambda x: squash(re.sub(m["cut"], "", x)) if m.get("cut") else x
+        vals = [cut(self.g(r, c)) for c in _list(cols)]
+        if len(vals) > 1:
+            vals = [v for v in vals if v and owner_kind(v) == "person"]
+        return " & ".join(dict.fromkeys(v for v in vals if v))
+
+    def _contact(self, r: dict, m: dict, where: str, a: Ask) -> list[Found]:
+        """One finding for every number on the record."""
+        parts = squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last")))
+        org = self.g(r, m.get("org"))
+        person = parts if m.get("last") else self._named(r, m, m.get("person") or (m.get("name") if len(_list(m.get("name"))) > 1 else None))
+        name = person or org or self._named(r, m, m.get("name")) or parts
         homes = [x for x in (self.addr(r, y) for y in m.get("addrs") or [m.get("addr")]) if x]
-        d = {"named": person or name, "org": self.g(r, m.get("org")) or (name if m["by"] == "business" else ""), "address": homes[0] if homes else None, "more": homes[1:], "title": self.g(r, m.get("title_col")) or m.get("title", ""),
-             "phone": self.g(r, m.get("phone")), "email": self.g(r, m.get("email")), "line_type": "", "order": m.get("name_order", ""), "role": m.get("role", "self")}
-        if m.get("site") or m.get("num"):
-            d["site"] = make_addr(self.g(r, m.get("site")) or squash(self.g(r, m.get("num")) + " " + self.g(r, m.get("street"))), a.addr.city, a.addr.state, self.g(r, m.get("site_zip")))
+        d = {"named": name, "org": org or (self.g(r, m["name"]) if m["by"] == "business" else ""), "address": homes[0] if homes else None, "more": homes[1:], "title": self.g(r, m.get("title_col")) or m.get("title", ""),
+             "line_type": "", "order": m.get("name_order", ""), "role": m.get("role", "self"), "says_owner": bool(m.get("says_owner"))}
+        if day(self.g(r, m.get("since"))):
+            d["title"] += f", on file since {day(self.g(r, m['since']))[:4]}"
+        if m.get("gone") and self.g(r, m["gone"][0]) == m["gone"][1]:
+            d["title"] += ", not active any more"
+        site = m.get("site", "")
+        if site.startswith("@"):
+            x = parse_line(self.g(r, site[1:]))
+            d["site"] = Addr(**{**x.__dict__, "city": x.city or a.addr.city, "state": x.state or a.addr.state})
+        elif site or m.get("num"):
+            d["site"] = make_addr(self.g(r, site) or squash(self.g(r, m.get("num")) + " " + self.g(r, m.get("street"))), a.addr.city, a.addr.state, self.g(r, m.get("site_zip")))
         elif m["by"] == "lot":                                             # found by its lot number: the record is about this very building
             d["site"] = a.addr
-        return Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), d) if d["phone"] or d["email"] else None
+        out, mail = [], self.g(r, m.get("email"))
+        for i, c in enumerate(_list(m.get("phone")) or [None]):
+            ph = self.g(r, c)
+            if ph and not any(ph == f.data["phone"] for f in out) or mail and not i:
+                out.append(Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), {**d, "phone": ph, "email": "" if i else mail}))
+        return out
 
     def by_phone(self, digits: str) -> list[Found]:
         """Who else this source ties to a number: the check that catches a phone that moved on to somebody else."""
@@ -211,10 +270,9 @@ class Table(Connector):
         if not m or len(digits) != 10:
             return []
         a, b, c = digits[:3], digits[3:6], digits[6:]
-        where = f"{m['phone']} in ('{digits}','{a}-{b}-{c}','({a}) {b}-{c}','({a}){b}-{c}','{a}.{b}.{c}','1{digits}','+1{digits}')"
-        if m.get("number"):                                          # the source keeps it as a number, not as text
-            where = f"{m['phone']} = {digits}"
-        return [f for f in (self._contact(r, m, where, Ask()) for r in self.rows(where, limit=15)) if f]
+        ways = f"('{digits}','{a}-{b}-{c}','({a}) {b}-{c}','({a}){b}-{c}','({a})  {b}-{c}','{a}.{b}.{c}','{a} {b} {c}','1{digits}','+1{digits}')"
+        where = " OR ".join(f"{self.col(x)} = {digits}" if m.get("number") else f"{self.col(x)} in {ways}" for x in _list(m["phone"]))      # number: the source keeps it as a number, not as text
+        return [f for r in self.rows(where, limit=15) for f in self._contact(r, m, where, Ask()) if re.sub(r"\D", "", f.data["phone"])[-10:] == digits]
 
     # ---------------------------------------------------------- deeds and taxes
     def _apn(self, apn: str) -> str:
@@ -270,6 +328,8 @@ class Table(Connector):
                 have = set(rows[0]) if rows else set()
             elif self.s["type"] == "arcgis":
                 have = {c["name"] for c in self.http.json(self.s["url"], {"f": "json"}).get("fields") or []}
+            elif self.s["type"] == "ckan":
+                have = {c["id"] for c in (self.http.json(self.s["url"].replace("datastore_search_sql", "datastore_search"), {"resource_id": self.s["table"], "limit": 0}).get("result") or {}).get("fields") or []}
             else:
                 m = re.match(r"(https://[^/]+)/resource/([\w-]+)\.json", self.s["url"])
                 have = {c["fieldName"] for c in self.http.json(f"{m.group(1)}/api/views/{m.group(2)}.json").get("columns", [])}
@@ -279,7 +339,11 @@ class Table(Connector):
         return f"columns are missing: {', '.join(gone[:8])}" if gone else ""
 
 
-_COLKEYS = {"name", "first", "middle", "last", "suffix", "org", "person", "phone", "email", "site", "num", "street", "site_zip", "as_of", "title_col", "apn", "date", "price", "deed", "kind", "seller", "buyer", "owed", "years", "ref", "key"}
+_COLKEYS = {"name", "first", "middle", "last", "suffix", "org", "person", "phone", "email", "site", "num", "street", "site_zip", "as_of", "title_col", "apn", "date", "price", "deed", "kind", "seller", "buyer", "owed", "years", "ref", "key", "since"}
+
+
+def _list(v) -> list:
+    return [v] if isinstance(v, str) else list(v or [])
 
 
 def _names(m, out: set):
@@ -297,13 +361,23 @@ def _names(m, out: set):
                 out.update(v.values())
             elif k in ("addr", "addrs"):
                 for x in v if k == "addr" else [y for z in v for y in z]:
-                    out.update([x] if isinstance(x, str) and x else x or [])
+                    out.update(c.lstrip("@") for c in ([x] if isinstance(x, str) else x or []) if c and not c.startswith("="))
             elif k in ("zips", "lot"):
                 out.update(v)
+            elif k == "gone":
+                out.add(v[0])
             elif k == "people":
                 _names(v, out)
-            elif k in _COLKEYS and v:
-                out.update([v] if isinstance(v, str) else v)
+            elif k in _COLKEYS:
+                out.update(c.lstrip("@") for c in _list(v))
+
+
+def _spelled(last: str) -> list[str]:
+    """The ways a register may write a last name: OBRIEN, O'BRIEN and O BRIEN, or GARCIA LOPEZ and GARCIA-LOPEZ."""
+    out = [last, last.replace(" ", "-"), last.replace("-", " ")]
+    if re.match(r"O[^AEIOU '-]|[DL][AEIOU]", last) and len(last) > 4:
+        out += [last[0] + "'" + last[1:], last[0] + " " + last[1:]]
+    return list(dict.fromkeys(out))
 
 
 def _alike(a: str, b: str) -> bool:

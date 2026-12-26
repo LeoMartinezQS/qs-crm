@@ -145,6 +145,7 @@ GRADES = ("VERIFIED", "HIGH", "MEDIUM", "LOW", "UNVERIFIED")
 GOOD = ("VERIFIED", "HIGH", "MEDIUM")             # goes on the lead by itself. Everything below waits for a person
 OLD = 8                                           # years. Older than this and the record is called old: 75 of 100 such numbers were still right in the test on known people
 SHARED = {"office": "an office line, which other people answer too", "agent": "the line of the registered agent, who does not have to be the owner"}
+DEAD = {"incorrect": "the team marked it as wrong", "wrong_person": "the team reached somebody else on it", "disconnected": "the team found it disconnected"}
 HOW_LONG = [(2, 88), (OLD, 80), (99, 75)]         # what the test above CONTACT_AGE found, by the age of the form
 
 
@@ -159,6 +160,8 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     word = "number" if kind == "phone" else "email"
     if mark == "correct":
         return "VERIFIED", "the owner confirmed it to the team"
+    if mark in DEAD:
+        return "UNVERIFIED", DEAD[mark]
     if not check.get("ok"):
         return "UNVERIFIED", f"not a usable {word}: {check.get('why', '')}"
     if mark == "shared":

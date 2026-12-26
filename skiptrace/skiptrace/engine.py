@@ -249,7 +249,7 @@ class Engine:
                     for p in g.f.data["people"]:
                         n = parse_owner(p["name"], None if p["name"] and "," not in p["name"] else True) if p["name"] else None
                         if n and n.kind == "person" and n.people and "agent" not in p["title"].lower():
-                            asks.append(Ask(case.ask.addr, county, person=n.people[0], places=places + ([p["address"]] if p["address"] else [])))
+                            asks.append(Ask(case.ask.addr, county, case.ask.fips, person=n.people[0], places=places + ([p["address"]] if p["address"] else [])))
         for n in party.people[:3] + [n for n in named if not any(name_strength(n, m)[0] >= 0.7 for m in party.people)]:
             asks.append(Ask(case.ask.addr, county, case.ask.fips, apn=case.ask.apn, person=n, places=places))
         if not asks:                                                           # a trust or an estate that names nobody
@@ -647,9 +647,12 @@ class Engine:
             one = lambda title, role, name, x: rows.append(Got(g.src, Found("contact", g.f.raw, g.f.ref, g.f.url, g.f.as_of, {"named": name, "org": d["name"], "address": x["address"], "phone": x.get("phone", ""), "email": x.get("email", ""), "title": title, "line_type": "", "role": role})))
             if d.get("phone") or d.get("email"):
                 one("company contact on the register", "company", d["name"], d)
+            heads = [q.people[0] for q in (parse_owner(o["name"], None) for o in d["people"] if o["name"] and "agent" not in o["title"].lower()) if q.people]
             for o in d["people"]:
                 if o.get("phone") or o.get("email"):
-                    one(o["title"].lower() or "person on the register", "agent" if "agent" in o["title"].lower() else "self", o["name"] or o["org"], o)
+                    me = parse_owner(o["name"], None).people[:1] if o["name"] else []
+                    own = "agent" not in o["title"].lower() or any(name_strength(h, n)[0] >= 0.8 for h in heads for n in me)       # the agent who also runs the company answers for it
+                    one(o["title"].lower() or "person on the register", "self" if own else "agent", o["name"] or o["org"], o)
         crm = self._crm()
         for c in case.crm.get("contacts") or []:                                    # what the team already has, with where it came from
             rows.append(Got(crm, Found("contact", {**c, "lead": case.lead_id}, case.lead_id, "", str(c.get("date") or "")[:10], {"named": c.get("name", ""), "org": "", "address": None, "phone": c.get("phone", ""), "email": c.get("email", ""), "title": c.get("source", "CRM"), "line_type": c.get("type", ""), "verdict": c.get("verdict", "")})))
@@ -666,10 +669,11 @@ class Engine:
         places = places + ([mail] if mail else [])
         gone = {(x.kind, x.norm) for x in s.scalars(select(Suppressed).where(Suppressed.reason.in_(("asked", "deleted"))))}
         book: dict[tuple, dict] = {}
+        sold = max((t.date for t in s.scalars(select(Transfer).where(Transfer.property_id == p.id))), default="")
         living: dict[str, set] = {}                                                 # who else lives at the owner's address, as far as they carry the family name
         for g in rows:
             d = g.f.data
-            dec, score, why, who = self._whose(party, places, officers, d)
+            dec, score, why, who = self._whose(party, places, officers, d, g.f.as_of, sold)
             if g.src.key == "crm" and d.get("verdict") in ("owner", "wrong", "disconnected"):
                 dec, score, why = "same", 100, ["the team's own finding: " + d["verdict"]]
             raw = None
@@ -689,7 +693,7 @@ class Engine:
                 elif g.src.key != "crm":
                     self._match(s, p.id, p.owner or party.raw, f"{d['named']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V(dec, score, why))
                 b = book.setdefault((kind, chk["norm"]), {"check": chk, "claims": [], "verdict": "", "type": ""})
-                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": d.get("role") or "self", "url": g.f.url})
+                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": d.get("role") or "self", "url": g.f.url, "org": d.get("org") or ""})
                 b["type"] = b["type"] or d.get("line_type", "")
                 if d.get("verdict"):
                     b["verdict"] = d["verdict"]
@@ -711,7 +715,7 @@ class Engine:
                 st = "agrees" if m["match"] == "same" else "info"
                 self._evidence(s, p.id, m["raw"], kind, norm, st, f"{m['title']}: {m['named']}. " + "; ".join(m["why"]), norm)
             s.flush()
-            others = self._others(s, c, p, party, case)
+            others = self._others(s, c, p, party, case, {biz_core(m["org"]) for m in b["claims"] if m["match"] == "same" and m["org"]})
             for o in others:
                 self._evidence(s, p.id, o["raw"], kind, norm, "conflicts", f"{o['source']} gives it to {o['name']}", norm)
             verdict = self._team_verdict(s, p, kind, norm) or b["verdict"]
@@ -722,6 +726,7 @@ class Engine:
             self._grade(s, p, x)
 
     MARKS = {"correct": "owner", "incorrect": "wrong", "wrong_person": "wrong", "disconnected": "disconnected"}
+    TOLD = {"owner": "correct", "wrong": "incorrect", "disconnected": "disconnected"}                       # the CRM's own words for the same thing
 
     def _newest_mark(self, s, prop_id: int, kind: str, norm: str) -> Mark | None:
         """The team's last word on this number for this owner. A dead number is dead for everybody, so that one counts wherever it was found out."""
@@ -738,7 +743,7 @@ class Engine:
     def _grade(self, s, p, x: Score):
         """The word next to the number, from what was kept with the score and what the team has found out since."""
         b, m = x.basis or {}, self._newest_mark(s, p.id, x.kind, x.subject)
-        told = m.mark if m else {"owner": "correct"}.get(b.get("crm_verdict", ""), "")
+        told = m.mark if m else self.TOLD.get(b.get("crm_verdict", ""), "")
         x.grade, x.grade_why = scoring.grade(x.kind, b.get("claims", []), b.get("check", {}), b.get("others", []), told)
         s.flush()
 
@@ -767,8 +772,8 @@ class Engine:
         audit.log(self.db, by, "number marked" if kind == "phone" else "email marked", sha(norm)[:12], mark=mark, property=prop_id)
         return out
 
-    def _others(self, s, c, p, party, case) -> list[dict]:
-        """Records, here or on other properties and lists, that give this number or email to somebody else."""
+    def _others(self, s, c, p, party, case, firms=frozenset()) -> list[dict]:
+        """Records, here or on other properties and lists, that give this number or email to somebody else. firms: the owner's own companies, whose other people are not somebody else."""
         from .db import Listed
         out = []
         for x, r, src in s.execute(select(Claim, RawRecord, Source).join(RawRecord, Claim.raw_id == RawRecord.id).join(Source, RawRecord.source_id == Source.id).where(Claim.contact_id == c.id)):
@@ -776,7 +781,7 @@ class Engine:
                 out.append({"name": x.named, "source": src.name, "origin": src.origin, "as_of": x.as_of, "raw": r.id})
         for g in case.reverse if c.kind == "phone" else []:
             d = g.f.data
-            if contacts.phone(d["phone"])["norm"] == c.norm and d["named"] and not self._fits(party, d["named"]) and not (d["org"] and self._fits(party, d["org"])):
+            if contacts.phone(d["phone"])["norm"] == c.norm and d["named"] and not self._fits(party, d["named"]) and not (d["org"] and (biz_core(d["org"]) in firms or self._fits(party, d["org"]))):
                 out.append({"name": d["named"], "source": g.src.name, "origin": g.src.origin, "as_of": g.f.as_of, "raw": self._raw(s, g.src.id, g.f).id})
         if c.kind == "phone" and len(c.norm) == 12:
             for v in s.scalars(select(Listed).where(Listed.phone == c.norm[2:]).limit(20)):
@@ -797,7 +802,7 @@ class Engine:
             return same_business(party.business, named).decision != "different"
         return not party.people or any(name_strength(a, b)[0] >= 0.45 for a in party.people for b in q.people)
 
-    def _whose(self, party, places, officers, d):
+    def _whose(self, party, places, officers, d, as_of="", sold=""):
         """(decision, score, reasons, who): is the person or company on this record the owner?"""
         best = ("different", 0, ["different name"], "")
         rank = {"different": 0, "review": 1, "same": 2}
@@ -813,19 +818,22 @@ class Engine:
                 v.why = v.why + [tie]
             if rank[v.decision] >= rank[best[0]] and v.decision != "different":
                 best = (v.decision, v.score, v.why, party.raw)
-        name = d.get("name") or None
-        if not name and d["named"]:
+        names = [d["name"]] if d.get("name") else []
+        if not names and d["named"]:
             q = parse_owner(d["named"], {"last": True, "first": False}.get(d.get("order"), None) if "," not in d["named"] else True)
-            name = q.people[0] if q.people and q.kind == "person" else None
-        if name:
+            names = q.people[:4] if q.kind == "person" else []
+        name = names[0] if names else None
+        for x in names:                                                             # two owners in one field: either of them will do
             for n in party.people:
-                v = same_person(n, name, places, there)
+                v = same_person(n, x, places, there)
                 if (rank[v.decision], v.score) > (rank[best[0]], best[1]):
                     best = (v.decision, v.score, v.why, n.display())
             for n, ad, role in officers:
-                v = same_person(n, name, [ad] if ad else [], there)
+                v = same_person(n, x, [ad] if ad else [], there)
                 if v.decision != "different" and (rank[v.decision], v.score) > (rank[best[0]], best[1]):
                     best = (v.decision, min(v.score, 85), v.why + [f"{n.display()} is {role}"], n.display())
+        if best[0] != "same" and party.business and d.get("says_owner") and d.get("site") and compare_addr(d["site"], places[0])[0] in ("exact", "close") and as_of and (as_of >= sold if sold else as_of >= (date.today() - timedelta(days=1100)).isoformat()):
+            return "same", 78, [f"the register for this very home names them as its owner, {as_of}" + (", after the last sale" if sold else "")], name.display() if name else squash(d["named"])      # the person who signs for the company
         if best[0] == "different" and name and d["address"]:
             lives = lambda where: any(compare_addr(d["address"], y)[0] in ("exact", "close") for y in where if y.number)
             if any(set(name.last.split()) & set(n.last.split()) for n in party.people) and lives(places):
@@ -954,7 +962,7 @@ class Engine:
             from .db import Change, Item
             rv = select(Review.id).where(Review.property_id == prop_id)
             s.execute(delete(Change).where(Change.review_id.in_(rv)))
-            for t in (Evidence, Transfer, Claim, Match, Link, Score, Review):
+            for t in (Evidence, Transfer, Claim, Match, Link, Score, Review, Mark):
                 s.execute(delete(t).where(t.property_id == prop_id))
             s.execute(Item.__table__.update().where(Item.property_id == prop_id).values(property_id=None, input={}, key="deleted " + str(prop_id)))
             s.delete(p)

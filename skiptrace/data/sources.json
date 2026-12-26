@@ -57,6 +57,18 @@
      ]
     }
    ]
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://data.ny.gov/d/n9v6-gdp6",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, the state puts no limit on use",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, it names the people behind a company",
+   "covers": "New York companies"
   }
  },
  {
@@ -107,6 +119,18 @@
      ]
     }
    ]
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://data.colorado.gov/d/4ykn-tg5h",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, it names the registered agent",
+   "covers": "Colorado companies"
   }
  },
  {
@@ -168,9 +192,23 @@
       "business_city",
       "business_state",
       "business_zip_code"
-     ]
+     ],
+     "phone": "agent_phone",
+     "email": "email"
     }
    ]
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://data.ct.gov/d/n7gp-d28j",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, of the registered agent, and an email of the company",
+   "covers": "Connecticut companies"
   }
  },
  {
@@ -215,6 +253,18 @@
      ]
     }
    ]
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://data.oregon.gov/d/tckn-sxa6",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, it names the people behind a company",
+   "covers": "Oregon companies"
   }
  },
  {
@@ -250,6 +300,18 @@
     "taxpayer_state",
     "taxpayer_zip"
    ]
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://data.texas.gov/d/9cir-efmm",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, it gives the company's address",
+   "covers": "Texas companies"
   }
  },
  {
@@ -297,7 +359,19 @@
     "title": "business phone",
     "name_order": "last"
    }
-  ]
+  ],
+  "cost": "free",
+  "about": {
+   "page": "https://data.texas.gov/d/7358-krk7",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, 97,000 licence holders",
+   "covers": "Texas, people with a trade licence: electricians, air conditioning, cosmetology and others"
+  }
  },
  {
   "key": "wa-lni",
@@ -352,7 +426,19 @@
     "name_order": "last",
     "number": true
    }
-  ]
+  ],
+  "cost": "free",
+  "about": {
+   "page": "https://data.wa.gov/d/m8qx-ubtq",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, 162,000 contractors",
+   "covers": "Washington"
+  }
  },
  {
   "key": "nyc-acris",
@@ -379,6 +465,18 @@
    "legals": "8h5j-fqxa",
    "master": "bnx9-e6tj",
    "parties": "636b-3b5g"
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://data.cityofnewyork.us/d/bnx9-e6tj",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, the city puts no limit on use",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, deeds only",
+   "covers": "New York City without Staten Island"
   }
  },
  {
@@ -406,6 +504,18 @@
    "kind": "deed_type",
    "seller": "seller_name",
    "buyer": "buyer_name"
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://datacatalog.cookcountyil.gov/d/wvhk-k5uv",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, sales only",
+   "covers": "Cook County, Illinois"
   }
  },
  {
@@ -435,6 +545,18 @@
    "seller": "grantors",
    "buyer": "grantees",
    "where": "document_type like '%DEED%'"
+  },
+  "cost": "free",
+  "about": {
+   "page": "https://opendataphilly.org/datasets/real-estate-transfers/",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, the city puts no limit on use",
+   "keep": "No limit stated",
+   "limits": "No key needed",
+   "phones": "No, deeds only",
+   "covers": "Philadelphia"
   }
  },
  {
@@ -449,7 +571,19 @@
   "origin": "NPI registry",
   "reliability": 76,
   "license": "open",
-  "terms": "https://npiregistry.cms.hhs.gov/api-page"
+  "terms": "https://npiregistry.cms.hhs.gov/api-page",
+  "cost": "free",
+  "about": {
+   "page": "https://npiregistry.cms.hhs.gov/api-page",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public under the Freedom of Information Act",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 200 records in one answer",
+   "phones": "Yes, of the practice",
+   "covers": "All states, health professionals and clinics"
+  }
  },
  {
   "key": "sec-edgar",
@@ -464,7 +598,19 @@
   "reliability": 90,
   "license": "open",
   "terms": "https://www.sec.gov/os/webmaster-faq#developers",
-  "needs": "contact"
+  "needs": "contact",
+  "cost": "free",
+  "about": {
+   "page": "https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes",
+   "keep": "No limit stated",
+   "limits": "Ten requests a second. The program has to say who runs it, so it stays off until there is a contact address in the settings",
+   "phones": "Yes, of the company",
+   "covers": "All states, companies that file with the SEC"
+  }
  },
  {
   "key": "nc-voters",
@@ -485,7 +631,22 @@
   "near": 1,
   "home_state": "NC",
   "title": "phone the voter gave",
-  "page": "https://www.ncsbe.gov/results-data/voter-registration-data"
+  "page": "https://www.ncsbe.gov/results-data/voter-registration-data",
+  "cost": "free",
+  "about": {
+   "page": "https://www.ncsbe.gov/results-data/voter-registration-data",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The state names no limit on use",
+   "keep": "No limit stated",
+   "limits": "Files of a whole county, new every week. One county is fetched the first time a home there is looked up",
+   "phones": "Yes, the phone the voter wrote on the form. About three in four voters gave one",
+   "covers": "North Carolina, all 100 counties"
+  },
+  "hosts": [
+   "s3.amazonaws.com"
+  ]
  },
  {
   "key": "nyc-hpd",
@@ -506,6 +667,1191 @@
    "36061",
    "36081",
    "36085"
-  ]
+  ],
+  "cost": "free",
+  "about": {
+   "page": "https://data.cityofnewyork.us/d/feu5-w2e2",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, the city puts no limit on use",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "No, it names the people behind a building",
+   "covers": "New York City, rental buildings"
+  }
+ },
+ {
+  "key": "us-dot",
+  "cls": "Table",
+  "type": "ckan",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "US Department of Transportation, company census",
+  "url": "https://data.virginia.gov/api/3/action/datastore_search_sql",
+  "origin": "US DOT carrier census",
+  "reliability": 64,
+  "license": "public",
+  "terms": "https://data.virginia.gov/dataset/company-census-file",
+  "cost": "free",
+  "table": "0316abfd-5515-40aa-aaf4-058f4f631748",
+  "contacts": [
+   {
+    "by": "person",
+    "name": [
+     "COMPANY_OFFICER_1",
+     "COMPANY_OFFICER_2",
+     "LEGAL_NAME"
+    ],
+    "zips": [
+     "PHY_ZIP",
+     "CARRIER_MAILING_ZIP"
+    ],
+    "org": "LEGAL_NAME",
+    "person": [
+     "COMPANY_OFFICER_1",
+     "COMPANY_OFFICER_2",
+     "LEGAL_NAME"
+    ],
+    "phone": [
+     "PHONE",
+     "CELL_PHONE"
+    ],
+    "email": "EMAIL_ADDRESS",
+    "addrs": [
+     [
+      "PHY_STREET",
+      "PHY_CITY",
+      "PHY_STATE",
+      "PHY_ZIP"
+     ],
+     [
+      "CARRIER_MAILING_STREET",
+      "CARRIER_MAILING_CITY",
+      "CARRIER_MAILING_STATE",
+      "CARRIER_MAILING_ZIP"
+     ]
+    ],
+    "as_of": "MCS150_DATE",
+    "since": "ADD_DATE",
+    "ref": "DOT_NUMBER",
+    "title": "phone of a company on the federal list of carriers",
+    "gone": [
+     "STATUS_CODE",
+     "I"
+    ],
+    "name_order": "first"
+   },
+   {
+    "by": "business",
+    "name": "LEGAL_NAME",
+    "org": "LEGAL_NAME",
+    "person": [
+     "COMPANY_OFFICER_1",
+     "COMPANY_OFFICER_2",
+     "LEGAL_NAME"
+    ],
+    "phone": [
+     "PHONE",
+     "CELL_PHONE"
+    ],
+    "email": "EMAIL_ADDRESS",
+    "addrs": [
+     [
+      "PHY_STREET",
+      "PHY_CITY",
+      "PHY_STATE",
+      "PHY_ZIP"
+     ],
+     [
+      "CARRIER_MAILING_STREET",
+      "CARRIER_MAILING_CITY",
+      "CARRIER_MAILING_STATE",
+      "CARRIER_MAILING_ZIP"
+     ]
+    ],
+    "as_of": "MCS150_DATE",
+    "since": "ADD_DATE",
+    "ref": "DOT_NUMBER",
+    "title": "phone of a company on the federal list of carriers",
+    "gone": [
+     "STATUS_CODE",
+     "I"
+    ],
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://data.transportation.gov/d/az4n-8mr2",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody (US government data)",
+   "keep": "No limit stated",
+   "limits": "No key needed. Read from the copy on Virginia's open data portal, because the federal site refuses questions about this file",
+   "phones": "Yes, 4.4 million company phones, with the names of the people who run the companies",
+   "covers": "All states: 4.5 million companies that registered trucks, buses or trailers"
+  }
+ },
+ {
+  "key": "ct-agents",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Connecticut business registry, people behind the companies",
+  "url": "https://data.ct.gov/resource/qh2m-n44y.json",
+  "origin": "CT Secretary of the State",
+  "reliability": 72,
+  "license": "open",
+  "terms": "https://data.ct.gov/d/qh2m-n44y",
+  "cost": "free",
+  "home_state": "CT",
+  "states": [
+   "CT"
+  ],
+  "near": 1,
+  "contacts": [
+   {
+    "by": "person",
+    "first": "firstname",
+    "middle": "middlename",
+    "last": "lastname",
+    "phone": "agent_phone",
+    "email": "email",
+    "addrs": [
+     [
+      "residence_street_address_1",
+      "residence_city",
+      "residence_state",
+      "residence_zip_code"
+     ],
+     [
+      "business_street_address_1",
+      "business_city",
+      "business_state",
+      "business_zip_code"
+     ]
+    ],
+    "zips": [
+     "residence_zip_code",
+     "business_zip_code"
+    ],
+    "ref": "business_id",
+    "title": "phone of a person on the state's company register",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://data.ct.gov/d/qh2m-n44y",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, 632,000, with the home address of the person",
+   "covers": "Connecticut"
+  }
+ },
+ {
+  "key": "nyc-permits",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "New York City building permits before 2019, with the owner's phone",
+  "url": "https://data.cityofnewyork.us/resource/bty7-2jhb.json",
+  "origin": "NYC Department of Buildings",
+  "reliability": 60,
+  "license": "open",
+  "terms": "https://opendata.cityofnewyork.us/overview/#termsofuse",
+  "cost": "free",
+  "fips": [
+   "36005",
+   "36047",
+   "36061",
+   "36081",
+   "36085"
+  ],
+  "contacts": [
+   {
+    "by": "lot",
+    "lot": [
+     "borough",
+     "block",
+     "lot"
+    ],
+    "first": "owner_s_first_name",
+    "last": "owner_s_last_name",
+    "org": "owner_s_business_name",
+    "phone": "owner_s_phone",
+    "addr": [
+     [
+      "owner_s_house",
+      "owner_s_house_street_name"
+     ],
+     "owner_s_house_city",
+     "owner_s_house_state",
+     "owner_s_house_zip_code"
+    ],
+    "as_of": "issuance_date",
+    "order": "issuance_date DESC",
+    "title": "phone the owner gave on a building permit",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://data.cityofnewyork.us/d/bty7-2jhb",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, the city puts no limit on use",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, the owner's own phone, but from 2018 and older",
+   "covers": "New York City, homes that had a building permit"
+  }
+ },
+ {
+  "key": "nv-lasvegas",
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Las Vegas valley business licences",
+  "url": "https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/Business_Licenses_OpenData/FeatureServer/0",
+  "origin": "City of Las Vegas, business licences",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://geocommons-lasvegas.opendata.arcgis.com/",
+  "cost": "free",
+  "home_state": "NV",
+  "fips": [
+   "32003"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "Owner_and_Owner_Title",
+    "zips": [
+     "Zip_Code"
+    ],
+    "org": "Business_Name",
+    "person": "Owner_and_Owner_Title",
+    "cut": "\\s+-\\s+[^-]*$",
+    "phone": "Phone",
+    "addr": [
+     "Address",
+     null,
+     null,
+     "Zip_Code"
+    ],
+    "ref": "License__",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "Business_Name",
+    "org": "Business_Name",
+    "person": "Owner_and_Owner_Title",
+    "cut": "\\s+-\\s+[^-]*$",
+    "phone": "Phone",
+    "addr": [
+     "Address",
+     null,
+     null,
+     "Zip_Code"
+    ],
+    "ref": "License__",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   }
+  ],
+  "about": {
+   "page": "https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/Business_Licenses_OpenData/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not limited: the city only says that it gives no warranty",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 1,000 records in one answer",
+   "phones": "Yes, 87,000, with the owner's name",
+   "covers": "Las Vegas, North Las Vegas, Henderson and Clark County, Nevada"
+  }
+ },
+ {
+  "key": "fl-broward",
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Broward County business tax receipts",
+  "url": "https://services.arcgis.com/JMAJrTsHNLrSsWf5/arcgis/rest/services/BrowardLocalTaxBusinessesEmailPhone/FeatureServer/0",
+  "origin": "Broward County business tax",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://geohub-bcgis.opendata.arcgis.com/",
+  "cost": "free",
+  "home_state": "FL",
+  "fips": [
+   "12011"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "Owner_Name",
+    "zips": [
+     "Mailing_Address_ZIP",
+     "Business_Zip"
+    ],
+    "org": "Business_Name",
+    "person": "Owner_Name",
+    "phone": "Business_Phone",
+    "email": "Owner_Email",
+    "addrs": [
+     [
+      "Mailing_Address_Line_1",
+      "Mailing_Address_City",
+      "Mailing_Address_State",
+      "Mailing_Address_ZIP"
+     ],
+     [
+      "Business_Address_Line_1",
+      "Business_City",
+      "Business_State",
+      "Business_Zip"
+     ]
+    ],
+    "since": "Business_Start_Date",
+    "ref": "Receipt_Num",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first"
+   },
+   {
+    "by": "business",
+    "name": "Business_Name",
+    "org": "Business_Name",
+    "person": "Owner_Name",
+    "phone": "Business_Phone",
+    "email": "Owner_Email",
+    "addrs": [
+     [
+      "Mailing_Address_Line_1",
+      "Mailing_Address_City",
+      "Mailing_Address_State",
+      "Mailing_Address_ZIP"
+     ],
+     [
+      "Business_Address_Line_1",
+      "Business_City",
+      "Business_State",
+      "Business_Zip"
+     ]
+    ],
+    "since": "Business_Start_Date",
+    "ref": "Receipt_Num",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://services.arcgis.com/JMAJrTsHNLrSsWf5/arcgis/rest/services/BrowardLocalTaxBusinessesEmailPhone/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 2,000 records in one answer",
+   "phones": "Yes, with the owner's name and mailing address",
+   "covers": "Broward County, Florida"
+  }
+ },
+ {
+  "key": "fl-orlando",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Orlando business tax receipts",
+  "url": "https://data.cityoforlando.net/resource/7388-4re5.json",
+  "origin": "City of Orlando, business tax",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://data.cityoforlando.net/d/7388-4re5",
+  "cost": "free",
+  "home_state": "FL",
+  "fips": [
+   "12095"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "business_owner_name",
+    "org": "business_name",
+    "person": "business_owner_name",
+    "phone": "phone",
+    "email": "business_email",
+    "addrs": [
+     [
+      "@business_mailing_address"
+     ],
+     [
+      "@business_address"
+     ]
+    ],
+    "as_of": "last_licensed_issue_date",
+    "since": "business_open_date",
+    "ref": "case_number",
+    "title": "phone on a business tax receipt",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "business_name",
+    "org": "business_name",
+    "person": "business_owner_name",
+    "phone": "phone",
+    "email": "business_email",
+    "addrs": [
+     [
+      "@business_mailing_address"
+     ],
+     [
+      "@business_address"
+     ]
+    ],
+    "as_of": "last_licensed_issue_date",
+    "since": "business_open_date",
+    "ref": "case_number",
+    "title": "phone on a business tax receipt",
+    "name_order": "last"
+   }
+  ],
+  "about": {
+   "page": "https://data.cityoforlando.net/d/7388-4re5",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, 88,000, with the owner's name",
+   "covers": "Orlando, Florida"
+  }
+ },
+ {
+  "key": "fl-fortpierce",
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Fort Pierce business tax receipts",
+  "url": "https://services1.arcgis.com/oDRzuf2MGmdEHAbQ/arcgis/rest/services/BusinessTaxReceipts/FeatureServer/0",
+  "origin": "City of Fort Pierce, business tax",
+  "reliability": 68,
+  "license": "public",
+  "terms": "https://services1.arcgis.com/oDRzuf2MGmdEHAbQ/arcgis/rest/services/BusinessTaxReceipts/FeatureServer",
+  "cost": "free",
+  "home_state": "FL",
+  "fips": [
+   "12111"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "OwnerName",
+    "org": "BusinessName",
+    "person": "OwnerName",
+    "phone": "BusinessPhone",
+    "addrs": [
+     [
+      "BusinessAddress",
+      "=Fort Pierce",
+      "=FL",
+      null
+     ],
+     [
+      "@MailingAddress"
+     ]
+    ],
+    "since": "DateOpened",
+    "ref": "LicenseNumber",
+    "title": "phone on a business tax receipt",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "BusinessName",
+    "org": "BusinessName",
+    "person": "OwnerName",
+    "phone": "BusinessPhone",
+    "addrs": [
+     [
+      "BusinessAddress",
+      "=Fort Pierce",
+      "=FL",
+      null
+     ],
+     [
+      "@MailingAddress"
+     ]
+    ],
+    "since": "DateOpened",
+    "ref": "LicenseNumber",
+    "title": "phone on a business tax receipt",
+    "name_order": "last"
+   }
+  ],
+  "about": {
+   "page": "https://services1.arcgis.com/oDRzuf2MGmdEHAbQ/arcgis/rest/services/BusinessTaxReceipts/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 10,000 records in one answer",
+   "phones": "Yes, with the owner's name",
+   "covers": "Fort Pierce, Florida"
+  }
+ },
+ {
+  "key": "wa-seattle",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Seattle business licences",
+  "url": "https://cos-data.seattle.gov/resource/wnbq-64tb.json",
+  "origin": "City of Seattle, business licences",
+  "reliability": 72,
+  "license": "open",
+  "terms": "https://cos-data.seattle.gov/d/wnbq-64tb",
+  "cost": "free",
+  "home_state": "WA",
+  "fips": [
+   "53033"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "business_legal_name",
+    "zips": [
+     "zip"
+    ],
+    "org": "business_legal_name",
+    "person": "business_legal_name",
+    "phone": "business_phone",
+    "addr": [
+     "street_address",
+     "city",
+     "state",
+     "zip"
+    ],
+    "since": "license_start_date",
+    "ref": "city_account_number",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "business_legal_name",
+    "org": "business_legal_name",
+    "person": "business_legal_name",
+    "phone": "business_phone",
+    "addr": [
+     "street_address",
+     "city",
+     "state",
+     "zip"
+    ],
+    "since": "license_start_date",
+    "ref": "city_account_number",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   }
+  ],
+  "about": {
+   "page": "https://cos-data.seattle.gov/d/wnbq-64tb",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, with the owner's name for one-person businesses",
+   "covers": "Seattle, Washington"
+  }
+ },
+ {
+  "key": "la-neworleans",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "New Orleans business licences",
+  "url": "https://data.nola.gov/resource/hjcd-grvu.json",
+  "origin": "City of New Orleans, business licences",
+  "reliability": 68,
+  "license": "public",
+  "terms": "https://data.nola.gov/d/hjcd-grvu",
+  "cost": "free",
+  "home_state": "LA",
+  "fips": [
+   "22071"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "ownername",
+    "zips": [
+     "zip",
+     "mailzip"
+    ],
+    "org": "businessname",
+    "person": "ownername",
+    "phone": "phonenumber",
+    "addrs": [
+     [
+      "mailaddress",
+      "mailcity",
+      "mailstate",
+      "mailzip"
+     ],
+     [
+      "address",
+      "city",
+      "state",
+      "zip"
+     ]
+    ],
+    "since": "businessstartdate",
+    "ref": "businesslicensenumber",
+    "title": "phone on a business licence"
+   },
+   {
+    "by": "business",
+    "name": "businessname",
+    "org": "businessname",
+    "person": "ownername",
+    "phone": "phonenumber",
+    "addrs": [
+     [
+      "mailaddress",
+      "mailcity",
+      "mailstate",
+      "mailzip"
+     ],
+     [
+      "address",
+      "city",
+      "state",
+      "zip"
+     ]
+    ],
+    "since": "businessstartdate",
+    "ref": "businesslicensenumber",
+    "title": "phone on a business licence"
+   }
+  ],
+  "about": {
+   "page": "https://data.nola.gov/d/hjcd-grvu",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, with the owner's name",
+   "covers": "New Orleans, Louisiana"
+  }
+ },
+ {
+  "key": "la-neworleans-str",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "New Orleans short-term rental permits",
+  "url": "https://data.nola.gov/resource/en36-xvxg.json",
+  "origin": "City of New Orleans, short-term rentals",
+  "reliability": 68,
+  "license": "open",
+  "terms": "https://data.nola.gov/d/en36-xvxg",
+  "cost": "free",
+  "home_state": "LA",
+  "states": [
+   "LA"
+  ],
+  "fips": [
+   "22071"
+  ],
+  "contacts": [
+   {
+    "by": "address",
+    "site": "address",
+    "person": "contact_name",
+    "name": "contact_name",
+    "phone": "contact_phone",
+    "email": "contact_email",
+    "as_of": "application_date",
+    "ref": "license_number",
+    "title": "contact on the rental permit of this home",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://data.nola.gov/d/en36-xvxg",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, the contact of the permit",
+   "covers": "New Orleans, Louisiana, homes with a short-term rental permit"
+  }
+ },
+ {
+  "key": "tx-austin",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Austin building permits",
+  "url": "https://datahub.austintexas.gov/resource/3syk-w9eu.json",
+  "origin": "City of Austin, building permits",
+  "reliability": 66,
+  "license": "open",
+  "terms": "https://datahub.austintexas.gov/d/3syk-w9eu",
+  "cost": "free",
+  "home_state": "TX",
+  "states": [
+   "TX"
+  ],
+  "fips": [
+   "48453",
+   "48491",
+   "48209"
+  ],
+  "contacts": [
+   {
+    "by": "address",
+    "site": "original_address1",
+    "site_zip": "original_zip",
+    "org": "applicant_org",
+    "person": "applicant_full_name",
+    "phone": "applicant_phone",
+    "addr": [
+     "applicant_address1",
+     "applicant_city",
+     null,
+     "applicantzip"
+    ],
+    "as_of": "applieddate",
+    "order": "applieddate DESC",
+    "ref": "permit_number",
+    "title": "phone of the person who asked for a building permit",
+    "name_order": "first"
+   },
+   {
+    "by": "person",
+    "name": "applicant_full_name",
+    "zips": [
+     "applicantzip"
+    ],
+    "org": "applicant_org",
+    "person": "applicant_full_name",
+    "phone": "applicant_phone",
+    "addr": [
+     "applicant_address1",
+     "applicant_city",
+     null,
+     "applicantzip"
+    ],
+    "as_of": "applieddate",
+    "order": "applieddate DESC",
+    "ref": "permit_number",
+    "title": "phone of the person who asked for a building permit",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://datahub.austintexas.gov/d/3syk-w9eu",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, of whoever asked for the permit. It counts only when that is the owner",
+   "covers": "Austin, Texas"
+  }
+ },
+ {
+  "key": "or-ccb",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Oregon licensed contractors (CCB)",
+  "url": "https://data.oregon.gov/resource/g77e-6bhs.json",
+  "origin": "OR Construction Contractors Board",
+  "reliability": 72,
+  "license": "open",
+  "terms": "https://data.oregon.gov/d/g77e-6bhs",
+  "cost": "free",
+  "home_state": "OR",
+  "states": [
+   "OR"
+  ],
+  "near": 1,
+  "contacts": [
+   {
+    "by": "person",
+    "name": [
+     "rmi_name",
+     "full_name"
+    ],
+    "zips": [
+     "zip_code"
+    ],
+    "org": "full_name",
+    "person": [
+     "rmi_name",
+     "full_name"
+    ],
+    "phone": "phone_number",
+    "addr": [
+     "address",
+     "city",
+     "state",
+     "zip_code"
+    ],
+    "since": "orig_regis_date",
+    "ref": "license_number",
+    "title": "phone of a licensed contractor"
+   },
+   {
+    "by": "business",
+    "name": "full_name",
+    "org": "full_name",
+    "person": [
+     "rmi_name",
+     "full_name"
+    ],
+    "phone": "phone_number",
+    "addr": [
+     "address",
+     "city",
+     "state",
+     "zip_code"
+    ],
+    "since": "orig_regis_date",
+    "ref": "license_number",
+    "title": "phone of a licensed contractor"
+   }
+  ],
+  "about": {
+   "page": "https://data.oregon.gov/d/g77e-6bhs",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, with the name of the person in charge",
+   "covers": "Oregon"
+  }
+ },
+ {
+  "key": "mn-minneapolis",
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Minneapolis rental licences",
+  "url": "https://services.arcgis.com/afSMGVsC7QlRK1kZ/arcgis/rest/services/Active_Rental_Licenses/FeatureServer/0",
+  "origin": "City of Minneapolis, rental licences",
+  "reliability": 80,
+  "license": "open",
+  "terms": "https://opendata.minneapolismn.gov/",
+  "cost": "free",
+  "home_state": "MN",
+  "states": [
+   "MN"
+  ],
+  "fips": [
+   "27053"
+  ],
+  "contacts": [
+   {
+    "by": "address",
+    "site": "address",
+    "person": "ownerName",
+    "name": "ownerName",
+    "says_owner": 1,
+    "phone": "ownerPhone",
+    "email": "ownerEmail",
+    "addr": [
+     "ownerAddress1",
+     "ownerCity",
+     "ownerState",
+     "ownerZip"
+    ],
+    "as_of": "issueDate",
+    "ref": "licenseNumber",
+    "title": "owner on the city's rental licence",
+    "name_order": "first"
+   },
+   {
+    "by": "person",
+    "name": "ownerName",
+    "person": "ownerName",
+    "zips": [
+     "ownerZip"
+    ],
+    "phone": "ownerPhone",
+    "email": "ownerEmail",
+    "addr": [
+     "ownerAddress1",
+     "ownerCity",
+     "ownerState",
+     "ownerZip"
+    ],
+    "as_of": "issueDate",
+    "ref": "licenseNumber",
+    "title": "owner on the city's rental licence",
+    "name_order": "first"
+   },
+   {
+    "by": "business",
+    "name": "ownerName",
+    "phone": "ownerPhone",
+    "email": "ownerEmail",
+    "addr": [
+     "ownerAddress1",
+     "ownerCity",
+     "ownerState",
+     "ownerZip"
+    ],
+    "as_of": "issueDate",
+    "ref": "licenseNumber",
+    "title": "owner on the city's rental licence",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://services.arcgis.com/afSMGVsC7QlRK1kZ/arcgis/rest/services/Active_Rental_Licenses/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, the city gives up its copyright",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 2,000 records in one answer",
+   "phones": "Yes, the owner's own phone for 86 of 100 licences",
+   "covers": "Minneapolis, Minnesota, homes that are rented out"
+  }
+ },
+ {
+  "key": "va-virginiabeach",
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Virginia Beach business licences",
+  "url": "https://services2.arcgis.com/CyVvlIiUfRBmMQuu/arcgis/rest/services/Business_Licenses_view/FeatureServer/0",
+  "origin": "City of Virginia Beach, business licences",
+  "reliability": 70,
+  "license": "open",
+  "terms": "https://gis.data.vbgov.com/",
+  "cost": "free",
+  "home_state": "VA",
+  "fips": [
+   "51810"
+  ],
+  "attribution": "City of Virginia Beach. The data are provided as they are, without any warranty.",
+  "contacts": [
+   {
+    "by": "person",
+    "name": "Owner_Name",
+    "zips": [
+     "Business_ZipCode",
+     "Mailing_Zip_Code"
+    ],
+    "zip_number": 1,
+    "org": "Trade_Name",
+    "person": "Owner_Name",
+    "phone": "Telephone",
+    "addrs": [
+     [
+      "Mailing_Address",
+      "Mailing_City",
+      "Mailing_State",
+      "Mailing_Zip_Code"
+     ],
+     [
+      "Business_Address",
+      "Business_City",
+      "Business_State",
+      "Business_ZipCode"
+     ]
+    ],
+    "since": "Begin_Date",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "Trade_Name",
+    "org": "Trade_Name",
+    "person": "Owner_Name",
+    "phone": "Telephone",
+    "addrs": [
+     [
+      "Mailing_Address",
+      "Mailing_City",
+      "Mailing_State",
+      "Mailing_Zip_Code"
+     ],
+     [
+      "Business_Address",
+      "Business_City",
+      "Business_State",
+      "Business_ZipCode"
+     ]
+    ],
+    "since": "Begin_Date",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   },
+   {
+    "by": "business",
+    "name": "Owner_Name",
+    "org": "Owner_Name",
+    "person": "Owner_Name",
+    "phone": "Telephone",
+    "addrs": [
+     [
+      "Mailing_Address",
+      "Mailing_City",
+      "Mailing_State",
+      "Mailing_Zip_Code"
+     ],
+     [
+      "Business_Address",
+      "Business_City",
+      "Business_State",
+      "Business_ZipCode"
+     ]
+    ],
+    "since": "Begin_Date",
+    "title": "phone on a business licence",
+    "name_order": "last"
+   }
+  ],
+  "about": {
+   "page": "https://services2.arcgis.com/CyVvlIiUfRBmMQuu/arcgis/rest/services/Business_Licenses_view/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, when the city's disclaimer goes with it",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 2,000 records in one answer",
+   "phones": "Yes, with the owner's name",
+   "covers": "Virginia Beach, Virginia"
+  }
+ },
+ {
+  "key": "co-charities",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Colorado charities and the people who run them",
+  "url": "https://data.colorado.gov/resource/mr4v-jz8u.json",
+  "origin": "CO Secretary of State",
+  "reliability": 60,
+  "license": "open",
+  "terms": "https://data.colorado.gov/d/mr4v-jz8u",
+  "cost": "free",
+  "home_state": "CO",
+  "states": [
+   "CO"
+  ],
+  "near": 1,
+  "contacts": [
+   {
+    "by": "person",
+    "first": "firstname",
+    "middle": "middlename",
+    "last": "lastname",
+    "org": "businessname",
+    "phone": "phone",
+    "addrs": [
+     [
+      "principaladdress",
+      "principalcity",
+      "principalstate",
+      "principalzipcode"
+     ],
+     [
+      "mailingaddress",
+      "mailingcity",
+      "mailingstate",
+      "mailingzipcode"
+     ]
+    ],
+    "zips": [
+     "principalzipcode",
+     "mailingzipcode"
+    ],
+    "title": "phone of a charity this person helps to run",
+    "role": "office",
+    "name_order": "first"
+   }
+  ],
+  "about": {
+   "page": "https://data.colorado.gov/d/mr4v-jz8u",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes, public domain",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address",
+   "phones": "Yes, mostly the charity's office",
+   "covers": "Colorado"
+  }
  }
 ]
