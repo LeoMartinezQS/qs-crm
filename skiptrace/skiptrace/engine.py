@@ -20,7 +20,7 @@ from .net import Client, SourceError
 from .registry import Registry
 from .resolve import name_strength, same_business, same_person, turned
 from .sources.base import Ask, Connector, Found
-from .sources.others import Census
+from .sources.others import OFF_MAP, Census
 from .text import Addr, Name, biz_core, biz_key, compare_addr, make_addr, owner_kind, parse_line, parse_owner, passed, squash, state2, upper
 
 INHERIT = re.compile(r"EXECUT|ADMINISTRAT|\bHEIR|PROBATE|INHERIT|PERSONAL REP|\bWILL\b|DISTRIBUTION|DESCENT|\bEXED\b|DEVISE", re.I)
@@ -63,6 +63,7 @@ class Case:
     again: bool = False                           # and it is worth asking once more
     coverage: dict | None = None
     how: str = ""
+    lists: int = 0                                # owner lists that cover this home, its county's own and the state's
     quick: bool = False                            # one home, and a person is waiting for the answer
     mapped: bool = False                           # the map service was asked for this address, and once is enough
     asked: list = field(default_factory=list)      # every source that was asked and what came of it
@@ -160,11 +161,16 @@ class Engine:
             if self._geo(case):                                             # try once more by map point
                 case.how = ""
                 self._parcel(case, sources)
-        if not self._sure(case) and not case.several and a.number:              # the county is silent or does not know the home: the state's own list may
+        case.lists = len(sources)
+        old = bool(case.parcels) and (scoring.age(case.parcels[0].f.as_of) or 0) > 2.5
+        if (old or not self._sure(case)) and not case.several and a.number:     # the county is silent, does not know the home, or its list is years old: the state's own list may know more
             whole = self.reg.whole(a.state, {x.key for x in sources})
+            case.lists += len(whole)
             if whole and (ask.lat or not any(x.by_map for x in whole) or self._geo(case) or not all(x.s.get("near") for x in whole)):
-                self._parcel(case, whole)
-        if not sources and not case.parcels:
+                self._parcel(case, whole, True)
+            elif whole:
+                case.how = case.how or OFF_MAP
+        if not case.lists and not case.parcels:
             case.notes.append(f"No free county source for {case.coverage['name'] + ', ' + case.coverage['state'] if case.coverage else 'this address'}. The owner has to be looked up by hand" + (f": {case.coverage['assessor_url']}" if case.coverage and case.coverage["assessor_url"] else "."))
         top = case.parcels[0].f.data if case.parcels else {}
         if top.get("apn"):
@@ -186,6 +192,7 @@ class Engine:
             g = self.census.find(case.ask.addr.line(), case.quick)
         except SourceError as e:
             case.notes.append(f"The map lookup did not answer ({e})")
+            case.silent += 1
             return None
         if g and not g["several"]:
             k = case.ask
@@ -196,7 +203,8 @@ class Engine:
             return g
         return None
 
-    def _parcel(self, case: Case, sources):
+    def _parcel(self, case: Case, sources, more=False):
+        """more: these lists are asked although another one knows the home already"""
         missed, down = "", False
         first = {}
         if case.quick and len(sources) > 1:                                      # a person is waiting: the best lists are asked side by side, and still weighed in their order
@@ -211,7 +219,7 @@ class Engine:
                 continue
             if src.s.get("near") and any(g.src.origin == src.origin for g in case.parcels):       # another copy of the same list proves nothing and is slow to ask
                 continue
-            if case.quick and case.parcels and src.key not in first:
+            if case.quick and case.parcels and src.key not in first and not more:
                 break
             got = first[src.key] if src.key in first else self._try(case, src, src.parcel, case.ask, default=())
             case.silent += not got
@@ -225,12 +233,13 @@ class Engine:
                 case.parcels.append(Got(src, found[0]))
                 if len(self._sure(case)) == 2:
                     break
-            elif found and not case.several:
+            elif found and not case.several and not (more and case.parcels):
                 case.several = [Got(src, f) for f in found]
         if not case.parcels:
             case.late, case.again = missed or case.late, down or case.again      # in case the list of the whole state knows the home
         else:                                                                   # a record that can be another home says nothing next to one that is this home
             case.parcels = (self._sure(case) or case.parcels)[:2]
+            self._turn(case)
             case.how = case.parcels[0].f.data["how"]
 
     @staticmethod
@@ -238,6 +247,24 @@ class Engine:
         """How a list's record was tied to the home: apn | exact | close | far (the same address, but not where the map has it)"""
         w = d["how"]
         return "apn" if "parcel number" in w else "far" if "not where the map" in w else "close" if any(x in w for x in ("missing on one side", "the map point", "another town's name")) else "exact"
+
+    def _turn(self, case: Case):
+        """Two lists that name different owners for one home: the one that shows it at a later time goes first."""
+        if len(case.parcels) == 2:
+            a, b = ({"owner": g.f.data["owners"], "sale": g.f.data["sale_date"], "as_of": g.f.as_of, "dated": g.f.data["dated"], "of": _habits(g.src)} for g in case.parcels)
+            if b["owner"] and self._after(b, a) and not (a["owner"] and self._same_owner(parse_owner(a["owner"][0], *a["of"]), parse_owner(b["owner"][0], *b["of"]))[0]):
+                case.parcels.reverse()
+
+    @staticmethod
+    def _after(b: dict, a: dict) -> bool:
+        """Does record b show a home at a later time than record a? The newer sale says so, unless the data of the other list are from well after that sale. Otherwise it is the day the data are from.
+        dated: that day is known. When somebody touched the list, or put a copy online, says nothing about it."""
+        when = lambda t: int(t[:4]) + (int(t[5:7] or 7) - 1) / 12 if t[:4].isdigit() else 0                # 2024 is the middle of 2024
+        later = b["dated"] and a["dated"] and when(b["as_of"]) > when(a["as_of"]) + .4
+        if a["sale"] and b["sale"] and a["sale"][:7] != b["sale"][:7]:
+            new, old = (b, a) if b["sale"] > a["sale"] else (a, b)
+            return later if old["dated"] and new["dated"] and when(old["as_of"]) > max(when(new["sale"]) + .5, when(new["as_of"]) + .4) else new is b
+        return later or bool(b["sale"] and not a["sale"] and a["dated"] and when(b["sale"]) > when(a["as_of"]))
 
     def _sure(self, case: Case) -> list:
         return [g for g in case.parcels if self._tie(g.f.data) != "far"]
@@ -470,7 +497,7 @@ class Engine:
                 p.year_built, p.sqft, p.acres = d["year_built"], d["sqft"], d["acres"]
                 p.owner, p.mailing = "; ".join(d["owners"])[:300], (d["mail"].line() if d["mail"] else d["mail_raw"])[:300]
             if d["owners"]:
-                records.append({"name": "; ".join(d["owners"]), "origin": g.src.origin, "source": g.src.name, "reliability": g.src.reliability, "as_of": g.f.as_of, "raw": raw.id, "sale": d["sale_date"],
+                records.append({"name": "; ".join(d["owners"]), "origin": g.src.origin, "source": g.src.name, "reliability": g.src.reliability, "as_of": g.f.as_of, "dated": d["dated"], "raw": raw.id, "sale": d["sale_date"],
                                 "how": self._tie(d), "how_words": d["how"], "habits": _habits(g.src)})
             if d["sale_date"]:
                 self._transfer(s, p, raw, {"date": d["sale_date"], "price": d["sale_price"], "deed": d["deed"], "kind": "last sale on the county record", "seller": "", "buyer": ""})
@@ -497,7 +524,7 @@ class Engine:
         self._contacts(s, p, party, places, case, owner_ids, firms)
         self._flags(p, case, rec, party, deeds)
         p.researched = now()
-        outcome = "owner from the CRM" if told else "owner found" if p.owner else "several parcels" if case.several else "source did not answer" if case.errors or case.silent else "no source here" if not case.coverage or case.coverage["status"] in ("manual", "none") else "not found"
+        outcome = "owner from the CRM" if told else "owner found" if p.owner else "several parcels" if case.several else "source did not answer" if case.errors or case.silent else "not on the map" if case.how == OFF_MAP else "not found" if case.lists else "no source here"
         n = lambda k: s.scalar(select(func.count()).select_from(Score).where(Score.property_id == p.id, Score.kind == k, Score.band != "not_found"))
         p.summary = {"outcome": outcome, "how": case.how, "notes": case.notes, "errors": case.errors, "also_owns": case.also_owns, "phones": n("phone"), "emails": n("email"), "coverage": case.coverage, "asked": case.asked, "late": case.late, "crm": {k: v for k, v in case.crm.items() if k != "contacts"},
                      "sources": sorted({g.src.name for part in (case.parcels, case.several, case.transfers, case.entities, case.contacts, case.taxes) for g in part})}
@@ -560,7 +587,7 @@ class Engine:
         for r in records:
             r["origin"] = first["origin"]                      # every parcel list, the county's own or a statewide copy, goes back to the one tax roll of that county
             same, why = (True, r["how_words"]) if r is first else self._same_owner(party, parse_owner(r["name"].split(";")[0], *r["habits"]))
-            newer = (r["as_of"] or "") >= (first["as_of"] or "")
+            newer = (r["as_of"] or "") >= (first["as_of"] or "") and not self._after(first, r)
             r["stance"] = "agrees" if same else "conflicts" if newer or not r["as_of"] else "outdated"
             repeat = same and r is not first
             self._evidence(s, p.id, r["raw"], "owner", r["name"], "repeat" if repeat else r["stance"], why + (", from the same tax roll, so it does not count twice" if repeat else ""))

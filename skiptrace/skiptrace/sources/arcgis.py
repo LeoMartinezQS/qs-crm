@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
 
 from ..net import Client, SourceError
 from ..text import DIR, ORD, ROAD_KINDS, SUFFIX, WORDS, Addr, compare_addr, door, legal_units, parse_street, read_line, same_place, squash, two_lines, unit_no, upper, zip5
@@ -40,13 +41,19 @@ COLS = {  # what -> (names that fit best first, names that never fit)
     "acres": (["^(CALC_?|DEED_?|GIS_?|TOTAL_?|TAX_?|LEGAL_?)?ACRE(S|AGE)?$", "ACRE"], R(r"VAL|PRICE")),
     "legal": (["^LEGAL_?(DESC|DESCR|DESCRIPTION|1)?_?1?$", "^LGL"], R(r"ACRE|DATE")),
     "county": (["^(COUNTY|CNTY|CO|CNTY)_?(NAME|NM|NAM)$", "^COUNTY$", "^CONAME$", "^CNTYNAME$"], None),
-    "asof": (["^(LAST_?|DATE_?)?(UPDATE|UPDATED|EDIT|EDITED|MODIFIED|REVISED)_?(DATE|DT|ON)?$", "^SOURCE_?DATE", "^SOURCEDATX$", "^TAX_?(YEAR|YR)$", "^ROLL_?(YEAR|YR)$", "^ASMNT_?YR$", "^(ASSESS|ASMT|APPR).*(YEAR|YR)$", "^YEAR$"], None),
+    "asof": (["^FY$", "^(FISCAL|GL|GRAND_?LIST)_?(YEAR|YR)$", "^(LAST_?|DATE_?)?(UPDATE|UPDATED|EDIT|EDITED|MODIFIED|REVISED)_?(DATE|DT|ON)?$", "^SOURCE_?DATE", "^SOURCEDATX$", "^TAX_?(YEAR|YR)$", "^ROLL_?(YEAR|YR)$", "^ASMNT_?YR$", "^(ASSESS|ASMT|APPR).*(YEAR|YR)$", "^YEAR$"], None),
     "delinquent": (["DELINQ", "^TAX_?SALE", "BACK_?TAX", "TAXES_?(DUE|OWED)"], R(r"DATE")),
     "homestead": (["HOMESTEAD|HMSTD|HX_?FLAG|^OWNER_?OCC"], R(r"VAL|AMT")),
 }
 _COLS = {k: ([R(x) for x in good], bad) for k, (good, bad) in COLS.items()}
 RESTRICTED = R(r"not\s+(?:be\s+)?(?:for|used for|permitted for)\s+(?:any\s+)?commercial|non-?commercial|commercial (?:use|purposes?) (?:is |are )?(?:strictly )?prohibited|may not be (?:re)?distributed|not (?:be )?(?:re)?(?:sold|distributed)|internal use only|"
-               r"no (?:part|portion).{0,80}(?:reproduced|copied)|license agreement|written (?:consent|permission|authorization)|by-nc|solicit")
+               r"no (?:part|portion).{0,80}(?:reproduced|copied)|license agreement|written (?:consent|permission|authorization)|by-nc|solicit|"
+               r"licen[sc]ed (?:data )?product|no other use is|not authori[sz]ed for use|(?:authori[sz]ed|official|county|cadastral|project|project team) use only|(?:layer|data|service) is for internal use|"
+               r"without the consent|sales lead|secondary distribution")
+# Parcel lists that are sold. Now and then somebody who bought one puts it online, and that gives nobody else the right to use it. No line of their terms says so, but the names of their columns do
+SOLD = {"Regrid": R(r"parcelnumb\w*|mail_state2|state2|ll_[a-z_]+|lbcs_[a-z_]+|qoz|qoz_tract|usps_vacan\w*|recrdarea\w*|padus_\w+|cdl_\w+|mail_addst\w*|original_a\w*|unmodified_owner"),
+        "ReportAll": R(r"robust_id|muni_name|census_pla\w*|addr_stree\w*|addr_str_\d|mail_recip\w*|mail_usps\w*|county_lin\w*|land_cover|crop_cover|usps_resid\w*|acreage_(ca|ad)\w*"),
+        "LightBox": R(r"(parcel|assessment)_lid|(unique_)?parcel_ap\w|taxapn|use_code_[ms]\w*|aggr_\w+|cal_acreage|mail_crrt|avm_value|val_trans|date_trans|owner_all|locat_id|b_l_ratio")}
 OPEN = R(r"creative ?commons|public domain|open ?data|cc0|cc-?by(?!-?nc)|no restrictions?|odbl|freely")
 
 
@@ -84,17 +91,32 @@ def license_of(text: str) -> tuple[str, str]:
     return ("open" if OPEN.search(t) else "public"), t[:400]
 
 
+def sold(names) -> str:
+    """The product that is sold with these columns, or nothing."""
+    n = {str(x).split(".")[-1].lower() for x in names}
+    return "Regrid" if {"parcelnumb", "saddno"} <= n else next((k for k, rx in SOLD.items() if sum(bool(rx.fullmatch(x)) for x in n) >= 4), "")
+
+
 def q(v: str) -> str:
     return str(v).replace("'", "''")
 
 
 class Layer:
-    """One parcel layer. spec = {url, cols: {what: column}, last_first, where, oid, max}"""
+    """One parcel layer. spec = {url, cols: {what: column}, last_first, where, oid, max}. A column can be a list of columns that make up one line together.
+    join = {url, on, cols}: the owners stand in a table of their own (Honolulu), tied to the homes by the parcel number in the column on."""
 
     def __init__(self, spec: dict, client: Client):
-        self.s, self.c = spec, spec["cols"]
+        self.s, self.c, self.own = spec, spec["cols"], None
         self.http = client
         self.url = spec["url"].rstrip("/")
+        if j := spec.get("join"):
+            self.own = Layer({"url": j["url"], "cols": {**j["cols"], "key": j["on"]}, "all_fields": spec.get("all_fields")}, client)
+
+    def fields(self) -> list[str]:
+        """The columns this list is asked for."""
+        away = self.own.c if self.own else {}
+        cols = [v for k, v in self.c.items() if k not in away] + [away.get("key"), self.s.get("mail_lines")]
+        return list(dict.fromkeys(c for col in cols if col for c in (col if isinstance(col, list) else [col])))
 
     def query(self, where="1=1", *, geom=None, count=False, n=25, offset=None, shape=False, timeout=None, tries=3):
         if self.s.get("where"):
@@ -103,7 +125,7 @@ class Layer:
         if count:
             p["returnCountOnly"] = "true"
         else:
-            p.update(outFields=",".join(dict.fromkeys([*self.c.values(), *(self.s.get("mail_lines") or [])])) if not self.s.get("all_fields") else "*", resultRecordCount=n)
+            p.update(outFields="*" if self.s.get("all_fields") else ",".join(self.fields()), resultRecordCount=n)
             if offset is not None:
                 p["resultOffset"] = offset
             if shape:
@@ -113,14 +135,29 @@ class Layer:
         j = self.http.json(self.url + "/query", p, timeout=timeout, tries=tries)
         if not isinstance(j, dict) or ("count" if count else "features") not in j:
             raise SourceError("bad", f"{self.url.split('/')[2]} did not answer with a list")
-        return j.get("count", 0) if count else [f.get("attributes") or {} for f in j.get("features", [])]
+        if count:
+            return j.get("count", 0)
+        rows = [f.get("attributes") or {} for f in j.get("features", [])]
+        if self.own:
+            key, more = self.s["join"]["on"], {}
+            ids = list(dict.fromkeys(str(r[key]) for r in rows if r.get(key)))
+            for i in range(0, len(ids), 50):
+                for r in self.own.query(self._among(ids[i:i + 50]), n=500, timeout=timeout, tries=tries):
+                    more.setdefault(str(r[key]), r)
+            rows = [{**more.get(str(r.get(key)), {}), **r} for r in rows]
+        return rows
+
+    def _among(self, ids: list[str]) -> str:
+        return f"{self.s['join']['on']} IN (" + ", ".join(f"'{q(x)}'" for x in ids) + ")"
 
     def get(self, row: dict, what: str) -> str:
+        def cell(col):
+            v = row.get(col)
+            if v is None:
+                v = next((x for k, x in row.items() if k.lower() == col.lower()), None)
+            return "" if v is None else squash(v)
         col = self.c.get(what)
-        v = row.get(col) if col else None
-        if v is None and col:
-            v = next((x for k, x in row.items() if k.lower() == col.lower()), None)
-        return "" if v is None else squash(v)
+        return squash(" ".join(map(cell, col))) if isinstance(col, list) else cell(col) if col else ""
 
     def owner(self, row: dict) -> str:
         """The owner as one text. Some lists keep the last and the first name in two columns."""
@@ -136,8 +173,10 @@ class Layer:
         """Where the home is. maybe: the town that is looked for, which some lists write behind the street without a column for it."""
         st = self.s.get("state", "")
         street = self.get(row, "site")
-        if (not street or not re.match(r"^\s*\d", street)) and self.c.get("street"):
-            num, road, kind = re.sub(r"\.0+$", "", self.get(row, "num")), self.get(row, "street"), self.get(row, "type")
+        if self.s.get("num_last"):                                                                              # CEDAR ST 120
+            street = re.sub(r"^(\D.*\S)\s+(\d+)$", r"\2 \1", street)
+        if (not street or not re.match(r"^\s*(?:\d|[NSEW]\d+(?:[NSEW]\d+)?\s)", street)) and self.c.get("street"):       # S66W14584 JANESVILLE RD is a whole address in Wisconsin
+            num, road, kind = re.sub(r"^0+(?=\d)|\.0+$", "", self.get(row, "num")), self.get(row, "street"), self.get(row, "type")
             if " " in road and upper(kind) in SUFFIX and SUFFIX.get(upper(road.split()[-1])) == SUFFIX[upper(kind)]:                 # OAK ST and then ST once more
                 kind = ""
             street = " ".join(x for x in (num, self.get(row, "dir"), road, kind, self.get(row, "post")) if x and x != "0")
@@ -155,8 +194,8 @@ class Layer:
         return {"geometry": f"{lon - d * 1.3:.6f},{lat - d:.6f},{lon + d * 1.3:.6f},{lat + d:.6f}", "geometryType": "esriGeometryEnvelope", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}
 
     @staticmethod
-    def _like(col: str, a: Addr, start: str = "") -> str:
-        """The question for lines that begin with start and hold the word that says most about the street, in the ways lists write it."""
+    def _like(col: str, a: Addr, start: str = "", end: str = "") -> str:
+        """The question for lines that begin with start, end with end and hold the word that says most about the street, in the ways lists write it."""
         words = [w for w in a.name.split() if w not in ROAD_KINDS] or [a.name]
         word = max((w for w in words if w not in WORDS), key=len, default="")
         kind = max((w for w in words if w in WORDS), key=len, default="")
@@ -174,13 +213,13 @@ class Layer:
             ways = [f"%{word}%"]
         else:                                                                           # VALLEY VIEW and VLY VW
             ways = [f"%{x}%" for x in short if not any(y != x and y in x for y in short)]
-        return " OR ".join(f"UPPER({col}) LIKE '{start}{q(w)}'" for w in ways)
+        return " OR ".join(f"UPPER({col}) LIKE '{start}{q(w)}{end}'" for w in ways)
 
     def _tower(self, rows: list[dict], a: Addr, ask, full: int) -> list[dict]:
         """A list gives a part of a tower with hundreds of homes, and the one that is looked for may not be in it: then it is asked for this one too, by its number in the address, in its own column or where its owner gets mail."""
         no, ways = re.search(r"\d+", a.unit), []
         for what in ("site", "unit", "mail"):
-            if no and self.c.get(what):
+            if no and self.c.get(what) and not (self.own and what in self.own.c):
                 ways.append(f"UPPER({self.c[what]}) LIKE '{'' if what == 'unit' else q(a.number) + ' '}%{no[0]}%'")
         if len(rows) < full or not ways:
             return rows
@@ -194,7 +233,9 @@ class Layer:
         if not a.number or not a.name:
             return []
         rows, doors = [], [q(n) for n in a.numbers]
-        if self.c.get("site"):
+        if self.c.get("site") and self.s.get("num_last"):                               # num_last: CEDAR ST 120
+            rows = self.query(" OR ".join(self._like(self.c["site"], a, end=" " + n) for n in doors), geom=geom, n=200)
+        elif self.c.get("site"):
             s = self.c["site"]
             like = lambda pats: " OR ".join(self._like(s, a, x) for x in pats)
             ask = lambda pats, **k: self.query(like(pats), geom=geom, n=200, **k)
@@ -208,8 +249,8 @@ class Layer:
                 except SourceError:                                                     # the first question was answered, so the county works. The map point is asked next
                     rows = []
         if not rows and self.c.get("street") and self.c.get("num"):
-            quote = self.s.get("num_is_text", True)
-            num = ", ".join(f"'{n}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
+            quote, pad = self.s.get("num_is_text", True), self.s.get("num_pad") or 0          # num_pad: 6 where 120 is written 000120, -6 where blanks stand in front of it
+            num = ", ".join(f"'{n.zfill(pad) if pad > 0 else n.rjust(-pad)}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
             here = f"{self.c['num']} IN ({num}) AND ({self._like(self.c['street'], a)})"
             rows = self._tower(self.query(here, geom=geom, n=200), a, lambda one: self.query(f"{here} AND ({one})", geom=geom, n=200), 100)
         return rows
@@ -217,7 +258,7 @@ class Layer:
     def by_mail(self, a: Addr, geom: dict) -> list[dict]:
         """The parcels in a place whose tax bill goes to this address."""
         col = self.c.get("mail")
-        if not col or not a.number or not a.name:
+        if not col or self.own or not a.number or not a.name:
             return []
         rows = self.query(" OR ".join(self._like(col, a, q(n) + " ") for n in a.numbers), geom=geom, n=50)
         return [r for r in rows if (m := self.record(r)["mail"]) and compare_addr(m, a)[0] in ("exact", "close")]
@@ -237,7 +278,8 @@ class Layer:
         words = [w for w in re.sub(r"[^A-Z0-9 ]", " ", upper(name)).split() if len(w) > 1 and w not in ("LLC", "INC", "THE", "AND", "TRUST")][:4]
         if not cols or not words:
             return []
-        return self.query(" AND ".join("(" + " OR ".join(f"UPPER({c}) LIKE '%{q(w)}%'" for c in cols) + ")" for w in words), n=n)
+        rows = (self.own or self).query(" AND ".join("(" + " OR ".join(f"UPPER({c}) LIKE '%{q(w)}%'" for c in cols) + ")" for w in words), n=n)
+        return self.query(self._among([str(r[self.s["join"]["on"]]) for r in rows]), n=n) if self.own and rows else rows
 
     def by_point(self, lat: float, lon: float) -> list[dict]:
         return self.query(geom={"geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"}, n=10)
@@ -262,7 +304,7 @@ class Layer:
             mail_street, mail_city = (ls[-2], ls[-1]) if len(ls) > 1 else ("", "")
         mail = read_line(mail_street, mail_city, g("mail_state"), g("mail_zip"))
         return {"owners": own, "site": self.site(row), "site_raw": g("site") or squash(g("num") + " " + g("street")), "mail": mail if mail.street else None, "mail_raw": squash(", ".join(x for x in (mail_street, mail_city, squash(g("mail_state") + " " + g("mail_zip"))) if x)),
-                "apn": g("apn"), "use": g("use"), "assessed": num(g("assessed")), "market": num(g("market")), "sale_date": day(g("sale_date")), "sale_price": num(g("sale_price")),
+                "apn": g("apn"), "use": g("use"), "assessed": num(g("assessed")), "market": num(g("market")), "sale_date": sale if (sale := day(g("sale_date"))) <= str(date.today()) else "", "sale_price": num(g("sale_price")),
                 "deed": "/".join(x for x in (g("deed"), g("deed_page")) if x and x != "0"), "year_built": year(g("year_built")), "sqft": num(g("sqft")), "acres": num(g("acres")), "legal": g("legal"),
                 "delinquent": g("delinquent"), "homestead": g("homestead"), "as_of": day(g("asof")) or year(g("asof"))}
 
@@ -307,8 +349,7 @@ def year(v):
 
 
 def day(v) -> str:
-    """Dates come as milliseconds, 20240131, 1/31/2024 or 2024-01-31."""
-    from datetime import datetime, timedelta, timezone
+    """Dates come as milliseconds, 20240131, 1/31/2024, Jan 31 2024 or 2024-01-31."""
     s = str(v or "").strip()
     if not s:
         return ""
@@ -316,7 +357,7 @@ def day(v) -> str:
         d = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=int(s))
     else:
         d = None
-        for pat, fmt in ((r"\d{4}-\d\d-\d\d", "%Y-%m-%d"), (r"\d{1,2}/\d{1,2}/\d{4}", "%m/%d/%Y"), (r"\d{8}", "%Y%m%d"), (r"\d{4}/\d\d/\d\d", "%Y/%m/%d"), (r"\d{1,2}-[A-Za-z]{3}-\d{2}(?!\d)", "%d-%b-%y"), (r"\d{1,2}/\d{1,2}/\d{2}(?!\d)", "%m/%d/%y")):
+        for pat, fmt in ((r"\d{4}-\d\d-\d\d", "%Y-%m-%d"), (r"\d{1,2}/\d{1,2}/\d{4}", "%m/%d/%Y"), (r"\d{1,2}/ +/\d{4}", "%m/ /%Y"), (r"\d{8}", "%Y%m%d"), (r"\d{4}/\d\d/\d\d", "%Y/%m/%d"), (r"\d{1,2}-[A-Za-z]{3}-\d{2}(?!\d)", "%d-%b-%y"), (r"[A-Z][a-z]{2} +\d{1,2} \d{4}", "%b %d %Y"), (r"\d{1,2}/\d{1,2}/\d{2}(?!\d)", "%m/%d/%y")):
             m = re.match(pat, s)
             if m:
                 try:
@@ -335,8 +376,13 @@ def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False, any_town=
     exact, unit, close, clash = [], [], [], []
     here = lambda a: Addr(**{**a.__dict__, "city": want.city, "zip": want.zip})
     fits = lambda a: a and compare_addr(a, want)[0] in ("exact", "close")
+    doors = lambda a: a.unit or a.post
+    mine = [a for a in (layer.site(r, want.city) for r in rows) if a.number == want.number and a.name == want.name] if re.fullmatch("[NSEW]", want.unit) and not want.post else []
+    lettered = len({doors(a) for a in mine if re.fullmatch("[A-Z]", doors(a))}) > 1       # 12 OAK AVE A, B, C, D, E: this E is a door and no east
     for r in rows:
         at = layer.site(r, want.city)
+        if lettered and at.post == want.unit and not at.unit:
+            at = Addr(**{**at.__dict__, "post": "", "unit": at.post})
         if there and (any_town or not at.city and not at.zip):
             at = here(at)
         how, why = compare_addr(at, want)

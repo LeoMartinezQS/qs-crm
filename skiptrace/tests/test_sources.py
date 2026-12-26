@@ -1,12 +1,15 @@
 """The connectors that do not answer like a map layer or a plain table, against answers in the shape the live ones give. Every name, number and address is invented."""
 import io
 import json
+import re
 import zipfile
+from datetime import date, timedelta
 
 import httpx
 import pytest
 
 from skiptrace.net import Client, SourceError
+from skiptrace.sources import arcgis
 from skiptrace.sources.arcgis import RowsLayer
 from skiptrace.sources.base import Ask
 from skiptrace.sources.others import CountyLists, Edgar, FileList, Hpd, NcVoters, Npi, Parcels, RentalRegister, SmallFirms, StateLists
@@ -204,7 +207,6 @@ def test_state_lists_with_a_column_for_each_part_of_the_name(e):
 def test_one_packed_file_for_each_state(e):
     """Only the states of the home and of the owner's mailing address are fetched, and the columns are found by their names."""
     import zipfile
-    from datetime import date, timedelta
     from skiptrace.db import Listed
     from sqlalchemy import update
     spec = {"key": "tax", "name": "Preparers", "url": "https://tax.test/", "title": "phone on the list", "file": "https://tax.test/list-{}.zip", "each": {"NC": "north-carolina", "FL": "florida"}, "days": 200,
@@ -511,6 +513,89 @@ def test_whole_state_list_is_asked_by_place_but_matched_by_address():
     assert p.parcel(Ask(away, lat=35.1, lon=-78.2))[0] == []                # near the point is never enough
 
 
+def test_a_state_list_without_home_addresses():
+    """North Carolina's list has none for 11 of its 100 counties. There the owner's own mail tells, when the owner lives there."""
+    line = {"O": "EXAMPLE JOHN", "P": "1", "S": "", "M": "101 MAPLE ST", "C": "SAMPLETON", "T": "NC", "Z": "27999"}
+    p = parcels({"cols": {"owner": "O", "apn": "P", "site": "S", "mail": "M", "mail_city": "C", "mail_state": "T", "mail_zip": "Z"}, "near": True}, lambda r: httpx.Response(200, json={"features": [{"attributes": line}]}))
+    f, why = p.parcel(Ask(HOME, lat=35.1, lon=-78.2))
+    assert [x.data["apn"] for x in f] == ["1"] and "its owner gets mail at this one" in why
+    line["M"] = "77 FARAWAY LN"
+    assert p.parcel(Ask(HOME, lat=35.1, lon=-78.2))[0] == []
+
+
+def test_a_whole_state_list_names_the_county_for_a_town():
+    """Texas writes 101 MAPLE ST, SAMPLE COUNTY, TX where a home is in no town. Close to the map point that is the home. A kilometre away it can be the Maple St of the next town."""
+    line = {"O": "EXAMPLE JOHN", "P": "1", "S": "101 MAPLE ST, SAMPLE COUNTY, NC"}
+    find = lambda reach: parcels({"cols": {"owner": "O", "apn": "P", "site": "S"}, "near": True}, lambda r: httpx.Response(200, json={"features": [{"attributes": line}] if width(r) >= reach else []})).parcel(Ask(HOME, lat=35.1, lon=-78.2))
+    width = lambda r: round(float(r.url.params["geometry"].split(",")[3]) - 35.1, 4)
+    assert [[x.data["apn"] for x in find(reach)[0]] for reach in (0, .005, .01)] == [["1"], ["1"], []]
+    line["S"] = "101 MAPLE ST , , NC 000000"
+    assert find(0)[1].startswith("address matches") and find(.01)[0][0].data["apn"] == "1"               # no town at all says nothing against it
+
+
+@pytest.mark.parametrize("spec,want", [({}, "N IN ('120')"), ({"num_pad": 6}, "N IN ('000120')"), ({"num_pad": -6}, "N IN ('   120')"), ({"num_is_text": False}, "N IN (120)"), ({"num_pad": None}, "N IN ('120')")])
+def test_house_numbers_as_each_county_writes_them(spec, want):
+    """Padded with zeros, or with blanks in front (Tennessee)."""
+    asked = []
+
+    def web(r):
+        asked.append(r.url.params["where"])
+        return httpx.Response(200, json={"features": [{"attributes": {"O": "EXAMPLE JOHN", "N": {6: "000120", -6: "   120"}.get(spec.get("num_pad"), "120"), "S": "CEDAR ST"}}]})
+    f, why = parcels({"cols": {"owner": "O", "num": "N", "street": "S"}, **spec}, web).parcel(Ask(make_addr("120 Cedar St", "Sampleton", "NC", "27999"), lat=35.1, lon=-78.2))
+    assert asked[0].startswith(want) and f[0].data["site"].line().startswith("120 CEDAR ST"), why
+
+
+def test_a_house_number_behind_the_street():
+    asked = []
+
+    def web(r):
+        asked.append(r.url.params["where"])
+        return httpx.Response(200, json={"features": [{"attributes": {"O": o, "S": s}} for o, s in (("EXAMPLE JOHN", "CEDAR ST 120"), ("NEIGHBOR ANN", "CEDAR ST 1120"))]})
+    f, why = parcels({"cols": {"owner": "O", "site": "S"}, "num_last": True}, web).parcel(Ask(make_addr("120 Cedar St", "Sampleton", "NC", "27999"), lat=35.1, lon=-78.2))
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and asked[0].endswith(" 120'") and " LIKE '%" in asked[0], (why, asked)
+
+
+def test_owners_in_a_table_of_their_own():
+    """Honolulu keeps the homes in one table and the owners in another. The parcel number ties them."""
+    asked, gone = [], []
+
+    def web(r):
+        own, p = "/owners" in r.url.path, r.url.params
+        if not r.url.path.endswith("/query"):
+            return httpx.Response(200, json={"editingInfo": {"dataLastEditDate": 1793000000000}, "fields": [{"name": n} for n in (("PARID", "OWNED_BY", "BILL") if own else ("PARID", "SITUS")) if n not in gone]})
+        asked.append(("owners" if own else "homes", p["where"], p["outFields"]))
+        rows = [{"PARID": "7", "OWNED_BY": "EXAMPLE JOHN", "BILL": "7 OAK AVE"}] if own else [{"PARID": "7", "SITUS": "101 MAPLE ST"}]
+        return httpx.Response(200, json={"features": [{"attributes": x} for x in rows]})
+    p = parcels({"cols": {"owner": "OWNED_BY", "mail": "BILL", "apn": "PARID", "site": "SITUS"}, "join": {"url": "https://gis.test/owners/1", "on": "PARID", "cols": {"owner": "OWNED_BY", "mail": "BILL"}}}, web)
+    d = p.parcel(Ask(HOME, lat=35.1, lon=-78.2))[0][0].data
+    assert d["owners"] == ["EXAMPLE JOHN"] and d["mail"].line().startswith("7 OAK AVE") and d["site"].line().startswith("101 MAPLE ST")
+    assert asked[-1][:2] == ("owners", "PARID IN ('7')") and "OWNED_BY" not in asked[0][2]
+    asked.clear()
+    assert [x.data["site"].line().split(",")[0] for x in p.owned_by("Example John")] == ["101 MAPLE ST"] and [x[0] for x in asked][:2] == ["owners", "homes"]
+    assert p.check() == "" and p.s["edited"] == "2026-10-26"                                       # the day of the table with the owners
+    gone.append("OWNED_BY")
+    assert p.check() == "columns are missing: OWNED_BY"
+
+
+def test_dates_as_lists_write_them():
+    assert {arcgis.day(x) for x in ("Jan 31 2024", "1/31/2024", "20240131", 1706659200000, "2024-01-31T00:00:00")} == {"2024-01-31"} and arcgis.day("Sample 31 2024") == "" and arcgis.day("9/ /2017") == "2017-09-01"
+    sold = lambda when: arcgis.Layer({"url": "", "cols": {"owner": "O", "sale_date": "D"}}, None).record({"O": "EXAMPLE JOHN", "D": when})["sale_date"]
+    assert sold("20240131") == "2024-01-31" and sold(str(date.today() + timedelta(40))) == ""                       # nobody has sold a home next month
+    assert arcgis.classify([{"name": n, "type": "esriFieldTypeString"} for n in ("LAST_EDIT", "FY", "OWNER1")])["asof"] == "FY"          # the year the owners are of, not the day somebody moved a line on the map
+
+
+@pytest.mark.parametrize("words", ["The DMP parcel data is a licensed product.", "For project use only.", "This layer is for internal use by staff", "may not be used to find sales leads", "No other use is allowed", "Not authorized for use by others", "not without the consent of the county"])
+def test_terms_that_forbid_our_use(words):
+    assert arcgis.license_of("Sample County parcels. " + words)[0] == "restricted" and arcgis.license_of("Sample County parcels, provided as is")[0] == "public"
+
+
+def test_a_list_that_is_sold():
+    """Somebody bought it and put it online. Its terms say nothing, its columns do."""
+    regrid, plain = ["parcelnumb", "saddno", "owner", "address"], ["PARCELNUMB", "OWNER", "SITUS", "MAIL_STATE", "ACRES", "USE_CODE"]
+    assert arcgis.sold(regrid) == "Regrid" and arcgis.sold(["ROBUST_ID", "MUNI_NAME", "CENSUS_PLACE", "LAND_COVER", "OWNER"]) == "ReportAll" and arcgis.sold(["PARCEL_LID", "PARCEL_APN", "USE_CODE_MUNI", "AGGR_ACREAGE", "OWNER"]) == "LightBox"
+    assert arcgis.sold(plain) == "" and arcgis.sold([]) == ""
+
+
 def test_shipped_county_lists():
     import json
 
@@ -526,7 +611,9 @@ def test_shipped_county_lists():
     assert not [k for k, x in layers.items() if not x["cols"].get("owner") or not x.get("near") and not any(x["cols"].get(c) for c in ("site", "street", "mail"))]           # who owns it, and where it is or where its owner gets mail
     looked = json.loads((data_file("layers.json").parent.parent / "tools" / "found" / "columns.json").read_text(encoding="utf-8"))
     for k, x in looked.items():                                                                                     # what somebody read in a list is what the program uses, and a list of no use is gone
-        assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == {**x.get("cols", layers[k]["cols"]), **{a: x[a] for a in ("unit", "legal") if x.get(a)}} and layers[k].get("town") == x.get("town"), k
+        assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == {a: b for a, b in {**x.get("cols", layers[k]["cols"]), **{a: x[a] for a in ("unit", "legal", "asof") if a in x}}.items() if b} and layers[k].get("as_of") == x.get("as_of", layers[k].get("as_of")) and layers[k].get("town") == x.get("town"), k
+    dated = [x for x in layers.values() if x.get("as_of") and x.get("edited")]                                                                            # nothing in a list is from after the day it was last touched
+    assert dated and not [x["key"] for x in dated if not re.fullmatch(r"20\d\d(-\d\d(-\d\d)?)?", x["as_of"]) or x["as_of"][:4] > x["edited"][:4]]
 
 
 def test_a_county_list_is_fetched_when_a_home_there_is_looked_up(e):

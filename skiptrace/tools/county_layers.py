@@ -26,19 +26,26 @@ def one(c, x, k, homes):
 
 
 def _one(c, x, k, homes):
-    out = {"fips": x["fips"], "url": x["url"], "publisher": x["publisher"], "title": x["title"], "government": True, "statewide": x.get("statewide"), "checked": time.strftime("%Y-%m-%d", time.gmtime())}
+    out = {"fips": x["fips"], "url": x["url"], "publisher": x["publisher"], "title": x["title"], "government": not x.get("copy"), "statewide": x.get("statewide"), "checked": time.strftime("%Y-%m-%d", time.gmtime())}
     try:
         j = c.json(x["url"], {"f": "json"}, timeout=40)
         f = j.get("fields") or []
         if not f:
             return out | {"error": "no columns given"}
         kinds = {a["name"]: a.get("type") for a in f}
+        if firm := arcgis.sold(kinds):
+            return out | {"error": f"it is a product that {firm} sells, put online by somebody who bought it"}
         cols = x.get("cols") or {**arcgis.classify(f), **x.get("set", {})}
-        gone = [v for v in cols.values() if v not in kinds]
+        if x.get("join"):                                  # the owners stand in a table of their own
+            cols = {**cols, **x["join"]["cols"]}
+            own = c.json(x["join"]["url"], {"f": "json"}, timeout=40)
+            j["editingInfo"] = own.get("editingInfo")
+        y = arcgis.Layer({**x, "cols": cols}, c)
+        gone = [v for v in y.fields() if v not in kinds] + [v for v in (y.own.fields() if y.own else []) if v not in {f["name"] for f in own.get("fields") or []}]
         if gone or "owner" not in cols:
             return out | {"error": "columns missing: " + ", ".join(gone or ["owner"]), "columns": list(kinds)}
         kind, words = arcgis.license_of(re.sub(r"\s+", " ", x.get("terms") or (j.get("copyrightText") or "") + " " + (j.get("description") or "")))     # terms: what the publisher's own page says, when the list itself says nothing
-        out |= {"layer": j.get("name", ""), "cols": cols, "note": x.get("note"), "mail_lines": x.get("mail_lines"), "where": x.get("where"), "near": x.get("near"), "num_is_text": x.get("num_is_text", kinds.get(cols.get("num")) == "esriFieldTypeString"), "apn_is_number": bool(cols.get("apn")) and kinds[cols["apn"]] != "esriFieldTypeString",
+        out |= {"layer": j.get("name", ""), "cols": cols, "note": x.get("note"), "mail_lines": x.get("mail_lines"), "where": x.get("where"), "near": x.get("near"), "num_pad": x.get("num_pad"), "num_last": x.get("num_last"), "join": x.get("join"), "num_is_text": x.get("num_is_text", kinds.get(cols.get("num")) == "esriFieldTypeString"), "apn_is_number": bool(cols.get("apn")) and kinds[cols["apn"]] != "esriFieldTypeString",
                 "edited": arcgis.day((j.get("editingInfo") or {}).get("dataLastEditDate")), "license": kind, "license_text": words[:400], "last_first": x.get("last_first")}
         ring = {"geometry": json.dumps({"rings": k["rings"], "spatialReference": {"wkid": 4326}}), "geometryType": "esriGeometryPolygon", "inSR": "4326", "spatialRel": "esriSpatialRelIntersects"} if x.get("ring") else None
         map_ = others.Census(c)

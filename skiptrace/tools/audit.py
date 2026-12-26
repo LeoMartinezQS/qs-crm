@@ -89,7 +89,7 @@ def main(out: Path, which: str):
 
     def look(x):
         try:
-            return x, *entry(x, *sample(x, http), ask=lambda where: Layer({**x, "all_fields": True}, http).query(where, n=60, tries=2))
+            return x, *entry(x, *sample(x, http), cols=x["cols"] if x.get("join") else None, ask=lambda where: Layer({**x, "all_fields": True}, http).query(where, n=60, tries=2))
         except (SourceError, ValueError, KeyError, IndexError) as e:
             return x, None, str(e)[:90]
     with ThreadPoolExecutor(16) as pool:

@@ -8,6 +8,9 @@ Rules, so that the coverage page never says more than was seen:
   partial  = the same reading worked, but the layer holds fewer homes, or it is a copy put online by a company, not by the government.
   manual   = no free layer with owner names was found, or its terms don't allow this use. The assessor's own page has to be read by a person.
 
+found/dates.json holds the month of the newest sales in each list (list_dates.py). Where that is a year or more before the day somebody last touched the list, it is an old copy, and that month is its date. So is the year in its name,
+"Parcels 2019". A list is asked after another one of its county that is two years newer and holds at least half as many homes.
+
 found/columns.json holds what audit.py and a person saw in the lines of each list: better columns, whether it says in which town a home is, how it writes people, and which lists are of no use because they
 don't say where the homes are. A list that is not in there is looked at by the program itself, the first time it uses it."""
 import csv
@@ -17,6 +20,7 @@ import json
 import re
 import sys
 from collections import Counter
+from datetime import date, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,12 +29,24 @@ from skiptrace.sources.arcgis import license_of, squash                         
 
 GOVT = re.compile(r"\b(county|counties|parish|city|cities|town|township|village|borough|state|commonwealth|department|dept|division|bureau|office of|assessors?|appraisers?|auditors?|cadastral|regional|region|council of governments|cog|mpo|metropolitan|planning|commission|district|authority|government|govt|municipal\w*|public works|university|geological|gis ?(council|consortium)|geospatial|survey|national guard|forest|usda|fema|noaa|blm|cadastre|treasurer|clerk|utilit\w+|water|fire|sheriff|emergency|911)\b", re.I)
 FIRM = re.compile(r"\b(inc|llc|llp|ltd|corp|corporation|company|consult\w*|engineer\w*|solutions|technologies|associates|energy|solar|wind|pipeline|realty|real estate|group|partners|architects?|esri|surveying|title|magnasoft|gdit|hdr|bge|university|college|school of|student\w*)\b", re.I)
+OLD = str(date.today() - timedelta(1280))[:7]          # three and a half years
 HOST = re.compile(r"(\.gov|\.us|\.state\.\w\w\.us|county|\.org|co\.\w+\.\w\w\.us|cityof|parish)", re.I)
 
 
 def office(t):
     """Many publishers use an email address as the name of their account or put one into their terms: only the part after the @ is kept"""
     return re.sub(r"[\w.+'-]+@((?:[A-Za-z0-9-]+\.)*[A-Za-z0-9-]+)\w*", r"\1", t or "")
+
+
+def named_year(s: dict) -> str:
+    """2019 for a copy called "Parcels 2019" that was touched later. A county's own server keeps such a name for years while the data under it are renewed, so there only the title counts."""
+    name = s["title"] + " " + (s["url"].split("/services/")[-1] if re.match(r"https://services\d*\.arcgis\.com/", s["url"]) else "")
+    y = max(re.findall(r"(?<!\d)(20[0-3]\d)(?=(?:[01]\d[0-3]\d)?(?!\d))", name), default="")
+    return y if y and (not s["edited"] or y < s["edited"][:4]) else ""
+
+
+def months(day: str) -> int:
+    return int(day[:4]) * 12 + int(day[5:7] or 6)
 
 
 def main(names):
@@ -57,11 +73,11 @@ def main(names):
         for x in r["sources"]:
             x["url"] = one.setdefault(x["url"].lower(), x["url"])
         r["sources"] = list({x["url"]: x for x in reversed(r["sources"])}.values())[::-1]
-    named = {r["url"].lower(): r["publisher"] for r in latest.values()}
+    named = {r["url"].lower(): (r["publisher"], r.get("government", True)) for r in latest.values()}
     for r in found.values():
         for x in r["sources"]:
             if x["url"].lower() in named:
-                x["by"] = named[x["url"].lower()]
+                x["by"], x["government"] = named[x["url"].lower()]
     for fips, ss in hand.items():
         r = found.setdefault(fips, {"fips": fips, "sources": []})
         r["sources"] = ss + [s for s in r["sources"] if s["url"] not in {x["url"] for x in ss}]
@@ -75,17 +91,19 @@ def main(names):
     home = {}                                                                  # a list belongs to the state where most of it is used; a neighbour across the border is only a stray edge
     for r in found.values():
         for x in r["sources"]:
-            home.setdefault(x["url"], Counter())[r["state"]] += 1
+            home.setdefault(x["url"], Counter())[r["state"]] += max(.01, x["probe"].get("share") or 0)
     for r in found.values():
         r["sources"] = [x for x in r["sources"] if home[x["url"]].most_common(1)[0][0] == r["state"]]
     p = HERE / "found" / "columns.json"
     looked = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    p = HERE / "found" / "dates.json"
+    sales = json.loads(p.read_text()) if p.exists() else {}
     layers, uses = {}, Counter(s["url"] for r in found.values() for s in r["sources"])
 
     def who(s):
         """(name of the publisher, is it a government office)"""
         if s.get("by"):
-            return s["by"], True
+            return s["by"], s.get("government", True)                          # looked up by hand. A copy that a firm or a student put online says so ("copy" in county_layers.json)
         m = re.match(r"https://(?:services\d*|utility|tiles)\.arcgis\.com/([A-Za-z0-9]{10,})/", s["url"])
         if m:
             o = orgs.get(m.group(1), {})
@@ -104,13 +122,21 @@ def main(names):
             kind, words = license_of(s.get("license_text") or "") if s["license"] != "restricted" else ("restricted", s["license_text"])
             layers[k] = {"key": k, "cls": "Parcels", "kind": "parcel", "name": f"{place} parcels ({by})"[:200], "title": s["title"], "url": s["url"], "state": r["state"], "cols": s["cols"],
                          "origin": f"{r['state']} county assessors" if many else f"{r['county']} {r['state']} assessor", "publisher": by, "government": gov, "reliability": 90 if gov else 78, "license": kind, "license_text": office(words)[:400], "cost": "free", "edited": s["edited"] or "",
-                         "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
+                         "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "num_pad": s.get("num_pad"), "num_last": s.get("num_last"), "join": s.get("join"), "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text", "num_is_text")}
-            layers[k].update({a: b for a, b in looked.get(k, {}).items() if a in ("cols", "town", "seen") + (("last_first", "comma") if not many else ())})      # a list of many counties writes people in many ways
-            if more := {a: looked[k][a] for a in ("unit", "legal") if looked.get(k, {}).get(a)}:          # columns that came later than the look at the whole list
-                layers[k]["cols"] = {**layers[k]["cols"], **more}
+            layers[k].update({a: b for a, b in looked.get(k, {}).items() if a in ("cols", "town", "seen", "as_of") + (("last_first", "comma") if not many else ())})      # a list of many counties writes people in many ways
+            if more := {a: looked[k][a] for a in ("unit", "legal", "asof") if a in looked.get(k, {})}:          # columns that came later than the look at the whole list. Empty: the list has none
+                layers[k]["cols"] = {a: b for a, b in {**layers[k]["cols"], **more}.items() if b}
+            x = layers[k]
+            if not x.get("as_of") and not x["cols"].get("asof"):                   # no line of it says from when it is
+                if (new := sales.get(k)) and x.get("edited") and months(x["edited"]) - months(new) < 12:
+                    x["sales"] = new                                          # the day it was last touched is right: its newest sales are about as new
+                elif old := new or named_year(s):
+                    x["as_of"] = old
         return layers[k]
 
+    when = lambda a: a.get("as_of") or a.get("edited") or ""                    # nothing in a list is from after the day it was last touched
+    held = lambda s: s["probe"].get("share") or 0
     mailed = lambda a, s: looked.get(a["key"], {}).get("mail", s["probe"].get("mail", 0))          # how many lines have the owner's mailing address
 
     tables = {}
@@ -137,8 +163,13 @@ def main(names):
         of_no_use = [looked[a["key"]]["drop"] for a, _ in ls if looked.get(a["key"], {}).get("drop")]
         ls = [(a, s) for a, s in ls if not looked.get(a["key"], {}).get("drop")]
         lives = lambda a: not a["cols"].get("site") and not a["cols"].get("street")      # it says only where the owners get their mail, so it finds a home when its owner lives there: asked last, and not where a good list covers the county
+        if max((held(s) for a, s in ls if s["license"] != "restricted"), default=0) >= .5:                  # a few homes along the border, in the list of the next county or town
+            ls = [(a, s) for a, s in ls if held(s) > .02 or s["probe"].get("uncounted")]
         covered = fips in tables and tables[fips][1].get("verdict") == "tested" or any(s["verdict"] == "tested" and a.get("government") and not lives(a) for a, s in ls)
         ls = [x for x in ls if not lives(x[0])] + [x for x in ls if lives(x[0]) and not covered]
+        if ls and (top := when(ls[0][0])):                                              # a list of years ago stands behind a newer one that holds at least half as many homes
+            half = .5 * held(ls[0][1])
+            ls.sort(key=lambda x: held(x[1]) >= half and (months(when(x[0])) - months(top) >= 24 if when(x[0]) else top < OLD and bool(x[0].get("government"))), reverse=True)      # an office's own list without a date is one it keeps up. A copy without a date can be from any year
         for a, s in ls:
             if not s["probe"].get("uncounted"):
                 a.setdefault("share", {})[fips] = min(1, round(s["probe"].get("share", 0), 3))                 # of the homes of this county
@@ -157,6 +188,8 @@ def main(names):
                 out["note"] = ("The publisher of this layer gives no name" if a["publisher"].startswith("ArcGIS user") else f"This layer was put online by {a['publisher']}, not by a government office") + ". Compare it with the assessor's page."
             elif s["verdict"] == "partial":
                 out["note"] = s.get("note") or "How many homes this list holds could not be counted." if s.get("note") or pr.get("uncounted") else f"The layer holds about {out['share']}% of the homes in the county, or its owner names are not complete."
+            if when(a) and when(a) < OLD:
+                out["note"] = squash(out.get("note", "") + f" Its data are from {when(a)[:4]}, so homes sold since then show an earlier owner.")
             if any(lives(a) and s["probe"].get("share", 0) >= .4 for a, s in ls):
                 out["note"] = squash(out.get("note", "") + f" {'This' if lives(a) else 'Another'} list only says where the owners get their mail, so it finds a home when its owner lives there.")
         else:
@@ -181,4 +214,5 @@ def main(names):
     print("government:", [x["publisher"] for x in layers if x.get("government")][::12])
 
 
-main(sys.argv[1])
+if __name__ == "__main__":
+    main(sys.argv[1])

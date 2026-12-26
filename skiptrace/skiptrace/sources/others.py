@@ -20,11 +20,12 @@ from .. import tables
 from ..db import Listed, Setting, roomy
 from ..net import SourceError
 from ..text import Name, alike, biz_core, compare_addr, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
-from .arcgis import Layer, RowsLayer, day, pick_site
+from .arcgis import Layer, RowsLayer, day, pick_site, sold
 from .base import Ask, Connector, Found
 from .columns import settle, unit_column
 
 
+OFF_MAP = "the map service does not know this address, and this state's list can only be asked by place"
 FIRM = r"\b(?:LLC|L\.L\.C|INC|LTD|CORP|LP|LLP|TRUST|REALTY|REAL ESTATE|PROPERT(?:Y|IES)|RENTALS?|HOMES|HOLDINGS|INVESTMENTS?|MANAGEMENT|MGMT|ENTERPRISES|GROUP)\b"       # what stands right behind a dash and is a company
 
 
@@ -36,6 +37,7 @@ class Parcels(Connector):
         self.table = spec.get("type") in ("socrata", "carto")
         self.layer = (RowsLayer if self.table else Layer)(spec, http)
         self.db, self.lock, self.looked = db, threading.Lock(), bool(spec.get("seen") or self.table or not db)
+        self.sold = ""                                                # the firm whose product this list turned out to be
 
     @property
     def by_map(self) -> bool:
@@ -53,7 +55,7 @@ class Parcels(Connector):
             with self.db() as s:
                 x = s.get(Setting, key)
                 known = dict(x.value) if x else {}
-            if known.get("of") != self.s["cols"] or known.get("at", "") < (today - timedelta(90)).isoformat():
+            if known.get("of") != self.s["cols"] or "sold" not in known or known.get("at", "") < (today - timedelta(90)).isoformat():
                 full = Layer({**self.s, "all_fields": True}, self.http)
                 for start in (400, None):                                 # not the first lines: those are often the county's own land
                     try:
@@ -74,15 +76,16 @@ class Parcels(Connector):
                 new = settle(self.s, list(rows[0]), rows, ask) if len(rows) > 30 else None
                 cols = (new or self.s)["cols"]
                 door = None if cols.get("unit") or not rows else unit_column([f for f in rows[0] if f not in cols.values()], ask)
-                known = {"of": self.s["cols"], "at": today.isoformat(), "cols": {**cols, "unit": door} if door else cols, "why": (new or {}).get("why", []), "sure": (new or {}).get("sure", True), "lines": len(rows)}
+                known = {"of": self.s["cols"], "at": today.isoformat(), "cols": {**cols, "unit": door} if door else cols, "why": (new or {}).get("why", []), "sure": (new or {}).get("sure", True), "sold": sold(rows[0]) if rows else "", "lines": len(rows)}
                 with self.db() as s:
                     s.merge(Setting(key=key, value=known))
                     s.commit()
-            self.layer.c, self.looked = known["cols"] if known["sure"] else {k: v for k, v in known["cols"].items() if k != "owner"}, True
+            self.sold, self.looked = known["sold"], True
+            self.layer.c = known["cols"] if known["sure"] and not self.sold else {k: v for k, v in known["cols"].items() if k != "owner"}
 
     def _found(self, row: dict, how: str) -> Found:
         d = self.layer.record(row)
-        d["how"] = how
+        d["how"], d["dated"] = how, bool(d["as_of"] or self.s.get("as_of") or self.s.get("sales"))       # dated: the day the data are from is known. "edited" alone is only the day somebody touched the list, or put a copy online. sales: its newest sales are about as new
         return Found("parcel", row, d["apn"], self.s["url"], d["as_of"] or self.s.get("as_of") or self.s.get("edited", ""), d)
 
     def parcel(self, a: Ask):
@@ -90,14 +93,23 @@ class Parcels(Connector):
         if not self.looked:
             self.look()
         cols = self.layer.c
+        if self.sold:
+            return [], f"this list is a product that {self.sold} sells, put online by somebody who bought it, so it is not used"
         if not cols.get("owner"):
             return [], "the owner column of this list holds no names, so the list is not used"
         if self.s.get("near"):
             if not a.lat or not a.addr.number:
-                return [], "the map service does not know this address, and this state's list can only be asked by place"
-            row, why, pool = pick_site(self.layer, self.layer.around(a.lat, a.lon, a.addr), a.addr)
+                return [], OFF_MAP
+            y = self.layer
+            row, why, pool = pick_site(y, y.around(a.lat, a.lon, a.addr), a.addr, there=True, any_town=True)          # 140 metres: that is the home, under whichever town's name
             if not pool:                                              # the free map is more than 200 metres off for one or two homes in ten, and a kilometre for one in fifty
-                row, why, pool = pick_site(self.layer, self.layer.by_address(a.addr, self.layer.box(a.lat, a.lon, 0.01)), a.addr)
+                rows = y.by_address(a.addr, y.box(a.lat, a.lon, 0.01))
+                row, why, pool = pick_site(y, rows, a.addr)
+                if rows and not pool:                                 # the township's name, or that of the county
+                    row, why, pool = pick_site(y, y.by_address(a.addr, y.box(a.lat, a.lon, 0.005)), a.addr, there=True, any_town=True)
+                lives = None if pool or row else self._lives(a)           # North Carolina's list has no home addresses for 11 of its 100 counties
+                if lives:
+                    return lives
             return ([self._found(row, why)] if row else [self._found(r, why) for r in pool[:25]] if pool and "share this address" in why else []), why
         if a.apn and cols.get("apn"):
             rows = self.layer.by_apn(a.apn)
@@ -156,14 +168,15 @@ class Parcels(Connector):
             if isinstance(self.layer, RowsLayer):
                 row = self.layer.query(n=1)
                 return "" if row and self.layer.get(row[0], "apn") else "the table is empty or lost its parcel column"
-            meta = self.http.json(self.s["url"], {"f": "json"})
-            t = (meta.get("editingInfo") or {}).get("dataLastEditDate") or (meta.get("editingInfo") or {}).get("lastEditDate")
-            if t:
-                self.s["edited"] = day(t)                            # when the county last changed the data, used where the record itself has no date
-            have = {f["name"] for f in meta.get("fields", [])}
-            gone = [c for c in self.layer.c.values() if c not in have]
-            if gone:
-                return "columns are missing: " + ", ".join(gone[:6])
+            for y in filter(None, (self.layer, self.layer.own)):         # the table with the owners comes last, so its date counts
+                meta = self.http.json(y.url, {"f": "json"})
+                t = (meta.get("editingInfo") or {}).get("dataLastEditDate") or (meta.get("editingInfo") or {}).get("lastEditDate")
+                if t:
+                    self.s["edited"] = day(t)                        # when the county last changed the data, used where the record itself has no date
+                have = {f["name"] for f in meta.get("fields", [])}
+                gone = [c for c in y.fields() if c not in have]
+                if gone:
+                    return "columns are missing: " + ", ".join(gone[:6])
             return "" if self.layer.query(n=1) else "the layer is empty"
         except SourceError as e:
             return str(e)
@@ -193,7 +206,9 @@ class Census:
         if not m:
             return None
         k, c, p = ((m[0].get("geographies") or {}).get("Counties") or [{}])[0], m[0].get("coordinates") or {}, m[0].get("addressComponents") or {}
-        return {"fips": k.get("GEOID", ""), "county": k.get("BASENAME", ""), "lat": c.get("y"), "lon": c.get("x"), "matched": m[0].get("matchedAddress", ""), "zip": p.get("zip", ""), "city": p.get("city", ""), "state": p.get("state", ""), "several": len(m) > 1}
+        far = lambda o: abs((o.get("y") or 0) - (c.get("y") or 0)) + abs((o.get("x") or 0) - (c.get("x") or 0)) > .003       # two spellings or both sides of one street are one place, about 300 metres
+        return {"fips": k.get("GEOID", ""), "county": k.get("BASENAME", ""), "lat": c.get("y"), "lon": c.get("x"), "matched": m[0].get("matchedAddress", ""), "zip": p.get("zip", ""), "city": p.get("city", ""), "state": p.get("state", ""),
+                "several": any(far(x.get("coordinates") or {}) for x in m[1:])}
 
 
 class Npi(Connector):

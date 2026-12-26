@@ -272,7 +272,12 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     t = re.sub(r"(\s*,)+", ",", squash(re.sub(r"\([^)]*\)", " ", t))).strip(" ,")                 # 12 OAK ST (REAR)
     t = re.sub(r"[\s,]+(USA|UNITED STATES( OF AMERICA)?)$", "", t, flags=re.I)
     t = re.sub(r"\b([A-Z]{2})[\s,]+\1(?=$|[\s,]+\d{5})", r"\1", t)                              # LAREDO, TX TX
-    t = re.sub(r"[\s,]+NONE(?=$|,)", "", t, flags=re.I)
+    t = re.sub(r"[\s,]+0{3,}(-0*)?$", "", t)                                                     # 12 OAK ST, TX 000000
+    t = re.sub(r"[\s,]+NONE(?=$|,)|(?<=[A-Z])[\s,]+<?NULL>?(?=$|,)", "", t, flags=re.I)
+    if (m := re.match(r"(\d\S*)\s+<?NULL>?\s+([^,]*)", t, re.I)) and set(upper(m.group(2)).split()) - set(SUFFIX):        # 12 NULL OAK ST, but also 12 NULL RD
+        t = m.group(1) + " " + t[m.start(2):]
+    if (m := re.match(r"(\d\S*\s+[^,]*?[A-Za-z][^,]*?)[\s,]+(?:CITY|TOWN|VILLAGE|TOWNSHIP|TWP|BOROUGH|BORO) OF\s+([^\d,]+)$", t, re.I)):       # 12 OAK ST, CITY OF AKRON
+        t, town = m.group(1), town or m.group(2)
     if re.search(r"[A-Za-z]{3}.*[\s,]\d{5}(-?\d{4})?$", zipc):                                 # the column of the ZIP has the town too
         town, zipc = zipc, ""
     if re.search(r"[A-Za-z]{2}[\s,.]+\d{5}(-?\d{4})?$", town):                                # one column with town, state and ZIP
@@ -281,7 +286,7 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     elif (m := re.search(r"[\s,]+([A-Za-z]{2})[\s,]*$", town)) and state2(m.group(1)) and state2(state) in ("", state2(m.group(1))):      # AKRON OH
         town, state = town[:m.start()], m.group(1)
     c, st, z = upper(town), "", ""
-    if not c and maybe and re.search(rf"[\s,]{re.escape(upper(maybe))}([\s,]+[A-Z]{{2}})?([\s,]+\d{{5}}(-?\d{{4}})?)?$", upper(t)):
+    if not c and maybe and re.search(rf"[\s,]{re.escape(upper(maybe))}([\s,]+[A-Z]{{2}}[\s,]+\d{{1,4}}|([\s,]+[A-Z]{{2}})?([\s,]+\d{{5}}(-?\d{{4}})?)?)$", upper(t)):
         c = upper(maybe)
     ends = lambda x: bool(c) and re.search(rf"[\s,]{re.escape(c)}$", upper(x)) is not None
     words = lambda x: upper(x).replace(",", " ").split()
@@ -291,6 +296,8 @@ def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe:
     if not c:                                                                                  # a column too short for it: 12 OAK ST OCEAN SHOR. North Miami is not a short North Miami Beach
         n = next((n for n in range(len(town) - 1, max(4, len(town) // 2), -1) if town[n] != " " and re.search(rf"[\s,]{re.escape(town[:n])}$", upper(t)) and whole(t[:-n].strip(" ,"))), 0)
         t, c = (t[:-n].strip(" ,"), town) if n else (t, c)
+    if (m := re.search(r"[\s,]+([A-Z]{2})[\s,]+\d{1,4}$", upper(t))) and state2(m.group(1)) == (state2(state) or st or state2(m.group(1))) and ends(t[:m.start()]):
+        t = t[:m.end(1)]                                                                        # a column that is too short cuts the ZIP off: 12 OAK ST AKRON OH 44
     is_state = lambda m, x: bool(state2(m.group(1))) and (upper(m.group(1)) not in ("CT", "NE") or ends(x) or "," in m.group(0) or split(x) or re.search(r"\d.*,[^\d,]+$", x) is not None)       # 12 OAK CT and 12 OAK ST NE are streets
     if m := _ANY_ZIP.search(t):
         head = t[:m.start()]
