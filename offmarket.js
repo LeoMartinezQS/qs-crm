@@ -100,7 +100,7 @@
   }
   /* What to do next when there is no agent: find the owner's number, call, agree on a price, write the contract, then send it to the buyer. */
   function next(L, step, call, days) {
-    var f = facts(L), who = one(f, 'Person to look up'), late = one(f, 'Look for the family of'), most = money(best(L)), ask = ' and ask if they would sell. Go no higher than ' + most + '.', pass = [['Pass', 'dead']], run = step === 'house' ? [['Run the numbers', 'numbers']] : [], paper = [['Write the contract', 'contract']];
+    var f = facts(L), who = one(f, 'Person to look up'), late = one(f, 'Look for the family of'), n = now(L), most = money(best(L)), low = n && n < best(L), ask = ' and ask if they would sell. ' + (low ? 'It is worth about ' + money(n) + ' as it stands, so start below that and go' : 'Go') + ' no higher than ' + most + '.', pass = [['Pass', 'dead']], run = step === 'house' ? [['Run the numbers', 'numbers']] : [], paper = [['Write the contract', 'contract']];
     if (isDue(L)) return { t: (L['Follow Up'] && L['Follow Up'] < S.today ? 'Follow-up was due ' + dayName(L['Follow Up']) : 'Follow-up is due today') + '. Call the owner, then set the next date.', b: call.concat(days) };
     if (L['Follow Up']) return { t: 'Nothing to do until ' + dayName(L['Follow Up']) + '. It will show under Follow-ups that day.', b: [['Next lead', 'next']].concat(call) };
     if (offerOut(L)) return { t: 'The owner has a price from you. If they agree, write the contract. If not, when should you follow up?', b: paper.concat(days) };
