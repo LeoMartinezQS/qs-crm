@@ -7,7 +7,7 @@ assert(m,'fitsTX is in the page');
 const fitsTX=new Function('TX_LEADS',m[0]+';return fitsTX')({4248191537:1});
 assert(fitsTX({Tier:'T'})&&fitsTX({Tier:'E','Lead ID':4248191537})&&!fitsTX({Tier:'E','Lead ID':1,State:'TX'}));
 const j=JSON.parse(fs.readFileSync(__dirname+'/../tx-leads.json','utf8'));
-assert(Array.isArray(j.ids)&&j.ids.every(Number.isInteger)&&Date.parse(j.at)&&j.homes>0);
+assert(Array.isArray(j.ids)&&j.ids.every(Number.isInteger)&&Date.parse(j.at)&&j.homes>=0);
 assert(/tx:false/.test(html)&&html.includes("chk('ftx',f.tx,")&&html.includes("$('#ftx').onchange")&&html.includes("if(f.tx&&!fitsTX(l))return false")&&html.includes("T:'Texas email listing'"));
 
 // The best lists: read homes within 15% of asking, "close" adds 15% to 25% and unread estimates, ruled out homes never show, best on top.
@@ -21,4 +21,11 @@ assert(p.fitsTB(L(2,94000),'w'),'a price cut brings a home in');
 assert(!p.fitsTB(Object.assign(L(1),{'Listing Status':'Off Market'}),'w'));
 const t=JSON.parse(fs.readFileSync(__dirname+'/../tx-best.json','utf8'));
 assert(Object.values(t.leads).every(x=>x.c>0&&x.a>x.c&&x.r>=0)&&Array.isArray(t.noRent)&&!/agent|phone|@/i.test(JSON.stringify(t)),'numbers only, this repository is public');
+
+// Only homes near 5% cash on cash may show (tx-leads.json keep); a kept home that loaded before the list comes back, the rest never do.
+const k=html.slice(html.indexOf('var TX_KEEP='),html.indexOf('function dropGone('));
+const g=new Function('GONE',k+';return {TX_KEEP,isGone}')({7:1});
+assert(g.isGone({Tier:'T','Lead ID':1})&&!g.isGone({Tier:'E','Lead ID':1})&&g.isGone({Tier:'E','Lead ID':7}));
+g.TX_KEEP[1]=1;assert(!g.isGone({Tier:'T','Lead ID':1}));
+assert(Array.isArray(j.keep)&&j.keep.length===j.homes&&html.includes('TX_HELD.filter(function(l){return !isGone(l)})'));
 console.log('texas: ok');
