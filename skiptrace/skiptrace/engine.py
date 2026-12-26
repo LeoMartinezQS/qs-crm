@@ -192,7 +192,8 @@ class Engine:
         party = self.party(case)
         if not party:
             return
-        places = [case.ask.addr] + ([top["mail"]] if top.get("mail") else [])
+        named, mail = self.told(case)
+        places = [case.ask.addr] + ([top["mail"]] if top.get("mail") else []) + ([mail] if mail else [])
         asks = []
         if party.kind in ("business", "church"):
             b = Ask(case.ask.addr, case.ask.county, case.ask.fips, business=party.raw, places=places)
@@ -206,7 +207,7 @@ class Engine:
                         n = parse_owner(p["name"], None if p["name"] and "," not in p["name"] else True) if p["name"] else None
                         if n and n.kind == "person" and n.people and "agent" not in p["title"].lower():
                             asks.append(Ask(case.ask.addr, person=n.people[0], places=places + ([p["address"]] if p["address"] else [])))
-        for n in party.people[:3]:
+        for n in party.people[:3] + [n for n in named if not any(name_strength(n, m)[0] >= 0.7 for m in party.people)]:
             asks.append(Ask(case.ask.addr, case.ask.county, case.ask.fips, person=n, places=places))
         seen = set()
         for a in asks[:5]:
@@ -228,6 +229,17 @@ class Engine:
             if rows:
                 mine = [f for f in rows if f.data["owners"] and upper(f.data["owners"][0]) == upper(top["owners"][0]) and (party.kind in ("business", "trust") or top.get("mail") and f.data["mail"] and compare_addr(top["mail"], f.data["mail"])[0] in ("exact", "close"))]
                 case.also_owns = len({f.data["apn"] or f.data["site_raw"] for f in mine})
+
+    @staticmethod
+    def told(case: Case):
+        """People and a mailing address that the public list behind a lead names besides the owner on the roll: the person behind a company, mostly."""
+        out = []
+        for x in (case.crm.get("people") or [])[:2]:
+            q = parse_owner(str(x), False)
+            if q.kind == "person" and q.people and q.people[0].first and q.people[0].last:
+                out.append(q.people[0])
+        a = parse_line(str(case.crm.get("mail") or ""))
+        return out, a if a.state and a.city else None
 
     @staticmethod
     def party(case: Case):
@@ -573,7 +585,10 @@ class Engine:
             for o in d["people"]:
                 q = parse_owner(o["name"], None) if o["name"] else None
                 if q and q.people and "agent" not in o["title"].lower():
-                    officers.append((q.people[0], o["address"], o["title"], d["name"]))
+                    officers.append((q.people[0], o["address"], (o["title"].lower() or "named") + " on the register for " + d["name"]))
+        named, mail = self.told(case)
+        officers += [(n, mail, "the person the public list behind this lead names") for n in named]
+        places = places + ([mail] if mail else [])
         gone = {(x.kind, x.norm) for x in s.scalars(select(Suppressed).where(Suppressed.reason.in_(("asked", "deleted"))))}
         book: dict[tuple, dict] = {}
         for g in rows:
@@ -681,10 +696,10 @@ class Engine:
                 v = same_person(n, name, places, there)
                 if (rank[v.decision], v.score) > (rank[best[0]], best[1]):
                     best = (v.decision, v.score, v.why, n.display())
-            for n, ad, title, firm in officers:
+            for n, ad, role in officers:
                 v = same_person(n, name, [ad] if ad else [], there)
                 if v.decision != "different" and (rank[v.decision], v.score) > (rank[best[0]], best[1]):
-                    best = (v.decision, min(v.score, 85), v.why + [f"{n.display()} is {title.lower() or 'named'} on the register for {firm}"], n.display())
+                    best = (v.decision, min(v.score, 85), v.why + [f"{n.display()} is {role}"], n.display())
         return best
 
     # ---------------------------------------------------------------- filters

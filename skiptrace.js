@@ -62,7 +62,7 @@
     var ids = leads.map(function (l) { return String(l['Lead ID']); }), parts = []; for (var i = 0; i < ids.length; i += 500) parts.push(ids.slice(i, i + 500));
     return Promise.all(parts.map(function (p) { return callQ('stGet', p); })).then(function (rs) { return Object.assign.apply(null, [{}].concat(rs)); }, function () { return {}; }).then(function (now) {
       return leads.map(function (l) { var id = String(l['Lead ID']), c = now[id] || {};
-        return { lead_id: id, address: l.Address, city: l.City, state: l.State, zip: l.ZIP, county: l.County || '', crm: { owner: c.owner || '', mailing: c.mailing || '', parcel: c.parcel || '', phones: c.phones || list(l['Extra Phones']), emails: c.emails || list(l['Extra Emails']), tier: l.Tier } }; });
+        return { lead_id: id, address: l.Address, city: l.City, state: l.State, zip: l.ZIP, county: l.County || '', crm: { owner: c.owner || '', mailing: c.mailing || '', parcel: c.parcel || '', phones: c.phones || list(l['Extra Phones']), emails: c.emails || list(l['Extra Emails']), tier: l.Tier, people: l.Description && window.OFFM && OFFM.is(l) ? [OFFM.fact(l, 'Person to look up')].filter(Boolean) : [], mail: l.Description && window.OFFM && OFFM.is(l) ? OFFM.fact(l, 'Mail') : '' } }; });
     });
   }
   /* Numbers the team already called and marked in the phone finder: their finding counts more than any record. */
@@ -418,7 +418,7 @@
   function here(id) { return S.cur && String(S.cur['Lead ID']) === id && $('#drawer').classList.contains('on'); }
   function norm(p) { var d = String(p || '').replace(/\s*(?:ext|x)\.?\s*\d+\s*$/i, '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '1') d = d.slice(1); return /^[2-9]\d{9}$/.test(d) ? '+1' + d : ''; }
   function mark(id) { var b = $('#skLead'); if (b && here(id)) { b.disabled = !!RUN[id]; b.textContent = RUN[id] ? 'Searching...' : 'Skip trace'; } }
-  function known(L) { return ask(url('/properties', { q: L.Address, state: L.State, n: 20 })).then(function (r) { var p = r.rows.filter(function (x) { return x.lead_id === String(L['Lead ID']); })[0]; return p && p.owner ? ask('/properties/' + p.id) : null; }); }
+  function known(L) { return ask(url('/properties', { q: L.Address, state: L.State, n: 20 })).then(function (r) { var p = r.rows.filter(function (x) { return x.lead_id === String(L['Lead ID']); })[0]; return p && p.owner ? ask('/properties/' + p.id) : null; }).then(function (d) { return d && (Date.now() - new Date(d.researched) < 36e5 || best(d, 'phone').some(function (s) { return s.value >= 50; })) ? d : null; }); }    /* no number last time and more than an hour ago: asked again */
   function saved(id) { if (typeof pfUrl !== 'function' || !pfUrl()) return Promise.resolve([]); return pfCall('getOwner', id).then(function (r) { return (r || {}).phones || []; }).catch(function () { return []; }); }
   function press(L, again) {
     var id = String(L['Lead ID']), o = T.pop;
@@ -445,13 +445,14 @@
     function put(n, o) { if (!n) return; var had = out.filter(function (y) { return y.n === n; })[0]; if (had) { had.also = had.also || o.from; if (o.dnc === 'on') had.dnc = 'on'; return; } o.n = n; o.on = on.indexOf(n) >= 0; out.push(o); }
     best(d, 'phone').filter(function (s) { return s.value >= 50; }).forEach(function (s) { var c = d.contacts[s.subject] || { claims: [], checks: {} }, m = c.claims[0] || {}, r = (d.reviews || []).filter(function (y) { return y.field === 'phone' && y['new'] === s.subject; }).pop();
       put(s.subject, { s: s, dnc: c.dnc, named: m.named || '', from: c.claims.map(function (y) { return (y.named ? esc(y.named) + ' in ' : '') + src(y); }).join('. '), no: r && ['rejected', 'wrong', 'conflict'].indexOf(r.state) >= 0 ? r.state : '' }); });
-    x.saved.filter(function (p) { return p.grade !== 'Wrong' && p.grade !== 'D' && p.verdict !== 'wrong' && p.verdict !== 'disconnected'; }).forEach(function (p) { put(norm(p.number), { named: p.person || '', dnc: /ON Do Not/.test(p.dnc) ? 'on' : '', from: 'Phone finder: ' + esc((typeof PFG === 'object' && PFG[p.grade] || [0, 0, p.grade || 'saved by you'])[2]) + (p.person ? ', ' + esc(p.person) : '') }); });
+    x.saved.filter(function (p) { return p.grade !== 'Wrong' && p.verdict !== 'wrong' && p.verdict !== 'disconnected'; }).forEach(function (p) { put(norm(p.number), { named: p.person || '', dnc: /ON Do Not/.test(p.dnc) ? 'on' : '', from: p.typed ? 'Typed in by you' : 'Saved from a people-search site: ' + esc((typeof PFG === 'object' && PFG[p.grade] || [0, 0, p.grade || 'saved by you'])[2]) + (p.person ? ', ' + esc(p.person) : '') }); });
     if (own) list(L['Extra Phones']).forEach(function (p) { put(norm(p), { named: '', from: 'Saved on this lead' }); });
     return out;
   }
   /* The first name to write to: only when the number's own record names one of the people behind the home, or one living person owns it. */
   function first(L, d, named) {
     var ps = (d.links || []).filter(function (l) { return l.role === 'owner' && l.current && l.kind === 'person'; }).map(function (l) { return l.name; }); (d.businesses || []).forEach(function (b) { (b.people || []).forEach(function (p) { ps.push(p.name); }); });
+    if (window.OFFM && OFFM.is(L)) ps.push(OFFM.fact(L, 'Person to look up'));
     ps = ps.filter(function (n, i) { return n && ps.indexOf(n) === i; });
     var W = function (s) { return String(s || '').toUpperCase().split(/[^A-Z']+/).filter(Boolean); }, w = W(named), hit = named ? ps.filter(function (n) { var q = W(n); return q.length > 1 && w.indexOf(q[0]) >= 0 && w.indexOf(q[q.length - 1]) >= 0; }) : (d.businesses || []).length ? [] : ps;
     var n = hit.length === 1 && !/\b(estate|heirs?|deceased|trust)\b/i.test(d.owner || '') ? W(hit[0])[0] : ''; return n.length > 1 ? n[0] + n.slice(1).toLowerCase() : '';
@@ -464,20 +465,35 @@
     var hid = function (p) { return p.no || p.dnc === 'on'; };
     $('.sk-ob', o).innerHTML = (ns.length ? ns.map(function (p, i) {
       return '<div class="sk-c sk-num"><div class="sk-ch"><b>' + esc(tel(p.n)) + '</b><span>' + (p.s ? score(p.s) + ' ' : '') + dnc(p.dnc) + (p.on ? ' <span class="tag good">On this lead</span>' : '') + (p.no ? ' ' + tag(p.no, STATE) : '') + '</span></div><p class="city">' + p.from + (p.also ? '. Also: ' + p.also : '') + '</p>' +
-        '<div class="sk-b">' + (hid(p) ? '<span class="city">' + (p.dnc === 'on' ? 'On a Do Not Call list, so there is no text or call button.' : 'You turned this number down before.') + '</span>' : '<button class="btn sm pri" data-tx="' + i + '">Text this number</button><a class="btn sm" href="tel:' + p.n + '" data-cl="' + i + '">Call</a>') + (can(3) && p.dnc !== 'on' ? '<button class="btn sm" data-bk="' + i + '">Do not contact</button>' : '') + '</div></div>'; }).join('')
-      : '<p class="sk-none"><b>No phone number was found.</b> Free public records rarely list a phone.</p>') +
+        '<div class="sk-b">' + (hid(p) ? '<span class="city">' + (p.dnc === 'on' ? 'On a Do Not Call list, so there is no text or call button.' : 'You turned this number down before.') + '</span>' : '<button class="btn sm pri" data-tx="' + i + '">Text this number</button><a class="btn sm" href="tel:' + p.n + '" data-cl="' + i + '">Call</a>' + (p.on ? '' : '<button class="btn sm" data-kp="' + i + '">Save to the lead</button>')) + (can(3) && p.dnc !== 'on' ? '<button class="btn sm" data-bk="' + i + '">Do not contact</button>' : '') + '</div></div>'; }).join('')
+      : '<p class="sk-none"><b>No phone number was found.</b> Free public records rarely list a phone.</p>' + sites(L, d)) +
       (weak.length ? '<details class="sk-d"><summary>' + weak.length + (weak.length === 1 ? ' weak find' : ' weak finds') + ', probably somebody else</summary>' + weak.map(function (s) { return '<p>' + esc(s.shown) + ' ' + score(s) + ' <span class="city">' + (((d.contacts[s.subject] || {}).claims || []).map(function (m) { return esc(m.named || 'No name') + ' in ' + src(m); }).join('. ')) + '</span></p>'; }).join('') + '</details>' : '') +
       '<h4>Owner</h4><p>' + (d.owner ? '<b>' + esc(d.owner) + '</b> ' + score(score1) : esc({ 'no source here': 'There is no free owner record for this county yet.', 'several parcels': 'Several parcels share this address, so none was picked.', 'source did not answer': 'The county service did not answer. Try again later.' }[sum.outcome] || 'The county record has no match for this address.')) + '</p>' +
       '<div class="kv">' + kv('Mailing address', d.mailing || '') + (d.businesses || []).map(function (b) { return kv('Behind ' + b.display, (b.people || []).map(function (p) { return p.name + (p.title ? ', ' + p.title : ''); }).join('; ')); }).join('') + (own && rec ? kv('Owner on the list behind this lead', rec) + kv('Mailing address on that list', OFFM.fact(L, 'Mail')) : '') + mails.map(function (s) { return kv('Email', s.shown); }).join('') + '</div>' +
       (late ? '<p>The owner has died. Look for the family of ' + esc(late) + '.</p>' : '') +
-      '<div class="sk-b">' + (ns.some(function (p) { return !hid(p); }) ? '' : '<button class="btn pri" data-pf>Look the owner up on the people-search sites</button>') + '<button class="btn" data-all>See everything found</button>' + (can(2) ? '<button class="btn" data-re>Search again</button>' : '') + '</div><p class="city sk-m">Searched ' + esc(when(d.researched)) + '. Free public records only. A number is certain only once the owner confirms it.</p>';
+      '<div class="sk-b">' + '<button class="btn" data-all>See everything found</button>' + (can(2) ? '<button class="btn" data-re>Search again</button>' : '') + '</div><p class="city sk-m">Searched ' + esc(when(d.researched)) + '. Free public records only. A number is certain only once the owner confirms it.</p>';
     on('[data-tx]', o, 'click', function () { var p = ns[+this.dataset.tx]; o.shut(); openText(L, { to: p.n, name: first(L, d, p.named), keep: function () { return keep(L, d, p.n); } }); });
     on('[data-cl]', o, 'click', function () { o.shut(); logFrom('Call'); });
     on('[data-bk]', o, 'click', function () { var p = ns[+this.dataset.bk]; o.shut(); blockBox('phone', p.n, function () { (p.on ? drop(L, p.n) : Promise.resolve()).then(function () { press(L); }).catch(fail); }, p.on); });
-    on('[data-pf]', o, 'click', function () { o.shut(); goSec('pfSec'); }); on('[data-all]', o, 'click', function () { o.shut(); goSec('skSec'); }); on('[data-re]', o, 'click', function () { press(L, 1); });
+    on('[data-kp]', o, 'click', function () { var end = busy(this, 'Saving...'); keep(L, d, ns[+this.dataset.kp].n).then(function (l) { L['Extra Phones'] = l['Extra Phones']; if (here(id)) drawLead(l); toast('Saved on the lead'); found(L, x); }).catch(function (e) { fail(e); end(); }); });
+    var f = $('form', o); if (f) f.onsubmit = function (e) { e.preventDefault(); var n = norm($('input', f).value); if (!n) { toast('That is not a US phone number'); return; } x.saved.push({ number: n, typed: 1 }); found(L, x); };
+    watch(L, x, o); on('[data-all]', o, 'click', function () { o.shut(); goSec('skSec'); }); on('[data-re]', o, 'click', function () { press(L, 1); });
     $('[data-x]', o).focus();
   }
-  /* A number goes on the lead only when he sends or schedules a text to it. One the engine proposed goes through the review, so its source stays with it. */
+  /* Where a number for a private person usually is. He opens the page and passes its check himself. What he saves there, or types in here, shows up in this window. */
+  function sites(L, d) {
+    var own = window.OFFM && OFFM.is(L), late = own ? OFFM.fact(L, 'Look for the family of') : '', firm = (d.businesses || [])[0], ps = (d.links || []).filter(function (l) { return l.role === 'owner' && l.current && l.kind === 'person'; }), who = own && OFFM.fact(L, 'Person to look up') || late || (ps[0] || {}).name || (((firm || {}).people || [])[0] || {}).name || '';
+    var m = String(d.mailing || own && OFFM.fact(L, 'Mail') || '').match(/, *([^,]+), *([A-Z]{2})(?: +\d{5}(?:-\d{4})?)?$/) || [], away = !late && m[1] && (m[1].toUpperCase() !== String(L.City).toUpperCase() || m[2] !== L.State), a = window.OFFM && who ? OFFM.people(L, who, away ? m[1] : L.City, away ? m[2] : L.State) : {};
+    var b = function (u, t, c) { return u ? '<a class="btn' + c + '" target="_blank" rel="noopener" data-qslead="' + esc(L['Lead ID']) + '" data-qslabel="' + esc(L.Address + ', ' + L.City) + '" href="' + esc(u) + '">' + t + '</a>' : ''; };
+    return (a.tps ? '<p>These free sites may have it. Look for <b>' + esc(who) + '</b> in ' + esc(away ? m[1] + ', ' + m[2] : L.City + ', ' + L.State) + (late ? ', who has died, and open a relative' : '') + '. Pass their check, open the right person, and press Save to lead on the QuickSell panel. The number then shows up here by itself.</p><div class="sk-b">' + b(a.tps, 'Open TruePeopleSearch', ' pri') + b(a.cbc, 'Open CyberBackgroundChecks', '') + '</div><p class="city sk-m">No QuickSell panel on those pages? <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Get Tampermonkey</a>, then <a href="owner-phones.user.js" target="_blank" rel="noopener">install the panel</a>. Or type the number here.</p>' : '') +
+      '<form class="sk-f sk-ty"><label class="w">Or type a number you found<input inputmode="tel" placeholder="(313) 262-0100" autocomplete="off"></label><button class="btn">Use it</button></form>';
+  }
+  /* While the window is open: did he save a number on one of those sites? Asked every 8 seconds, for 15 minutes at most. */
+  function watch(L, x, o) {
+    clearTimeout(T.look); if (typeof pfUrl !== 'function' || !pfUrl()) return; var end = Date.now() + 9e5, id = String(L['Lead ID']);
+    (function wait() { T.look = setTimeout(function () { if (T.pop !== o || Date.now() > end) return; pfCall('getOwner', id).then(function (r) { if (T.pop !== o) return; var had = x.saved.map(function (p) { return norm(p.number); }), add = ((r || {}).phones || []).filter(function (p) { return had.indexOf(norm(p.number)) < 0; }); if (add.length) { x.saved = add.concat(x.saved); found(L, x); toast(add.length === 1 ? 'A number came in' : add.length + ' numbers came in'); } else wait(); }, wait); }, 8000); })();
+  }
+  /* A number goes on the lead only when he saves it, or sends or schedules a text to it. One the engine proposed goes through the review, so its source stays with it. */
   function fresh(id) { return callQ('getLead', id).then(function (n) { syncLocal(n); S.lc[id] = Promise.resolve(n); cset('L' + id, n); return n; }); }
   function keep(L, d, n) {
     var id = String(L['Lead ID']), r = (d.reviews || []).filter(function (x) { return x.field === 'phone' && x['new'] === n && (x.state === 'open' || x.state === 'approved'); })[0];

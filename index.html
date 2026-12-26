@@ -618,6 +618,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 @media(max-width:900px){.sk{display:block;border-top:0}.sk-nav{display:none}.sk>.sk-pick{display:block}}
 @media(max-width:700px){.sk-v{grid-template-columns:minmax(0,1fr)}.sk-t tbody tr{display:block;padding:10px 0}.sk-t td{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:3px 0}.sk-t td:before{content:attr(data-h);color:var(--muted);font-size:13px}.sk-t td[data-h=""]:before{content:""}.sk-t td>*{grid-column:2;justify-self:start}.sk-t tbody tr:hover,.sk-t tbody tr{background:none}}
 /* the answer that pops up on a lead */
+.sk-ty{margin:16px 0 0}
 .sk-pop .obox{width:min(620px,100%)}.sk-pop .sk-num:first-child{padding-top:0}.sk-pop .sk-num .sk-ch>b{font-size:20px;font-variant-numeric:tabular-nums}.sk-pop .card{margin:0}.sk-wait{display:flex;gap:10px;align-items:center}.sk-wait i{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:skw 1s linear infinite}@keyframes skw{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.sk-wait i{animation:none}}
 /* the menu has eight pages now: closer together where the window is narrow */
 @media(min-width:1201px) and (max-width:1500px){.top .tabs{gap:16px}}@media(min-width:1071px) and (max-width:1200px){.top .in{flex-wrap:wrap;height:auto;padding:10px 20px 0 56px}.top .tabs{order:3;width:100%;height:38px;margin:0;gap:20px}}
@@ -659,7 +660,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <script src="tax-places.js?v=32"></script>
 <script src="costs.js?v=35"></script>
 <script src="equity.js?v=88"></script>
-<script src="offmarket.js?v=92"></script>
+<script src="offmarket.js?v=93"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 /* A team link (#t=...) opens Contracts and nothing else. It never replaces the CRM's own key on this device. The backend refuses every other request from it. */
@@ -2392,7 +2393,7 @@ if(!KEY)askKey();else if(!TEAM)boot();
 <script src="calculator.js?v=1"></script>
 <script src="contract-docs.js?v=85"></script>
 <script src="contracts.js?v=88"></script>
-<script src="skiptrace.js?v=92"></script>
+<script src="skiptrace.js?v=93"></script>
 <script>if(TEAM)bootTeam()</script>
 </body>
 </html>
