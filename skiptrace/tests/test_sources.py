@@ -526,7 +526,7 @@ def test_shipped_county_lists():
     assert not [k for k, x in layers.items() if not x["cols"].get("owner") or not x.get("near") and not any(x["cols"].get(c) for c in ("site", "street", "mail"))]           # who owns it, and where it is or where its owner gets mail
     looked = json.loads((data_file("layers.json").parent.parent / "tools" / "found" / "columns.json").read_text(encoding="utf-8"))
     for k, x in looked.items():                                                                                     # what somebody read in a list is what the program uses, and a list of no use is gone
-        assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == x.get("cols", layers[k]["cols"]) and layers[k].get("town") == x.get("town"), k
+        assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == {**x.get("cols", layers[k]["cols"]), **{a: x[a] for a in ("unit", "legal") if x.get(a)}} and layers[k].get("town") == x.get("town"), k
 
 
 def test_a_county_list_is_fetched_when_a_home_there_is_looked_up(e):

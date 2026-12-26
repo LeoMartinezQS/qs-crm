@@ -155,7 +155,7 @@ def parse_street(s: str) -> Addr:
             break
     else:
         name = " ".join(_SHORT.get(x, x) for x in name.split())
-    return Addr(num, pre, squash(name), suf, post, unit.lstrip("0") or unit)
+    return Addr(num, pre, squash(name), suf, post, unit.lstrip("0"))                                # "Unit 0" is what a listing form writes for none
 
 
 def _unglue(m) -> str:
@@ -340,6 +340,37 @@ def two_lines(first: str, second: str, town: str = "") -> str:
     return f"{a}, {b}" if _PLACE.fullmatch(b) or town and upper(b).startswith(upper(town)) else f"{a} {b}"
 
 
+def unit_no(v) -> str:
+    """What stands in a list's column for the unit, as the bare number: 1001 for 'Ut 1001' and '# 1001'. Empty for whatever else is written there (REAR, A-D, 0)."""
+    t = re.sub(r"^(?:(?:APARTMENT|APT|UNIT|UT|STE|SUITE|CONDO|LOT|NO|SPC|TRLR)\b\.?|#)\s*#?\s*", "", squash(upper(v))).lstrip("0")
+    return t if re.fullmatch(r"(?=.*\d)[A-Z0-9][A-Z0-9-]{0,7}|[A-Z]{1,2}", t) else ""
+
+
+def door(u: str) -> str:
+    """The number of a unit in one way of writing: A-5 is A5. 1-204 stays as it is: in building 1, and not the 1204."""
+    return re.sub(r"(?<=[A-Z])-(?=\d)|(?<=\d)-(?=[A-Z])", "", u)
+
+
+def _turned(a: str, b: str) -> bool:
+    """Some rolls write 27C for the unit with C27 on its door."""
+    m = re.fullmatch(r"(\d+|[A-Z]+)(\d+|[A-Z]+)", a)
+    return bool(m) and m[1].isdigit() != m[2].isdigit() and m[2] + m[1] == b
+
+
+_UNIT_IN = re.compile(r"\b(?:UNIT|APT|UT)\s*(?:NO\b\.?|NUMBER)?\s*#?\s*((?=[A-Z]{0,2}-?\d|[A-Z]\b)[A-Z0-9]+(?:-[A-Z0-9]+)?)\b")
+_HOUSE_IN = re.compile(r"\b(?:BLDG|BLD|BUILDING)\s*(?:NO\b\.?)?\s*#?\s*([A-Z]{1,2}|\d{1,3})\b")
+
+
+def legal_units(v) -> set[str]:
+    """The doors a legal description can mean: UNIT 7 BLDG E is 7, E7 or 7E on the door. Nothing where it names several, as in UNIT 12 CONDO APT 121."""
+    units = {door(unit_no(x)) for x in _UNIT_IN.findall(upper(v))} - {""}
+    if len(units) != 1:
+        return set()
+    u, house = units.pop(), _HOUSE_IN.search(upper(v))
+    h = house[1].lstrip("0") if house else ""
+    return {u} | ({f"{h}-{u}"} if h.isdigit() and u.isdigit() else {h + u, u + h} if h else set())
+
+
 def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     """('exact' | 'close' | 'conflict' | 'different' | 'unknown', why). 'close' = the same unless one side left something out."""
     if not (a.street and b.street):
@@ -360,14 +391,16 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     if same_place(a, b) is False:
         return "different", "another ZIP and city"
     ways = [(a.pre, b.pre), (a.post, b.post)] if a.pre and b.pre or a.post and b.post else [(a.pre or a.post, b.pre or b.post)]       # 12 N OAK ST and 12 OAK ST N are one home, 12 S 400 E and 12 S 400 W are two
-    pairs = [("street type", a.suffix, b.suffix), *(("direction", x, y) for x, y in ways), ("unit", a.unit, b.unit)]
+    one, two = door(a.unit), door(b.unit)
+    turned = _turned(one, two)
+    pairs = [("street type", a.suffix, b.suffix), *(("direction", x, y) for x, y in ways), ("unit", one, one if turned else two)]
     for what, x, y in pairs:
         if x and y and x != y:
             return "conflict", f"{what} {x} against {y}"
     miss = ["kind of road"] * loose + list(dict.fromkeys(w for w, x, y in pairs if x != y))
     if same_place(a, b) is None:
         miss.append("ZIP or city")
-    why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
+    why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [f"unit {a.unit} is also written {b.unit}"] * turned + [", ".join(miss) + " missing on one side"] * bool(miss)
     return ("close", ", ".join(why)) if why else ("exact", "same address")
 
 

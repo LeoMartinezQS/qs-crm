@@ -1,7 +1,7 @@
 import pytest
 from skiptrace import contacts, scoring, tables
 from skiptrace.resolve import dedupe, same_business, same_person
-from skiptrace.text import Name, compare_addr, make_addr, owner_kind, parse_line, parse_owner, parse_street, passed, read_line, two_lines
+from skiptrace.text import Name, compare_addr, legal_units, make_addr, owner_kind, parse_line, parse_owner, parse_street, passed, read_line, two_lines, unit_no
 
 
 @pytest.mark.parametrize("a,b,how", [
@@ -57,11 +57,23 @@ def test_two_lines_of_a_mailing_address():
     ("12 Lakeview Dr", "12 LAKE VIEW DR", "exact"), ("12 Avenue D", "12 AVE D", "exact"), ("12 Oak Rd Unit A", "12 OAK RD A", "exact"), ("12 Sample Road 9", "12 SAMPLE RD 009", "exact"), ("12 Dr Martin Luther King Jr Blvd", "12 M L KING BLVD", "exact"),
     ("12 County Road H", "12 CTH H", "exact"), ("12 Ohio Highway 9", "12 SR 9", "exact"), ("12 NW 14th Ct", "12 NW 14CT", "exact"), ("12 NW 21st St", "12 NW 21ST", "close"), ("12 N Sample Hwy", "12 N SAMPLEHWY", "exact"), ("12 W 26 Mile Rd", "12 W TWENTY SIX MILE", "close"),
     ("12 S 94th East Ave", "12 S 94 AV E", "exact"), ("12 S 94th East Ave", "12 S 94TH WEST AVE", "conflict"), ("12 S 400 E", "12 S 400 W", "conflict"), ("12 S 400 E", "12 S 400", "close"), ("12 N Oak St", "12 OAK ST N", "exact"),
-    ("12 Pebble Creek Dr", "12 PEBBLE CREEK", "close"), ("12 Pebble Creek Dr", "12 PEBBLE CREEK LN", "conflict"), ("12 Pebble Creek Dr", "12 PEBBLE", "different"), ("12 N Center St", "12 N CENTER", "close"), ("12 North St", "12 N ST", "different")])
+    ("12 Pebble Creek Dr", "12 PEBBLE CREEK", "close"), ("12 Pebble Creek Dr", "12 PEBBLE CREEK LN", "conflict"), ("12 Pebble Creek Dr", "12 PEBBLE", "different"), ("12 N Center St", "12 N CENTER", "close"), ("12 North St", "12 N ST", "different"),
+    ("12 Oak St Apt A-5", "12 OAK ST # A5", "exact"), ("12 Oak St Unit C27", "12 OAK ST # 27C", "close"), ("12 Oak St Unit 1-204", "12 OAK ST UNIT 1204", "conflict"), ("12 Oak St Unit 21", "12 OAK ST UNIT 12", "conflict"), ("12 Oak St Unit 0", "12 OAK ST", "exact")])
 def test_how_lists_shorten_a_street(lead, line, how):
     a, b = (make_addr(x, "Akron", "OH", "44306") for x in (lead, line))
     assert compare_addr(a, b)[0] == compare_addr(b, a)[0] == how, compare_addr(a, b)
     assert all(make_addr(x.street, "Akron", "OH", "44306") == x for x in (a, b))                       # a register's line is kept in this form and read again
+
+
+def test_what_stands_in_a_column_for_the_unit():
+    assert [unit_no(x) for x in ("Ut 1001", "# 12", "APT 04B", "0012 ", "UNIT 1-204", "PH2", "b", 7)] == ["1001", "12", "4B", "12", "1-204", "PH2", "B", "7"]
+    assert not any(unit_no(x) for x in (None, "", " ", "0", "000000", "REAR", "A-D", "1/2", "UNIT", "OAK TOWNSHIP", "34093200710000"))
+
+
+def test_the_unit_in_a_legal_description():
+    assert legal_units("UNIT 14 BLDG A SAMPLE CONDOS 2ND PHASE") == {"14", "A14", "14A"} and legal_units("SAMPLE CONDOS BLDG #19 UNIT NO. 3525") == {"3525", "19-3525"}
+    assert legal_units("SAMPLE CREEK CONDO, UNIT 4-I") == {"4I"} and legal_units("Village Green Condo Unit 7") == {"7"} and legal_units("CONDO UNIT B") == {"B"}
+    assert legal_units("SAMPLE UNIT 12 CONDO APT 121") == legal_units("LOT 5 BLK 2 SAMPLE HILLS") == legal_units("UNITED ADDITION LOT 3") == legal_units("") == legal_units(None) == set()
 
 
 def test_roads_with_a_number():

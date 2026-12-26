@@ -15,7 +15,7 @@ from skiptrace.engine import Case
 from skiptrace.net import SourceError
 from skiptrace.sources.arcgis import Layer
 from skiptrace.sources.base import Ask, Found
-from skiptrace.sources.columns import better, equal, names, person
+from skiptrace.sources.columns import better, equal, names, person, unit_column
 from skiptrace.sources.others import Census, Parcels
 from skiptrace.text import make_addr
 from test_sources import client
@@ -307,6 +307,65 @@ def test_one_street_in_every_way_a_list_writes_it():
     web = Web([])
     Parcels({**spec, "cols": {"owner": "OWNER", "num": "NO", "street": "NAME", "site_city": "TOWN"}}, client(web)).parcel(ask("203 2nd St"))
     assert "NO IN ('203') AND (UPPER(NAME) LIKE '%2%' OR UPPER(NAME) LIKE '%SECOND%')" in [p["where"] for p in web.asked]
+
+
+class Tower(Web):
+    """A list that can be asked for one unit of a building."""
+
+    def __call__(self, r):
+        p = dict(r.url.params)
+        self.asked.append(p)
+        one = re.search(r" AND \(UPPER\(SITUS\) LIKE '12 %(\d+)%'(?: OR UPPER\(DOOR\) LIKE '%\1%')?(?: OR UPPER\(BILL\) LIKE '12 %\1%')?\)", p["where"])
+        out = [h for h in self.homes if not one or one[1] in f"{h['SITUS'][3:]} {h['DOOR']} {h.get('BILL')}"]
+        return httpx.Response(200, json={"features": [{"attributes": h} for h in out[:int(p["resultRecordCount"])]]})
+
+
+def test_one_home_of_a_tower():
+    """The list says which unit a home is in a column of its own, in its own way, and never gives a whole tower at once."""
+    home = lambda i, door: {"PIN": str(i), "OWNER": f"{LAST[i % 8]} {FIRST[i % 9]}", "SITUS": "12 OAK ST", "DOOR": door, "X": -81.5, "Y": 40.9}
+    spec, tower = {**PLAIN, "cols": {**PLAIN["cols"], "unit": "DOOR"}}, [home(i, f"Ut {i}") for i in range(1, 601)]
+
+    def look(street, homes, **more):
+        f, why = Parcels({**spec, **more}, client(Tower(homes))).parcel(ask(street, lat=40.9, lon=-81.5))
+        return [x.data["apn"] for x in f], why
+    for more in ({}, {"near": True}):
+        found, why = look("12 Oak St Apt 588", tower, **more)
+        assert found == ["588"] and why.startswith("address matches"), more
+        found, why = look("12 Oak St Apt 1588", tower, **more)                                       # there is no such unit
+        assert found == [] and why.startswith("only a different unit"), why
+    line = [{**h, "SITUS": f"12 OAK ST {h['PIN']}", "DOOR": ""} for h in tower]                       # the unit stands in the address, and there is no column for it
+    assert look("12 Oak St Apt 588", line, cols=PLAIN["cols"]) == (["588"], "address matches")
+    assert len(look("12 Oak St", tower)[0]) == 25                                                    # the lead does not say which unit: nobody picks one
+    cols, said = {**PLAIN["cols"], "mail": "BILL"}, [{**h, "DOOR": "", "BILL": f"12 OAK ST # {h['PIN']}" if int(h["PIN"]) % 2 else "77 FARAWAY LN"} for h in tower]
+    assert look("12 Oak St Apt 587", said, cols=cols) == (["587"], "address matches, and its owner gets mail at this very unit")          # the list never says the unit, but the bill goes there
+    assert len(look("12 Oak St Apt 588", said, cols=cols)[0]) == 25                                  # its owner lives somewhere else
+    assert look("12 Oak St Apt 5", said[2:3], cols=cols) == ([], "only a different unit 3 against 5")
+    cols, text = {**PLAIN["cols"], "legal": "LEGAL"}, lambda *t: [{**home(i, ""), "LEGAL": x} for i, x in enumerate(t, 1)]
+    assert look("12 Oak St Unit E7", text("UNIT 7 BLDG A", "UNIT 7 BLDG E", "UNIT 8 BLDG E"), cols=cols) == (["2"], "address matches, and the legal description names this unit")
+    for unsure in (("UNIT 7 BLDG A", "UNIT 7 BLDG E", "UNIT 8 BLDG E"), ("LOT 1 SAMPLE HILLS UNIT 7", "LOT 2 SAMPLE HILLS UNIT 7"), ("LOT 1 SAMPLE HILLS UNIT 7", "LOT 2")):
+        assert len(look("12 Oak St Unit 7", text(*unsure), cols=cols)[0]) == len(unsure), unsure             # two buildings, or a part of a subdivision
+    found, why = look("12 Oak St # 5", [home(1, ""), home(2, "4")])                                  # the hall of the building, and another home
+    assert found == ["1", "2"] and why == "2 parcels share this address, and none of them says that it is unit 5"
+    assert look("12 Oak St # 5", [home(1, "")])[0] == ["1"]                                          # a list that never says the unit, and only one home there
+    hall = {**home(1, ""), "OWNER": "SAMPLE TOWERS CONDO ASSN INC"}
+    assert look("12 Oak St # 5", [hall]) == ([], "the list has only the land of the building, which belongs to all its owners, and not unit 5") and look("12 Oak St", [hall])[0] == ["1"]
+    assert look("12 Oak St Unit C27", [home(1, "27C"), home(2, "C2"), home(3, None)]) == (["1"], "address matches, unit 27C is also written C27")
+    assert look("12 Oak St Unit A1", [home(1, "1A"), home(2, "A-1")]) == (["2"], "address matches")
+
+
+def test_which_column_says_the_unit():
+    """UNIT can be the unit, a part of a subdivision, a township or acres. What stands in it tells."""
+    def find(**cols):
+        asked = []
+
+        def lines(where):
+            asked.append(f := where.split()[0])
+            return [{f: v} for v in cols[f]] if "IS NOT NULL" in where else []
+        return unit_column(list(cols), lines), asked
+    many = [f"# {i}" for i in range(1, 40)]
+    assert find(UNIT=many)[0] == "UNIT" and find(UNIT=["1", "2"] * 20)[0] is None and find(UNIT=["OAK TOWNSHIP"] * 20)[0] is None and find(SITUS_UNIT=["1", "APT 2", "REAR"] * 5)[0] == "SITUS_UNIT"
+    assert find(UNIT=many, SITUSAPT=["A", "B", "C"])[0] == "SITUSAPT"                                 # its name says that it is the home's
+    assert find(MAIL_UNIT=many, munit=many, TOTAL_UNIT=many, LGL_AREA_UNIT=many, OWNER=many) == (None, [])      # not the owner's own flat, and not a number of units
 
 
 def test_what_the_audit_keeps():

@@ -10,7 +10,7 @@ import re
 from dataclasses import replace
 
 from ..net import Client, SourceError
-from ..text import DIR, ORD, ROAD_KINDS, SUFFIX, WORDS, Addr, compare_addr, parse_street, read_line, same_place, squash, two_lines, upper, zip5
+from ..text import DIR, ORD, ROAD_KINDS, SUFFIX, WORDS, Addr, compare_addr, door, legal_units, parse_street, read_line, same_place, squash, two_lines, unit_no, upper, zip5
 
 R = lambda p: re.compile(p, re.I)
 BAD_OWNER = R(r"ADD|ADR|CITY|STATE|_ST$|ZIP|TYPE|CODE|CD$|PCT|PERC|DATE|DT$|CARE|C_?O$|NUM|(?<!R)ID$|SHIP|OCC|PHONE|EMAIL|CLASS|FLAG|COUNT|LINK|URL|YEAR|AGENCY|MANAG|INTEREST|PREV|PRIOR|OLD|CNTRY|COUNTRY|STREET|UNIT|STATUS|LAST$|FIRST$|MAIL")
@@ -55,7 +55,8 @@ def tidy(name) -> str:
     return re.sub(r"\s*,(\s*,)+", ",", re.sub(r"&\s*,", "&", squash(name))).strip(" ,&")
 
 
-NO_OWNER = R(r"^(UNAVAILABLE|UNKNOWN|NOT AVAILABLE|CONFIDENTIAL(/.*)?|UNDEFINED(:.*)?|PENDING RESEARCH|REDACTED|PRIVATE|WITHHELD|N/?A|NONE|NULL|OWNER|CURRENT OWNER|NAME WITHHELD.*|SEE COUNTY.*|\*+|X+|-+|0)( OWNER)?$")
+NO_OWNER = R(r"^(UNAVAILABLE|UNKNOWN|NOT AVAILABLE|CONFIDENTIAL(/.*)?|UNDEFINED(:.*)?|PENDING RESEARCH|MASTER DEED.*|REDACTED|PRIVATE|WITHHELD|N/?A|NONE|NULL|OWNER|CURRENT OWNER|NAME WITHHELD.*|SEE COUNTY.*|\*+|X+|-+|0)( OWNER)?$")
+HALL = R(r"\bCOMMON (AREA|ELEMENT|LAND|GROUND)|\bMASTER DEED|\b(ASSO|ASSN|ASSOC|ASSOCIATION|HOA|COA)\b|\b(UNIT|HOME|CONDO\w*) ?OWNERS|\bCONDO\w* TR(UST)?\b")                    # who owns the land and the halls of a building with condos
 
 
 def classify(fields: list[dict]) -> dict[str, str]:
@@ -139,13 +140,13 @@ class Layer:
             num, road, kind = re.sub(r"\.0+$", "", self.get(row, "num")), self.get(row, "street"), self.get(row, "type")
             if " " in road and upper(kind) in SUFFIX and SUFFIX.get(upper(road.split()[-1])) == SUFFIX[upper(kind)]:                 # OAK ST and then ST once more
                 kind = ""
-            street = " ".join(x for x in (num, self.get(row, "dir"), road, kind, self.get(row, "post"), ("# " + self.get(row, "unit")) if self.get(row, "unit") else "") if x and x != "0")
+            street = " ".join(x for x in (num, self.get(row, "dir"), road, kind, self.get(row, "post")) if x and x != "0")
         a = read_line(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"), maybe)
         if a.name and not a.suffix and a.name.split()[0] not in ROAD_KINDS:                                      # the whole address leaves out the kind of street, which has its own column
             a = replace(a, suffix=SUFFIX.get(upper(self.get(row, "type")), ""))
         if a.name and not (a.pre or a.post):
             a = replace(a, pre=DIR.get(upper(self.get(row, "dir")), ""), post=DIR.get(upper(self.get(row, "post")), ""))
-        return a
+        return a if a.unit else replace(a, unit=unit_no(self.get(row, "unit")))
 
     # -------------------------------------------------------------- searches
     @staticmethod
@@ -175,6 +176,19 @@ class Layer:
             ways = [f"%{x}%" for x in short if not any(y != x and y in x for y in short)]
         return " OR ".join(f"UPPER({col}) LIKE '{start}{q(w)}'" for w in ways)
 
+    def _tower(self, rows: list[dict], a: Addr, ask, full: int) -> list[dict]:
+        """A list gives a part of a tower with hundreds of homes, and the one that is looked for may not be in it: then it is asked for this one too, by its number in the address, in its own column or where its owner gets mail."""
+        no, ways = re.search(r"\d+", a.unit), []
+        for what in ("site", "unit", "mail"):
+            if no and self.c.get(what):
+                ways.append(f"UPPER({self.c[what]}) LIKE '{'' if what == 'unit' else q(a.number) + ' '}%{no[0]}%'")
+        if len(rows) < full or not ways:
+            return rows
+        try:
+            return rows + [r for r in ask(" OR ".join(ways)) if r not in rows]
+        except SourceError:
+            return rows
+
     def by_address(self, a: Addr, geom: dict | None = None) -> list[dict]:
         """geom: only homes that lie there (see box)."""
         if not a.number or not a.name:
@@ -182,8 +196,10 @@ class Layer:
         rows, doors = [], [q(n) for n in a.numbers]
         if self.c.get("site"):
             s = self.c["site"]
-            ask = lambda pats, **k: self.query(" OR ".join(self._like(s, a, x) for x in pats), geom=geom, n=200, **k)
-            rows = ask([n + x for n in doors for x in " -/&"])                          # 120 CEDAR ST, and both doors of a two-family home: 120 122, 120-122, 120/122, 120& 122
+            like = lambda pats: " OR ".join(self._like(s, a, x) for x in pats)
+            ask = lambda pats, **k: self.query(like(pats), geom=geom, n=200, **k)
+            here = [n + x for n in doors for x in " -/&"]                               # 120 CEDAR ST, and both doors of a two-family home: 120 122, 120-122, 120/122, 120& 122
+            rows = self._tower(ask(here), a, lambda one: self.query(f"({like(here)}) AND ({one})", geom=geom, n=200), 100)
             if not rows and self.s.get("padded"):
                 rows = ask(["%" + n + " " for n in doors])
             if not rows and not self.s.get("statewide"):                                # its second door is in the middle of the line, which is slow to look for: once, and not for long
@@ -194,7 +210,8 @@ class Layer:
         if not rows and self.c.get("street") and self.c.get("num"):
             quote = self.s.get("num_is_text", True)
             num = ", ".join(f"'{n}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
-            rows = self.query(f"{self.c['num']} IN ({num}) AND ({self._like(self.c['street'], a)})", geom=geom, n=200)
+            here = f"{self.c['num']} IN ({num}) AND ({self._like(self.c['street'], a)})"
+            rows = self._tower(self.query(here, geom=geom, n=200), a, lambda one: self.query(f"{here} AND ({one})", geom=geom, n=200), 100)
         return rows
 
     def by_mail(self, a: Addr, geom: dict) -> list[dict]:
@@ -231,7 +248,8 @@ class Layer:
         box = self.box(lat, lon, 0.0013)
         rows = self.query(geom=box, n=500, timeout=60)
         if len(rows) >= 500 and self.c.get("site") and a.number:      # a tower with hundreds of units: only those with this house number
-            rows = self.query(f"{self.c['site']} LIKE '{q(a.number)} %'", geom=box, n=500, timeout=60)
+            here = f"{self.c['site']} LIKE '{q(a.number)} %'"
+            rows = self._tower(self.query(here, geom=box, n=500, timeout=60), a, lambda one: self.query(f"{here} AND ({one})", geom=box, n=500, timeout=60), 500)
         return rows
 
     def record(self, row: dict) -> dict:
@@ -314,7 +332,7 @@ def day(v) -> str:
 def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False, any_town=False) -> tuple[dict | None, str, list[dict]]:
     """The one row that is this address. Several units, or a street type that does not fit, is never settled by guessing.
     there: the rows lie where the map has the address that is looked for, so a home whose town is not on the list is in that town. any_town: they lie so close that the name of the town does not count."""
-    exact, close, clash = [], [], []
+    exact, unit, close, clash = [], [], [], []
     here = lambda a: Addr(**{**a.__dict__, "city": want.city, "zip": want.zip})
     fits = lambda a: a and compare_addr(a, want)[0] in ("exact", "close")
     for r in rows:
@@ -322,8 +340,26 @@ def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False, any_town=
         if there and (any_town or not at.city and not at.zip):
             at = here(at)
         how, why = compare_addr(at, want)
-        (exact if how == "exact" else close if how == "close" else clash if how == "conflict" else []).append((r, why))
-    pool = exact or close
+        (exact if how == "exact" else unit if how == "close" and at.unit and want.unit else close if how == "close" else clash if how == "conflict" else []).append((r, why))
+    pool = exact or unit or close
+    if want.unit and pool and pool is close:                        # nothing here says that it is this unit
+        bills = [(r, compare_addr(m, want)) for r, _ in pool if (m := layer.record(r)["mail"]) and m.unit]
+        home = [r for r, (how, _) in bills if how in ("exact", "close")]
+        if home and len({upper(layer.owner(r)) for r in home}) == 1:
+            return home[0], "address matches, and its owner gets mail at this very unit", home
+        told = [(r, legal_units(layer.get(r, "legal"))) for r, _ in pool]
+        home = [r for r, doors in told if door(want.unit) in doors]
+        if home and len({upper(layer.owner(r)) for r in home}) == 1 and sum(bool(doors) for _, doors in told) > len(home):       # and the others are other units, so it is no unit of a subdivision
+            return home[0], "address matches, and the legal description names this unit", home
+        away = [(r, why) for r, (how, why) in bills if how == "conflict" and why.startswith("unit ")]
+        if len(away) == len(pool):
+            return None, "only a different " + away[0][1], [r for r, _ in away]
+        others = [x for x in clash if x[1].startswith("unit ")]
+        if others:                                                  # the other homes of the building say which one they are, so what says nothing is the land, the hall or the garage
+            pool += others
+            return None, f"{len(pool)} parcels share this address, and none of them says that it is unit {want.unit}", [r for r, _ in pool]
+        if all(HALL.search(layer.owner(r)) for r, _ in pool):
+            return None, f"the list has only the land of the building, which belongs to all its owners, and not unit {want.unit}", [r for r, _ in pool]
     if not pool and not clash and (want.city or want.zip):          # the county writes the name of the township, the post office that of the next town. An owner who gets mail at this very address settles it
         lives = lambda r: fits(here(layer.site(r))) and fits(m := layer.record(r)["mail"]) and same_place(m, want)
         pool = [(r, "under another town's name, and its owner gets mail there") for r in rows if lives(r)]

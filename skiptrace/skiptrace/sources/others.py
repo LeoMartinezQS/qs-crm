@@ -22,7 +22,7 @@ from ..net import SourceError
 from ..text import Name, alike, biz_core, compare_addr, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
-from .columns import settle
+from .columns import settle, unit_column
 
 
 FIRM = r"\b(?:LLC|L\.L\.C|INC|LTD|CORP|LP|LLP|TRUST|REALTY|REAL ESTATE|PROPERT(?:Y|IES)|RENTALS?|HOMES|HOLDINGS|INVESTMENTS?|MANAGEMENT|MGMT|ENTERPRISES|GROUP)\b"       # what stands right behind a dash and is a company
@@ -72,7 +72,9 @@ class Parcels(Connector):
                     except SourceError:
                         return []
                 new = settle(self.s, list(rows[0]), rows, ask) if len(rows) > 30 else None
-                known = {"of": self.s["cols"], "at": today.isoformat(), "cols": (new or self.s)["cols"], "why": (new or {}).get("why", []), "sure": (new or {}).get("sure", True), "lines": len(rows)}
+                cols = (new or self.s)["cols"]
+                door = None if cols.get("unit") or not rows else unit_column([f for f in rows[0] if f not in cols.values()], ask)
+                known = {"of": self.s["cols"], "at": today.isoformat(), "cols": {**cols, "unit": door} if door else cols, "why": (new or {}).get("why", []), "sure": (new or {}).get("sure", True), "lines": len(rows)}
                 with self.db() as s:
                     s.merge(Setting(key=key, value=known))
                     s.commit()

@@ -107,6 +107,8 @@ def main(names):
                          "statewide": bool(s.get("statewide") and not own) or uses[s["url"]] >= 20 and not own, "where": own, "near": s.get("near") or uses[s["url"]] >= 20 and s["url"].lower() not in plain, "mail_lines": s.get("mail_lines"), "last_first": s.get("last_first"), "num_is_text": s["num_is_text"], "apn_is_number": s["apn_is_number"]}
             layers[k] = {a: b for a, b in layers[k].items() if b not in (None, "", False) or a in ("license_text", "num_is_text")}
             layers[k].update({a: b for a, b in looked.get(k, {}).items() if a in ("cols", "town", "seen") + (("last_first", "comma") if not many else ())})      # a list of many counties writes people in many ways
+            if more := {a: looked[k][a] for a in ("unit", "legal") if looked.get(k, {}).get(a)}:          # columns that came later than the look at the whole list
+                layers[k]["cols"] = {**layers[k]["cols"], **more}
         return layers[k]
 
     mailed = lambda a, s: looked.get(a["key"], {}).get("mail", s["probe"].get("mail", 0))          # how many lines have the owner's mailing address
