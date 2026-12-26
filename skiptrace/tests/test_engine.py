@@ -158,6 +158,17 @@ def test_crm_contacts_and_team_findings(e, ask):
     assert sc[("phone", "+13302628080")].band == "verified" and sc[("phone", "+13302624411")].value == 0
 
 
+def test_the_person_the_list_behind_a_lead_names(e, ask):
+    """An off-market lead comes with a person to look up and a mailing address: both are asked for, and the wrong place is not enough."""
+    crm = {"people": ["Maria Placeholder"], "mail": "77 Faraway Ln, Othertown, OH 44888"}
+    d, sc, _ = look(e, e.research(ask("202 Oak Ave", lead_id="1002", crm=crm)))
+    x = sc[("phone", "+13302623030")]
+    assert x.value >= 50, x.why
+    _, sc, _ = look(e, e.research(ask("202 Oak Ave", lead_id="1002", crm={**crm, "mail": "5 Nowhere St, Elsetown, OH 43001"})))
+    assert getattr(sc.get(("phone", "+13302623030")), "value", 0) < 50
+    assert e.told(type("C", (), {"crm": {"people": ["Sample Homes LLC", ""], "mail": "nothing"}})) == ([], None)
+
+
 def test_forget_and_suppress(e, ask):
     e.suppress("phone", "330-262-4411", "asked", "t")
     r = e.research(ask("101 Maple St", lead_id="1001"))
