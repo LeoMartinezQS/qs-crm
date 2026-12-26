@@ -15,7 +15,7 @@ ORDER = {g: i for i, g in enumerate(scoring.GRADES)}
 TOLD = {"owner": "correct", "wrong": "incorrect", "disconnected": "disconnected"}
 WORDS = {"llc": "LLC", "corporation": "Corporation", "partnership": "Partnership", "company": "Company", "person": "Individual", "joint": "Joint owners", "trust": "Trust", "estate": "Estate or heirs", "church": "Church or congregation",
          "government": "Government", "unknown": "Not known"}
-STATUS = {"found": "Number found", "weak": "Only numbers that are not verified", "none": "No verified number was found", "no owner": "The owner was not found", "several": "Several parcels share this address", "later": "A source did not answer"}
+STATUS = {"found": "Number found", "weak": "Only weak numbers were found", "none": "No verified number was found", "no owner": "The owner was not found", "several": "Several parcels share this address", "later": "A source did not answer"}
 RULES = "Finding a number is not permission to call or text it. Calls and texts still need a check against the Do Not Call list and the owner's consent where the law asks for it."
 
 
@@ -43,6 +43,13 @@ def compliance(s, norm: str) -> dict:
     return {"dnc": dnc, "blocked": x.reason if x else "", "may_contact": "no" if x or dnc == "on the list" else "not cleared", "says": says}
 
 
+def first_name(top: dict) -> str:
+    """The first name to write to: only when the record that ties the number to the owner names one person."""
+    q = parse_owner(top.get("who") or "", False) if top.get("match") == "same" and (top.get("role") or "self") == "self" else None
+    n = q.people[0].first if q and q.kind == "person" and len(q.people) == 1 else ""
+    return n.title() if len(n) > 1 else ""
+
+
 def number(s, x: Score) -> dict:
     """One phone or email with everything that speaks for and against it."""
     b = x.basis or {}
@@ -55,7 +62,7 @@ def number(s, x: Score) -> dict:
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]
     line = next((c.get("line_type") for c in claims if c.get("line_type")), "") or chk.get("type", "")
     out = {"kind": x.kind, "value": x.subject, "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "confidence": x.grade or "UNVERIFIED", "why": x.grade_why, "points": x.value,
-           "belongs_to": top.get("named", ""), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": scoring.lasting(max(dates, default="")) if top.get("match") == "same" and x.kind == "phone" else "",
+           "belongs_to": top.get("named", ""), "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": scoring.lasting(max(dates, default="")) if top.get("match") == "same" and x.kind == "phone" else "",
            "type": line or "not known", "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
            "verification": "confirmed by the owner" if x.grade == "VERIFIED" else "not confirmed by the owner yet",
            "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"], "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],
@@ -82,11 +89,11 @@ def answer(e, pid: int) -> dict:
             behind.append({"name": who.display, "title": l.title or l.role, "agent": l.role == "agent"})
         sm = p.summary or {}
     kind = owner_kind(p.owner, p.owner_kind)
-    phones = [n for n in found if n["kind"] == "phone" and n["mark"] not in scoring.DEAD]
+    phones = [{**n, "first": "" if kind == "estate" else n["first"]} for n in found if n["kind"] == "phone" and n["mark"] not in scoring.DEAD]
     good = [n for n in phones if n["confidence"] in scoring.GOOD]
-    doubt = [n for n in phones if n["confidence"] not in scoring.GOOD and not (n["on_lead"] and len(n["sources"]) == 1)]
+    doubt = [n for n in phones if n["confidence"] == "LOW"]
     status = "found" if good else "weak" if doubt else "several" if not p.owner and sm.get("outcome") == "several parcels" else "later" if not p.owner and sm.get("outcome") == "source did not answer" else "no owner" if not p.owner else "none"
-    flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + ("another record names somebody else" if own.band == "conflicting" else f"the better list, {sm['late']}, did not answer, so this can be an earlier owner" if sm.get("late") else "the record is old or incomplete")
+    flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + ("no free county list names the owner of this home, so this is the name the CRM has" if sm.get("outcome") == "owner from the CRM" else "another record names somebody else" if own.band == "conflicting" else f"the better list, {sm['late']}, did not answer, so this can be an earlier owner" if sm.get("late") else "the record is old or incomplete")
     if kind in ("trust", "estate") and not flag:
         flag = f"The owner is {'a trust' if kind == 'trust' else 'an estate'}: the person to speak to is the {'trustee' if kind == 'trust' else 'executor or an heir'}, and the record may not name them."
     words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the county's list", "by_phone": "who else has the number", "owned_by": "other homes"}

@@ -44,12 +44,13 @@ def _fresh(s: Sum, as_of: str, what: str, table):
     return a
 
 
-def owner(records: list[dict], ruling: str = "", late: str = "") -> dict:
+def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = False) -> dict:
     """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|point}. The first 'agrees' record is the one the owner was read from.
-    ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do."""
+    ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do.
+    told: no list names an owner, and the name is the one the CRM has."""
     ok = [r for r in records if r["stance"] == "agrees"]
     if not ok:
-        return {"value": 0, "band": "not_found", "why": [{"points": 0, "text": "no record names the owner"}]}
+        return {"value": 25, "band": "uncertain", "why": [{"points": 25, "text": "the CRM has this name for the owner. No free county list that was asked names one"}]} if told else {"value": 0, "band": "not_found", "why": [{"points": 0, "text": "no record names the owner"}]}
     s, top = Sum(), max(ok, key=lambda r: r["reliability"])
     s.add(top["reliability"] * 0.6, f"{top['source']} names this owner")
     how = {r.get("how") for r in ok}
@@ -203,7 +204,7 @@ def lasting(as_of: str) -> str:
     a = age(as_of)
     if a is None:
         return ""
-    return f"In a test on 13,706 people who filled in a new form, {next(p for y, p in HOW_LONG if a <= y)} of 100 numbers this old were still theirs."
+    return f"In a test on 13,706 North Carolina voters who filled in a new form, {next(p for y, p in HOW_LONG if a <= y)} of 100 numbers this old were still theirs."
 
 
 def measured(kind: str, value: int, table: dict | None) -> str:

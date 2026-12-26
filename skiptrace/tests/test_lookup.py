@@ -130,6 +130,55 @@ def test_company_owner_and_its_agent(tmp_path, db_url):
     e.eng.dispose()
 
 
+def test_only_doubtful_numbers_are_not_called_found(tmp_path, db_url):
+    """A number in somebody else's name, or an agent's, never turns "nothing verified" into "found"."""
+    w = World()
+    w.lite.execute("delete from permits where lic = 'P1'")                                             # what is left: a namesake in another town, and John R at John Q's home
+    e = engine(tmp_path, w, db_url)
+    r = e.lookup({"address": HOME})
+    assert r["status"] == "none" and r["says"] == "No verified number was found"
+    assert {x["confidence"] for x in r["phones"]} == {"UNVERIFIED"} and len(r["phones"]) == 2           # they are still shown, for what they are
+    w.lite.execute("insert into permits (lic, person, tel, street, city, state, zip, issued) values ('P9', 'EXAMPLE JOHN Q', '(330) 262-4412', '101 MAPLE ST', 'SAMPLETON', 'OH', '44999', '2009-01-15')")
+    r = e.lookup({"address": HOME})
+    assert r["status"] == "weak" and phones(r)["(330) 262-4412"]["confidence"] == "LOW" and "years old" in phones(r)["(330) 262-4412"]["why"]
+    e.eng.dispose()
+
+
+def test_whom_to_ask_for(e):
+    """The first name for a text comes from the record that ties the number to the owner, and only when it names one person."""
+    first = lambda r, n: phones(r)[n]["first"]
+    r = e.lookup({"address": HOME})
+    assert first(r, "(330) 262-4411") == "John" and first(r, "(330) 262-7777") == "" and first(r, "(740) 262-9876") == ""      # never the name of a relative or a namesake
+    assert first(e.lookup({"address": FIRM}), "(305) 262-1212") == "Drew"                              # the person the company's own record names
+    assert first(e.lookup({"address": "303 Pine Rd, Sampleton, OH 44999"}), "(330) 262-3030") == "Maria"                        # of two owners the one whose number it is
+    table(e.world, "late", [dict(n="SPECIMEN HAROLD", tel="(330) 262-6161", street="404 BIRCH CT", city="SAMPLETON", state="OH", zip="44999", d="2026-01-02")])
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "late", "url": "https://data.sample.test/resource/late.json", "contacts": [{"by": "person", "name": "n", "person": "n", "phone": "tel", "addr": AD, "ref": "n", "as_of": "d", "title": "phone", "name_order": "last"}]}], [LAYER], COUNTIES)
+    r = e.lookup({"address": "404 Birch Ct, Sampleton, OH 44999"})
+    assert r["owner"]["kind"] == "estate" and all(p["first"] == "" for p in r["phones"]), r["phones"]   # nobody writes "Hi Harold" to the family
+
+
+def test_the_crm_names_the_owner_where_no_free_list_does(e):
+    table(e.world, "clubs", [dict(n="PRETEND PAUL", tel="(330) 262-8181", street="12 HOLLOW RD", city="NOWHERETON", state="OH", zip="44777", d="2026-01-02")])
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "clubs", "url": "https://data.sample.test/resource/clubs.json", "contacts": [{"by": "person", "name": "n", "person": "n", "phone": "tel", "addr": AD, "ref": "n", "as_of": "d", "title": "phone", "name_order": "last"}]}], [LAYER], COUNTIES)
+    home = {"address": "12 Hollow Rd", "city": "Nowhereton", "state": "OH", "zip": "44777", "county": "Nodata"}
+    r = e.lookup(home)
+    assert r["status"] == "no owner" and r["phones"] == []                                             # nobody knows the owner: nobody is guessed
+    r = e.lookup({**home, "crm": {"people": ["Paul Pretend"], "mail": "PO Box 9, Nowhereton, OH 44777"}})
+    p = phones(r)["(330) 262-8181"]
+    assert (r["outcome"], r["owner"]["name"], p["confidence"], p["first"]) == ("owner from the CRM", "Paul Pretend", "MEDIUM", "Paul") and "PO Box 9" in r["owner"]["mailing"]
+    assert not r["owner"]["sure"] and "this is the name the CRM has" in r["owner"]["review"]           # and it is said that no list confirms it
+    r = e.lookup({"address": HOME, "crm": {"people": ["Paul Pretend"]}})
+    assert r["owner"]["name"] == "EXAMPLE JOHN Q" and r["outcome"] == "owner found"                    # a list that names the owner wins
+    r = e.lookup({"address": "606 Elm St, Sampleton, OH 44999", "crm": {"people": ["Paul Pretend"]}})
+    assert r["status"] == "several" and not r["owner"]["name"]                                         # two homes share the address: the CRM's name does not settle which
+    e.world.down["gis.sample.test"] = 503                                                             # the county does not answer: its last word stays, unless the CRM names somebody else
+    r = e.lookup({"address": HOME, "crm": {"people": ["John Example"]}})
+    assert r["owner"]["name"] == "EXAMPLE JOHN Q" and "(330) 262-4411" in phones(r)
+    r = e.lookup({"address": HOME, "crm": {"people": ["Paul Pretend"], "mail": ""}})
+    assert (r["owner"]["name"], r["owner"]["mailing"]) == ("Paul Pretend", "") and "(330) 262-4411" not in phones(r)       # and then John's numbers are not shown as Paul's
+    assert phones(r)["(330) 262-8181"]["confidence"] == "UNVERIFIED"                                   # Paul's own number belongs to another address, so nothing ties it to this home
+
+
 def test_a_relative_and_whoever_shares_the_office_are_not_the_owner(e):
     e.reg.seed(SOURCES + [{"key": "people", "cls": "FileList", "kind": "file", "does": ["contacts"], "name": "Sample register of people", "url": "", "origin": "Sample register", "reliability": 70, "license": "public"}], [LAYER], COUNTIES)
     who = lambda first, last, num, street, zip_, tel: dict(source="people", part="all", state="OH", ref=first, first=first, last=last, number=num, street=street, zip=zip_, phone=tel, as_of="2026-01-01")

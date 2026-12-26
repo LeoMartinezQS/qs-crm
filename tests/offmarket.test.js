@@ -35,14 +35,15 @@ const by=(owner,signs)=>O.why(lead({Reason:'Strength 60 of 100. Signs: '+signs+'
 assert(!/has died/.test(by('Sample Real Estate LLC','A company owns it'))&&/has died/.test(by('Doe Jane, personal representative','The county\'s tax roll lists the owner as a personal representative of the estate'))&&/has died/.test(by('Doe Rick','The town\'s tax roll lists the owner as heirs')));
 assert(!/short sale/i.test(src),'these words would drop the lead in the backend if they ever reached it');
 
-// The owner: a relative when he died, the company search when a company holds it, one person's pages when he is known.
-let o=O.owner(L);assert(o.owner_type==='estate'&&/people\/john-doe\/mi\/detroit#qslead=9900010001$/.test(o.link_kin)&&!o.link_cbc&&!o.link_entity&&o.absentee==='');
+// The owner: an estate when he died, the company search when a company holds it, and the person behind it when a record names one.
+let o=O.owner(L);assert(o.owner_type==='estate'&&!o.link_entity&&o.absentee==='');
 const own=(owner,x)=>lead({},Object.assign({'Owner on record':owner,'Look for the family of':[]},x));
-o=O.owner(own('Sample Homes LLC',{Mail:'PO Box 12, Detroit, MI 48227'}));assert(o.owner_type==='business'&&/michigan\.gov\/corpentitysearch/.test(o.link_entity)&&!o.link_mail&&!o.link_cbc);
+o=O.owner(own('Sample Homes LLC',{Mail:'PO Box 12, Detroit, MI 48227'}));assert(o.owner_type==='business'&&/michigan\.gov\/corpentitysearch/.test(o.link_entity)&&o.absentee==='');
 o=O.owner(own('Sample Homes LLC',{'Second name on record':'Doe, Jane','Person to look up':'Jane Q Doe',Mail:'9 Other Rd, Omaha, NE 68164'}));
-assert(o.entity_people==='Jane Q Doe'&&/jane-doe\/mi\/detroit/.test(o.link_cbc)&&/jane-doe\/ne\/omaha/.test(o.link_cbc_mailing)&&o.absentee==='yes'&&/streetaddress=9%20Other%20Rd&citystatezip=Omaha%2C%20NE%2068164/.test(o.link_mail)&&!o.link_entity&&o.entity_source==='named on the same record');
+assert(o.entity_people==='Jane Q Doe'&&o.absentee==='yes'&&!o.link_entity&&o.entity_source==='named on the same record');
+assert(Object.keys(O.owner(L)).concat(Object.keys(o)).filter(k=>/^link_/.test(k)).every(k=>/^link_(entity|assessor)$/.test(k)),'no links to people-search pages');
 assert(O.owner(own('Sample Homes LLC',{'Person to look up':'Jane Q Doe','Name source':'city tickets sent to the company'})).entity_source==='city tickets sent to the company','a name found elsewhere says where');
-o=O.owner(own('Doe, Jane',{'Person to look up':'Jane Doe'}),{owner_name:'Someone Else',link_cbc:'x'});assert(o.owner_name==='Someone Else'&&o.link_cbc==='x','what the owner finder found wins');
+o=O.owner(own('Doe, Jane',{'Person to look up':'Jane Doe'}),{owner_name:'Someone Else',mailing_address:'1 A St'});assert(o.owner_name==='Someone Else'&&o.mailing_address==='1 A St','what the owner finder found wins');
 S.allLeads=[lead({'Lead ID':7,Address:'5 Second <St>'})];assert(/#\/lead\/7">5 Second &lt;St></.test(O.more(own('Sample Homes LLC',{'Same mailing address on this list':'5 Second <St>, 9 Third St'}))));S.allLeads=[];
 
 // What to do next, never above our top price.

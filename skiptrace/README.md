@@ -1,45 +1,105 @@
 # SkipTrace
 
-Finds who owns a property and which phones and emails public records tie to that person. A person approves every finding before the CRM changes. It works inside the CRM, on the **Skip trace** page and on each lead. Nothing in it costs money, and nothing in it calls, texts or emails anyone.
+One press on **Find owner's phone number**, on any lead or for a typed address, looks up who owns the home and which phone numbers free official records tie to that owner. The answer opens in the CRM, with the source, the date and how sure it is. Nothing in it costs money, no people-search site is opened, linked or read, and nothing in it calls, texts or emails anyone.
 
 ## Put it on your computer (Windows 10 or 11)
 
-1. Open the CRM, go to **Skip trace** and click **Download for Windows**. Run `QuickSellSkipTraceSetup.exe`. Windows may say the publisher is unknown, because the file is not signed: click **More info**, then **Run anyway**.
+1. Open the CRM, go to **Skip trace** and click **Download for Windows**. Run `QuickSellSkipTraceSetup.exe`. Windows may say the publisher is unknown, because the file is not signed: click **More info**, then **Run anyway**. No administrator password is needed.
 2. The CRM opens by itself, connected. If Chrome asks whether the page may reach devices on your local network, click **Allow**: that is the CRM talking to the program on your own computer.
 3. It starts with Windows from then on. To connect another browser on the same computer, open **QuickSell SkipTrace** in the Start menu.
 
-The computer has to be on while a list runs. Shut it down in the middle and the list goes on where it stopped.
+The installer brings everything it needs. Nothing else has to be installed: no Python, no database, no browser add-on, no account and no key.
+
+## Use it
+
+* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in a North Carolina county takes a minute or two, because that county's voter list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
+* **Any address:** **Skip trace > Find a phone number**.
+* **Text this number** opens your own text template. Nothing is sent before you press Send.
+* **Mark as** keeps what you found out. "Correct" makes the number Verified. "Wrong person", "Incorrect" and "Disconnected" take it off the lead, and it is not brought back.
+
+| Class | What it means |
+|---|---|
+| Verified by the owner | The owner confirmed it to you. No record can earn this |
+| High confidence | Two separate offices give the same number for this owner, and nothing speaks against it |
+| Medium confidence | One official record ties it to the owner by name and address, and nobody else confirms it |
+| Low confidence | The record is old, the number is shared or an agent's, or another record gives it to somebody else |
+| Unverified | The number exists, but no record shows that it is this owner's: a relative at the address, or only a name that fits |
+| No verified number was found | None of the free records that cover the home prints a phone for the owner |
+
+The program never says that a number is active, that somebody answers it, or that it is a mobile, unless a record says so.
 
 ## What it knows and what it does not
 
-* **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the page says so and links to the county's own site.
-* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: licence registers, the federal register of health professionals, state company registers, New York City's rental register, North Carolina's voter list, what is already in the CRM, and any list you load that you have the right to use. A North Carolina county's voter list is fetched the first time a home there is looked up. Expect many homes with an owner and no phone.
-* **Scores** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. A score is not a percentage of certainty. Where scores were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
-* Nobody is above 94 until a person on the phone confirmed it.
+* **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the owner the CRM has from the daily county lookup, or the one typed in on the lead, is used and marked as such.
+* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, license and permit registers of some states and cities, rental registers, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
+* **Points** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. They are not a percentage of certainty. Where they were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
 
 ## Rules built in
 
-* Only approved fields go to the CRM, after one more confirmation. The old value is kept. If the CRM changed in between, nothing is written and the finding comes back to the queue.
+* **Free sources only.** Every source says what it costs: free, paid or unknown. Paid and unknown ones cannot be switched on, and the program refuses to send a request to any host that no free source names (`skiptrace/net.py`).
+* Only approved fields go to the CRM. The old value is kept. If the CRM changed in between, nothing is written and the finding comes back to the queue.
 * Phones and emails are added behind the ones that are there. Owner, mailing address and parcel go to the tab "Owner Records".
-* Each source is asked at a pace it allows, and rested when it refuses. No logins, no human checks and no people-search sites are read.
+* Each source is asked at a pace it allows, and rested when it refuses. No logins, no human checks, and no people-search sites: `tests/peoplesearch.test.js` fails when one is named anywhere in this repository.
 * Sources whose terms forbid this use are listed as restricted and cannot be switched on.
 * The results must not be used to decide about credit, insurance, a job or a tenant (Fair Credit Reporting Act).
-* The Do Not Call check works only with the files from telemarketing.donotcall.gov, which are free for five area codes and have to be loaded again every 31 days. Until then every number says "not checked".
+* Finding a number is not permission to call or text it. The Do Not Call check works only with the files from telemarketing.donotcall.gov, which are free for five area codes and have to be loaded again every 31 days. Until then every number says "not checked".
+
+## Start and stop
+
+| | |
+|---|---|
+| Start | Start menu, **QuickSell SkipTrace**. It also opens the CRM, connected |
+| Is it running? | **Skip trace > Settings** shows its version. Or open `http://127.0.0.1:47831/health` |
+| Stop | Task Manager, `SkipTrace.exe`, **End task**. A list that runs goes on where it stopped at the next start |
+| Do not start with Windows | Windows **Settings > Apps > Startup**, switch **QuickSell SkipTrace** off |
+| Remove | Windows **Settings > Apps > Installed apps**, **QuickSell SkipTrace**, **Uninstall**. It asks whether the research should go too |
+
+The computer has to be on while a list runs.
+
+## Settings
+
+The ones for daily use are on **Skip trace > Settings**. The others are in `config.json` in `%LOCALAPPDATA%\QuickSell SkipTrace`, or in the environment with `ST_` in front. Restart the program after a change.
+
+| Name | Standard | What it does |
+|---|---|---|
+| `port` | 47831 | Where the CRM page finds the program, on this computer only |
+| `workers` | 12 | Homes at a time when a list runs |
+| `db` | SQLite file | Another database: `postgresql+psycopg://user:password@host/name` |
+| `contact` | empty | An email that some official sites want from programs that read them |
+| `updates` | 1 | 0 switches the automatic updates off |
+| `token` | made at the first start | The pairing code. Keep it private: it works like a password |
+
+## Database and backup
+
+Everything is in `%LOCALAPPDATA%\QuickSell SkipTrace`: `skiptrace.db` (homes, owners, numbers, sources, marks, reviews, history), `skiptrace.log` (what the program did, without the requests it sent, because those hold names) and `config.json`. To back it up, stop the program and copy the folder. When a new version changes the database it first puts a copy beside it, `backup-DATE.db`, and keeps the three newest.
+
+SQLite and Windows folders are not encrypted by the program. Turn on BitLocker (Windows device encryption) if the computer leaves the office.
+
+## When something does not work
+
+| What you see | What to do |
+|---|---|
+| "The skip trace program is not running" | Start **QuickSell SkipTrace** from the Start menu, then **Try again** |
+| It runs, but the page still says so | Chrome may be blocking the connection. Click the icon left of the address, allow the page to reach your local network or apps on this device, and reload |
+| "Connect the skip trace program" | This browser is not paired. Open **QuickSell SkipTrace** from the Start menu once |
+| "The program needs its newest version" | It installs itself within the hour. **Settings > Check for an update** does it at once |
+| "The county's service did not answer" | The county's site is down or slow. Press **Search again** later |
+| "Several parcels share this address" | Add the unit number to the address |
+| A source shows **Failing** or **Refused us** | **More > Sources and coverage**, **Check**. It is left alone for a while and asked again by itself |
+| Anything else | The last lines of `skiptrace.log` say what happened |
 
 ## Who may do what
 
 The CRM key decides: the owner may do everything, a manager may approve and write to the CRM, a maker may research, a viewer may look.
 
-## Where things are
+## For programs
 
-| | |
-|---|---|
-| Research, log and pairing code | `%LOCALAPPDATA%\QuickSell SkipTrace` |
-| Backup | Close the program and copy that folder |
-| Another database | `ST_DB=postgresql+psycopg://user:password@host/name` |
-| Settings | `config.json` in that folder, or `ST_` settings: `port`, `workers`, `contact` |
+`POST http://127.0.0.1:47831/api/skiptrace/lookup` with the headers `x-token` (the pairing code) and `x-crm-key`, one home at a time:
 
-SQLite and Windows folders are not encrypted by the program. Turn on BitLocker (Windows device encryption) if the computer leaves the office.
+    {"address": "12 Oak St, Akron, OH 44306"}
+    {"lead_id": "1001", "address": "12 Oak St", "city": "Akron", "state": "OH", "zip": "44306", "county": "Summit", "apn": "", "crm": {"people": ["Pat Sample"], "mailing": "", "phones": []}}
+
+The answer holds `status`, `property`, `owner`, `phones` (each with `confidence`, `why`, `sources`, `against`, `checks`, `compliance`), `emails`, `ruled_out`, `asked`, `cost` (always 0) and `errors`. `GET /api/skiptrace/result/{property}` gives the last answer again without asking anybody, and `POST /api/skiptrace/mark` keeps what the team found out.
 
 ## Run it in a container instead
 
@@ -47,23 +107,27 @@ SQLite and Windows folders are not encrypted by the program. Turn on BitLocker (
     docker compose up -d --build
     docker compose exec engine python -m skiptrace pair-link
 
-Open the link it prints in the browser on the same computer. The link is a key: do not share it.
+Open the link it prints in the browser on the same computer. The link is a key: do not share it. `docker compose stop` stops it.
 
 ## Work on it
 
+Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
+
     pip install -r requirements.txt pytest pytest-xdist playwright
+    python -m skiptrace run                     # start it from the code. Ctrl+C stops it
     python -m pytest -n 4 tests                 # made-up county, registers and CRM
     ST_TEST_DB=postgresql+psycopg://... python -m pytest -n 4 tests
     python tests/browser.py out                 # the acceptance tests in a browser, with pictures
     node ../tests/skiptrace.test.js             # the CRM side
+    python tools/phones.py check                # does every packaged source answer
+    python tools/phones.py 50 OR                # one press each on 50 random homes in Oregon, counts only
     python tools/live.py 600                    # a bulk run against the live county sites, counts only
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
-    python -m skiptrace check                   # asks every register if it still answers
 
 This repository is public. No name, home, phone or key belongs in it, not in a test either.
 
 **A new county:** add its layer to `data/layers.json` (the columns it uses are named under `cols`) and its key to the county's `sources` in `data/counties.json`. `tools/discover.py` does the looking and `tools/build_registry.py` writes both files.
-**A new register:** an entry in `data/sources.json`. Tables on Socrata and Carto need no code.
+**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code.
 
 ## Updates
 

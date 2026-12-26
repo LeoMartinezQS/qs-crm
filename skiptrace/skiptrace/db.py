@@ -467,7 +467,7 @@ def connect(url: str):
     if lite and ":memory:" not in url:
         from pathlib import Path
         Path(url[10:]).parent.mkdir(parents=True, exist_ok=True)
-    eng = create_engine(url, **({"connect_args": {"check_same_thread": False, "timeout": 180}} if lite else {"pool_pre_ping": True, "pool_size": 12}))
+    eng = create_engine(url, hide_parameters=True, **({"connect_args": {"check_same_thread": False, "timeout": 180}} if lite else {"pool_pre_ping": True, "pool_size": 12}))
     if lite:
         @event.listens_for(eng, "connect")
         def _on(c, _):

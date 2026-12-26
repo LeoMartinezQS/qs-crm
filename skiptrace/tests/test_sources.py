@@ -125,10 +125,10 @@ def test_shipped_results(tmp_path, db_url):
     for _ in range(2):
         x = Engine(Config(tmp_path, **({"db": db_url} if db_url else {})), client(lambda r: httpx.Response(404)))
         with x.db() as s:
-            n = s.scalar(select(func.count()).select_from(Benchmark)), s.scalar(select(func.count()).select_from(Defect))
+            n = s.scalar(select(func.count()).select_from(Benchmark)), s.scalar(select(func.count()).select_from(Defect)), s.scalar(select(func.count()).select_from(Defect).where(Defect.state == "open", Defect.at == "2026-12-26"))
         t = x.calibration("phone")
         x.eng.dispose()
-    assert n[0] == 4 and n[1] >= 10 and t["ranges"] and x.calibration("email") is None
+    assert n[0] == 5 and n[1] >= 25 and n[2] == 1 and t["ranges"] and x.calibration("email") is None
 
 
 def parcels(spec, fn):
