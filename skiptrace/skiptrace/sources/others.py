@@ -375,7 +375,7 @@ class FileList(Connector):
         nm = Name(v.first, v.middle, v.last, v.gen, not self.s.get("either"))
         mail = parse_line(v.mail) if v.mail else None
         return Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "more": [mail] if mail and mail.street else [], "phone": v.phone, "email": v.email,
-                     "title": self.s.get("title", "") + {"I": ", registration not active", "S": ", registration not active", "ended": ", which has run out"}.get(v.status, ""), "line_type": "", "order": "first", "role": "self", "doubt": self.s.get("doubt", "")})
+                     "title": self.s.get("title", "") + {"I": ", registration not active", "S": ", registration not active", "ended": ", which has run out"}.get(v.status, ""), "line_type": "", "order": "first", "role": "self", "doubt": self.s.get("doubt", ""), "tested": self.s.get("tested", "")})
 
 
 class NcVoters(FileList):
@@ -436,6 +436,7 @@ class StateLists(FileList):
       days: how old a copy may get, 30 when it does not say.  either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own
       away: the same, only for a phone at an office, when the owner's home is no more than the place where the license holder gets the mail. The email is the holder's own wherever the phone rings
       own: 1, a phone or an email that people of two family names gave is left out. It belongs to an office
+      tested: what a test said about its phones, for the line below the number
       long: 1, too long for somebody to wait until it is in. It is fetched in the background (Registry.fetch_long), and has a database of its own"""
     MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
 

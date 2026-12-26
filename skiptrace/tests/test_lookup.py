@@ -85,7 +85,7 @@ def test_a_long_list_and_the_person_at_the_button(d):
     web = agents(agent("A1", "John", "Example", "3302628101", mid="Q"), agent("A2", "John", "Example", "3302628102", at=OFFICE, home=mine, email="John@example.com"), agent("A3", "John", "Example", "3302628103", "3/4/2012 12:00:00 AM"), agent("A4", "Lee", "Another", "3302624411", at=OFFICE))
     d.e.http.http._transport = httpx.MockTransport(lambda r: web(r) if r.url.host == "agents.test" else d.e.world(r))
     d.e.http.http._mounts.clear()
-    d.e.reg.seed([*SOURCES, LONG], [LAYER], COUNTIES)
+    d.e.reg.seed([*SOURCES, {**LONG, "tested": "Half of them were right."}], [LAYER], COUNTIES)
     r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
     assert r["later"] == ["Agents of every state"] and r["errors"] == [] and any("on its way" in x for x in r["notes"]) and phones(r)["(330) 262-4411"]["confidence"] == "MEDIUM"
     with d.e.db() as s:
@@ -98,6 +98,8 @@ def test_a_long_list_and_the_person_at_the_button(d):
         "(330) 262-8103": ("LOW", "the record is this owner's own, but it is 15 years old"),
         "(330) 262-4411": ("LOW", "another record gives the same number to somebody else: Lee Another")}
     assert [(x["shown"], x["confidence"], x["why"]) for x in r["emails"]] == [("john@example.com", "MEDIUM", "one official record ties it to this owner by name and address")]      # the office is where his phone rings. The email is his own
+    n = phones(r)["(330) 262-8101"]
+    assert n["test"] == "Half of them were right." and "North Carolina" in phones(r)["(330) 262-4411"]["test"]                  # what a test of this very list said counts more than how fast phones get old
     f = d("GET", "/files")
     assert [(x["name"], x["part"], x["people"]) for x in f["rows"]] == [("Agents of every state", "All", 5)] and f["fetching"] == ""
 

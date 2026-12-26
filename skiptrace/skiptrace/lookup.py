@@ -62,7 +62,7 @@ def number(s, x: Score) -> dict:
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]
     line = next((c.get("line_type") for c in claims if c.get("line_type")), "") or chk.get("type", "")
     out = {"kind": x.kind, "value": x.subject, "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "confidence": x.grade or "UNVERIFIED", "why": x.grade_why, "points": x.value,
-           "belongs_to": top.get("named", ""), "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": scoring.lasting(max(dates, default="")) if top.get("match") == "same" and x.kind == "phone" else "",
+           "belongs_to": top.get("named", ""), "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": (top.get("tested") or scoring.lasting(max(dates, default=""))) if top.get("match") == "same" and x.kind == "phone" else "",
            "type": line or "not known", "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
            "verification": "confirmed by the owner" if x.grade == "VERIFIED" else "not confirmed by the owner yet",
            "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"], "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],

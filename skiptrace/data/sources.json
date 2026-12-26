@@ -1216,6 +1216,7 @@
   "own": 1,
   "days": 90,
   "away": "it rings at an office. The list has the owner's home only as the place where this license holder gets the mail, and in a test only 21 of 100 such numbers were the person's own",
+  "tested": "In a test on 966 license holders whose phone rings at their home, 60 of 100 had given the same phone when they registered to vote.",
   "cost": "free",
   "about": {
    "page": "https://licenseesearch.fldfs.com/BulkDownload",
@@ -1320,6 +1321,7 @@
    ]
   },
   "days": 120,
+  "tested": "In a test on 993 tax preparers who work from home, 66 of 100 had given the same phone when they registered to vote.",
   "cost": "free",
   "about": {
    "page": "https://www.irs.gov/tax-professionals/ptin-information-and-the-freedom-of-information-act",
