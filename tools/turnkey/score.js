@@ -2,7 +2,8 @@
    tools/rentals/build.js): DSCR cash tab, careful rent, 20% down, $0 repairs, at the asking price or at an offer up to 15% under it,
    with an assignment fee of $5,000 and of $10,000.
    Run by tools/turnkey/collect.py: node tools/turnkey/score.js paper|final in.json out.json
-     paper  every home from Zillow, nothing read yet. A multi-family counts as two units. Comes back: only the homes that can reach 5%
+     paper  every home from Zillow, nothing read yet. A multi-family counts as two units, one side of a duplex (half) as a townhouse.
+              Comes back: only the homes that can reach 5%
               pays     it does with the careful rent
               need     it does with this many units (never more than it has beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
@@ -10,8 +11,9 @@
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000];
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
 
+function multi(h) { return !h.half && (h.type === 'multi_family' || h.type === 'apartment'); }
 function lead(h, units) {
-  return { 'Lead ID': h.zpid, Tier: 'K', Address: h.address, City: h.city, State: h.state, ZIP: h.zip, County: h.county || '', Beds: h.beds || '', Baths: h.baths || '', SqFt: h.sqft || '', Type: h.type === 'apartment' ? 'multi_family' : h.type,
+  return { 'Lead ID': h.zpid, Tier: 'K', Address: h.address, City: h.city, State: h.state, ZIP: h.zip, County: h.county || '', Beds: h.beds || '', Baths: h.baths || '', SqFt: h.sqft || '', Type: multi(h) ? 'multi_family' : h.half ? 'townhomes' : h.type,
     'Listing Status': 'Active', 'List Price': h.price, 'Rent Source': 'Safe rent', Description: units ? units + ' units.' : '' };
 }
 /* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do. */
@@ -37,17 +39,17 @@ function money(h, v) {
 
 function paper(h) {
   if (!h.zip || /undisclosed/i.test(h.address)) return null;
-  var multi = h.type === 'multi_family' || h.type === 'apartment', v = numbers(h, multi ? 2 : 0), low;
+  var v = numbers(h, multi(h) ? 2 : 0), low;
   if (!(v.asking > 0) || !(v.rent > 0)) return null;
   low = (1 - CUT) * v.asking;
   h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
   h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL;
-  if (multi && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8); u++) if (coc(numbers(h, u), low, FEES[0]) >= GOAL) { h.need = u; break; }
+  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8); u++) if (coc(numbers(h, u), low, FEES[0]) >= GOAL) { h.need = u; break; }
   if (!h.pays && !h.byLease && !h.need) return null;
   if (h.byLease) { var a = v.rent, b = v.likely; for (var k = 0; k < 16; k++) { var m = (a + b) / 2; if (coc(v, low, FEES[0], m) >= GOAL) b = m; else a = m; } h.needRent = Math.ceil(b); }
   return money(h, v);
 }
-function final(h) { return money(h, numbers(h, h.type === 'multi_family' || h.type === 'apartment' ? h.units || 2 : 0)); }
+function final(h) { return money(h, numbers(h, multi(h) ? h.units || 2 : 0)); }
 
 module.exports = { paper: paper, final: final, numbers: numbers, coc: coc, offer: offer };
 if (require.main === module) {

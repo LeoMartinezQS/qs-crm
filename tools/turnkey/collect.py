@@ -13,9 +13,11 @@ Zillow's own search connector, which is free and needs no account; it never open
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
              a lease in the listing that is above the careful rent.
   3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, one that
-             needs a lease when it says it is rented. The HOA fee takes out some more. For the homes that are left it asks every word in
-             WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only words that proved right on 600
-             listings that were read in full are in the list (many others match nearly everything: "currently rented", "fully renovated").
+             needs a lease when it says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and
+             Kansas: one_side() marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes
+             that are left it asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only
+             words that proved right on 600 listings that were read in full are in the list (many others match nearly everything: "currently
+             rented", "fully renovated", "half duplex").
   4. finish  the day each home was listed and its exact county.
 What the listings said is kept in memo.json.gz for MEMO_DAYS, so the next days only ask about new homes.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
@@ -54,6 +56,9 @@ TOP = {  # the highest price worth asking for: houses, townhouses and condos (mu
     "MI": ("Michigan", 280_000), "FL": ("Florida", 640_000), "AL": ("Alabama", 255_000), "TN": ("Tennessee", 340_000), "OH": ("Ohio", 300_000),
     "KS": ("Kansas", 240_000), "MO": ("Missouri", 260_000), "DE": ("Delaware", 285_000), "GA": ("Georgia", 325_000), "NV": ("Nevada", 400_000)}
 NO_TOP = 60_000_000
+STATE_NUMBER = {"MI": "26", "FL": "12", "AL": "01", "TN": "47", "OH": "39", "KS": "20", "MO": "29", "DE": "10", "GA": "13", "NV": "32"}
+OUTLINES = ("https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query?where=STATE%3D%27{}%27"
+            "&outFields=BASENAME&returnGeometry=true&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0002&f=geojson")
 TYPES = {"singleFamily": "single_family", "townhome": "townhomes", "condo": "condos", "multiFamily": "multi_family", "apartment": "apartment"}
 MULTI = ("multiFamily", "apartment")
 GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three boxes
@@ -63,6 +68,8 @@ Z = {k: i for i, k in enumerate(FIELDS)}
 WORDS = {  # changing a list here makes the next run ask about every home again
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units"],
+    "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "rental income", "twin home",
+              "villa", "attached villa", "patio home"],
     "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
     "good": ["turnkey", "turn key", "move-in ready", "rent ready", "fully updated", "recently updated", "updated kitchen", "updated bathroom", "new roof",
              "new hvac", "new furnace", "new flooring", "fresh paint", "freshly painted", "new kitchen", "new windows", "new plumbing", "well maintained",
@@ -78,6 +85,7 @@ WORDS = {  # changing a list here makes the next run ask about every home again
 }
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
+OLD_DUPLEXES = ("OH", "MI")                         # states where a small duplex is an old house with two floors, sold as a whole
 MEMO_DAYS = 14
 HOA = [1, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000]
 BOX = .00003                                        # half the side of the little square drawn round each home, in degrees (about 3 meters)
@@ -359,17 +367,47 @@ def listed(homes):
     return out
 
 
-def county(h):
-    """The exact county of a home, from its place on the map (FCC, free)."""
-    url = f"https://geo.fcc.gov/api/census/block/find?latitude={h['lat']}&longitude={h['lng']}&format=json"
-    for wait in (1, 3, 0):
+def one_side(h, said, units):
+    """Is this "multi-family" only one side of a duplex, or one unit in a building? Its text rarely says so, but the text of a whole one nearly
+    always names the other unit, or its address has two numbers. Right for all 12 single sides that were read and wrong for 3 of 256 whole ones."""
+    address, said = h["address"].lower(), set(said)
+    single = re.search(r"(#|\bunit|\bapt|\bste|\blot)\s*\w+$|\s[a-z]\d{2,}$", address)
+    other = re.match(r"(\d+)\b.*\s#(\d{4,})$", address)  # '5608 8th Ave #5610'
+    if (not 0 < h["beds"] <= 4 or re.match(r"\d+\s*(?:[-&/]|and)\s*\d+", address) or re.search(r"#\s*\w+\s*(?:[-&/]|and)\s*\w+$", address)
+            or other and other[1] != other[2]):
+        return False
+    if said - {"rental income", "twin home", "villa", "attached villa", "patio home"}:
+        return False
+    if single or h["new"] or h["state"] == "KS":
+        return True
+    if units or h["state"] in OLD_DUPLEXES or said == {"rental income"}:
+        return False
+    return h["beds"] < 4 or bool(said & {"villa", "attached villa"})
+
+
+def county_of(homes):
+    """{zpid: county} from where each home is on the map. The outlines are the Census Bureau's, right to about 20 meters."""
+    out = {}
+    for state, number in STATE_NUMBER.items():
+        some = [h for h in homes if h["state"] == state and h["lat"]]
+        if not some:
+            continue
         try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                name = json.load(r)["County"]["name"]
-            return re.sub(r" (County|Parish|city)$", "", name) if name else None
-        except Exception:
-            time.sleep(wait)
-    return None
+            with urllib.request.urlopen(OUTLINES.format(number), timeout=60) as r:
+                shapes = json.load(r)["features"]
+        except Exception:  # the ZIP code's county stays, and tomorrow's run asks again
+            continue
+        for shape in shapes:
+            g = shape["geometry"]
+            rings = [ring for part in ([g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]) for ring in part]
+            west, east = min(x for ring in rings for x, _ in ring), max(x for ring in rings for x, _ in ring)
+            south, north = min(y for ring in rings for _, y in ring), max(y for ring in rings for _, y in ring)
+            for h in some:
+                x, y = h["lng"], h["lat"]
+                if west <= x <= east and south <= y <= north and sum(
+                        (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 for ring in rings for (x1, y1), (x2, y2) in zip(ring, ring[1:])) % 2:
+                    out[h["zpid"]] = shape["properties"]["BASENAME"]
+    return out
 
 
 # ---------- the whole run ----------
@@ -417,7 +455,9 @@ def run():
     words([h for h in homes if KIND[h["type"]] in MULTI], "units")
     words([h for h in homes if h["byLease"]], "rented")
     homes = ready(homes)
-    know([h for h in homes if KIND[h["type"]] not in MULTI], "hoa", hoa)
+    words([h for h in homes if KIND[h["type"]] in MULTI and 0 < h["beds"] <= 4], "sides")
+    half = {h["zpid"] for h in homes if KIND[h["type"]] in MULTI and one_side(h, said(h, "sides"), h["units"])}
+    know([h for h in homes if KIND[h["type"]] not in MULTI or h["zpid"] in half], "hoa", hoa)
     for h in homes:
         h["hoa"] = (said(h, "hoa") or [0])[0]
     homes = ready(score(homes))
@@ -433,10 +473,10 @@ def run():
         if said(h, "listed") and max(g[0] for g in GROUPS if g[0] <= max(GROUPS[0][0], since(h))) != h["days"]:
             del memo[h["zpid"]]["listed"]
     know(homes, "listed", day)
-    with ThreadPoolExecutor(THREADS) as pool:
-        know(homes, "county", lambda todo: {h["zpid"]: c for h, c in zip(todo, pool.map(county, todo)) if c})
+    know(homes, "county", county_of)
     for h in homes:
         h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
+                 half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
     summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": pulled, "short": p["short"], "can_pay": can_pay, "kept": len(homes),
                "failed_searches": len(failed), "seconds": round(time.time() - start)}
