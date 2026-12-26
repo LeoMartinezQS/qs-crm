@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: skiptrace-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} # a release that is being put out is never cut off
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -116,10 +116,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: skiptrace-installer }
       - env: { GH_TOKEN: '${{ github.token }}', N: 'QuickSell SkipTrace 1.0.${{ github.run_number }}', T: 'Windows 10 or 11. Finds property owners and their public contacts from free official records, for the Skip trace page of the CRM. Your research stays on this computer.' }
         run: |
+          C="Code $(git rev-parse HEAD:skiptrace)." # a change of the CRM page alone makes no new version: every computer would install the same program again
+          gh release view skiptrace --repo "$GITHUB_REPOSITORY" --json body --jq .body | grep -qF "$C" && exit 0
           gh release view skiptrace --repo "$GITHUB_REPOSITORY" >/dev/null || gh release create skiptrace --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "QuickSell SkipTrace" --notes "$T" --latest=false
           gh release upload skiptrace QuickSellSkipTraceSetup.exe --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit skiptrace --repo "$GITHUB_REPOSITORY" --title "$N" --notes "$T" # last: the installed programs read the version here and then take the file
+          gh release edit skiptrace --repo "$GITHUB_REPOSITORY" --title "$N" --notes "$T $C" # last: the installed programs read the version here and then take the file
