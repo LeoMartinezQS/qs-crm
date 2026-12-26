@@ -278,6 +278,16 @@ def parcels(spec, fn):
     return Parcels({"key": "p", "name": "Sample parcels", "url": "https://gis.test/0", "state": "NC", **spec}, client(fn))
 
 
+def test_a_map_server_that_is_off_is_not_an_empty_list():
+    """It says so in an answer that looks good (200). That is no answer, and not "this home is not on the list"."""
+    off = parcels({"cols": {"owner": "O", "apn": "P", "site": "S"}}, lambda r: httpx.Response(200, json={"status": "error", "messages": ["Could not access any server machines."]}))
+    with pytest.raises(SourceError, match="any server machines") as x:
+        off.parcel(Ask(HOME))
+    assert x.value.kind == "down"
+    with pytest.raises(SourceError, match="did not answer with a list"):
+        parcels({"cols": {"owner": "O", "apn": "P", "site": "S"}}, lambda r: httpx.Response(200, json={"currentVersion": 11.5})).parcel(Ask(HOME))
+
+
 def test_city_state_zip_in_one_column():
     p = parcels({"cols": {"owner": "O", "apn": "P", "site": "S1", "site_city": "S3", "mail": "M1", "mail_city": "M3"}}, lambda r: httpx.Response(200, json={"features": [{"attributes": {"O": "EXAMPLE JOHN", "P": "1", "S1": "101 MAPLE ST", "S3": "SAMPLETON, NC 27999", "M1": "7 OAK AVE", "M3": "TESTVILLE NC 27998"}}]}))
     d = p.parcel(Ask(HOME))[0][0].data
@@ -317,7 +327,7 @@ def test_shipped_county_lists():
     for c in load("counties.json"):
         assert all(layers[k]["state"] == c["state"] for k in c["sources"]), c["fips"]
         assert c["status"] != "tested" or c["sources"], c["fips"]
-    assert not [k for k, x in layers.items() if not x["cols"].get("owner") or not x.get("near") and not x["cols"].get("site") and not x["cols"].get("street")]           # who owns it, and where it is
+    assert not [k for k, x in layers.items() if not x["cols"].get("owner") or not x.get("near") and not any(x["cols"].get(c) for c in ("site", "street", "mail"))]           # who owns it, and where it is or where its owner gets mail
     looked = json.loads((data_file("layers.json").parent.parent / "tools" / "found" / "columns.json").read_text(encoding="utf-8"))
     for k, x in looked.items():                                                                                     # what somebody read in a list is what the program uses, and a list of no use is gone
         assert (k not in layers) if x.get("drop") else k not in layers or layers[k]["seen"] == x["seen"] and layers[k]["cols"] == x.get("cols", layers[k]["cols"]) and layers[k].get("town") == x.get("town"), k

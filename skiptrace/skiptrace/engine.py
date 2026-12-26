@@ -228,12 +228,12 @@ class Engine:
 
     @staticmethod
     def _tie(d: dict) -> str:
-        """How a list's record was tied to the home: apn | exact | close | point (it lies there) | far (the same address, but somewhere else)"""
+        """How a list's record was tied to the home: apn | exact | close | far (the same address, but not where the map has it)"""
         w = d["how"]
-        return "apn" if "parcel number" in w else "point" if "map point only" in w else "far" if "not where the map" in w else "close" if "missing on one side" in w or "under the map point" in w else "exact"
+        return "apn" if "parcel number" in w else "far" if "not where the map" in w else "close" if any(x in w for x in ("missing on one side", "the map point", "another town's name")) else "exact"
 
     def _sure(self, case: Case) -> list:
-        return [g for g in case.parcels if self._tie(g.f.data) not in ("point", "far")]
+        return [g for g in case.parcels if self._tie(g.f.data) != "far"]
 
     def _history(self, case: Case):
         if not case.ask.apn:

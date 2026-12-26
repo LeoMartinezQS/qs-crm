@@ -84,8 +84,6 @@ def doubt_words(band: str, sm: dict) -> str:
         return f"the better list, {sm['late']}, did not answer, so this can be an earlier owner"
     if "not where the map" in how:
         return "the county's list has this street and house number, but not where the map has it, so it can be a home in another town"
-    if "map point only" in how:
-        return "the home was only found by its place on the map"
     return "the record is old or incomplete"
 
 

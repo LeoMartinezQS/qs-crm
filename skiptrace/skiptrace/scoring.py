@@ -45,7 +45,7 @@ def _fresh(s: Sum, as_of: str, what: str, table):
 
 
 def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = False) -> dict:
-    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|point|far}. The first 'agrees' record is the one the owner was read from.
+    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|far}. The first 'agrees' record is the one the owner was read from.
     ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do.
     told: no list names an owner, and the name is the one the CRM has."""
     ok = [r for r in records if r["stance"] == "agrees"]
@@ -58,10 +58,8 @@ def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = Fa
         s.add(18, "the address or parcel number matches the record exactly")
     elif "close" in how:
         s.add(10, "the address matches, but one side leaves a part out")
-    elif "far" in how:
-        s.add(-10, "the street and the house number match, but not where the map has this address")
     else:
-        s.add(-10, "found by map position only")
+        s.add(-10, "the street and the house number match, but not where the map has this address")
     newest = max((r["as_of"] for r in ok if r["as_of"]), default="")
     _fresh(s, newest, "the newest record that agrees", [(1.2, 10), (2.5, 5), (4, -5), (99, -15)])
     origins = {r["origin"] for r in ok}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from ..net import Client, SourceError
-from ..text import Addr, compare_addr, make_addr, parse_street, squash, upper, zip5
+from ..text import ROAD_KINDS, Addr, compare_addr, parse_street, read_line, squash, two_lines, upper, zip5
 
 R = lambda p: re.compile(p, re.I)
 BAD_OWNER = R(r"ADD|ADR|CITY|STATE|_ST$|ZIP|TYPE|CODE|CD$|PCT|PERC|DATE|DT$|CARE|C_?O$|NUM|(?<!R)ID$|SHIP|OCC|PHONE|EMAIL|CLASS|FLAG|COUNT|LINK|URL|YEAR|AGENCY|MANAG|INTEREST|PREV|PRIOR|OLD|CNTRY|COUNTRY|STREET|UNIT|STATUS|LAST$|FIRST$|MAIL")
@@ -109,6 +109,8 @@ class Layer:
                 p["outSR"] = "4326"
         p.update(geom or {})
         j = self.http.json(self.url + "/query", p, timeout=timeout, tries=tries)
+        if not isinstance(j, dict) or ("count" if count else "features") not in j:
+            raise SourceError("bad", f"{self.url.split('/')[2]} did not answer with a list")
         return j.get("count", 0) if count else [f.get("attributes") or {} for f in j.get("features", [])]
 
     def get(self, row: dict, what: str) -> str:
@@ -128,22 +130,14 @@ class Layer:
         """Does this list say in which town a home is? Where it does not, 12 Oak St can be the Oak St of another town in the same county."""
         return self.s.get("town", bool(self.c.get("site_city") or self.c.get("site_zip") or self.s.get("home_city")))
 
-    def site(self, row: dict) -> Addr:
+    def site(self, row: dict, maybe: str = "") -> Addr:
+        """Where the home is. maybe: the town that is looked for, which some lists write behind the street without a column for it."""
         st = self.s.get("state", "")
         street = self.get(row, "site")
         if (not street or not re.match(r"^\s*\d", street)) and self.c.get("street"):
             num = re.sub(r"\.0+$", "", self.get(row, "num"))
             street = " ".join(x for x in (num, self.get(row, "dir"), self.get(row, "street"), self.get(row, "type"), ("# " + self.get(row, "unit")) if self.get(row, "unit") else "") if x and x != "0")
-        a = make_addr(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"))
-        if re.search(r"\d{5}", self.get(row, "site_city")):    # one column with city, state and ZIP
-            from ..text import parse_line
-            a = parse_line(f"{street}, {self.get(row, 'site_city')}")
-        if not a.city and not a.zip:                       # "12 OAK ST, AKRON, OH 44306" kept in one column
-            from ..text import parse_line
-            b = parse_line(street)
-            if b.zip or b.city and b.state:
-                a = b
-        return a
+        return read_line(street, self.get(row, "site_city") or self.s.get("home_city", ""), st, self.get(row, "site_zip"), maybe)
 
     # -------------------------------------------------------------- searches
     @staticmethod
@@ -155,7 +149,7 @@ class Layer:
         """geom: only homes that lie there (see box)."""
         if not a.number or not a.name:
             return []
-        word = max((w for w in a.name.split() if w not in ("CR", "SR", "US", "HWY")), key=len, default=a.name)
+        word = max((w for w in a.name.split() if w not in ROAD_KINDS), key=len, default=a.name)
         word = re.sub(r"^(\d+)(ST|ND|RD|TH)$", r"\1", word)       # some rolls write 5 ST, others 5TH ST
         rows, doors = [], [q(n) for n in a.numbers]
         if self.c.get("site"):
@@ -174,6 +168,14 @@ class Layer:
             num = ", ".join(f"'{n}'" if quote else n for n in doors if quote or n.isdigit()) or "0"
             rows = self.query(f"{self.c['num']} IN ({num}) AND UPPER({self.c['street']}) LIKE '%{q(word)}%'", geom=geom, n=200)
         return rows
+
+    def by_mail(self, a: Addr, geom: dict) -> list[dict]:
+        """The parcels in a place whose tax bill goes to this address."""
+        col = self.c.get("mail")
+        if not col or not a.number or not a.name:
+            return []
+        rows = self.query(" OR ".join(f"UPPER({col}) LIKE '{q(n)} %{q(max(a.name.split(), key=len))}%'" for n in a.numbers), geom=geom, n=50)
+        return [r for r in rows if (m := self.record(r)["mail"]) and compare_addr(m, a)[0] in ("exact", "close")]
 
     def by_apn(self, apn: str) -> list[dict]:
         col = self.c.get("apn")
@@ -208,20 +210,11 @@ class Layer:
         """The row in the engine's own words. Nothing is guessed: what the county did not fill in stays empty."""
         g = lambda k: self.get(row, k)
         own = [x for x in (tidy(self.owner(row)), tidy(g("owner2"))) if x and not NO_OWNER.match(x.upper())]
-        mail_street, mail_city = " ".join(x for x in (g("mail"), g("mail2")) if x), g("mail_city")
-        from ..text import parse_line
+        mail_street, mail_city = two_lines(g("mail"), g("mail2"), g("mail_city")), g("mail_city")
         if self.s.get("mail_lines"):                       # loose lines, the last one filled is city, state and ZIP
             ls = [x for x in (squash(row.get(c)) for c in self.s["mail_lines"]) if x and not re.match(r"C/O|%|ATTN", x, re.I)]
             mail_street, mail_city = (ls[-2], ls[-1]) if len(ls) > 1 else ("", "")
-        mail = make_addr(mail_street, mail_city, g("mail_state"), g("mail_zip"))
-        if mail_street and not mail.city:
-            b = parse_line(mail_street)
-            if b.city:
-                mail = b
-        elif mail.city and not mail.state:                 # one column with city, state and ZIP
-            b = parse_line(f"{mail_street}, {mail_city} {g('mail_zip')}")
-            if b.state:
-                mail = b
+        mail = read_line(mail_street, mail_city, g("mail_state"), g("mail_zip"))
         return {"owners": own, "site": self.site(row), "site_raw": g("site") or squash(g("num") + " " + g("street")), "mail": mail if mail.street else None, "mail_raw": squash(", ".join(x for x in (mail_street, mail_city, squash(g("mail_state") + " " + g("mail_zip"))) if x)),
                 "apn": g("apn"), "use": g("use"), "assessed": num(g("assessed")), "market": num(g("market")), "sale_date": day(g("sale_date")), "sale_price": num(g("sale_price")),
                 "deed": "/".join(x for x in (g("deed"), g("deed_page")) if x and x != "0"), "year_built": year(g("year_built")), "sqft": num(g("sqft")), "acres": num(g("acres")), "legal": g("legal"),
@@ -290,13 +283,13 @@ def day(v) -> str:
     return d.strftime("%Y-%m-%d") if 1800 < d.year <= datetime.now().year + 1 else ""
 
 
-def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False) -> tuple[dict | None, str, list[dict]]:
+def pick_site(layer: Layer, rows: list[dict], want: Addr, there=False, any_town=False) -> tuple[dict | None, str, list[dict]]:
     """The one row that is this address. Several units, or a street type that does not fit, is never settled by guessing.
-    there: the rows lie where the map has the address that is looked for, so a home whose town is not on the list is in that town."""
+    there: the rows lie where the map has the address that is looked for, so a home whose town is not on the list is in that town. any_town: they lie so close that the name of the town does not count."""
     exact, close, clash = [], [], []
     for r in rows:
-        at = layer.site(r)
-        if there and not at.city and not at.zip:
+        at = layer.site(r, want.city)
+        if there and (any_town or not at.city and not at.zip):
             at = Addr(**{**at.__dict__, "city": want.city, "zip": want.zip})
         how, why = compare_addr(at, want)
         (exact if how == "exact" else close if how == "close" else clash if how == "conflict" else []).append((r, why))

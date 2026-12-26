@@ -37,14 +37,19 @@ def sample(spec: dict, http: Client) -> tuple[list[str], list[dict]]:
             rows += full.query(n=120, offset=start, tries=2)
         except SourceError:
             pass
-    return fields, rows or full.query(n=240, tries=2)
+    rows = rows or full.query(n=240, tries=2)
+    if not rows:
+        raise SourceError("bad", "no lines")
+    return fields, rows
 
 
 def entry(spec: dict, fields: list[str], rows: list[dict], cols: dict | None = None, why: str = "", ask=None) -> tuple[dict, dict]:
     """(the line for found/columns.json, what stands in the columns that are used then). cols: columns a person chose. ask: asks the list for more lines (columns.settle)."""
     out, new = {"seen": date.today().isoformat()}, None if cols or len(rows) < 10 else settle(spec, fields, rows, ask) if ask else better(spec, fields, rows)
-    if new and "no home address" in new["why"]:
-        return {**out, "drop": NO_HOME}, {}
+    if new and "no home address" in new["why"]:                             # of use for homes whose owner lives there, when it says where the owners get their mail (Parcels._lives)
+        y = Layer({**spec, "cols": new["cols"]}, None)
+        if not new["sure"] or share(sum(bool(m and m.number and m.name) for m in (y.record(r)["mail"] for r in rows)), len(rows)) < .5:
+            return {**out, "drop": NO_HOME}, {}
     if new and not new["sure"]:
         return {**out, "drop": "it gives no owner names", "maybe": new["cols"].get("owner")}, {}
     c = {k: v for k, v in (cols or (new or spec)["cols"]).items() if v}

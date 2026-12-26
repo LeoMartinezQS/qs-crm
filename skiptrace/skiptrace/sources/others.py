@@ -35,7 +35,8 @@ class Parcels(Connector):
     @property
     def by_map(self) -> bool:
         """Can only a map point tell which home this list means?"""
-        return bool(self.s.get("near") or not self.layer.town and not self.table)
+        c = self.layer.c
+        return bool(self.s.get("near") or not self.table and (not self.layer.town or not c.get("site") and not c.get("street")))
 
     def look(self):
         """Nobody has looked at this list yet, so the first time it is used the program does: do its columns hold what their names say (columns.py)? What comes out is kept, and looked at again after 90 days.
@@ -88,6 +89,8 @@ class Parcels(Connector):
             if not a.lat or not a.addr.number:
                 return [], "the map service does not know this address, and this state's list can only be asked by place"
             row, why, pool = pick_site(self.layer, self.layer.around(a.lat, a.lon, a.addr), a.addr)
+            if not pool:                                              # the free map is more than 200 metres off for one or two homes in ten, and a kilometre for one in fifty
+                row, why, pool = pick_site(self.layer, self.layer.by_address(a.addr, self.layer.box(a.lat, a.lon, 0.01)), a.addr)
             return ([self._found(row, why)] if row else [self._found(r, why) for r in pool[:25]] if pool and "share this address" in why else []), why
         if a.apn and cols.get("apn"):
             rows = self.layer.by_apn(a.apn)
@@ -96,7 +99,7 @@ class Parcels(Connector):
         if not a.addr.number:
             return [], "no house number to search by"
         if not cols.get("site") and not cols.get("street"):
-            return [], "this list does not say where the homes are, only where the owners get their mail"
+            return (self._lives(a) if a.lat else None) or ([], "this list does not say where the homes are, only where the owners get their mail, and none of them gets it at this address")
         there = bool(a.lat) and self.by_map                          # the list does not say the town: then what lies near the map point counts
         rows = self.layer.by_address(a.addr, self.layer.box(a.lat, a.lon, 0.02) if there else None)
         row, why, pool = pick_site(self.layer, rows, a.addr, there)
@@ -104,18 +107,36 @@ class Parcels(Connector):
             return [self._found(row, why)], why
         if pool and "share this address" in why:
             return [self._found(r, why) for r in pool[:25]], why
-        if a.lat and not rows:                                       # the roll may spell the street its own way: ask what lies under the map point
-            hits = self.layer.by_point(a.lat, a.lon)
-            near = [r for r in hits if set(self.layer.site(r).numbers) & set(a.addr.numbers)]
-            if len(near) == 1:
-                same = alike(self.layer.site(near[0]).name, a.addr.name)
-                return self._one(near[0], "found under the map point, house number matches" if same else "found by the map point only, the house number matches but the record has another street")
-            far = pick_site(self.layer, self.layer.by_address(a.addr), a.addr)[0] if there else None
-            if far:                                                   # the map can be wrong, or it is the same address in another town
-                return self._one(far, "the street and the house number match, but not where the map has this address")
-            if len(hits) == 1 and not self.layer.site(hits[0]).number:
-                return self._one(hits[0], "found under the map point only, the record has no address")
+        if a.lat and not pool:
+            return self._near(a, bool(rows), there) or ([], why)
         return [], why
+
+    def _near(self, a: Ask, rows: bool, there: bool):
+        """No record has this address the way it was asked for. What lies near the map point, and says itself that it is this home? The point alone names nobody: measured on 86 homes, the parcel right under it was another home four times out of five."""
+        y, want = self.layer, a.addr
+        here = y.box(a.lat, a.lon, 0.005)                              # about 500 metres: 95 of 100 homes lie that close to their point
+        if rows:                                                       # the county writes the name of the township, the post office that of the next town
+            row, why, pool = pick_site(y, y.by_address(want, here), want, there=True, any_town=True)
+            if row or pool and "share this address" in why:
+                why = f"{why}, under another town's name"
+                return [self._found(r, why) for r in ([row] if row else pool[:25])], why
+        hits = [r for r in y.by_point(a.lat, a.lon) if set(y.site(r).numbers) & set(want.numbers) and alike(y.site(r).name, want.name)]
+        if len(hits) == 1:                                             # the roll spells the street its own way
+            return self._one(hits[0], "found under the map point, house number matches")
+        lives = self._lives(a)
+        if lives:
+            return lives
+        far = pick_site(y, y.by_address(want), want)[0] if there else None
+        if far:                                                        # the map can be wrong, or it is the same address in another town
+            return self._one(far, "the street and the house number match, but not where the map has this address")
+
+    def _lives(self, a: Ask):
+        """A parcel close to the map point that has no home address of its own, and whose owner gets mail at the home that is looked for.
+        Tried on 260 homes whose owner is known, 136 of them with the owner living there: it named somebody for 101, and that was the owner for 97."""
+        y = self.layer
+        mine = [r for r in y.by_mail(a.addr, y.box(a.lat, a.lon, 0.005)) if not y.site(r).number]
+        if mine and len({upper(y.owner(r)) for r in mine}) == 1:
+            return self._one(mine[0], "found near the map point, the record has no home address but its owner gets mail at this one")
 
     def _one(self, row: dict, how: str):
         return [self._found(row, how)], how

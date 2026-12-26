@@ -1,7 +1,7 @@
 import pytest
 from skiptrace import contacts, scoring, tables
 from skiptrace.resolve import dedupe, same_business, same_person
-from skiptrace.text import Name, compare_addr, make_addr, owner_kind, parse_line, parse_owner
+from skiptrace.text import Name, compare_addr, make_addr, owner_kind, parse_line, parse_owner, parse_street, read_line, two_lines
 
 
 @pytest.mark.parametrize("a,b,how", [
@@ -26,6 +26,41 @@ def test_two_house_numbers(a, b, how):
 def test_a_number_that_is_the_street():
     get = lambda t: (lambda a: (a.number, a.name))(parse_line(t + ", Akron, OH 44306"))
     assert get("123 125 Ave NE") == ("123", "125TH") and get("12 14 Mile Rd") == ("12", "14 MILE") and get("1500 1510 St") == ("1500", "1510") and get("120 132 Grove Ave") == ("120-132", "GROVE") and get("12 1/2 Oak St") == ("12 1/2", "OAK")
+
+
+@pytest.mark.parametrize("line,cols,want", [
+    ("12 OAK ST AKRON OH 44306", (), "12 OAK ST, AKRON, OH 44306"), ("12 OAK ST, AKRON, OH 44306-1234 USA", (), "12 OAK ST, AKRON, OH 44306"), ("12 OAK ST~AKRON, OH  44306", (), "12 OAK ST, AKRON, OH 44306"),
+    ("12 OAK ST \r\nWEST SALEM, OH 44287", (), "12 OAK ST, WEST SALEM, OH 44287"), ("12 OAK ST WEST SALEM OH 44287", (), "12 OAK ST, WEST SALEM, OH 44287"), ("12 OAK ST W SALEM OH 44460", (), "12 OAK ST W, SALEM, OH 44460"),
+    ("12 OAK AVE ST LOUIS MO 63101", (), "12 OAK AVE, ST LOUIS, MO 63101"), ("12 N ST CLAIR AVE TOLEDO OH 43604", (), "12 N ST CLAIR AVE, TOLEDO, OH 43604"), ("12 W COURT ST DAYTON OH 45402", (), "12 W COURT ST, DAYTON, OH 45402"),
+    ("12 FOX RUN AKRON OH 44306", (), "12 FOX RUN, AKRON, OH 44306"), ("12 FOX RUN RD AKRON OH 44306", (), "12 FOX RUN RD, AKRON, OH 44306"), ("12 OAK ST APT 4 AKRON OH 44306", (), "12 OAK ST # 4, AKRON, OH 44306"),
+    ("12 OAK ST STE GENEVIEVE MO 63670", (), "12 OAK ST, STE GENEVIEVE, MO 63670"), ("12 E 500 S OGDEN UT 84401", (), "12 E 500 S, OGDEN, UT 84401"), ("12 US HWY 90 E SEGUIN TX 78155", (), "12 US 90 E, SEGUIN, TX 78155"),
+    ("12 OAK CT HARTFORD CT 06103", (), "12 OAK CT, HARTFORD, CT 06103"), ("12 OAK CT 06103", ("", "CT"), "12 OAK CT, CT 06103"), ("12 OAK ST NE 20002", ("", "DC"), "12 OAK ST NE, DC 20002"), ("12 N ELM OMAHA NE 68102", ("", "NE"), "12 N ELM OMAHA, NE 68102"),
+    ("12 OAK ST AKRON", ("AKRON", "OH", "44306"), "12 OAK ST, AKRON, OH 44306"), ("12 AKRON ST", ("AKRON", "OH", "44306"), "12 AKRON ST, AKRON, OH 44306"), ("12 OAK ST AKRON, TX TX", ("AKRON", "TX"), "12 OAK ST, AKRON, TX"),
+    ("12 OAK ST 44306", ("AKRON", "OH"), "12 OAK ST, AKRON, OH 44306"), ("12 COUNTY ROAD 44500", ("PARIS", "TX"), "12 CR 44500, PARIS, TX"), ("12 OAK RIDGE TRAIL TX", ("", "TX"), "12 OAK RIDGE TRL, TX"), ("12 OAK ST", ("AKRON, OH",), "12 OAK ST, AKRON, OH"),
+    ("12 OAK ST", ("AKRON OH 44306", "OH"), "12 OAK ST, AKRON, OH 44306"), ("12 OAK ST", ("", "", "AKRON OH 44306"), "12 OAK ST, AKRON, OH 44306"), ("12 OAK ST", (", MI", "MI"), "12 OAK ST, MI"), ("12 OAK ST LIMA OH 45801", ("", "", "45805"), "12 OAK ST, LIMA, OH 45801"),
+    ("12 BROADWAY AKRON 44306", ("", "OH", "", "Akron"), "12 BROADWAY, AKRON, OH 44306"), ("12 BROADWAY AKRON 44306", ("", "OH", "", "Dayton"), "12 BROADWAY AKRON 44306, OH"), ("12 OAK ST NONE, AKRON OH 44306", (), "12 OAK ST, AKRON, OH 44306"),
+    ("ANN EXAMPLE\nFL 3\n12 OAK ST\nAKRON, OH  44306", (), "12 OAK ST, AKRON, OH 44306"), ("12 OAK ST (REAR), AKRON OH 44306", (), "12 OAK ST, AKRON, OH 44306"), ("OAK ST AKRON OH 44306", (), "OAK ST, AKRON, OH 44306"),
+    ("PO BOX 9 AKRON OH 44306", (), "PO BOX 9, AKRON, OH 44306"), ("BOX 9, AKRON, OH 44306", (), "PO BOX 9, AKRON, OH 44306"), ("P.O. BOX 9 12 OAK ST AKRON OH 44306", (), "PO BOX 9, AKRON, OH 44306"), ("POST OFFICE BOX 9", ("AKRON",), "PO BOX 9, AKRON"), ("12 BOX ELDER RD", ("AKRON",), "12 BOX ELDER RD, AKRON")])
+def test_the_town_in_the_street_line(line, cols, want):
+    """One list in six has the town, the state or the ZIP in the line of the street, also when it has columns for them."""
+    assert read_line(line, *cols).line() == want
+
+
+def test_two_lines_of_a_mailing_address():
+    read = lambda a, b, town="": read_line(two_lines(a, b, town), town).line()
+    assert read("12 OAK ST", "AKRON OH 44306 1234") == read("12 OAK ST", "12 OAK ST AKRON OH 44306") == read("12 OAK ST AKRON OH 44306", " ") == "12 OAK ST, AKRON, OH 44306"
+    assert read("12 OAK ST", "APT 4", "AKRON") == read("12 OAK ST", "12 OAK ST APT 4", "AKRON") == "12 OAK ST # 4, AKRON" and read("PO BOX 9 , AKRON, OH 44306", "9", "AKRON") == "PO BOX 9, AKRON, OH 44306"
+
+
+def test_roads_with_a_number():
+    name = lambda t: parse_street(t).name
+    assert name("12 COUNTY ROAD 9") == name("12 CO RD 9") == name("12 CR9") == "CR 9" and name("12 STATE HWY 9") == name("12 GA HIGHWAY 9") == name("12 SH 9") == "SR 9" and name("12 COUNTY ROAD V") == name("12 CO RD V") == "CR V"
+    assert name("12 FM1050") == name("12 FARM TO MARKET RD 1050") == "FM 1050" and name("12 IH 35") == name("12 INTERSTATE 35 N") == "I 35" and name("12 ROAD 9") == "RD 9" and name("12 I ST") == "I" and name("12 OLD HWY 50") == "OLD HWY 50"
+    how = lambda a, b: compare_addr(*(make_addr(x, "Akron", "OH", "44306") for x in (a, b)))[0]
+    assert how("12 HWY 9", "12 STATE ROUTE 9") == how("12 US 9", "12 HIGHWAY 9") == how("12 ROAD 9", "12 CR 9") == "close"                 # one side does not say which road of that number
+    assert how("12 US 9", "12 SR 9") == how("12 HWY 9", "12 CR 9") == how("12 HWY 9", "12 HWY 19") == "different"
+    a = parse_street("N60W13839 OAK DR")
+    assert (a.number, a.name) == ("N60W13839", "OAK") and how("N4808 OAK RD", "N4808 Oak Road") == "exact"                                 # Wisconsin
 
 
 @pytest.mark.parametrize("raw,kind,people", [

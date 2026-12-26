@@ -1,6 +1,8 @@
 """Lists whose columns are not what their names say, lists that do not say the town, and the program that looks at a list before it trusts it. Every name, number and address is invented."""
+import importlib.util
 import re
 from datetime import date, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -206,12 +208,73 @@ def test_without_a_map_point():
 
 
 def test_what_lies_under_the_map_point():
-    """The list spells the street its own way, or it has another home there."""
-    at = lambda street: Parcels(PLAIN, client(Web([{**TWINS[0], "SITUS": street}]))).parcel(ask("12 Martin Luther King Dr", lat=40.9, lon=-81.5))
+    """The list spells the street its own way. Or it has another home there, or a record that does not say its address: then nobody is called the owner, because the free map is a house or two off."""
+    at = lambda street, **more: Parcels({**PLAIN, "cols": {**PLAIN["cols"], "mail": "MAIL"}}, client(Web([{**TWINS[0], "SITUS": street, "MAIL": None, **more}]))).parcel(ask("12 Martin Luther King Dr", lat=40.9, lon=-81.5))
     assert at("12 M L KING DR")[1] == "found under the map point, house number matches"
-    f, why = at("12 OAK ST")
-    assert len(f) == 1 and "by the map point only" in why and "another street" in why
-    assert at("14 M L KING DR")[0] == []
+    for street in ("12 OAK ST", "14 M L KING DR", None):
+        assert at(street) == ([], "no parcel with this address")
+    f, why = at(None, MAIL="12 MARTIN LUTHER KING DR")                                                # it lies there and its tax bill goes there
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and "its owner gets mail at this one" in why
+    assert at("14 OAK ST", MAIL="12 MARTIN LUTHER KING DR")[0] == []                                   # another home of the same owner
+
+
+def test_the_county_has_another_name_for_the_town():
+    """The post office says Sampleton, the county's list says Loudon Township. It is the same home when it lies where the map has it."""
+    spec = {**PLAIN, "cols": {**PLAIN["cols"], "site_city": "TOWN"}}
+    both = [{**TWINS[0], "TOWN": "LOUDON TOWNSHIP"}, {**TWINS[1], "TOWN": "FARVILLE"}]
+    c = Parcels(spec, client(Web(both)))
+    assert not c.by_map and c.parcel(ask("12 Oak St")) == ([], "no parcel with this address")                          # without a map nobody can tell
+    f, why = c.parcel(ask("12 Oak St", lat=40.901, lon=-81.501))
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and why == "address matches, under another town's name"
+    assert c.parcel(ask("12 Oak St", lat=40.93, lon=-81.5))[0] == []                                   # three kilometres away it can be the Oak St of the next town
+    twice = Parcels(spec, client(Web([both[0], {**both[0], "PIN": "3", "OWNER": "SAMPLE PAT"}])))
+    assert len(twice.parcel(ask("12 Oak St", lat=40.9, lon=-81.5))[0]) == 2                            # two owners there: nobody picks one
+
+
+def test_town_and_zip_in_the_street_line():
+    """As many Texas lists write it: one column with the whole address of the home, one with that of its owner."""
+    spec = {**SPEC, "seen": "2026-12-26", "town": True, "cols": {"owner": "OWNER", "apn": "PIN", "site": "SITUS", "mail": "MAILADD"}}
+    homes = [{"PIN": "1", "OWNER": "EXAMPLE JOHN", "SITUS": "12 OAK ST SAMPLETON OH 44999", "MAILADD": "7 HARBOR BLVD OTHERTOWN OH 44888"}, {"PIN": "2", "OWNER": "TESTER ANN", "SITUS": "12 OAK ST FARVILLE OH 43999", "MAILADD": "12 OAK ST FARVILLE OH 43999"}]
+    f, why = Parcels(spec, client(Web(homes))).parcel(ask("12 Oak St"))
+    assert ([x.data["owners"] for x in f], why, f[0].data["mail"].line()) == ([["EXAMPLE JOHN"]], "address matches", "7 HARBOR BLVD, OTHERTOWN, OH 44888")
+    assert Parcels(spec, client(Web(homes))).parcel(ask("12 Oak St", "Farville", "43999"))[0][0].data["owners"] == ["TESTER ANN"]
+    f, why = Parcels(spec, client(Web([{**homes[0], "SITUS": "12 BROADWAY SAMPLETON 44999"}]))).parcel(ask("12 Broadway"))
+    assert len(f) == 1 and why == "address matches"                                                    # nothing says where this street ends but the town that is looked for
+
+
+def test_a_list_that_only_says_where_the_owners_get_their_mail():
+    """It names the owner of a home when somebody with a parcel close to the map point gets mail there. Nobody else is called the owner."""
+    spec = {**SPEC, "seen": "2026-12-26", "cols": {"owner": "OWNER", "apn": "PIN", "mail": "MAILADD", "mail_city": "MAILCITY", "mail_zip": "MAILZIP"}}
+    lives = {"PIN": "1", "OWNER": "EXAMPLE JOHN", "MAILADD": "12 OAK ST", "MAILCITY": "SAMPLETON", "MAILZIP": "44999", "X": -81.5, "Y": 40.9}
+    look = lambda *homes, **at: Parcels(spec, client(Web(list(homes)))).parcel(ask("12 Oak St", **(at or {"lat": 40.901, "lon": -81.501})))
+    f, why = look(lives, {**lives, "PIN": "2", "OWNER": "SAMPLE PAT", "MAILADD": "14 OAK ST"})
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and "its owner gets mail at this one" in why
+    for homes in ([{**lives, "MAILADD": "12 OAK AVE"}], [{**lives, "Y": 40.95}], [lives, {**lives, "PIN": "3", "OWNER": "TESTER ANN"}]):      # another street, a parcel five kilometres away, two owners with mail at this home
+        f, why = look(*homes)
+        assert f == [] and "none of them gets it at this address" in why
+    assert look(lives, lat=0, lon=0)[0] == []                                                          # no map point
+
+
+def test_what_the_audit_keeps():
+    """tools/audit.py: a list without home addresses stays when it says where the owners get their mail, and goes when it does not."""
+    m = importlib.util.spec_from_file_location("list_audit", Path(__file__).resolve().parents[1] / "tools" / "audit.py")
+    audit = importlib.util.module_from_spec(m)
+    m.loader.exec_module(audit)
+    spec = {"key": "p", "url": "https://gis.test/0", "state": "OH", "cols": {"owner": "OWNER", "site": "ADDRESS1"}}
+    line = lambda i, last, first, home, mail, c, s, z: {"OWNER": f"{last} {first}", "ADDRESS1": mail, "CITY": c, "STATE": s, "ZIP": z, "LEGAL": f"{i} ACRES LOT {i}"}
+    rr = rows(line)
+    kept = audit.entry(spec, list(rr[0]), rr)[0]
+    assert "drop" not in kept and kept["cols"]["mail"] == "ADDRESS1" and not kept["cols"].get("site")
+    rr = [{**r, "ADDRESS1": f"PO BOX {i + 1}"} for i, r in enumerate(rr)]
+    assert audit.entry(spec, list(rr[0]), rr)[0].get("drop") == audit.NO_HOME
+
+
+def test_the_state_list_looks_wider_when_nothing_is_close():
+    spec = {**PLAIN, "near": True}
+    f, why = Parcels(spec, client(Web([{**TWINS[0], "Y": 40.906}]))).parcel(ask("12 Oak St", lat=40.9, lon=-81.5))         # 670 metres off
+    assert [x.data["owners"] for x in f] == [["EXAMPLE JOHN"]] and "address matches" in why
+    assert Parcels(spec, client(Web([{**TWINS[0], "Y": 40.93}]))).parcel(ask("12 Oak St", lat=40.9, lon=-81.5))[0] == []
+    assert Parcels(spec, client(Web([{**TWINS[0], "SITUS": "14 OAK ST"}]))).parcel(ask("12 Oak St", lat=40.9, lon=-81.5))[0] == []
 
 
 def test_owner_in_two_columns():
@@ -238,19 +301,20 @@ def test_a_hit_that_can_be_another_home_never_wins(e):
     def lst(key, who, how):
         row = {"owners": [who], "apn": key, "how": how, "mail": None}
         return SimpleNamespace(key=key, name=key, origin="Sample County", s={}, by_map=False, parcel=lambda a: ([Found("parcel", row, key, "", "2026", row)], how))
-    far, near, point = "the street and the house number match, but not where the map has this address", "address matches", "found under the map point only, the record has no address"
+    far, near = "the street and the house number match, but not where the map has this address", "address matches"
 
     def owners(*lists, quick=False):
         c = Case(ask("12 Oak St"), "12 Oak St", "", {}, quick=quick)
         e._parcel(c, [lst(*x) for x in lists])
         return [g.f.data["owners"][0] for g in c.parcels], c.how
-    a, b, c = ("a", "TESTER ANN", far), ("b", "EXAMPLE JOHN", near), ("c", "SAMPLE PAT", point)
+    a, b, c = ("a", "TESTER ANN", far), ("b", "EXAMPLE JOHN", near), ("c", "SAMPLE PAT", far)
     for quick in (False, True):
         assert owners(a, b, c, quick=quick) == (["EXAMPLE JOHN"], near) and owners(c, b, b, quick=quick) == (["EXAMPLE JOHN", "EXAMPLE JOHN"], near)
         assert owners(a, c, quick=quick) == (["TESTER ANN", "SAMPLE PAT"], far)                            # nothing better: kept, and marked
     r = {"name": "TESTER ANN", "origin": "county", "source": "a", "reliability": 90, "as_of": date.today().isoformat(), "stance": "agrees"}
     say = lambda how: (scoring.owner([{**r, "how": how}])["band"], scoring.owner([{**r, "how": how}])["why"][1]["text"])
-    assert say("far") == ("uncertain", far) and say("point") == ("uncertain", "found by map position only") and say("close")[0] == say("exact")[0] == "probable"
+    assert say("far") == ("uncertain", far) and say("close")[0] == say("exact")[0] == "probable"
+    assert [e._tie({"how": w}) for w in (far, near, "address matches, under another town's name", "found under the map point, house number matches", "parcel number matches")] == ["far", "exact", "close", "close", "apn"]
 
 
 def test_a_number_is_only_as_good_as_the_owner(e):

@@ -107,4 +107,6 @@ class Client:
             e = j["error"]
             code = e.get("code")
             raise SourceError("blocked" if code in (401, 403, 498, 499) else "limited" if code == 429 else "bad", str(e.get("message") or "error")[:200] + (" " + str(e["details"][0])[:150] if e.get("details") else ""))
+        if isinstance(j, dict) and j.get("status") == "error" and "messages" in j:                  # a map server whose machines are off says so in a good answer. That is not "nothing found"
+            raise SourceError("down", f"{urllib.parse.urlparse(url).netloc}: " + str((j["messages"] or ["error"])[0])[:160])
         return j

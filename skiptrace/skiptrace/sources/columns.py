@@ -87,7 +87,7 @@ def better(spec: dict, fields: list[str], rows: list[dict], real=False) -> dict 
     c, val = dict(spec["cols"]), lambda f: [squash(r.get(f)) for r in rows]
     out, why, sure = dict(c), [], True
     # 1. Where the tax bill goes
-    ground = [b for b in blocks(fields, rows, spec["state"]) if b["bill"] or MAIL.search(b["state"]) and not HOME.search(b["state"])]
+    ground = [b for b in blocks(fields, rows, spec["state"]) if b["bill"] or MAIL.search(b["state"]) and not HOME.search(b["state"]) and not all(HOME.search(x) and not MAIL.search(x) for x in b["streets"])]
     mine = next((b for b in ground if c.get("mail") in b["streets"]), None)
     wrong = next((b for b in ground if c.get("site") in b["streets"]), None)
     bill = mine or wrong or (max(ground, key=lambda b: (bool(MAIL.search(" ".join(b["streets"]))), b["away"])) if ground and not c.get("mail") else None)
@@ -121,7 +121,7 @@ def better(spec: dict, fields: list[str], rows: list[dict], real=False) -> dict 
             out.update({"num": best[2], "street": best[1]} if best[2] else {"site": best[1]})
             why.append(f"home address, {best[0][0]:.2f} of {best[0][1]} get the bill at the home")
         else:
-            out = {k: v for k, v in out.items() if k not in ("num", "street")}
+            out = {k: v for k, v in out.items() if k not in ("num", "dir", "street", "type", "unit")}
             why.append("no home address")
     else:                                                                             # 3. A column with the whole address is better than one with the street's name only, and STNAME can be the name of the state
         held = [x for x in val(c["street"]) if x] if c.get("street") else []
@@ -155,9 +155,9 @@ def better(spec: dict, fields: list[str], rows: list[dict], real=False) -> dict 
 
 
 def settle(spec: dict, fields: list[str], rows: list[dict], ask) -> dict | None:
-    """better(), with one more question before a mailing address is called a copy of the home address: on a street where everybody lives in the own home it looks the same. ask(where) gives lines of the list."""
+    """better(), with one more question before one of the two addresses is called a copy of the other: on a street where everybody lives in the own home they look the same. ask(where) gives lines of the list."""
     c, new = spec["cols"], better(spec, fields, rows)
-    if new and "no mailing address" in new["why"] and c.get("mail") and c.get("site"):
+    if new and c.get("mail") and c.get("site") and {"no mailing address", "no home address"} & set(new["why"]):
         apart = ask(f"{c['mail']} <> {c['site']}")
         same, of = equal([squash(r.get(c["site"])) for r in apart], [squash(r.get(c["mail"])) for r in apart])
         if round(of * (1 - same)) > 2:                                                # three owners who live somewhere else

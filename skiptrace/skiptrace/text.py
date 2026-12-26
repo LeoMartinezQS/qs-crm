@@ -82,10 +82,16 @@ class Addr:
         return ", ".join(x for x in (self.street, self.city, tail) if x)
 
 
+_BOX = re.compile(r"(?:\b(?:P\.?\s*O\.?\s*(?:BOX|DRAWER)|POB|POST OFFICE BOX)|^BOX(?=\s*#?\s*\d))\s*#?\s*([A-Z0-9-]+)", re.I)
+_WAY = r"(?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)"
+_ROADS = ((rf"(?:COUNTY|CO|CNTY) {_WAY}|CR", "CR"), (rf"(?:STATE|ST|{'|'.join(STATES)}) {_WAY}|SR|SH", "SR"), (rf"U ?S {_WAY}|U ?S", "US"), (r"FARM TO MARKET(?: (?:ROAD|RD))?|FM(?: (?:ROAD|RD))?", "FM"),
+          (r"INTERSTATE|I ?H?", "I"), (r"HIGHWAY|HWY|ROUTE|RTE|RT", "HWY"), (r"ROAD|RD", "RD"))                             # County Road 9 and State Route 9 are two roads
+ROAD_KINDS = tuple(kind for _, kind in _ROADS)
+
+
 def parse_street(s: str) -> Addr:
     t = upper(s)
-    m = re.search(r"\bP\.?\s*O\.?\s*(?:BOX|DRAWER)\s*#?\s*([A-Z0-9-]+)", t)
-    if m:
+    if m := _BOX.search(t):
         return Addr(po_box=m.group(1))
     t = re.sub(UNITS, "", re.sub(r"[.,;]", " ", t))
     t = re.sub(r"^\s*(\d{2,})\s*(?:-|&|/|AND\b)\s*(\d{2,})(?=\s)", r"\1-\2", t)             # 211 & 213 Oak St
@@ -94,7 +100,7 @@ def parse_street(s: str) -> Addr:
     if m and m.start() > 0:
         unit, t = m.group(1), t[:m.start()]
     w = t.split()
-    while w and not re.match(r"^\d", w[0]):          # C/O lines, building names
+    while w and not re.match(r"\d|[NSEW]\d+(?:[NSEW]\d+)?$", w[0]):          # C/O lines, building names. Wisconsin has house numbers like N4808 and N60W13839
         w = w[1:]
     if not w:
         return Addr(name=" ".join(t.split()), unit=unit)
@@ -117,10 +123,9 @@ def parse_street(s: str) -> Addr:
     name = re.sub(r"[^A-Z0-9' /-]", "", " ".join(w)).replace("'", "").replace("-", " ")
     name = re.sub(r"^SAINT ", "ST ", name)
     name = re.sub(r"^(\d+)$", _ordinal, name)
-    for pat, kind in ((r"(?:COUNTY|CO|CNTY) (?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)|CR", "CR"), (r"(?:STATE|ST) (?:HIGHWAY|HWY|ROUTE|RTE|RT|ROAD|RD)|SR", "SR"),
-                      (r"U ?S (?:HIGHWAY|HWY|ROUTE|RTE|RT)|U ?S", "US"), (r"HIGHWAY|HWY|ROUTE|RTE|RT", "HWY")):       # County Road 9 and State Route 9 are two roads
-        name, hit = re.subn(rf"^(?:{pat}) (\d+\w?)$", rf"{kind} \1", name)
-        if hit:
+    for pat, kind in _ROADS:
+        if m := re.match(rf"(?:{pat})(?: ?(\d+\w?)| ([A-Z]{{1,2}}))$", name):
+            name = f"{kind} {m.group(1) or m.group(2)}"
             break
     return Addr(num, pre, squash(name), suf, post, unit.lstrip("0") or unit)
 
@@ -192,6 +197,110 @@ def parse_line(line: str) -> Addr:
     return make_addr(t, "", st, z)
 
 
+_ANY_STATE = re.compile(r"[\s,]+(" + "|".join(sorted(STATE_NAMES, key=len, reverse=True)) + r"|[A-Z]{2})\.?$", re.I)
+_ANY_ZIP = re.compile(r"[\s,]+(\d{5})(?:[- ]?\d{4})?$")
+_PLACE = re.compile(r"\D*?[A-Z]{3}\D*[\s,]+[A-Z]{2}[\s,.]+\d{5}(?:-?\d{4})?(?: \d{4})?", re.I)          # AKRON OH 44306
+_ENDS = {"ST", "AVE", "RD", "DR", "LN", "CT", "BLVD", "CIR", "PL", "WAY", "TRL", "PKWY", "TER", "HWY", "LOOP", "SQ", "CV", "XING"}      # words that end a street and hardly ever begin the name of a town
+_NUMBERED = {"CR", "RD", "ROAD", "HWY", "HIGHWAY", "FM", "RM", "RR", "SH", "SR", "US", "ROUTE", "RTE", "RT", "I", "IH", "INTERSTATE"}         # 12 COUNTY ROAD 39
+_UNIT = re.compile(UNIT)
+_UNIT_NO = re.compile(r"#?(?:\d[A-Z0-9-]*|[A-Z]\d*|[A-Z]-\d+)")
+
+
+def _street_end(w: list[str]) -> int:
+    """How many words of 12 OAK ST NW APT 4 NEW PARIS are the street? 0 when nothing says so."""
+    end = lambda i: i < len(w) and SUFFIX.get(w[i].strip(".")) in _ENDS
+    weak = lambda i: w[i] in SUFFIX and i + 1 < len(w) and not any(end(j) for j in range(i + 1, i + 4))            # 12 FOX RUN AKRON, and not 12 FOX RUN RD AKRON
+    way = lambda i: i < len(w) and w[i] in DIR
+    unit = lambda i: i < len(w) and (w[i][0] == "#" and len(w[i]) > 1 or i + 1 < len(w) and _UNIT.fullmatch(w[i]) and _UNIT_NO.fullmatch(w[i + 1]) is not None)      # APT 4, and not STE GENEVIEVE
+    road = lambda i: w[i - 1] in _NUMBERED and re.fullmatch(r"\d+[A-Z]?", w[i]) or len(w[i]) < 3 and (w[i - 1] in ("HWY", "HIGHWAY") or w[i - 1] in ("RD", "ROAD") and w[i - 2] in ("COUNTY", "CO", "CNTY"))      # CR 39, HWY F
+    saint = lambda i: w[i] == "ST" and i + 1 < len(w) and not (end(i + 1) or way(i + 1) or unit(i + 1))
+    first = 2 if w and re.match(r"[NSEW]?\d", w[0]) else 1                                                                    # the word behind the house number is not the end of the street yet
+    for i in range(1, len(w)):
+        if i >= first and (end(i) or weak(i)) and not (w[i - 1] in DIR and (end(i + 1) or saint(i) and any(end(j) and w[j] != "ST" for j in (i + 2, i + 3)))) \
+                or i > 1 and way(i) and (w[i - 1].isdigit() or i > 2 and w[i] in ("NW", "SW", "SE")) or road(i) or w[i - 1] in ("AVENUE", "AVE") and len(w[i]) == 1:       # OAK ST and neither W COURT ST nor N ST CLAIR AVE, 1400 S in Utah, AVENUE D
+            break
+        if i > 1 and unit(i):                                                                                      # 12 BROADWAY APT 4
+            i -= 1
+            break
+    else:
+        return 0
+    i += 1
+    while i < len(w) and (end(i) and not saint(i) or road(i) or way(i) and (len(w[i]) < 3 or i + 1 == len(w) or end(i + 1) or way(i + 1) or unit(i + 1))):      # PARK PLACE DR, US HWY 90 E, OAK ST NW. OAK ST WEST SALEM is in West Salem, OAK AVE ST PAUL in St Paul
+        i += 1
+    return i + (0 if not unit(i) else 1 if w[i][0] == "#" and len(w[i]) > 1 else 2)
+
+
+def read_line(line: str, town: str = "", state: str = "", zipc: str = "", maybe: str = "") -> Addr:
+    """An address as a county's list writes it. town, state and zipc come from the columns the list has for them. Many lists write them into the street line too, or only there: 12 OAK ST AKRON OH 44306.
+    maybe: the town that is looked for. It counts only where the line itself ends with it."""
+    t = re.sub(r'\s*[;~"|\r\n]+\s*', ", ", str("" if line is None else line))
+    t = re.sub(r"(\s*,)+", ",", squash(re.sub(r"\([^)]*\)", " ", t))).strip(" ,")                 # 12 OAK ST (REAR)
+    t = re.sub(r"[\s,]+(USA|UNITED STATES( OF AMERICA)?)$", "", t, flags=re.I)
+    t = re.sub(r"\b([A-Z]{2})[\s,]+\1(?=$|[\s,]+\d{5})", r"\1", t)                              # LAREDO, TX TX
+    t = re.sub(r"[\s,]+NONE(?=$|,)", "", t, flags=re.I)
+    if re.search(r"[A-Za-z]{3}.*[\s,]\d{5}(-?\d{4})?$", zipc):                                 # the column of the ZIP has the town too
+        town, zipc = zipc, ""
+    if re.search(r"[A-Za-z]{2}[\s,.]+\d{5}(-?\d{4})?$", town):                                # one column with town, state and ZIP
+        p = parse_line("1 X ST, " + town)
+        town, state, zipc = p.city, state2(state) or p.state, zip5(zipc) or p.zip
+    elif (m := re.search(r"[\s,]+([A-Za-z]{2})[\s,]*$", town)) and state2(m.group(1)) and state2(state) in ("", state2(m.group(1))):      # AKRON OH
+        town, state = town[:m.start()], m.group(1)
+    c, st, z = upper(town), "", ""
+    if not c and maybe and re.search(rf"[\s,]{re.escape(upper(maybe))}([\s,]+[A-Z]{{2}})?([\s,]+\d{{5}}(-?\d{{4}})?)?$", upper(t)):
+        c = upper(maybe)
+    ends = lambda x: bool(c) and re.search(rf"[\s,]{re.escape(c)}$", upper(x)) is not None
+    words = lambda x: upper(x).replace(",", " ").split()
+    split = lambda x: 0 < _street_end(words(x)) < len(words(x))                                # a street, and more words behind it
+    whole = lambda x: len(words(x)) > 2 and _street_end(words(x)) == len(words(x))
+    is_state = lambda m, x: bool(state2(m.group(1))) and (upper(m.group(1)) not in ("CT", "NE") or ends(x) or "," in m.group(0) or split(x) or re.search(r"\d.*,[^\d,]+$", x) is not None)       # 12 OAK CT and 12 OAK ST NE are streets
+    if m := _ANY_ZIP.search(t):
+        head = t[:m.start()]
+        w, s = upper(head).split(), _ANY_STATE.search(head)
+        behind_street = whole(head) and (w[-1] not in _NUMBERED or w[-1] in ("RD", "ROAD") and w[-2] not in ("COUNTY", "CO", "CNTY", "STATE", "PRIVATE"))       # 12 OAK ST 44306, and not 12 COUNTY ROAD 44500
+        if s and (is_state(s, head[:s.start()]) or upper(s.group(1)) == "NE" == state2(state)) or m.group(1) == zip5(zipc) or "," in m.group(0) or ends(head) or behind_street or not c and not zip5(zipc) and (split(head) or _BOX.match(head)):
+            t, z = head, m.group(1)
+    m = _ANY_STATE.search(t)
+    if m and (is_state(m, t[:m.start()]) or z and upper(m.group(1)) == "NE" == state2(state)) and (z or state2(m.group(1)) == state2(state) or ends(t[:m.start()]) or "," in m.group(0) or split(t[:m.start()])):
+        t, st = t[:m.start()], state2(m.group(1))
+    w = upper(t).split()
+    if ends(t):
+        head = t[:-len(c)]
+        w = upper(head).strip(" ,").split()
+        if re.search(r"\d\S*\s+\S", head) and (z or st or "," in head[-2:] or whole(head.strip(" ,"))):
+            t = head.rstrip(" ,")
+    elif (z or st) and "," in t and not re.search(rf"\d|^\s*{UNIT}\b", upper(t.rsplit(",", 1)[1])):                 # the line names the town, under the name of the column or another one
+        t, x = (y.strip() for y in t.rsplit(",", 1))
+        c = c or upper(x)
+    elif (z or st) and not c:
+        i = _street_end(w)
+        box = _BOX.match(t)
+        if box and t[box.end():].strip():
+            t, w = t[:box.end()], w[len(t[:box.end()].split()):]
+            c = " ".join(w[_street_end(w) if w[0][0].isdigit() else 0:])                         # PO BOX 9 12 OAK ST AKRON
+        elif 0 < i < len(w):
+            t, c = " ".join(w[:i]), " ".join(w[i:])
+    if z or zip5(zipc):
+        t = re.sub(rf"(?<=\D)[\s,]+{z or zip5(zipc)}(-?\d{{4}})?$", "", t)                          # 12 OAK ST 44306, AKRON OH 44306
+    first = [x.strip() for x in t.split(",")]                                                    # JOE DOE, 2ND FLOOR, 12 OAK ST
+    i = next((i for i, x in enumerate(first) if re.match(rf"\d\S*\s+(?!{UNIT}$)\S", upper(x))), 0)
+    if i and not re.search(r"\bBOX\b", upper(t)):
+        t = ", ".join(first[i:])
+    return make_addr(t, c, *((st, z) if st and z else (state2(state) or st, zip5(zipc) or z)))    # what stands behind the town belongs to it, and some lists have another ZIP in the column
+
+
+def two_lines(first: str, second: str, town: str = "") -> str:
+    """One line out of the two that a list has for a mailing address. In many lists one of them has all of it, and the other the street once more or the town."""
+    a, b = (re.sub(r"(\s*,)+", ",", re.sub(r'\s*[;~"|]+\s*', ", ", squash(x))).strip(" ,") for x in (first, second))
+    if not a or not b:
+        return a or b
+    for x, y in ((a, b), (b, a)):
+        at = y.upper().rfind(x.upper())
+        if at >= 0 and re.search(r"\d", x):                                                     # 12 OAK ST, and 12 OAK ST AKRON OH 44306
+            rest = y[at + len(x):].strip(" ,")
+            return f"{x}, {rest}" if _PLACE.fullmatch(rest) and re.search(r"\d\S*\s+\S|BOX", upper(x)) else y
+    return f"{a}, {b}" if _PLACE.fullmatch(b) or town and upper(b).startswith(upper(town)) else f"{a} {b}"
+
+
 def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     """('exact' | 'close' | 'conflict' | 'different' | 'unknown', why). 'close' = the same unless one side left something out."""
     if not (a.street and b.street):
@@ -202,18 +311,25 @@ def compare_addr(a: Addr, b: Addr) -> tuple[str, str]:
     doors = a.number != b.number                             # one record covers both doors of a two-family home, the other names one of them
     if doors and not set(a.numbers) & set(b.numbers):
         return "different", f"house number {a.number or 'missing'} against {b.number or 'missing'}"
-    if a.name.replace(" ", "") != b.name.replace(" ", ""):
+    loose = a.name.replace(" ", "") != b.name.replace(" ", "")
+    if loose and not _same_road(a.name, b.name):
         return "different", f"street {a.name} against {b.name}"
     if _place(a, b) is False:
         return "different", "another ZIP and city"
     for what, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)):
         if x and y and x != y:
             return "conflict", f"{what} {x} against {y}"
-    miss = [w for w, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)) if x != y]
+    miss = ["kind of road"] * loose + [w for w, x, y in (("street type", a.suffix, b.suffix), ("direction", a.pre or a.post, b.pre or b.post), ("unit", a.unit, b.unit)) if x != y]
     if _place(a, b) is None:
         miss.append("ZIP or city")
     why = [f"{max(a.number, b.number, key=len)} is one building with {min(a.number, b.number, key=len)}"] * doors + [", ".join(miss) + " missing on one side"] * bool(miss)
     return ("close", ", ".join(why)) if why else ("exact", "same address")
+
+
+def _same_road(a: str, b: str) -> bool:
+    """HWY 9 can be State Route 9 or US 9, and RD 9 County Road 9."""
+    (x, _, n), (y, _, m) = a.partition(" "), b.partition(" ")
+    return n == m and n[:1].isdigit() and any(x != y and {x, y} <= kinds and {x, y} & {"HWY", "RD"} for kinds in ({"HWY", "SR", "US"}, {"RD", "CR"}))
 
 
 def alike(a: str, b: str) -> bool:
