@@ -97,7 +97,7 @@
     var now = when || new Date().getFullYear() + new Date().getMonth() / 12, ask = num(L['List Price']) || 0, line = ask > 0 ? Math.min(ask, w.v) : w.v, half = line / 2, facts = [], s = lastSale(L, rec, w.v, now), n = noted(L), t = said(L);
     var o = { worth: w.v, how: w.how, ask: ask, line: line, facts: facts, sale: s }, county = rec && rec.src || 'County record', page = rec && rec.page || '', list, bank = s.own === 'bank';
     function fact(name, tag, text, ok, src) { facts.push({ name: name, tag: tag, text: text, ok: ok === undefined ? null : ok, url: src ? page : '', src: src ? county : '' }); }
-    var foreclosing = L.Tier === 'A' || /pre-foreclosure|lis pendens/i.test(String(L.Reason || ''));
+    var foreclosing = L.Tier === 'A' || /pre-foreclosure|lis pendens|lender has filed/i.test(String(L.Reason || ''));
 
     if (typed !== null && typed !== undefined && typed !== '' && isFinite(+typed) && +typed >= 0) { list = [[+typed, 1]]; o.kind = 'typed'; fact('Loan', 'Payoff given', money(+typed) + ' is the payoff you typed in.', true); }
     else if (n) {

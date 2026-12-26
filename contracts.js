@@ -55,6 +55,7 @@
     ['buyer', 'signer', 'signerTitle', 'buyerEmail', 'buyerPhone', 'escrow', 'emd', 'emdDays', 'emdAfter', 'inspDays', 'fee', 'aDeposit', 'aDepositDays', 'costs'].forEach(function (k) { if (set(k)) d[k] = set(k); });
     if (!L) return d;
     Object.assign(d, { address: L.Address || '', city: L.City || '', state: L.State || '', zip: L.ZIP || '', county: L.County || '', year: L['Year Built'] || '' });
+    if (window.OFFM) Object.assign(d, OFFM.contract(L)); /* a home that is not listed: the owner on record and the parcel */
     ['agentName', 'agentEmail'].forEach(function (k, i) { var v = String(L[['Agent Name', 'Agent Email'][i]] || '').split(/[,;]/)[0].trim(); if (v) d[k] = v; });
     var p = D.num(L['Offer Amount']); if (p > 0) d.price = String(Math.round(p)); if (CK.v && CK.id === String(L['Lead ID']) && CK.v.fee > 0) d.fee = String(Math.round(CK.v.fee));
     return d;
@@ -63,7 +64,7 @@
      The offers in the email that went out, or else the numbers in the calculator. One press puts every number of that offer in the contract. */
   var OFFER = ['pay', 'price', 'sfDown', 'sfRate', 'sfPay', 'sfYears', 'bal', 'piti', 'ryLoan'];
   function fromCalc(L) {
-    var o = OF.opts, out = []; if (!CK.v || CK.id !== String(L['Lead ID'])) return out;
+    var o = OF.opts, out = []; if (!CK.v || CK.id !== String(L['Lead ID']) || window.OFFM && OFFM.is(L)) return out; /* with no offer email, the price is the one the owner said yes to, typed in */
     try { OF.opts = { cash: 1, sf: 1, st: CK.v.bal > 0, hy: CK.v.bal > 0, ry: 1 }; out = D.offers(offerParts(L).parts.map(function (p) { return '<p>' + p[0] + '</p>' + p.slice(1).join('</p>'); }).join('</p>')); } catch (e) { out = []; } finally { OF.opts = o; }
     return out;
   }
