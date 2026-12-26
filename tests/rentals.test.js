@@ -40,5 +40,5 @@ console.log('rentals: ok');
 // deleted leads are dropped from the page, and nothing under $75,000 shows in the boxes
 const gone = JSON.parse(fs.readFileSync(__dirname + '/../removed-leads.json', 'utf8')).ids;
 assert.ok(Array.isArray(gone) && gone.every(Number.isInteger));
-assert.ok(html.includes("filter(function(l){return !GONE[l['Lead ID']]});applyLeads()") && html.includes('var COC_MIN_PRICE=75000;'));
+assert.ok(html.includes("filter(function(l){return !isGone(l)});applyLeads()") && html.includes('var COC_MIN_PRICE=75000;'));
 assert.ok(html.includes("chk('fcoco',f.coc==='o',") && html.includes('function fitsOffer(l)') && html.includes('v.repairs=0;') && html.includes("C:'Rental (cash on cash)'"));
