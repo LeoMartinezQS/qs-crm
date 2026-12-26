@@ -1,4 +1,4 @@
-"""What every connector gives back, and the generic reader for open-data tables (Socrata, Carto).
+"""What every connector gives back, and the generic reader for open-data tables (Socrata, Carto, ArcGIS).
 
 A connector never decides whose number something is. It hands over what a record says, the record itself and where it came from."""
 from __future__ import annotations
@@ -35,6 +35,7 @@ class Ask:
     business: str = ""
     person: object = None                      # text.Name
     places: list = field(default_factory=list)
+    counties: list = field(default_factory=list)   # counties besides the home's own where the owner may be on a list: the one the tax bill goes to
 
 
 class Connector:
@@ -71,9 +72,10 @@ class Connector:
 class Table(Connector):
     """Open-data tables described in data/sources.json.
 
-    spec: type socrata|carto, url, table (carto), and one part for each thing it does:
+    spec: type socrata|carto|arcgis, url, table (carto), and one part for each thing it does:
       entity:    {name, fields: {number, status, formed, type, ...}, people: [{first, middle, last | name | org, title, addr: [street, city, state, zip]}], addr, phone, email}
-      contacts:  {by: business|person|address, name | first+last, phone, email, addr, site, as_of, title}
+      contacts:  {by: business|person|address|lot, name | first+last, phone, email, addr | addrs, zips, site, as_of, title, role}
+                 role: self (their own line) | company | agent | office. zips: the ZIP columns, so that only records from the owner's own towns come back
       transfers: {apn, date, price, deed, kind, seller, buyer} or {steps} for deeds kept in several tables
       tax:       {apn, owed, years, note}"""
 
@@ -82,6 +84,9 @@ class Table(Connector):
         if self.s["type"] == "carto":
             sql = f"SELECT * FROM {table or self.s['table']} WHERE {where}" + (f" ORDER BY {order}" if order else "") + f" LIMIT {limit}"
             return self.http.json(self.s["url"], {"q": sql}).get("rows", [])
+        if self.s["type"] == "arcgis":
+            p = {"where": where, "outFields": "*", "returnGeometry": "false", "resultRecordCount": limit, "f": "json", **({"orderByFields": order} if order else {})}
+            return [f["attributes"] for f in self.http.json(self.s["url"] + "/query", p).get("features") or []]
         url = self.s["url"] if not table else re.sub(r"/resource/[^/]+$", f"/resource/{table}.json", self.s["url"])
         p = {"$where": where, "$limit": limit}
         if order:
@@ -91,6 +96,8 @@ class Table(Connector):
 
     def link(self, where: str) -> str:
         from urllib.parse import quote
+        if self.s["type"] == "arcgis":
+            return self.s["url"] + "/query?outFields=*&returnGeometry=false&f=html&where=" + quote(where)
         return self.s["url"] + ("?q=" if self.s["type"] == "carto" else "?$where=") + quote(where)
 
     @staticmethod
@@ -146,7 +153,7 @@ class Table(Connector):
                     more = self.rows(f"{p['on']} = '{q(k)}'", table=p["table"], limit=20)
                     f.raw.setdefault("more", []).extend(more)
                     for r in more:
-                        n = {"name": self.g(r, p.get("name")), "org": self.g(r, p.get("org")), "title": self.g(r, p.get("title_col")) or p.get("title", ""), "address": self.addr(r, p.get("addr"))}
+                        n = {"name": self.g(r, p.get("name")), "org": self.g(r, p.get("org")), "title": self.g(r, p.get("title_col")) or p.get("title", ""), "address": self.addr(r, p.get("addr")), "phone": self.g(r, p.get("phone")), "email": self.g(r, p.get("email"))}
                         if (n["name"] or n["org"]) and n not in f.data["people"]:
                             f.data["people"].append(n)
         return list(out.values())
@@ -161,10 +168,16 @@ class Table(Connector):
             elif m["by"] == "person" and a.person and a.person.first and a.person.last:
                 where = f"upper({m['last']}) = '{q(a.person.last)}' AND upper({m['first']}) like '{q(a.person.first[:3])}%'" if m.get("last") else \
                     f"upper({m['name']}) like '%{q(a.person.last)}%' AND upper({m['name']}) like '%{q(a.person.first[:3])}%'"
-            elif m["by"] == "address" and a.addr.number and self.s.get("states", [a.addr.state])[0] == a.addr.state:
+                near = self._near(m, a)
+                if where and near is not None:
+                    where = near and f"{where} AND {near}"
+            elif m["by"] == "address" and a.addr.number and a.addr.name and self.s.get("states", [a.addr.state])[0] == a.addr.state:
                 w = max(a.addr.name.split(), key=len)
-                num_ = f"{m['num']} = '{q(a.addr.number)}' AND upper({m['street']}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'" if m.get("num") else f"upper({m['site']}) like '{q(a.addr.number)} %{q(w)}%'"
-                where = num_
+                where = f"{m['num']} = '{q(a.addr.number)}' AND upper({m['street']}) like '%{q(re.sub(r'(ST|ND|RD|TH)$', '', w) if w[0].isdigit() else w)}%'" if m.get("num") else f"upper({m['site']}) like '{q(a.addr.number)} %{q(w)}%'"
+            elif m["by"] == "lot" and re.fullmatch(r"[1-5]\d{9}", self._apn(a.apn)):           # New York City writes the lot as borough, block and lot
+                bbl = self._apn(a.apn)
+                pad = lambda n, *w: ", ".join(f"'{str(int(n)).zfill(k)}'" for k in (0, *w))
+                where = f"{m['lot'][0]} = '{('MANHATTAN', 'BRONX', 'BROOKLYN', 'QUEENS', 'STATEN ISLAND')[int(bbl[0]) - 1]}' AND {m['lot'][1]} in ({pad(bbl[1:6], 5)}) AND {m['lot'][2]} in ({pad(bbl[6:], 4, 5)})"
             if not where:
                 continue
             if m.get("where"):
@@ -172,13 +185,24 @@ class Table(Connector):
             out += [f for f in (self._contact(r, m, where, a) for r in self.rows(where, limit=m.get("limit", 40), order=m.get("order", ""))) if f]
         return out
 
+    @staticmethod
+    def _near(m: dict, a: Ask) -> str | None:
+        """Only people in the owner's own towns: where the home is and where the tax bill goes. None: this table has no ZIP to ask by. '': no ZIP is known, so it is not asked."""
+        if not m.get("zips"):
+            return None
+        zips = sorted({p.zip for p in [a.addr, *a.places] if p.zip})[:4]
+        return "(" + " OR ".join(f"{c} like '%{z}%'" for c in m["zips"] for z in zips) + ")" if zips else ""
+
     def _contact(self, r: dict, m: dict, where: str, a: Ask) -> Found | None:
         name = self.g(r, m.get("org")) or self.g(r, m.get("name")) or squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last")))
         person = squash(" ".join(self.g(r, m.get(k)) for k in ("first", "middle", "last"))) if m.get("last") else self.g(r, m.get("person"))
-        d = {"named": person or name, "org": self.g(r, m.get("org")) or (name if m["by"] == "business" else ""), "address": self.addr(r, m.get("addr")), "title": self.g(r, m.get("title_col")) or m.get("title", ""),
-             "phone": self.g(r, m.get("phone")), "email": self.g(r, m.get("email")), "line_type": "", "order": m.get("name_order", "")}
+        homes = [x for x in (self.addr(r, y) for y in m.get("addrs") or [m.get("addr")]) if x]
+        d = {"named": person or name, "org": self.g(r, m.get("org")) or (name if m["by"] == "business" else ""), "address": homes[0] if homes else None, "more": homes[1:], "title": self.g(r, m.get("title_col")) or m.get("title", ""),
+             "phone": self.g(r, m.get("phone")), "email": self.g(r, m.get("email")), "line_type": "", "order": m.get("name_order", ""), "role": m.get("role", "self")}
         if m.get("site") or m.get("num"):
             d["site"] = make_addr(self.g(r, m.get("site")) or squash(self.g(r, m.get("num")) + " " + self.g(r, m.get("street"))), a.addr.city, a.addr.state, self.g(r, m.get("site_zip")))
+        elif m["by"] == "lot":                                             # found by its lot number: the record is about this very building
+            d["site"] = a.addr
         return Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), d) if d["phone"] or d["email"] else None
 
     def by_phone(self, digits: str) -> list[Found]:
@@ -244,6 +268,8 @@ class Table(Connector):
             if self.s["type"] == "carto":
                 rows = self.http.json(self.s["url"], {"q": f"SELECT * FROM {self.s['table']} LIMIT 1"}).get("rows", [])
                 have = set(rows[0]) if rows else set()
+            elif self.s["type"] == "arcgis":
+                have = {c["name"] for c in self.http.json(self.s["url"], {"f": "json"}).get("fields") or []}
             else:
                 m = re.match(r"(https://[^/]+)/resource/([\w-]+)\.json", self.s["url"])
                 have = {c["fieldName"] for c in self.http.json(f"{m.group(1)}/api/views/{m.group(2)}.json").get("columns", [])}
@@ -269,9 +295,11 @@ def _names(m, out: set):
                     out.add(x["key"])
             elif k == "fields":
                 out.update(v.values())
-            elif k == "addr":
-                for x in v:
+            elif k in ("addr", "addrs"):
+                for x in v if k == "addr" else [y for z in v for y in z]:
                     out.update([x] if isinstance(x, str) and x else x or [])
+            elif k in ("zips", "lot"):
+                out.update(v)
             elif k == "people":
                 _names(v, out)
             elif k in _COLKEYS and v:

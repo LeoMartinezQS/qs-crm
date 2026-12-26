@@ -14,7 +14,7 @@ from sqlalchemy import case, delete, func, or_, select
 
 from ..db import Listed
 from ..net import SourceError
-from ..text import Name, biz_core, make_addr, parse_street, squash, upper, zip5
+from ..text import Name, biz_core, make_addr, parse_line, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
 
@@ -232,24 +232,35 @@ class FileList(Connector):
             return [{"part": c, "people": n, "phones": int(p or 0), "snapshot": d} for c, n, p, d in s.execute(q)]
 
     def contacts(self, a: Ask):
+        """Everybody on the list at the home and where the tax bill goes, and everybody who carries the owner's name: in those towns first, then on the whole list."""
         if not self.db:
             return []
         n, q, asks = a.person, select(Listed).where(Listed.source == self.key, or_(Listed.phone != "", Listed.email != "")), []
+        places = [p for p in [a.addr, *a.places] if p.zip]
+        homes = {(p.zip, p.number): p for p in places if p.number and p.name}
         if n and n.last:
             last, first = n.last.replace("'", ""), n.first.replace("'", "")
-            asks.append(q.where(Listed.last == last, Listed.first.like(first[:1] + "%")) if first else q.where(Listed.last == last))
+            names = q.where(Listed.last == last, Listed.first.like(first[:1] + "%")) if first else q.where(Listed.last == last)
+            asks += [names.where(Listed.zip.in_(sorted({p.zip for p in places}))).limit(400), names.limit(400)]
             if first and n.middle:                                              # MARTINEZ LOPEZ ANA on a roll may be Ana, with a last name of two words
-                asks += [q.where(Listed.last == last + x + first) for x in (" ", "-")]      # one question each: put together, SQLite reads the whole list
+                asks += [q.where(Listed.last == last + x + first).limit(400) for x in (" ", "-")]      # one question each: put together, SQLite reads the whole list
         elif a.business and biz_core(a.business):
-            asks.append(q.where(Listed.org == biz_core(a.business)))
+            asks.append(q.where(Listed.org == biz_core(a.business)).limit(400))
+        seen = {}
         with self.db() as s:
-            rows = [v for x in asks for v in s.scalars(x.limit(400))]
+            for z, num in homes:                                               # a nickname or a married name is found by the address, not by the name
+                for v in s.scalars(q.where(Listed.zip == z, Listed.number == num).limit(400)):
+                    if parse_street(v.number + " " + v.street).name == homes[z, num].name:
+                        seen[v.id] = v
+            for x in asks:
+                seen.update((v.id, v) for v in s.scalars(x))
         out = []
-        for v in rows:
+        for v in seen.values():
             raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
             nm = Name(v.first, v.middle, v.last, v.gen)
-            out.append(Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "phone": v.phone, "email": v.email,
-                             "title": self.s.get("title", "") + (", registration not active" if v.status in ("I", "S") else ""), "line_type": "", "order": "first"}))
+            mail = parse_line(v.mail) if v.mail else None
+            out.append(Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "more": [mail] if mail and mail.street else [], "phone": v.phone, "email": v.email,
+                             "title": self.s.get("title", "") + (", registration not active" if v.status in ("I", "S") else ""), "line_type": "", "order": "first", "role": "self"}))
         return out
 
 
@@ -287,9 +298,14 @@ class NcVoters(FileList):
                 if had is None:
                     raise
 
+    def prepare(self, a: Ask):
+        """The lists of the counties where this owner may be registered: the home's own and the one the tax bill goes to."""
+        for c in dict.fromkeys([a.county if a.addr.state == "NC" else "", *a.counties]):
+            if self.db and c:
+                self.ready(c)
+
     def contacts(self, a: Ask):
-        if self.db and a.addr.state == "NC":
-            self.ready(a.county)
+        self.prepare(a)
         return super().contacts(a)
 
 

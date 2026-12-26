@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text, TypeDecorator, UniqueConstraint, create_engine, event
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text, TypeDecorator, UniqueConstraint, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
@@ -274,6 +275,23 @@ class Score(Base):
     why: Mapped[list] = J(list)
     model: Mapped[str] = S(20)
     at: Mapped[str] = AT()
+    grade: Mapped[str] = S(12)                 # VERIFIED | HIGH | MEDIUM | LOW | UNVERIFIED for a phone or email, and grade_why says why
+    grade_why: Mapped[str] = S(600)
+    basis: Mapped[dict] = J(dict)              # what the grade was worked out from: {claims, others, check}, so that a finding of the team can change it without asking the sources again
+
+
+class Mark(Base):
+    """What a person on the team found out about a number or an email of one property's owner. Every ruling stays: the newest one counts."""
+    __tablename__ = "contact_mark"
+    __table_args__ = (Index("ix_mark_contact", "kind", "norm"),)
+    id: Mapped[int] = ID()
+    property_id: Mapped[int] = FK("property")
+    kind: Mapped[str] = S(8)
+    norm: Mapped[str] = S(200)
+    mark: Mapped[str] = S(20)                  # correct | incorrect | shared | disconnected | wrong_person | unable | review
+    note: Mapped[str] = S(300)
+    by: Mapped[str] = S(80)
+    at: Mapped[str] = AT()
 
 
 class Job(Base):
@@ -455,5 +473,38 @@ def connect(url: str):
         def _on(c, _):
             for p in ("journal_mode=WAL", "synchronous=NORMAL", "foreign_keys=ON", "busy_timeout=180000"):
                 c.execute("PRAGMA " + p)
+    _grow(eng, url)
     Base.metadata.create_all(eng)
     return eng, sessionmaker(eng, expire_on_commit=False)
+
+
+def _grow(eng, url: str):
+    """A database made by an earlier version gets the columns that came later. Columns are only ever added, so the version before can still read it, and a copy is kept first."""
+    have = inspect(eng)
+    todo = [(t, c) for t in Base.metadata.sorted_tables if have.has_table(t.name) for c in t.columns if c.name not in {x["name"] for x in have.get_columns(t.name)}]
+    if not todo:
+        return
+    if url.startswith("sqlite") and ":memory:" not in url:
+        _copy(url[10:])
+    with eng.begin() as c:
+        for t, col in todo:
+            empty = "0" if isinstance(col.type, Integer) else "'{}'" if isinstance(col.type, JSON) else "''"
+            c.execute(text(f"ALTER TABLE {t.name} ADD COLUMN {col.name} {col.type.compile(eng.dialect)} DEFAULT {empty}"))
+
+
+def _copy(file: str):
+    """Everything but the big public lists, which can be fetched again, goes to backup-DATE.db in the same folder. The three newest are kept."""
+    from pathlib import Path
+    f = Path(file)
+    to = f.with_name(f"backup-{now()[:16].replace(':', '')}.db")
+    to.unlink(missing_ok=True)
+    c = sqlite3.connect(f, timeout=180)
+    try:
+        c.execute("ATTACH DATABASE ? AS b", (str(to),))
+        for n, in c.execute("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('listed', 'dnc_number')").fetchall():
+            c.execute(f'CREATE TABLE b."{n}" AS SELECT * FROM main."{n}"')
+        c.commit()
+    finally:
+        c.close()
+    for old in sorted(f.parent.glob("backup-*.db"))[:-3]:
+        old.unlink(missing_ok=True)
