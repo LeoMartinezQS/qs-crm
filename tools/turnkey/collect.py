@@ -16,8 +16,8 @@ Zillow's own search connector, which is free and needs no account; it never open
              needs a lease when it says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and
              Kansas: one_side() marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes
              that are left it asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only
-             words that proved right on 600 listings that were read in full are in the list (many others match nearly everything: "currently
-             rented", "fully renovated", "half duplex").
+             words that proved right on 600 listings that were read are in the list (many others match nearly everything: "currently
+             rented", "fully renovated", "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
   4. finish  the day each home was listed and its exact county.
 What the listings said is kept in memo.json.gz for MEMO_DAYS, so the next days only ask about new homes.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
@@ -85,9 +85,13 @@ WORDS = {  # changing a list here makes the next run ask about every home again
     "legal": ["auction", "foreclosure", "short sale", "bank owned", "HUD home", "court approval", "probate", "estate sale", "receivership", "bankruptcy",
               "third party approval", "tax deed"],
     "package": ["cash only", "sold together", "package deal", "portfolio sale", "assignment of contract"],
+    "hidden": ["wholesalers", "cash offers only", "hard money"],                    # always right so far, and mostly below the first lines
+    "doubt": ["assignments", "proof of funds", "package", "purchased together", "neighboring", "adjacent", "also available", "structural",
+              "foundation", "roof leak", "needs a new roof", "gutted", "boarded", "winterized", "rooming house", "vacate"],  # half right: open these first
     "rules": ["55+ community", "age restricted", "senior community", "co-op", "land lease", "income restricted"],
     "park": ["mobile home", "manufactured home", "double wide", "mobile home park", "modular home", "park approval", "community approval"],
 }
+ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt")   # the groups that every home is asked about
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
@@ -514,7 +518,7 @@ def run():
     for h in homes:
         h["hoa"] = (said(h, "hoa") or [0])[0]
     homes = ready(score(homes))
-    for group in ("rented", "good", "bad", "legal", "package", "rules"):
+    for group in ASKED:
         words(homes, group)
     words([h for h in homes if KIND[h["type"]] not in MULTI], "park")
 
@@ -529,7 +533,7 @@ def run():
     know(homes, "listed", day)
     know(homes, "county", county_of)
     for h in homes:
-        h.update(words=[w for g in ("rented", "good", "bad", "legal", "package", "rules", "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
+        h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
     summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": can_pay, "kept": len(homes),
