@@ -1,14 +1,37 @@
-// Runs the real Zillow autofill script on a small copy of Zillow's form.
+// Runs the real Zillow autofill script on a small stand-in for Zillow's form (no browser needed).
 // Run: node tests/zillow-autofill.test.js
-const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), assert = require('assert');
-const src = fs.readFileSync(path.join(__dirname, '..', 'zillow-autofill.user.js'), 'utf8');
-const page$ = (list, readyAfter) => `<form><input role="combobox" id="a"></form><div id="l"></div>
-<label for="e">Email address</label><input type="text" id="e"><button type="button" id="c">Continue</button><script>
-window.pressed=0;var a=document.getElementById('a'),l=document.getElementById('l');
-document.getElementById('c').onclick=function(){window.pressed++};
-setTimeout(function(){a.value='';a.addEventListener('input',function(){l.innerHTML='';if(!a.value)return;setTimeout(function(){
- l.innerHTML=${JSON.stringify(list)}.map(function(x){return '<div role="option">'+x+'</div>'}).join('');
- [].forEach.call(l.children,function(o){o.onclick=function(){a.value=window.picked=o.textContent;l.innerHTML=''}})},200)})},${readyAfter});</script>`;
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'zillow-autofill.user.js'), 'utf8');
+
+function page(addr, list, readyAfter) {
+  class El {
+    constructor(text) { this._v = ''; this.text = text || ''; this.on = {}; this.offsetParent = {}; this.style = {}; }
+    get value() { return this._v; } set value(v) { this._v = v; }
+    get textContent() { return this.text; } set textContent(t) { this.text = t; }
+    focus() {} remove() {} getAttribute() { return null; }
+    click() { if (this.on.click) this.on.click(); }
+    dispatchEvent(e) { if (this.on[e.type]) this.on[e.type](); }
+  }
+  const S = { pressed: 0, picked: undefined, note: null }, box = new El(), email = new El(), go = new El('Continue');
+  email.labels = [new El('Email address')];
+  let opts = [];
+  go.on.click = () => S.pressed++;
+  setTimeout(() => {              // Zillow's page has started: typed text is wiped, and only now is typing heard
+    box.value = '';
+    box.on.input = () => {
+      opts = []; if (!box.value) return;
+      setTimeout(() => { opts = list.map(t => { const o = new El(t); o.on.click = () => { S.picked = box.value = t; opts = []; }; return o; }); }, 200);
+    };
+  }, readyAfter);
+  const document = {
+    body: { appendChild: n => { S.note = n; } }, createElement: () => new El(), getElementById: () => S.note,
+    querySelectorAll: q => /combobox/.test(q) ? [box] : /option/.test(q) ? opts : /type="text"/.test(q) ? [box, email] : q === 'button' ? [go] : []
+  };
+  class Ev { constructor(type) { this.type = type; } }
+  vm.runInNewContext(src, { document, setTimeout, Date, URLSearchParams, HTMLInputElement: El, HTMLTextAreaElement: El, Event: Ev, KeyboardEvent: Ev,
+    history: { replaceState() {} }, location: { pathname: '/', search: '', hash: '#qsaddr=' + encodeURIComponent(addr) + '&qsemail=' + encodeURIComponent('test@example.com') } });
+  return { S, email };
+}
 const HOME = '3271 W 32nd St, Cleveland, OH 44109';
 const cases = [
   ['page ready at once', HOME, [HOME], 0, HOME],
@@ -19,19 +42,14 @@ const cases = [
   ['only wrong homes: picks nothing', HOME, ['3271 W 32nd St, Erie, PA 16506', '327 W 32nd St, Cleveland, OH 44109'], 0, undefined],
 ];
 (async () => {
-  const b = await chromium.launch();
   for (const [name, addr, list, late, expect] of cases) {
-    const p = await b.newPage();
-    await p.route('**/*', r => r.fulfill({ contentType: 'text/html', body: page$(list, late) }));
-    await p.goto('https://www.zillow.com/rental-manager/price-my-rental/#qsaddr=' + encodeURIComponent(addr) + '&qsemail=' + encodeURIComponent('test@example.com'));
-    await p.evaluate(src);
-    if (expect) await p.waitForFunction('window.pressed===1', null, { timeout: 15000 });
-    else await p.waitForFunction(() => /Pick it yourself/.test((document.getElementById('qs-note') || {}).textContent), null, { timeout: 25000 });
-    const r = await p.evaluate(() => ({ picked: window.picked, pressed: window.pressed, email: document.getElementById('e').value }));
-    assert.strictEqual(r.picked, expect, name);
-    assert.strictEqual(r.pressed, expect ? 1 : 0, name);
-    if (expect) assert.strictEqual(r.email, 'test@example.com', name);
-    console.log('ok', name); await p.close();
+    const { S, email } = page(addr, list, late), end = Date.now() + 15000;
+    const done = () => S.pressed || (S.note && /yourself/.test(S.note.textContent));
+    while (!done() && Date.now() < end) await new Promise(r => setTimeout(r, 50));
+    assert.strictEqual(S.picked, expect, name);
+    assert.strictEqual(S.pressed, expect ? 1 : 0, name);
+    if (expect) assert.strictEqual(email.value, 'test@example.com', name);
+    console.log('ok', name);
   }
-  await b.close();
-})().catch(e => { console.error(e); process.exit(1); });
+  process.exit(0);
+})().catch(e => { console.error(e.message); process.exit(1); });
