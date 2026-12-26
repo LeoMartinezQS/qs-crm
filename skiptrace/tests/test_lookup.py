@@ -59,6 +59,25 @@ def test_paid_and_unknown_sources_stay_off(d, what, words):
         assert s.scalar(select(Source.enabled).where(Source.key == "other")) == 0
 
 
+def test_a_state_list_that_comes_whole(d):
+    """Fetched with the first home, shown in the settings, and what nobody can date never goes on a lead by itself."""
+    row = ["JOHN", "Q", "EXAMPLE", "", "101 MAPLE ST", "", "SAMPLETON", "OH", "44999", "3302628800"]
+    files = {"rent.csv": row, "build.csv": [*row[:9], "3302628811"], "both.csv": [*row[:9], "3302624411"]}
+    spec = lambda key, file, **k: {"key": key, "cls": "StateLists", "kind": "contact", "does": ["contacts"], "name": "List " + key, "url": "https://lists.sample.test/", "origin": "Sample state", "license": "public", "cost": "free", "reliability": 70, "states": ["OH"], "near": 1, "title": "phone on a licence",
+                                   "files": [{"part": "All", "url": "https://lists.sample.test/" + file}], "cols": {"people": [0, 1, 2, 3], "at": [[4, 5], 6, 7, 8], "phones": [9]}, **k}
+    d.e.http.http._transport = httpx.MockTransport(lambda r: httpx.Response(200, text=",".join(files[r.url.path.strip("/")])) if r.url.host == "lists.sample.test" else d.e.world(r))
+    d.e.http.http._mounts.clear()
+    d.e.reg.seed([*SOURCES, spec("rent", "rent.csv"), spec("build", "build.csv", doubt="nobody knows how old it is"), spec("both", "both.csv", doubt="nobody knows how old it is")], [LAYER], COUNTIES)
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert r["errors"] == [] and {k: (v["confidence"], v["why"]) for k, v in phones(r).items() if v["fit"] == "same"} == {
+        "(330) 262-4411": ("HIGH", "separate offices give it for this owner: Sample licence office and Sample state"),
+        "(330) 262-8800": ("MEDIUM", "one official record ties it to this owner by name and address. The record has no date of its own"),
+        "(330) 262-8811": ("LOW", "nobody knows how old it is")}
+    assert [(x["source"], x["part"], x["people"], x["phones"]) for x in d("GET", "/files")["rows"]] == [("rent", "All", 1, 1), ("build", "All", 1, 1), ("both", "All", 1, 1)]
+    assert d("DELETE", "/files/rent/All") == {"ok": True, "deleted": 1} and [x["source"] for x in d("GET", "/files")["rows"]] == ["build", "both"]
+    d("DELETE", "/files/permits/All", status=404), d("DELETE", "/files/build/All", "key-maker", 403)
+
+
 def test_a_source_that_is_switched_off_is_not_asked(d):
     row = next(r for r in d("GET", "/sources?n=200")["rows"] if r["key"] == "permits")
     d("POST", f"/sources/{row['id']}", json={"enabled": 0})
@@ -257,6 +276,9 @@ OTHER = [{"name": "STRANGER KIM", "as_of": "2026-05-05", "origin": "Office B"}]
     ("LOW", [claim(as_of="2011-01-01")], (), ""),
     ("LOW", [claim(role="office")], (), ""),
     ("LOW", [claim(role="agent")], (), ""),
+    ("LOW", [claim(doubt="nobody knows how old it is", as_of="")], (), ""),
+    ("MEDIUM", [claim(doubt="nobody knows how old it is"), claim()], (), ""),       # the same office has it in a better list as well
+    ("HIGH", [claim(doubt="nobody knows how old it is"), claim(origin="Office B")], (), ""),
     ("LOW", [claim(), claim(origin="Office B")], OTHER, ""),
     ("LOW", [claim(match="review", match_score=66)], (), ""),
     ("LOW", [claim()], (), "shared"),

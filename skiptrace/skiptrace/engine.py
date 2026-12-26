@@ -709,7 +709,7 @@ class Engine:
                 elif g.src.key != "crm":
                     self._match(s, p.id, p.owner or party.raw, f"{d['named']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V(dec, score, why))
                 b = book.setdefault((kind, chk["norm"]), {"check": chk, "claims": [], "verdict": "", "type": ""})
-                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": d.get("role") or "self", "url": g.f.url, "org": d.get("org") or ""})
+                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": d.get("role") or "self", "doubt": d.get("doubt") or "", "url": g.f.url, "org": d.get("org") or ""})
                 b["type"] = b["type"] or d.get("line_type", "")
                 if d.get("verdict"):
                     b["verdict"] = d["verdict"]
@@ -737,7 +737,7 @@ class Engine:
             verdict = self._team_verdict(s, p, kind, norm) or b["verdict"]
             x = self._score(s, p, kind, norm, scoring.contact(kind, [m for m in b["claims"] if m["match"] != "different" and not (m["crm"] and not verdict)], b["check"], others, verdict))
             x.basis = {"check": {k: b["check"].get(k) for k in ("ok", "why", "type", "place", "mx")}, "crm_verdict": b["verdict"],
-                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "why", "raw")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
+                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "why", "raw")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
                        "others": [{k: o[k] for k in ("name", "source", "origin", "as_of")} for o in others]}
             self._grade(s, p, x)
 

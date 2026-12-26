@@ -14,7 +14,7 @@ from sqlalchemy import case, delete, func, or_, select
 
 from ..db import Listed
 from ..net import SourceError
-from ..text import Name, biz_core, make_addr, parse_line, parse_street, squash, upper, zip5
+from ..text import Name, biz_core, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
 
@@ -226,6 +226,13 @@ class FileList(Connector):
             s.commit()
         return total
 
+    def drop(self, part: str) -> int:
+        """Takes one part out again."""
+        with self.db() as s:
+            n = s.execute(delete(Listed).where(Listed.source == self.key, Listed.part == part)).rowcount
+            s.commit()
+        return n
+
     def loaded(self) -> list[dict]:
         with self.db() as s:
             q = select(Listed.part, func.count(), func.sum(case((Listed.phone != "", 1), else_=0)), func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)
@@ -242,6 +249,8 @@ class FileList(Connector):
             last, first = n.last.replace("'", ""), n.first.replace("'", "")
             names = q.where(Listed.last == last, Listed.first.like(first[:1] + "%")) if first else q.where(Listed.last == last)
             asks += [names.where(Listed.zip.in_(sorted({p.zip for p in places}))).limit(400), names.limit(400)]
+            if first and self.s.get("either"):                                  # the list writes Jane Doe in one line and Doe Jane in the next
+                asks.append(q.where(Listed.last == first, Listed.first == last).limit(400))
             if first and n.middle:                                              # MARTINEZ LOPEZ ANA on a roll may be Ana, with a last name of two words
                 asks += [q.where(Listed.last == last + x + first).limit(400) for x in (" ", "-")]      # one question each: put together, SQLite reads the whole list
         elif a.business and biz_core(a.business):
@@ -257,10 +266,10 @@ class FileList(Connector):
         out = []
         for v in seen.values():
             raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
-            nm = Name(v.first, v.middle, v.last, v.gen)
+            nm = Name(v.first, v.middle, v.last, v.gen, not self.s.get("either"))
             mail = parse_line(v.mail) if v.mail else None
             out.append(Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "more": [mail] if mail and mail.street else [], "phone": v.phone, "email": v.email,
-                             "title": self.s.get("title", "") + (", registration not active" if v.status in ("I", "S") else ""), "line_type": "", "order": "first", "role": "self"}))
+                             "title": self.s.get("title", "") + {"I": ", registration not active", "S": ", registration not active", "ended": ", which has run out"}.get(v.status, ""), "line_type": "", "order": "first", "role": "self", "doubt": self.s.get("doubt", "")}))
         return out
 
 
@@ -307,6 +316,92 @@ class NcVoters(FileList):
     def contacts(self, a: Ask):
         self.prepare(a)
         return super().contacts(a)
+
+
+class StateLists(FileList):
+    """Lists a state gives to everybody as plain CSV files: who holds a license, with the address and the phone they gave. All of them are fetched the first time an owner in that state is looked up,
+    and again when they are a month old.
+
+    spec: files: [{part, url, head}], and cols, the place of each column in a line, counted from 0:
+      name, or people: [first, middle, last, suffix]; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; ref; ends: the day the license runs out
+      either: the list writes Jane Doe in one line and Doe Jane in the next.  doubt: why its numbers are never more than Low on their own"""
+    MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
+
+    def __init__(self, spec, http, db=None):
+        super().__init__(spec, http, db)
+        self._lock, self._tried = threading.Lock(), 0.0
+
+    @staticmethod
+    def place(r: list[str], c) -> tuple:
+        """(street with its unit, city, state, ZIP) from the columns c."""
+        g = lambda i: squash(r[i]) if i < len(r) else ""
+        first, more = (g(c[0][0]), g(c[0][1])) if isinstance(c[0], list) else (g(c[0]), "")
+        unit = more if re.match(r"#|(?:UNIT|APT|STE|SUITE|LOT)\b", upper(more)) else "# " + more if re.fullmatch(r"[A-Za-z]|(?=.*\d)[\w-]{1,6}", more) else ""
+        return squash(first + " " + unit), g(c[1]), upper(g(c[2]))[:2], zip5(g(c[3]))
+
+    def read(self, f: dict, text: str):
+        c, seen, many, today = self.s["cols"], {}, {}, date.today().isoformat()
+        for n, r in enumerate(csv.reader(io.StringIO(text, newline=""))):
+            g = lambda i: squash(r[i]) if i is not None and i < len(r) else ""
+            phones = list(dict.fromkeys(p for p in (re.sub(r"\D", "", g(i))[-10:] for i in c["phones"]) if re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", p)))
+            if not phones or not n and f.get("head"):
+                continue
+            if c.get("people"):
+                who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], ""
+            else:
+                q = parse_owner(g(c["name"]), "," in g(c["name"]) or None)               # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart later, by the owner's own name
+                who, org = q.people[:3], "" if q.people else biz_core(q.raw)
+            who = [x for x in who if x.first and x.last]
+            key = (org or " ".join(x.display() for x in who), phones[0])
+            many[key] = many.get(key, 0) + 1
+            if not key[0] or many[key] > self.MOST:
+                continue
+            street, city, state, z = self.place(r, c["at"])
+            a, m = parse_street(street), self.place(r, c["mail"]) if c.get("mail") else ("", "", "", "")
+            ends = day(g(c.get("ends")))
+            ended = bool(ends) and ends < today
+            ref = f"{f['part']} {g(c.get('ref')) or key[0]}"[:50]
+            for x in who or [Name()]:
+                for p in phones:
+                    k = seen[ref] = seen.get(ref, 0) + 1
+                    yield dict(source=self.key, part=f["part"], state=state, ref=ref + (f"/{k}" if k > 1 else ""), first=x.first[:60], middle=x.middle[:60], last=x.last[:80], gen=x.gen[:6], org=org[:200], number=a.number[:20], street=a.street[len(a.number) + 1:][:120], city=upper(city)[:60], zip=z,
+                               mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email="", status="ended" if ended else "", as_of=ends if ended else "", snapshot=today)
+
+    def get(self, f: dict) -> str:
+        b = self.http.request("GET", f["url"], timeout=300).content
+        try:
+            return b.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return b.decode("cp1252", "replace")
+
+    def prepare(self, a: Ask):
+        """Every list is there and not older than a month. One that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
+        with self._lock:                                               # homes looked up side by side: the first one fetches the lists, the others wait for it
+            with self.db() as s:
+                had = dict(s.execute(select(Listed.part, func.max(Listed.snapshot)).where(Listed.source == self.key).group_by(Listed.part)).all())
+            due = [f for f in self.s["files"] if had.get(f["part"], "") < (date.today() - timedelta(days=30)).isoformat()]
+            if not due or self._tried > time.time() - 3600:
+                return
+            self._tried, failed = time.time(), None
+            for f in due:
+                try:
+                    self.put(self.read(f, self.get(f)), f["part"])
+                except SourceError as e:
+                    failed = failed or e
+            if failed and not had:
+                raise failed
+
+    def contacts(self, a: Ask):
+        self.prepare(a)
+        return super().contacts(a)
+
+    def check(self) -> str:
+        """Reads the last list, which is the shortest one."""
+        try:
+            f = self.s["files"][-1]
+            return "" if next(self.read(f, self.get(f)), None) else "the list holds nobody with a phone"
+        except SourceError as e:
+            return str(e)
 
 
 def day_of(http_date: str) -> str:

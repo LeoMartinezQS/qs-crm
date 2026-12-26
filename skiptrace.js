@@ -466,7 +466,7 @@
     var id = String(L['Lead ID']), o = T.pop;
     if (o) o.shut();
     if (!LINK) { pop(L, setup()); return; }
-    pop(L, wait_('Looking in the official records for ' + L.Address + '...') + '<p class="city">Most homes take under half a minute. The first home in a North Carolina county takes a minute or two, because the county\'s voter list is fetched once. You can close this window and keep working: it opens again when the answer is there.</p>');
+    pop(L, wait_('Looking in the official records for ' + L.Address + '...') + '<p class="city">Most homes take under half a minute. The first home in Florida, and the first in each North Carolina county, takes a minute or two, because the state\'s list is fetched once. You can close this window and keep working: it opens again when the answer is there.</p>');
     if (!RUN[id]) {
       RUN[id] = (T.me ? Promise.resolve() : ask('/me').then(function (m) { T.me = m; })).then(function () { return again ? null : known(L); }).then(function (a) { return a || search(L, function (t) { if (T.pop && T.pop.lead === id) $('.sk-ob', T.pop).innerHTML = wait_(t); }).then(function (b) { badge(); return b; }); });
       RUN[id].then(function (a) { delete RUN[id]; mark(id); found(L, a); }, function (e) { delete RUN[id]; mark(id); lost(L, e); });

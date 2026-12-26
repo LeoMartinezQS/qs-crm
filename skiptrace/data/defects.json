@@ -208,5 +208,13 @@
   "fix": "The person before or after the word trustee is read on its own. Which of the two words is the last name is told from the name of the trust.",
   "retest": "Tests with eight ways to write it, and a whole search for a home in a trust.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "low",
+  "what": "The Delete button beside a loaded list in the settings only gave an error, and the list stayed.",
+  "cause": "The list was replaced by an empty one, and an empty list is refused so that a broken file can't wipe a good one.",
+  "fix": "Deleting is a step of its own. How many lines went is kept in the history.",
+  "retest": "Test that loads a list, deletes it and looks at what is left.",
+  "at": "2026-12-26"
  }
 ]

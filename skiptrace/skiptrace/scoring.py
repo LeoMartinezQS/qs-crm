@@ -158,7 +158,7 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     VERIFIED    the owner personally confirmed it to the team. No record can earn this
     HIGH        two or more separate offices give the same number for this owner, and nothing speaks against it
     MEDIUM      one good record ties it to this owner by name and address. Nobody else confirms it
-    LOW         it is this owner's record but old, shared or given to somebody else as well, or the whole name fits in the same town at another address
+    LOW         it is this owner's record but old, of an age nobody knows, shared or given to somebody else as well, or the whole name fits in the same town at another address
     UNVERIFIED  the number is real, but the record does not show that it is the owner's: a relative at the address, or only a name that fits"""
     word = "number" if kind == "phone" else "email"
     if mark == "correct":
@@ -193,6 +193,8 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
         return "HIGH", "separate offices give it for this owner: " + " and ".join(origins)
     if kinds <= set(SHARED):
         return "LOW", SHARED[sorted(kinds)[0]]
+    if all(r.get("doubt") for r in same):
+        return "LOW", same[0]["doubt"]
     years = age(newest)
     if years is not None and years > OLD:
         return "LOW", f"the record is this owner's own, but it is {years:.0f} years old"

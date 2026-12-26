@@ -536,7 +536,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
     def files(u=see):
         out = []
         with db() as s:
-            keys = [(x.key, x.name, x.config.get("cls")) for x in s.scalars(select(Source).where(Source.kind.in_(("contact", "file")))) if x.config.get("cls") in ("NcVoters", "FileList")]
+            keys = [(x.key, x.name, x.config.get("cls")) for x in s.scalars(select(Source).where(Source.kind.in_(("contact", "file")))) if x.config.get("cls") in ("NcVoters", "StateLists", "FileList")]
         for k, name, cls in keys:
             out += [{"source": k, "name": name, **r} for r in e.reg.get(k).loaded()]
         with db() as s:
@@ -592,11 +592,11 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
     @app.delete("/files/{key}/{part}")
     def file_drop(key: str, part: str, u=admin):
         c = e.reg.get(key)
-        if not hasattr(c, "put"):
+        if not hasattr(c, "drop"):
             raise HTTPException(404, "No such list.")
-        c.put([], part)
-        audit.log(db, u["name"], "list deleted", key, part=part)
-        return {"ok": True}
+        n = c.drop(part)
+        audit.log(db, u["name"], "list deleted", key, part=part, lines=n)
+        return {"ok": True, "deleted": n}
 
     # ================================================================ do not contact
     @app.get("/blocked")

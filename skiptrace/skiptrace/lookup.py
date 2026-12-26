@@ -96,7 +96,7 @@ def answer(e, pid: int) -> dict:
     flag = "" if not p.owner or not own or own.band in ("verified", "probable") else "Check the owner by hand: " + ("no free county list names the owner of this home, so this is the name the CRM has" if sm.get("outcome") == "owner from the CRM" else "another record names somebody else" if own.band == "conflicting" else f"the better list, {sm['late']}, did not answer, so this can be an earlier owner" if sm.get("late") else "the record is old or incomplete")
     if kind in ("trust", "estate") and not flag:
         flag = f"The owner is {'a trust' if kind == 'trust' else 'an estate'}: the person to speak to is the {'trustee' if kind == 'trust' else 'executor or an heir'}, and the record may not name them."
-    words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the county's list", "by_phone": "who else has the number", "owned_by": "other homes"}
+    words = {"parcel": "the owner on record", "transfers": "deeds", "tax": "taxes", "entity": "the company", "contacts": "phone numbers", "prepare": "the whole list", "by_phone": "who else has the number", "owned_by": "other homes"}
     free = [{**a, "for": words.get(a["for"], a["for"])} for a in sm.get("asked", [])]
     return {"status": status, "says": STATUS[status], "property": {"id": p.id, "address": p.line, "county": p.county, "state": p.state, "parcel": p.apn, "lead_id": p.lead_id},
             "owner": {"name": p.owner, "kind": kind, "kind_words": WORDS[kind], "mailing": p.mailing, "points": own.value if own else 0, "sure": bool(own and own.band in ("verified", "probable")), "review": flag, "records": recs, "behind": behind[:12]},

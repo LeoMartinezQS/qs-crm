@@ -12,7 +12,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 
 ## Use it
 
-* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in a North Carolina county takes a minute or two, because that county's voter list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
+* **On a lead:** press **Find owner's phone number**. Most homes take under half a minute. The first home in Florida, and the first in each North Carolina county, takes a minute or two, because the state's list is fetched once. The best number of High or Medium confidence goes on the lead by itself, behind the numbers that are there. A Low one waits for your click, and an Unverified one is only shown.
 * **Any address:** **Skip trace > Find a phone number**.
 * **Text this number** opens your own text template. Nothing is sent before you press Send.
 * **Mark as** keeps what you found out. "Correct" makes the number Verified. "Wrong person", "Incorrect" and "Disconnected" take it off the lead, and it is not brought back.
@@ -31,7 +31,7 @@ The program never says that a number is active, that somebody answers it, or tha
 ## What it knows and what it does not
 
 * **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the owner the CRM has from the daily county lookup, or the one typed in on the lead, is used and marked as such.
-* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, license and permit registers of some states and cities, rental registers, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
+* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, Florida's licenses for rental homes and contractors, license and permit registers of some states and cities, rental registers, the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
 * **Points** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. They are not a percentage of certainty. Where they were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
 
 ## Rules built in
@@ -127,7 +127,7 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
 This repository is public. No name, home, phone or key belongs in it, not in a test either.
 
 **A new county:** add its layer to `data/layers.json` (the columns it uses are named under `cols`) and its key to the county's `sources` in `data/counties.json`. `tools/discover.py` does the looking and `tools/build_registry.py` writes both files.
-**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code.
+**A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`).
 
 ## Updates
 

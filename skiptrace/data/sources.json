@@ -990,6 +990,168 @@
   }
  },
  {
+  "key": "fl-lodging",
+  "cls": "StateLists",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Florida licenses to rent out homes and rooms",
+  "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/",
+  "origin": "Florida DBPR",
+  "reliability": 74,
+  "license": "public",
+  "terms": "https://www2.myfloridalicense.com/public-records-read-medisclaimer/",
+  "states": [
+   "FL"
+  ],
+  "near": 1,
+  "home_state": "FL",
+  "title": "phone on a state license to rent out a home",
+  "page": "https://www2.myfloridalicense.com/hotels-restaurants/lodging-public-records/",
+  "files": [
+   {
+    "part": "District 1",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge1.csv",
+    "head": 1
+   },
+   {
+    "part": "District 2",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge2.csv",
+    "head": 1
+   },
+   {
+    "part": "District 3",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge3.csv",
+    "head": 1
+   },
+   {
+    "part": "District 4",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge4.csv",
+    "head": 1
+   },
+   {
+    "part": "District 6",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge6.csv",
+    "head": 1
+   },
+   {
+    "part": "District 7",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge7.csv",
+    "head": 1
+   },
+   {
+    "part": "District 5",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge5.csv",
+    "head": 1
+   }
+  ],
+  "cols": {
+   "name": 2,
+   "at": [
+    [
+     16,
+     17
+    ],
+    19,
+    20,
+    21
+   ],
+   "mail": [
+    [
+     6,
+     7
+    ],
+    9,
+    10,
+    11
+   ],
+   "phones": [
+    12,
+    24
+   ],
+   "ref": 27,
+   "ends": 30
+  },
+  "either": 1,
+  "cost": "free",
+  "about": {
+   "page": "https://www2.myfloridalicense.com/hotels-restaurants/lodging-public-records/",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The state names no limit on use",
+   "keep": "No limit stated",
+   "limits": "Seven files, 64 MB together, new every week. All are fetched the first time a Florida owner is looked up, and again when they are a month old",
+   "phones": "Yes, the phone on the license. In a test on 1,782 people it was the one their county's business tax office has for 85 of 100",
+   "covers": "Florida: people and companies with a state license to rent out a holiday home, an apartment building or rooms"
+  }
+ },
+ {
+  "key": "fl-contractors",
+  "cls": "StateLists",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Florida contractor and electrician license applications",
+  "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/",
+  "origin": "Florida DBPR",
+  "reliability": 50,
+  "license": "public",
+  "terms": "https://www2.myfloridalicense.com/public-records-read-medisclaimer/",
+  "states": [
+   "FL"
+  ],
+  "near": 1,
+  "home_state": "FL",
+  "title": "phone on an application for a state license",
+  "page": "https://www2.myfloridalicense.com/construction-industry/public-records/",
+  "files": [
+   {
+    "part": "Contractors",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/constr_app.csv"
+   },
+   {
+    "part": "Electricians",
+    "url": "https://www2.myfloridalicense.com/sto/file_download/extracts/elec_app.csv"
+   }
+  ],
+  "cols": {
+   "people": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "at": [
+    [
+     6,
+     7
+    ],
+    9,
+    10,
+    11
+   ],
+   "phones": [
+    13
+   ]
+  },
+  "doubt": "it is from this owner's own application for a state license, and the list does not say how old that is. In a test, 60 of 100 such numbers were the same as at the county's business tax office",
+  "cost": "free",
+  "about": {
+   "page": "https://www2.myfloridalicense.com/construction-industry/public-records/",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The state names no limit on use",
+   "keep": "No limit stated",
+   "limits": "Two files, 17 MB together, new every week. Both are fetched the first time a Florida owner is looked up, and again when they are a month old",
+   "phones": "Yes, but the list does not say how old they are. In a test on 1,231 people the phone was the one their county's business tax office has for 60 of 100, so on its own it is never more than Low",
+   "covers": "Florida: people who applied for a contractor's or an electrician's license"
+  }
+ },
+ {
   "key": "fl-broward",
   "cls": "Table",
   "type": "arcgis",

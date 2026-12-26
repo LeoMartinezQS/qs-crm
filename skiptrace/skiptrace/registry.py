@@ -102,7 +102,7 @@ class Registry:
         cls = spec.get("cls", "Parcels")
         if cls == "Table":
             c = Table(spec, self.http)
-        elif cls in ("NcVoters", "FileList"):
+        elif cls in ("NcVoters", "StateLists", "FileList"):
             c = getattr(others, cls)(spec, self.http, self.db)
         else:
             c = getattr(others, cls)({**spec, "contact": self.contact}, self.http)
