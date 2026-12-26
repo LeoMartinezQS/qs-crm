@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import html
 import io
 import re
 import tempfile
@@ -10,12 +11,14 @@ import time
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
+from itertools import chain
+from urllib.parse import urljoin
 
 from sqlalchemy import case, delete, func, or_, select, update
 
+from .. import tables
 from ..db import Listed, Setting, roomy
 from ..net import SourceError
-from ..tables import utf8
 from ..text import Name, alike, biz_core, compare_addr, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
 from .arcgis import Layer, RowsLayer, day, pick_site
 from .base import Ask, Connector, Found
@@ -224,6 +227,74 @@ class Npi(Connector):
             return str(e)
 
 
+class SmallFirms(Connector):
+    """The directory of small firms of the US Small Business Administration: every firm that registered to do business with the government and did not ask to be left out.
+
+    It is asked the way its own search page asks, for one ZIP code: where the home is and where the tax bill goes. The site takes no part of the question away, so the whole form is sent."""
+    kind, does = "contact", ("contacts",)
+    KEEP, MANY = 600, 3                                                        # seconds an answer is kept, for the next person who is looked for at the same home. MANY: a number of so many different people is an adviser's
+    FORM = {"searchProfiles": {"searchTerm": ""}, "location": {"states": [], "zipCodes": [], "counties": [], "districts": [], "msas": []}, "sbaCertifications": {"activeCerts": [], "isPreviousCert": False, "operatorType": "Or"},
+            "naics": {"codes": [], "isPrimary": False, "operatorType": "Or"}, "selfCertifications": {"certifications": [], "operatorType": "Or"}, "keywords": {"list": [], "operatorType": "Or"}, "lastUpdated": {"date": {"label": "Anytime", "value": "anytime"}},
+            "samStatus": {"isActiveSAM": False}, "qualityAssuranceStandards": {"qas": []}, "bondingLevels": {"constructionIndividual": "", "constructionAggregate": "", "serviceIndividual": "", "serviceAggregate": ""},
+            "businessSize": {"relationOperator": "at-least", "numberOfEmployees": ""}, "annualRevenue": {"relationOperator": "at-least", "annualGrossRevenue": ""}, "entityDetailId": ""}
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self._had, self._one = {}, threading.Lock()
+
+    def _firms(self, z: str) -> list[dict]:
+        with self._one:                                                        # several people are looked for side by side: the first one asks, the others read along
+            at, rows = self._had.get(z, (0, []))
+            if time.time() - at > self.KEEP:
+                word = {"label": z, "value": z, "originalLabel": z, "originalValue": z}
+                j = self.http.json(self.s["url"], body={**self.FORM, "location": {**self.FORM["location"], "zipCodes": [word]}})
+                if not isinstance(j, dict) or not isinstance(j.get("results"), list):
+                    raise SourceError("bad", "the directory of small firms answered in another shape")
+                open_ = lambda r, k: r.get(k) if r.get("display_" + k) is not False else None              # a firm can have its phone or email left out: that is kept, even if the site should send it once
+                rows = [{**r, "phone": open_(r, "phone"), "email": open_(r, "email")} for r in j["results"] if r.get("public_display") is not False]
+                rows = [r for r in rows if r["phone"] or r["email"]]
+                self._had = {k: v for k, v in self._had.items() if time.time() - v[0] < self.KEEP} | {z: (time.time(), rows)}
+            return rows
+
+    def contacts(self, a: Ask):
+        out, homes = [], [a.addr, *a.places]
+        for z in list(dict.fromkeys(p.zip for p in homes if p.zip))[:3]:
+            rows = self._firms(z)
+            for r in rows:
+                g = lambda k: squash(r.get(k))
+                at = make_addr(squash(g("address_1") + " " + g("address_2")), g("city"), g("state"), g("zipcode"))
+                boss = [squash(re.split(r"\s+-\s+", x)[0]) for x in g("current_principals").split(";")]       # "Jane Roe - President; John Doe - Member"
+                here = any(compare_addr(at, y)[0] in ("exact", "close") for y in homes if y.number)
+                firm = bool(a.business) and any(biz_core(a.business) == biz_core(g(k)) for k in ("legal_business_name", "dba_name") if g(k))
+                who = next((n for n in [g("contact_person"), *boss] if a.person and self._is(a.person, n)), "")
+                if not (here or firm or who):
+                    continue
+                person, phone = who or g("contact_person"), g("phone")
+                also = {upper(x.get("contact_person")) for x in rows if phone and squash(x.get("phone")) == phone}
+                d = {"named": person, "org": g("legal_business_name"), "address": at if at.street else None, "phone": phone, "email": g("email"), "line_type": "", "order": "first",
+                     "role": "self" if person == g("contact_person") or firm else "office",                     # somebody else answers for the firm
+                     "title": "contact of a firm in the government's directory of small firms" + (", registration has run out" if g("sam_extract_code") == "E" else ""),
+                     "doubt": f"{len(also)} firms with different people give the same number there, so it can be an adviser's" if len(also) >= self.MANY else ""}
+                up = g("last_update_date")
+                out.append(Found("contact", {k: r.get(k) for k in ("uei", "legal_business_name", "dba_name", "contact_person", "current_principals", "address_1", "address_2", "city", "state", "zipcode", "phone", "email", "last_update_date", "sam_extract_code")},
+                                 g("uei"), f"{self.s['page']}/profile/{g('uei')}/{g('cage_code')}", datetime.fromtimestamp(int(up), timezone.utc).date().isoformat() if up.isdigit() else "", d))
+        return out
+
+    @staticmethod
+    def _is(n: Name, text: str) -> bool:
+        """Can this be the person who is looked for? The engine decides, here only the ones who can't be are left out."""
+        w = re.sub(r"[^A-Z ]", " ", upper(text)).split()
+        last = re.sub(r"[^A-Z ]", " ", upper(n.last)).split()
+        return bool(last and n.first) and set(last) <= set(w) and any(x[:1] == upper(n.first)[:1] for x in w if x not in last)
+
+    def check(self):
+        try:
+            rows = self._firms(self.s.get("try", "05401"))
+        except SourceError as e:
+            return str(e)
+        return "" if any(r.get("contact_person") and r.get("address_1") and r.get("zipcode") for r in rows) else "the answer looks different"
+
+
 class Hpd(Connector):
     """New York City's register of rental buildings: which company owns the building and which person stands behind it."""
     kind, does = "business", ("entity",)
@@ -296,6 +367,7 @@ def read_nc(stream, county: str):
 class FileList(Connector):
     """People from a file kept in the engine's own database."""
     kind, does = "contact", ("contacts",)
+    by_county = False                                                  # one list for each county, and only the counties that matter are fetched
 
     def __init__(self, spec, http, db=None):
         super().__init__(spec, http)
@@ -380,6 +452,7 @@ class FileList(Connector):
 
 class NcVoters(FileList):
     """North Carolina's public voter file. A county is fetched the first time a home there is looked up, then kept. Voters wrote the phone number down themselves, some of them long ago."""
+    by_county = True
 
     def __init__(self, spec, http, db=None):
         super().__init__(spec, http, db)
@@ -414,7 +487,7 @@ class NcVoters(FileList):
 
     def prepare(self, a: Ask):
         """The lists of the counties where this owner may be registered: the home's own and the one the tax bill goes to."""
-        for c in dict.fromkeys([a.county if a.addr.state == "NC" else "", *a.counties]):
+        for c in a.counties_in("NC"):
             if self.db and c:
                 self.ready(c)
 
@@ -429,7 +502,7 @@ class StateLists(FileList):
 
     spec: files: [{part, url, head, states}], and cols, the place of each column in a line, counted from 0, or its name in the heading:
       name, or people: [first, middle, last, suffix]; org: the name of the business; at and mail: [street, city, state, ZIP], where street can be [street, unit]; phones: [...]; emails: [...], the first good one counts; ref; ends: the day the license runs out
-      date: the day it was issued. How old the phone is nobody can say, so this is taken for its age
+      date: the day it was issued. How old the phone is nobody can say, so this is taken for its age.  status: a voter whose registration is inactive has a word there that starts with I
       part, file and of, in place of files: one list in many files, their address with {} in it, and what goes there for each of them
       file and each, in place of files: one file for each state, {state: what goes into the address}. Only the states of the home and of the owner's mailing address are fetched
       url: with {day} in it when the list carries the day it was made in its name, 12262026
@@ -453,23 +526,24 @@ class StateLists(FileList):
         unit = more if re.match(r"#|(?:UNIT|APT|STE|SUITE|LOT)\b", upper(more)) else "# " + more if re.fullmatch(r"[A-Za-z]|(?=.*\d)[\w-]{1,6}", more) else ""
         return squash(first + " " + unit), g(c[1]), upper(g(c[2]))[:2], zip5(g(c[3]))
 
-    def places(self, head: list[str]) -> dict:
+    def places(self, head: list[str], cols: dict | None = None) -> dict:
         """Where each column stands. Columns given by name are looked for in the heading, so a new column in between does no harm, and one that is gone is not taken for another."""
-        at = {upper(x): i for i, x in reversed(list(enumerate(head)))}
+        word = lambda x: re.sub(r"[^A-Z0-9]", "", upper(x))
+        at = {word(x): i for i, x in reversed(list(enumerate(head)))}
 
         def put(c):
             if isinstance(c, list):
                 return [put(x) for x in c]
-            if isinstance(c, str) and upper(c) not in at:
+            if isinstance(c, str) and word(c) not in at:
                 raise SourceError("bad", f"The list has no column {c} any more")
-            return at[upper(c)] if isinstance(c, str) else c
-        return {k: put(v) for k, v in self.s["cols"].items()}
+            return at[word(c)] if isinstance(c, str) else c
+        return {k: put(v) for k, v in (cols or self.s["cols"]).items()}
 
     def read(self, f: dict, rows):
         c, seen, many, had, today = self.s["cols"], {}, {}, set(), date.today().isoformat()
         for n, r in enumerate(rows):
             if not n and f.get("head"):
-                c = self.places(r)
+                c = self.places(r, f.get("cols"))
                 continue
             g = lambda i: squash(r[i]) if i is not None and i < len(r) else ""
             phones = list(dict.fromkeys(p for p in (re.sub(r"\D", "", g(i))[-10:] for i in c["phones"]) if re.fullmatch(r"[2-9]\d\d[2-9]\d{6}", p)))
@@ -479,7 +553,7 @@ class StateLists(FileList):
             if c.get("people"):
                 who, org = [Name(*(upper(g(i)).strip(".").replace("'", "") for i in c["people"]))], biz_core(g(c.get("org")))
             else:
-                q = parse_owner(g(c["name"]), "," in g(c["name"]) or None)               # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart later, by the owner's own name
+                q = parse_owner(g(c["name"]), None, "last")                             # DOE, JANE M is plain. JANE DOE and DOE JANE are told apart by the names themselves
                 who, org = q.people[:3], "" if q.people else biz_core(q.raw)
             who = [x for x in who if x.first and x.last]
             key = (" ".join([org, *(x.display() for x in who)]).strip(), phones[0] if phones else email)
@@ -501,10 +575,20 @@ class StateLists(FileList):
                 for p in phones or [""]:
                     k = seen[ref] = seen.get(ref, 0) + 1
                     yield dict(source=self.key, part=f["part"], state=state, ref=ref + (f"/{k}" if k > 1 else ""), first=x.first[:60], middle=x.middle[:60], last=x.last[:80], gen=x.gen[:6], org=org[:200], number=a.number[:20], street=a.street[len(a.number):].strip()[:120], city=upper(city)[:60], zip=z,
-                               mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email=email, status="ended" if ended else "", as_of=ends if ended else made, snapshot=today)
+                               mail=squash(", ".join(v for v in (m[0], m[1], squash(m[2] + " " + m[3])) if v))[:200] if m[0] else "", phone=p, email=email, status="ended" if ended else "I" if upper(g(c.get("status"))).startswith("I") else "", as_of=ends if ended else made, snapshot=today)
 
     def get(self, f: dict, first: int = 0):
-        """The lines of one file, packed or not. It goes over the disk and not through the memory, because some are larger than 100 MB. first: only so many letters of it, to see what it looks like."""
+        """The lines of one file, packed or not. first: only so many letters of it, to see what it looks like."""
+        t = self.file(f, first)
+        if t.read(2) == b"PK":
+            z = zipfile.ZipFile(t)
+            t = z.open(max(z.infolist(), key=lambda x: x.file_size))
+        letters = "utf-8-sig" if tables.utf8(t) else "cp1252"                 # what is not UTF-8 is in the old Windows letters
+        t.seek(0)
+        return csv.reader(io.TextIOWrapper(t, letters, "replace", newline=""))
+
+    def file(self, f: dict, first: int = 0):
+        """The file itself. It goes over the disk and not through the memory, because some are larger than 100 MB."""
         t = tempfile.TemporaryFile()                                   # gone from the disk as soon as nobody reads it any more
         for back in (0, 1) if "{day}" in f["url"] else (1,):           # today's list, and yesterday's until today's is out. In the winter time of the east coast
             made = datetime.now(timezone.utc) - timedelta(hours=5, days=back)
@@ -515,12 +599,7 @@ class StateLists(FileList):
                 if back or e.kind != "bad":
                     raise
         t.seek(0)
-        if t.read(2) == b"PK":
-            z = zipfile.ZipFile(t)
-            t = z.open(max(z.infolist(), key=lambda x: x.file_size))
-        letters = "utf-8-sig" if utf8(t) else "cp1252"                 # what is not UTF-8 is in the old Windows letters
-        t.seek(0)
-        return csv.reader(io.TextIOWrapper(t, letters, "replace", newline=""))
+        return t
 
     def prepare(self, a: Ask):
         """Every list that can name this owner is there and not too old."""
@@ -576,6 +655,34 @@ class StateLists(FileList):
             return str(e)
 
 
+class CountyLists(StateLists):
+    """Voter lists that counties of one state put online on their own, each in a shape of its own: packed, with tabs, or an Excel file. A county's list is fetched the first time a home there is looked up, or a home whose owner gets the mail there.
+
+    spec: files: [{part: the county, url}], and cols like above, for all of them or for one
+      page and link, in place of url: the address of the list has its month in it. The page has the newest one, and link is what to look for there"""
+    by_county = True
+
+    def prepare(self, a: Ask):
+        here = [f for st in self.s["states"] for c in a.counties_in(st) for f in self.s["files"] if f["part"] == c]
+        if here:
+            self.fetch(here)
+
+    def get(self, f: dict, first: int = 0):
+        """The heading and the lines under it. first: the whole file is read all the same, a packed one shows nothing in part."""
+        if f.get("page"):
+            page = self.http.request("GET", f["page"]).text
+            at = re.search(r"""href=["']([^"']*(?:""" + f["link"] + r""")[^"']*)["']""", page)
+            if not at:
+                raise SourceError("bad", "The page of this county does not show the list any more")
+            f = {**f, "url": urljoin(f["page"], html.unescape(at[1]))}
+        t = self.file(f)
+        try:
+            head, rows = tables.lines(t, f["url"].split("?")[0], lambda h: bool(tables.phones(h)))
+        except ValueError as e:
+            raise SourceError("bad", str(e)) from e
+        return chain([head], rows)
+
+
 def lot(apn: str) -> str:
     """A parcel number without the spaces and dashes every office puts somewhere else."""
     return re.sub(r"[^A-Z0-9]", "", upper(apn))
@@ -602,7 +709,7 @@ class RentalRegister(StateLists):
         def take(t: str, of: bool):
             people, org = [], ""
             for bit in re.split(r"\s-\s|[()/]|-(?=[^-,]*" + FIRM + ")" + (r"|\sOF\s" if of else ""), t):
-                q = parse_owner(bit, True)
+                q = parse_owner(bit, True, "last")
                 people += [x for x in q.people if x.first and x.last]
                 org = org or (q.raw if not q.people and " " in q.raw else "")
             return people[:3], org

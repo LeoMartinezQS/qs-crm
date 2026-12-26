@@ -6,6 +6,8 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 
+from .names import habits as people_habits, lean, read
+
 SUFFIX = {
     "ALLEY": "ALY", "ALY": "ALY", "AVENUE": "AVE", "AVE": "AVE", "AV": "AVE", "AVEN": "AVE", "BEND": "BND", "BND": "BND", "BLUFF": "BLF", "BLF": "BLF",
     "BOULEVARD": "BLVD", "BLVD": "BLVD", "BLV": "BLVD", "BL": "BLVD", "BRANCH": "BR", "BYPASS": "BYP", "BYP": "BYP", "CAUSEWAY": "CSWY", "CSWY": "CSWY", "CENTER": "CTR", "CTR": "CTR",
@@ -400,14 +402,16 @@ def same_place(a: Addr, b: Addr):
 LEGAL = {"LLC": "LLC", "LC": "LLC", "LLP": "LLP", "LLLP": "LLLP", "LP": "LP", "INC": "INC", "INCORPORATED": "INC", "CORP": "CORP", "CORPORATION": "CORP",
          "CO": "CO", "COMPANY": "CO", "LTD": "LTD", "LIMITED": "LTD", "PLLC": "PLLC", "PC": "PC", "PA": "PA"}
 _BIZ = (r"\b(L\s?L\s?C|L\s?L\s?P|LLLP|L\s?P|INC|INCORPORATED|CORP|CORPORATION|LTD|LIMITED|COMPANY|PLLC|HOLDINGS?|PROPERTIES|INVESTMENTS?|INVESTORS|VENTURES?|GROUP|PARTNERS(?:HIP)?|ENTERPRISES?|REALTY|"
-        r"CAPITAL|ASSOCIATES|ASSOCIATION|ASSN|FUND|BANK|MORTGAGE|LENDING|RENTALS?|HOMES|APARTMENTS|DEVELOPMENT|DEVELOPERS|BUILDERS|CONSTRUCTION|MANAGEMENT|MGMT|SERVICES|SOLUTIONS|CONDOMINIUMS?|HOA|"
-        r"HOMEOWNERS|LAND CO|REAL ESTATE|CREDIT UNION|SAVINGS|NATIONAL|FEDERAL|FARMS?|FOUNDATION|CLUB|ACQUISITIONS?|ASSETS?)\b")
-_GOV = r"\b(CITY OF|COUNTY OF|STATE OF|TOWN OF|VILLAGE OF|TOWNSHIP|COUNTY|BOARD OF|SCHOOL|HOUSING AUTH\w*|AUTHORITY|LAND BANK|UNITED STATES|USA|U S A|DEPT OF|DEPARTMENT OF|SECRETARY OF|HUD|REDEVELOPMENT|DISTRICT|COMMISSION)\b"
-_CHURCH = r"\b(CHURCH|MINISTR(?:Y|IES)|TEMPLE|SYNAGOGUE|MOSQUE|DIOCESE|PARISH OF|TABERNACLE|CONGREGATION)\b"
-_TRUST = r"\b(TRUST|TRUSTEES?|TRS|TTEE|REV(?:OCABLE)?\s+(?:LIVING\s+)?TR|LIVING TR|FAMILY TR|TR)\b"
-_ESTATE = r"\b(ESTATE OF|EST OF|EST|HEIRS?(?: OF)?|DECEASED|DECD|DEC'D)\b"
+        r"CAPITAL|ASSOCIATES|ASSOCIATION|ASSN|ASSOC|FUND|BANK|MORTGAGE|LENDING|RENTALS?|HOMES|APARTMENTS|DEVELOPMENT|DEVELOPERS|DEV|BUILDERS|CONSTRUCTION|MANAGEMENT|MGMT|SERVICES|SOLUTIONS|CONDOMINIUMS?|HOA|"
+        r"HOMEOWNERS|OWNERS|LAND CO|REAL ESTATE|CREDIT UNION|SAVINGS|NATIONAL|FEDERAL|FARMS?|RANCH|FOUNDATION|CLUB|ACQUISITIONS?|ASSETS?|SOCIETY|COOPERATIVE|INDUSTRIES|HOSPITAL|CEMETERY|INSTITUTE|CONSERVANCY|"
+        r"RAILROAD|RAILWAY)\b|(?<=[A-Z]{2} )CO$")
+_GOV = (r"\b(CITY OF|COUNTY OF|STATE OF|TOWN OF|VILLAGE OF|TOWNSHIP|COUNTY|BOARD OF|SCHOOLS?|ISD|COLLEGE|UNIVERSITY|HOUSING AUTH\w*|AUTHORITY|AUTH|LAND BANK|UNITED STATES|USA|U S A|DEPT|DEPARTMENT|SECRETARY OF|HUD|"
+        r"REDEVELOPMENT|DISTRICT|DIST|COMMISSION|ADMINISTRATION|AGENCY|GOVERNMENT|WILDLIFE)\b")
+_CHURCH = r"\b(CHURCH|MINISTR(?:Y|IES)|TEMPLE|SYNAGOGUE|MOSQUE|DIOCESE|PARISH OF|TABERNACLE|CONGREGATION|METHODIST|CATHOLIC|BAPTIST|LUTHERAN|PRESBYTERIAN|ASSEMBLY OF GOD)\b"
+_TRUSTEE = r"(?:TRUSTEES?|TRUSTE|TRSTEES?|TRTEES?|TTEES?|TTE|TRS)"
+_TRUST = rf"\b(TRUSTS?|{_TRUSTEE}|TRST|TRT|TST|REV(?:OCABLE)?\s+(?:LIVING\s+)?TR|LIVING TR|FAMILY TR|TR|REVTR|RLT|IRREVOCABLE|REVOCABLE|LIVING(?=$)|TR[EU](?=$| [&+]|,)|TRUS(?=$))\b"
+_ESTATE = r"\b(ESTATE OF|EST OF|EST|(?<!LIFE )(?<!REAL )ESTATE|HEIRS?(?: OF)?|HRS|DECEASED|DECD|DEC'D)\b"
 GEN = {"JR": "JR", "SR": "SR", "II": "II", "III": "III", "IV": "IV", "2ND": "II", "3RD": "III"}
-PARTICLE = {"DE", "LA", "LOS", "LAS", "VAN", "VON", "DER", "DEN", "DEL", "ST", "DI", "DA", "DOS", "EL"}
 NICK = {}
 for grp in ("ROBERT BOB ROB BOBBY ROBBIE BERT", "WILLIAM BILL WILL BILLY WILLIE LIAM", "RICHARD RICK DICK RICH RICKY", "JAMES JIM JIMMY JAMIE", "JOHN JOHNNY JACK JON", "JOSEPH JOE JOEY", "MICHAEL MIKE MICKEY MICK",
             "CHARLES CHARLIE CHUCK CHAS", "THOMAS TOM TOMMY THOS", "CHRISTOPHER CHRIS", "DANIEL DAN DANNY", "MATTHEW MATT", "ANTHONY TONY", "DONALD DON DONNIE", "STEVEN STEVE STEPHEN", "ANDREW ANDY DREW", "KENNETH KEN KENNY",
@@ -439,6 +443,7 @@ class Party:
     people: list = field(default_factory=list)
     business: str = ""            # normalized business name
     care_of: str = ""
+    lines: list = field(default_factory=list)     # the owner lines of the roll, when it has more than one
 
 
 def owner_kind(raw: str) -> str:
@@ -458,6 +463,15 @@ def owner_kind(raw: str) -> str:
     return "person"
 
 
+def passed(party: Party, who: Name) -> bool:
+    """The roll writes "estate" or "heirs" next to this very name, so the person has probably died. Of owners on lines of their own it is only the one it stands with."""
+    if party.kind != "estate":
+        return False
+    parts = [upper(x) for x in party.lines or party.raw.split(";") if x.strip()]
+    mine = [x for x in parts if {who.first, who.last} <= set(re.findall(r"[A-Z0-9'-]+", x))] or parts
+    return any(re.search(_ESTATE, x) for x in mine)
+
+
 def biz_key(raw: str) -> str:
     """'Oak Tree Homes, L.L.C.' and 'OAK TREE HOMES LLC' give the same key."""
     t = re.sub(r"\bL\.?\s?L\.?\s?C\b\.?", "LLC", upper(raw))
@@ -474,39 +488,43 @@ def biz_core(raw: str) -> str:
     return " ".join(x for x in biz_key(raw).split() if x not in set(LEGAL.values()))
 
 
-def _person(words: list[str], last_first: bool | None) -> Name | None:
-    gen = next((GEN[x] for x in words if x in GEN), "")
-    w = [x for x in words if x not in GEN]
-    if not w:
-        return None
-    if len(w) == 1:
-        return Name(last=w[0], gen=gen, order_known=False)
-    if last_first is None and len(w) > 2 and len(w[-1]) == 1:                # "DOE JANE M": nobody's last name is one letter
-        last_first = True
-    if last_first:
-        k = 0
-        while k < len(w) - 2 and w[k] in PARTICLE:
-            k += 1
-        last, rest = " ".join(w[:k + 1]), w[k + 1:]
-        return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is True)
-    last, rest = w[-1], w[:-1]
-    while len(rest) > 1 and rest[-1] in PARTICLE:
-        last, rest = rest[-1] + " " + last, rest[:-1]
-    return Name(rest[0], " ".join(rest[1:]), last, gen, last_first is False)
+def _fields(t: str) -> tuple[list[list[list[str]]], list[list[str]]]:
+    """(the people of one owner field for names.read: split at & and the like, at commas and into words, the JR or III of each piece)"""
+    parts, gens = [], []
+    for part in re.split(r"\s*(?:&|;|\+|\b(?:AND|OR)\b)\s*", t):
+        head, _, more = part.partition("/")
+        if "," not in part and len(head.split()) == 1 and more.split() and lean(head.strip()) < 1.5 and lean(head.strip()) <= lean(more.split()[0]):
+            part = part.replace("/", ",")                                    # DOE/JOHN A
+        for one in part.split("/"):
+            pieces, tails = [], []
+            for piece in one.split(","):
+                w = re.sub(r"[^A-Z0-9 -]", " ", piece.replace("'", "")).split()
+                gen = next((GEN[x] for x in w if x in GEN), "")
+                w = [x for x in (re.sub(r"[^A-Z-]", "", x).strip("-") for x in w if x not in GEN) if x]
+                if w[-1:] == ["LE"] and sum(len(x) > 1 for x in w) > 2:         # a life estate, not Mr. Le
+                    w.pop()
+                if w:
+                    pieces.append(w)
+                    tails.append(gen)
+                elif gen and pieces:                                         # DOE JOHN, JR
+                    tails[-1] = tails[-1] or gen
+            if pieces:
+                parts.append(pieces)
+                gens.append(tails)
+    return parts, gens
 
 
 def last_first(names) -> bool | None:
-    """Does a list write Doe Jane or Jane Doe? Its given names say it, where there are enough of them. None = nothing says it."""
-    votes = [0, 0]
-    for t in names:
-        w = [x for x in re.sub(r"[^A-Z ]", " ", upper(t)).split() if x not in GEN]
-        if "," not in t and len(w) > 1 and owner_kind(t) == "person" and (w[0] in NICK) != (w[1] in NICK):
-            votes[w[1] in NICK] += 1
-    n = sum(votes)
-    return None if n < 5 or 0.2 < votes[1] / n < 0.8 else votes[1] > votes[0]
+    """Does a list write Doe Jane or Jane Doe? Its names say it, where there are enough of them. None = nothing says it."""
+    return habits(names)[0]
 
 
-_TTEE = r"(?:AS\s+)?(?:(?:CO|SUCCESSOR)[\s-]+)?(?:TRUSTEES?|TTEES?|TRS?)"
+def habits(names) -> tuple[bool | None, str | None]:
+    """(last_first, comma) of a list, from many of its owner fields: see names.read."""
+    return people_habits([f for f in (_fields(_plain(upper(t)))[0] for t in dict.fromkeys(names) if owner_kind(t) == "person") if f])
+
+
+_TTEE = rf"(?:AS\s+)?(?:(?:CO|SUCCESSOR)[\s-]+)?(?:{_TRUSTEE}|TRE?)"
 
 
 def _trustee(t: str, last_first: bool | None) -> tuple[str, bool | None]:
@@ -528,8 +546,20 @@ def _trustee(t: str, last_first: bool | None) -> tuple[str, bool | None]:
     return who + " TRUSTEE", last_first
 
 
-def parse_owner(raw: str, last_first: bool | None = True) -> Party:
-    """One owner field from a tax roll. last_first says how that roll writes people; None = not known."""
+_HELD = re.compile(r"(?<![A-Z])[A-Z]/[A-Z](?![A-Z])|\b(?:H&W|AS\b[^&;,]*|(?:OR )?SURV(?:IVORS?|IVORSHIP)?|JTW?ROS|JTW?RS|JT(?: TEN)?|TEN COM|TENANTS?|TIC|TBE|CP/?W?ROS|CP/?RS|CP|W/?ROS|RS|ET\s?ALS?|ET\s?UX|ET\s?VIR|OTHERS|"
+                   r"LIFE EST(?:ATE)?|LIFE|RLE|REMAINDERMAN|REM|HUSBAND|WIFE|SPOUSE|WF|HWS?|A (?:SINGLE|MARRIED) (?:MAN|WOMAN|PERSON)|UND(?:IV(?:IDED)?)?|INT(?:EREST)?|MR|MRS|MS|DR|MD|DDS|PHD|ESQ|FKA|AKA|NKA)\b")
+
+
+def _plain(t: str) -> str:
+    """An owner field without the words that say how somebody owns it."""
+    t = re.sub(r"\b(?:ET\s?UX|ET\s?VIR)\b(?=\s+[A-Z])", " & ", t)
+    t = re.sub(r"((?:^|[&;]\s*)(?:[^\s&;]+\s+){2,}?|(?=[*(]))[*(]*TOD\b[^&;]*", r"\1", t)      # DOE JOHN TOD ROE JANE: Jane gets the home when John dies. But DOE TOD A is a man called Tod
+    t = re.sub(r"\((JR|SR|II|III|IV)\)", r" \1 ", t)
+    return _HELD.sub(" ", re.sub(r"\(.*?\)|\d+(?:\.\d+)?%|\b\d+/\d+\b", " ", t))
+
+
+def parse_owner(raw: str, last_first: bool | None = None, comma: str | None = None) -> Party:
+    """One owner field from a tax roll. last_first and comma say how that roll writes people (names.read); None = not known."""
     t = upper(raw)
     care = ""
     m = re.search(r"(?:\bC/O|%|\bATTN:?)\s*(.+)$", t)
@@ -546,8 +576,8 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
         p.business = biz_key(t)
         named = re.sub(r"\b(U/?A(?:/?D)?|DTD|DATED|UTD|AGMT)\b.*$", " ", t)
         named, last_first = _trustee(named, last_first)
-        for_trustee = re.search(r"\bTRUSTEES?\b|\bTTEE\b|\bTRS\b", named)
-        named = re.sub(r"\b(THE|REVOCABLE|IRREVOCABLE|REV|LIVING|FAMILY|TRUSTS?|TRUSTEES?|TTEE|TRS|TR|DECLARATION OF|SUCCESSOR|CO)\b", " ", named)
+        for_trustee = re.search(rf"\b(?:{_TRUSTEE}|TRE)\b", named)
+        named = re.sub(rf"\b(THE|REVOCABLE|IRREVOCABLE|REV|LIVING|FAMILY|FAM|TRUSTS?|{_TRUSTEE}|TRST|TRT|TST|TR[EU]?|TRUS|REVTR|RLT|DECLARATION OF|SUCCESSOR|CO)\b", " ", named)
         named = squash(re.sub(r"\d[\d/-]*", " ", named))
         if len(named.replace("&", " ").split()) < 2:
             return p
@@ -560,32 +590,13 @@ def parse_owner(raw: str, last_first: bool | None = True) -> Party:
         t = re.sub(r"\b(THE|ESTATE OF|EST OF|EST|HEIRS? OF|HEIRS?|DECEASED|DECD|DEC'D|ESTATE|UNKNOWN|ETAL|ET AL|AND)\b", " ", t)
         if given and "," not in t:
             last_first = None
-    t = re.sub(r"\b(?:ET\s?UX|ET\s?VIR)\b(?=\s+[A-Z])", " & ", t)
-    t = re.sub(r"\b(H/W|H&W|W/H|JTWROS|JTRS|JT TEN|JT|TEN COM|TIC|TBE|ET\s?AL|ET\s?UX|ET\s?VIR|LIFE ESTATE|LIFE EST|L/E|LE|REMAINDERMAN|REM|HUSBAND|WIFE|A MARRIED MAN|SURVIVOR|MR|MRS|MS|DR|FKA|AKA|NKA)\b", " ", t)
-    t = re.sub(r"\(.*?\)|\d+(?:\.\d+)?%|\b\d+/\d+\b", " ", t)
-    last, parts = "", re.split(r"\s*(?:&|/|;|\+|\bAND\b)\s*", t)
-    if last_first is None and "," not in parts[0] and len(parts[0].split()) in (2, 3) and any(re.fullmatch(r"[A-Z'-]{2,}(?: [A-Z])?", x.strip()) for x in parts[1:]):
-        last_first = True                          # "DOE JANE & JOHN": written the other way round it would be "JANE & JOHN DOE"
-    for part in parts:
-        part = squash(re.sub(r"[^A-Z,' -]", " ", part)).strip(" ,-")
-        if not part:
-            continue
-        if "," in part:
-            l, _, f = part.partition(",")
-            n = _person([squash(l).replace("'", "")] + f.replace(",", " ").replace("'", "").split(), True)
-        else:
-            w, lf = part.replace("'", "").split(), last_first
-            if last and (len(w) == 1 or len(w) == 2 and len(w[1]) == 1):        # "SMITH JOHN & MARY B": Mary shares the last name
-                w, lf = ([last] + w, True) if last_first is not False else (w + [last], False)
-            n = _person(w, lf)
-        if n and n.last:
-            if last and last_first and n.middle.split()[-1:] == [last]:        # "SMITH JOHN & MARY SMITH"
-                n = Name(n.last, " ".join(n.middle.split()[:-1]) or n.first, last, n.gen) if n.last != last else Name(n.first, " ".join(n.middle.split()[:-1]), last, n.gen)
-            elif last and last_first and n.first == last and n.last != last:       # "SMITH JOHN & MARY SMITH" with no middle name
-                n = Name(n.last, n.middle, last, n.gen)
-            last = n.last
-            if n not in p.people:
-                p.people.append(n)
+    parts, gens = _fields(_plain(t))
+    for (i, j), first, middle, last, sure in read(parts, last_first, comma) if parts else []:
+        n = Name(first, middle, last, next(filter(None, gens[i]), "") if j is None else gens[i][j], sure)
+        if j is not None:
+            gens[i][j] = ""                                                  # DOE JOHN JR ROE JANE: one JR for one person
+        if n not in p.people:
+            p.people.append(n)
     if not p.people and kind == "person":
         p.kind = "unknown"
     return p

@@ -2,7 +2,8 @@
 
     python tools/audit.py OUT.json [all | new | KEY,KEY]        new = the lists that are not in found/columns.json yet
 
-OUT.json gets one line for each list, in the form of found/columns.json: the day, better columns and why, the share of lines with a whole mailing address, whether the list says the town, or why it is of no use.
+OUT.json gets one line for each list, in the form of found/columns.json: the day, better columns and why, the share of lines with a whole mailing address, whether the list says the town, how it writes people
+(last_first: true = DOE JOHN, false = JOHN DOE; comma: "people" when it stands between two owners, "last" when it stands behind the last name), or why it is of no use.
 Read the ones with a reason before you copy them over, and correct them by hand where the machine is wrong. tools/build_registry.py then puts them into the program's data.
 Prints and writes shares and names of columns only: no name, address or phone."""
 import json
@@ -19,6 +20,7 @@ sys.path.insert(0, str(HERE))
 from skiptrace.net import Client, SourceError                             # noqa: E402
 from skiptrace.sources.arcgis import Layer                                # noqa: E402
 from skiptrace.sources.columns import better, boxes, equal, names, settle, share  # noqa: E402
+from skiptrace.text import habits                                     # noqa: E402
 
 NO_HOME = "it does not say where the homes are, only where the owners get their mail"
 NOT_DATA = ("esriFieldTypeOID", "esriFieldTypeGeometry", "esriFieldTypeGlobalID")
@@ -62,6 +64,7 @@ def entry(spec: dict, fields: list[str], rows: list[dict], cols: dict | None = N
         out.update(cols=c, why=why or ", ".join(new["why"]), mail=mail)
     if (town >= .9) != y.town:
         out["town"] = town >= .9
+    out.update({k: v for k, v in zip(("last_first", "comma"), habits(o for r in recs for o in r["owners"])) if v is not None})
     now = {"lines": len(rows), "home": share(len(homes), len(rows)), "town": town, "mail": mail, "names": names([y.owner(r) for r in rows]), "boxes": boxes([r["site_raw"] for r in recs]), "same": equal([r["site_raw"] for r in recs], [r["mail_raw"] for r in recs])}
     return out, now
 

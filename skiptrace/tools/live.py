@@ -30,7 +30,7 @@ def main(want: int, out: Path | None, state: str = ""):
     e = Engine(Config(tempfile.mkdtemp()))
     with e.db() as s:                                                  # Florida's license lists and Dayton's rental register do not say who owns a home, and the offices need not send them for every test
         for x in s.scalars(select(Source).where(Source.kind == "contact")):
-            x.enabled = int(x.config.get("cls") not in ("StateLists", "RentalRegister"))
+            x.enabled = int(x.config.get("cls") not in ("StateLists", "CountyLists", "RentalRegister"))
         s.commit()
     tested = [c for c in json.loads((HERE / "data/counties.json").read_text()) if c["status"] == "tested" and state in ("", c["state"])]
     rnd.shuffle(tested)

@@ -1,6 +1,7 @@
 """One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
 import sqlite3
 import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from skiptrace.engine import Case
 from skiptrace.net import Client, SourceError
 from skiptrace.registry import cost, data_file
 from skiptrace.sources.base import Ask, Table, _names
-from skiptrace.text import Name, make_addr, parse_line
+from skiptrace.text import Name, make_addr, parse_line, passed
 from test_api import Crm, Door, until
 from world import AD, COUNTIES, HOMES, LAYER, SOURCES, World, engine, home
 
@@ -248,6 +249,18 @@ def test_whom_to_ask_for(e):
     e.reg.seed(SOURCES + [{**SOURCES[2], "key": "late", "url": "https://data.sample.test/resource/late.json", "contacts": [{"by": "person", "name": "n", "person": "n", "phone": "tel", "addr": AD, "ref": "n", "as_of": "d", "title": "phone", "name_order": "last"}]}], [LAYER], COUNTIES)
     r = e.lookup({"address": "404 Birch Ct, Sampleton, OH 44999"})
     assert r["owner"]["kind"] == "estate" and all(p["first"] == "" for p in r["phones"]), r["phones"]   # nobody writes "Hi Harold" to the family
+    assert r["status"] == "weak" and phones(r)["(330) 262-6161"]["confidence"] == "LOW" and "have probably died" in phones(r)["(330) 262-6161"]["why"]      # Harold's own number, and Harold is dead
+
+
+def test_the_living_owner_next_to_an_estate(e):
+    """One line for the estate, one for the owner who is alive: both are looked for, and only the first counts as dead."""
+    def told(*own):
+        p = e.party(SimpleNamespace(parcels=[SimpleNamespace(f=SimpleNamespace(data={"owners": list(own)}), src=SimpleNamespace(s={"last_first": True, "comma": "last"}))]))
+        return p.kind, [(n.display(), passed(p, n)) for n in p.people]
+    assert told("EXAMPLE,JOHN EST", "EXAMPLE,JANE") == ("estate", [("John Example", True), ("Jane Example", False)])
+    assert told("EXAMPLE,JANE", "EXAMPLE,JOHN EST") == ("estate", [("Jane Example", False), ("John Example", True)])
+    assert told("EXAMPLE,JOHN EST", "%PAUL LAWYER") == ("estate", [("John Example", True)]) and told("EXAMPLE,JOHN EST", "SAMPLE BANK NA") == ("estate", [("John Example", True)])
+    assert told("EXAMPLE,JOHN", "EXAMPLE,JANE") == ("person", [("John Example", False), ("Jane Example", False)])
 
 
 def test_a_home_held_in_a_trust(e):
@@ -308,6 +321,39 @@ def test_a_relative_and_whoever_shares_the_office_are_not_the_owner(e):
     p = phones(r)["(330) 262-8001"]
     assert (p["fit"], p["confidence"], p["belongs_to"]) == ("household", "UNVERIFIED", "Jane Example") and "No record says the owner uses it" in p["why"]
     assert "(330) 262-8002" not in phones(r)                                                           # another family name at the address: not even shown
+
+
+def test_a_list_says_which_name_comes_first(e):
+    """JAMES THOMAS is Mr. Thomas on one county's list and Mr. James on another's. Where nothing says which, both are asked for."""
+    cols = list(HOMES[0])
+    e.world.lite.executemany(f"insert into parcels values ({','.join('?' * len(cols))})", [[h[c] for c in cols] for h in (home("10-031", "JAMES THOMAS", "31 WILLOW WAY"), home("10-032", "TESTER LINDA, ROE JANE", "32 WILLOW WAY"))])
+    reg = {"key": "people", "cls": "FileList", "kind": "file", "does": ["contacts"], "name": "Sample register of people", "url": "", "origin": "Sample register", "reliability": 70, "license": "public"}
+    who = lambda first, last, num, tel, zip_="44999", street="WILLOW WAY": dict(source="people", part="all", state="OH", ref=first, first=first, last=last, number=num, street=street, city="SAMPLETON", zip=zip_, phone=tel, as_of="2026-01-01")
+
+    def ask(line, **habit):
+        e.reg.seed(SOURCES + [reg], [{**{k: v for k, v in LAYER.items() if k != "last_first"}, **habit}], COUNTIES)
+        e.reg.get("people").put([who("JAMES", "THOMAS", "5", "3302628001", street="LATER ST"), who("THOMAS", "JAMES", "7", "3302628002", street="LATER ST"), who("LINDA", "TESTER", "32", "3302628003"), who("JANE", "ROE", "32", "3302628004")], "all")
+        return {n[-4:]: p["confidence"] for n, p in phones(e.lookup({"address": line})).items()}
+    first, second = "31 Willow Way, Sampleton, OH 44999", "32 Willow Way, Sampleton, OH 44999"
+    assert set(ask(first, last_first=False)) == {"8001"} and set(ask(first)) == {"8001", "8002"}
+    assert ask(second, last_first=True, comma="people") == {"8003": "MEDIUM", "8004": "MEDIUM"}
+
+
+def test_the_voter_list_of_the_town_where_the_tax_bill_goes(e):
+    """Voter lists are kept county by county. An owner who lives in another county of the state is on that one."""
+    heads = "FIRST,MIDDLE,LAST,ADDRESS,CITY,STATE,ZIP,PHONE,ID,SINCE\n"
+    roll = {"key": "rolls", "cls": "CountyLists", "kind": "contact", "does": ["contacts"], "name": "Sample voters", "url": "https://one.sample.test/", "hosts": ["two.sample.test"], "origin": "Sample clerks", "reliability": 80, "license": "public", "cost": "free", "states": ["OH"], "title": "phone the voter gave",
+            "files": [{"part": "Sample", "url": "https://one.sample.test/v.csv", "head": 1}, {"part": "Other", "url": "https://two.sample.test/v.csv", "head": 1}], "cols": {"people": ["FIRST", "MIDDLE", "LAST", None], "at": ["ADDRESS", "CITY", "STATE", "ZIP"], "phones": ["PHONE"], "ref": "ID", "date": "SINCE"}}
+    e.world.down["one.sample.test"] = lambda: httpx.Response(200, text=heads + "JOHN,Q,EXAMPLE,101 MAPLE ST,SAMPLETON,OH,44999,3302625050,1,01/02/2024\n")
+    e.world.down["two.sample.test"] = lambda: httpx.Response(200, text=heads + "MARIA,,PLACEHOLDER,77 FARAWAY LN,OTHERTOWN,OH,44888,3302625151,2,01/02/2024\n")
+    e.reg.seed([roll], [LAYER], COUNTIES)
+    asked = lambda: [x for x in e.world.asked if "sample.test/v.csv" in x]
+    assert phones(e.lookup({"address": HOME}))["(330) 262-5050"]["confidence"] == "MEDIUM" and asked() == ["https://one.sample.test/v.csv"]      # John's bill goes to his home: one list is enough
+    p = phones(e.lookup({"address": "303 Pine Rd, Sampleton, OH 44999"}))["(330) 262-5151"]
+    assert (p["confidence"], p["first"]) == ("MEDIUM", "Maria") and asked() == ["https://one.sample.test/v.csv", "https://two.sample.test/v.csv"]
+    e.world.down["geocoding.geo.census.gov"] = 503                                                    # nobody says which county the other town is in: the home's own list is asked all the same
+    r = e.lookup({"address": "303 Pine Rd", "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Sample"})
+    assert r["owner"]["name"].startswith("PLACEHOLDER MARIA") and "(330) 262-5151" in phones(r)
 
 
 def test_the_state_list_helps_when_the_county_has_none(e, monkeypatch):
@@ -470,6 +516,18 @@ def test_addresses_and_names_as_registers_write_them():
     d = t.contacts(JOHN)[0].data
     assert d["named"] == "O'BRIEN, JOHN" and [x.line() for x in [d["address"], *d["more"]]] == ["PO BOX 7, OTHERTOWN, OH", "101 MAPLE ST, SAMPLETON, OH"] and d["title"] == "licence, on file since 2019"
     assert sent[0]["$where"] == "upper(who) like '%O%BRIEN%' AND upper(who) like '%JOH%'"
+
+
+def test_a_whole_address_in_one_field_of_two_lines(e):
+    """Texas writes its notaries like this. There is an email and no phone, and only people from the owner's own town are asked for."""
+    table(e.world, "notaries", [dict(no="1", first="Johnny", last="Example", at="101 Maple Street\nSampleton, OH 44999", mail="john@example.com", since="10/18/2024"), dict(no="2", first="John", last="Example", at="C/O Somebody\n9 Distant St\nFarville, OH 43999", mail="other@example.com", since="10/18/2024"),
+                                dict(no="3", first="Kim", last="Stranger", at="101 Maple St\nSampleton, OH 44999", mail="kim@example.com", since="10/18/2024")])
+    same = dict(first="first", last="last", zips=["at"], email="mail", addr=["@at"], as_of="since", ref="no", title="email on a notary commission")
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "notaries", "name": "Sample notaries", "url": "https://data.sample.test/resource/notaries.json", "contacts": [{"by": "person", **same}, {"by": "address", "site": "@at", **same}]}], [LAYER], COUNTIES)
+    r = e.lookup({"address": HOME})
+    assert [(x["shown"], x["confidence"], x["record_date"]) for x in r["emails"]] == [("john@example.com", "MEDIUM", "2024-10-18")]
+    asked = [x for x in e.world.asked if "notaries.json" in x]
+    assert len(asked) == 2 and all("44999" in x for x in asked)
 
 
 def test_zip_kept_as_a_number_and_a_last_name_with_an_apostrophe():

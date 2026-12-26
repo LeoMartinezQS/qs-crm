@@ -374,6 +374,71 @@
   }
  },
  {
+  "key": "tx-notaries",
+  "cls": "Table",
+  "type": "socrata",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Texas notaries public",
+  "url": "https://data.texas.gov/resource/gmd3-bnrd.json",
+  "origin": "Texas Secretary of State",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://data.texas.gov/d/gmd3-bnrd (no licence stated, published by the state as open data)",
+  "states": [
+   "TX"
+  ],
+  "near": 1,
+  "home_state": "TX",
+  "contacts": [
+   {
+    "by": "person",
+    "first": "first_name",
+    "last": "last_name",
+    "zips": [
+     "address"
+    ],
+    "email": "email_address",
+    "addr": [
+     "@address"
+    ],
+    "as_of": "effective_date",
+    "ref": "notary_id",
+    "title": "email on a notary commission"
+   },
+   {
+    "by": "address",
+    "site": "@address",
+    "zips": [
+     "address"
+    ],
+    "first": "first_name",
+    "last": "last_name",
+    "email": "email_address",
+    "addr": [
+     "@address"
+    ],
+    "as_of": "effective_date",
+    "ref": "notary_id",
+    "title": "email on a notary commission"
+   }
+  ],
+  "cost": "free",
+  "about": {
+   "page": "https://data.texas.gov/d/gmd3-bnrd",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not stated by the publisher. It is published as open data for anybody",
+   "keep": "No limit stated",
+   "limits": "No key needed. The site slows down programs that ask too often from one address. The state brings the list up to date every three months",
+   "phones": "No. Emails only, for 530,000 of 583,000 notaries",
+   "covers": "Texas, everybody with a notary commission of the last five years"
+  }
+ },
+ {
   "key": "wa-lni",
   "cls": "Table",
   "type": "socrata",
@@ -586,6 +651,33 @@
   }
  },
  {
+  "key": "us-sba",
+  "cls": "SmallFirms",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Small Business Administration, directory of small firms",
+  "url": "https://search.certifications.sba.gov/_api/v2/search",
+  "page": "https://search.certifications.sba.gov",
+  "origin": "US Small Business Administration",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.sba.gov/about-sba/open-government/about-the-sba-gov-website/ (government information there is in the public domain and may be copied and passed on)",
+  "cost": "free",
+  "about": {
+   "page": "https://search.certifications.sba.gov",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes. The agency says that its information is in the public domain. Firms are asked when they register whether they want to be found, and can have their phone or email left out",
+   "keep": "No limit stated",
+   "limits": "No key needed. It is the question that the public search page itself sends, one for each ZIP code, not a service described for programs, so it can change",
+   "phones": "Yes, of the firm, with a contact person, an email and the address",
+   "covers": "All states: small firms that registered to do business with the government"
+  }
+ },
+ {
   "key": "sec-edgar",
   "cls": "Edgar",
   "kind": "business",
@@ -646,6 +738,86 @@
   },
   "hosts": [
    "s3.amazonaws.com"
+  ]
+ },
+ {
+  "key": "co-voters",
+  "cls": "CountyLists",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Colorado voter registration lists",
+  "url": "https://www.arapahoeco.gov/Your-County/ArapahoeVotes/Records-Data/Voter-Lists",
+  "origin": "Colorado county clerks",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.coloradosos.gov/pubs/elections/FAQs/VoterRegistrationData.html",
+  "states": [
+   "CO"
+  ],
+  "near": 1,
+  "home_state": "CO",
+  "title": "phone the voter gave",
+  "page": "https://www.coloradosos.gov/pubs/elections/FAQs/VoterRegistrationData.html",
+  "files": [
+   {
+    "part": "Arapahoe",
+    "url": "https://gis.arapahoegov.com/DL_Data/CR_Voter_Data/CEVR011B/CE-VR011B_Basic_Voter_List.zip",
+    "head": 1
+   },
+   {
+    "part": "Boulder",
+    "url": "https://election.boco.solutions/ElectionDataPublicFiles/CE-VR011B_EXTERNAL.zip",
+    "head": 1
+   }
+  ],
+  "cols": {
+   "people": [
+    "FIRST_NAME",
+    "MIDDLE_NAME",
+    "LAST_NAME",
+    "NAME_SUFFIX"
+   ],
+   "at": [
+    "RES_ADDRESS",
+    "RES_CITY",
+    "RES_STATE",
+    "RES_ZIP_CODE"
+   ],
+   "mail": [
+    [
+     "MAIL_ADDR1",
+     "MAIL_ADDR2"
+    ],
+    "MAILING_CITY",
+    "MAILING_STATE",
+    "MAILING_ZIP"
+   ],
+   "phones": [
+    "VR_PHONE"
+   ],
+   "ref": "VOTER_ID",
+   "date": "EFF_DATE",
+   "status": "STATUS"
+  },
+  "days": 30,
+  "cost": "free",
+  "about": {
+   "page": "https://www.coloradosos.gov/pubs/elections/FAQs/VoterRegistrationData.html",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "The state says that this part of a voter's record must be given out \"without regard to how these people might use the information\"",
+   "keep": "No limit stated",
+   "limits": "One packed file for each county, new every day or every weekday. A county is fetched the first time a home there is looked up, and again when it is a month old",
+   "phones": "Yes, the phone the voter gave. Half of the voters gave one. In a test on people who also hold a license or prepare taxes from home, about 60 of 100 numbers were the same when the voter's record was up to 8 years old, and 35 to 41 of 100 when it was older. Those are Low",
+   "covers": "Colorado: Arapahoe and Boulder counties. Adams and Douglas leave the phone out of their free files, El Paso and Weld charge for theirs"
+  },
+  "tested": "In a test on 231 tax preparers there who work from home, 60 of 100 had given the same phone when they registered to vote.",
+  "hosts": [
+   "gis.arapahoegov.com",
+   "election.boco.solutions"
   ]
  },
  {
@@ -1488,6 +1660,159 @@
    "keep": "No limit stated",
    "limits": "No key needed. At most 2,000 records in one answer",
    "phones": "Yes, with the owner's name and mailing address",
+   "covers": "Broward County, Florida"
+  }
+ },
+ {
+  "cls": "Table",
+  "type": "arcgis",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "key": "fl-broward-owners",
+  "name": "Broward County business tax, owners with their mobile phones",
+  "url": "https://services.arcgis.com/JMAJrTsHNLrSsWf5/arcgis/rest/services/RTT_Data/FeatureServer/0",
+  "origin": "Broward County business tax",
+  "reliability": 70,
+  "license": "public",
+  "terms": "https://www.arcgis.com/home/item.html?id=486dfa14806b4d909d0b55c88ac39c45 (the county's terms of use: any lawful use)",
+  "cost": "free",
+  "home_state": "FL",
+  "fips": [
+   "12011"
+  ],
+  "contacts": [
+   {
+    "by": "person",
+    "name": "Owner_Name",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "org": "Business_Name",
+    "person": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   },
+   {
+    "by": "business",
+    "name": "Owner_Name",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "org": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   },
+   {
+    "by": "business",
+    "name": "Business_Name",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "org": "Business_Name",
+    "person": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   },
+   {
+    "by": "address",
+    "site": "@Mailing_Address",
+    "zips": [
+     "Mailing_Address"
+    ],
+    "name": "Owner_Name",
+    "org": "Owner_Name",
+    "person": "Owner_Name",
+    "phone": [
+     "Business___Mobile_Phone",
+     "Business___Home_Phone",
+     "Business_Phone",
+     "Certified_Roll_Owner_Phone_Number",
+     "Mailing_Address_Phone",
+     "Business___Other_Phone"
+    ],
+    "email": "Owner_Email",
+    "addr": [
+     "@Mailing_Address"
+    ],
+    "since": "Business_Start_Date",
+    "gone": [
+     "Receipt_Status",
+     "Canceled"
+    ],
+    "ref": "Receipt__",
+    "title": "phone on a local business tax receipt",
+    "name_order": "first",
+    "order": "Year DESC"
+   }
+  ],
+  "about": {
+   "page": "https://services.arcgis.com/JMAJrTsHNLrSsWf5/arcgis/rest/services/RTT_Data/FeatureServer",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Not limited: the county's terms only ask for lawful use",
+   "keep": "No limit stated",
+   "limits": "No key needed. At most 1,000 records in one answer",
+   "phones": "Yes: 102,000 owners of businesses and rented homes, 36,000 lines with a mobile phone, 26,000 with an email",
    "covers": "Broward County, Florida"
   }
  },

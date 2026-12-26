@@ -59,10 +59,10 @@ class Client:
         time.sleep(max(0, at - time.time()))
         return sem
 
-    def request(self, method: str, url: str, *, params=None, data=None, headers=None, tries: int = 3, timeout=None, into=None) -> httpx.Response:
-        """into: an open file that takes the answer as it comes in. For lists too large for the memory of a small computer."""
+    def request(self, method: str, url: str, *, params=None, data=None, body=None, headers=None, tries: int = 3, timeout=None, into=None) -> httpx.Response:
+        """into: an open file that takes the answer as it comes in. For lists too large for the memory of a small computer. body: the question as JSON."""
         host = urllib.parse.urlparse(url).netloc.lower()
-        how = {"params": params, "data": data, "headers": headers, **({"timeout": httpx.Timeout(timeout, connect=8)} if timeout else {})}
+        how = {"params": params, "data": data, "headers": headers, **({"json": body} if body is not None else {}), **({"timeout": httpx.Timeout(timeout, connect=8)} if timeout else {})}
         self._from.host = host
         last = None
         for n in range(tries):
@@ -107,7 +107,7 @@ class Client:
 
     def json(self, url: str, params=None, **kw):
         long = params and sum(len(str(v)) for v in params.values()) > 1500
-        r = self.request("POST" if long else "GET", url, **({"data": params} if long else {"params": params}), **kw)
+        r = self.request("POST" if long or kw.get("body") is not None else "GET", url, **({"data": params} if long else {"params": params}), **kw)
         try:
             j = r.json()
         except (json.JSONDecodeError, UnicodeDecodeError):
