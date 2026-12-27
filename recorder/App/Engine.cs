@@ -54,7 +54,7 @@ sealed class Engine : Api.IHost, IDisposable
     {
         Pipeline.Resume();
         _ = Task.Run(() => Pipeline.Run(quit.Token));
-        server = new LocalServer(Config.S.Port, Config.S.Token, Config.Origins, new Api(Store, Pipeline, this).Handle);
+        server = new LocalServer(Config.S.Port, Config.S.Token, Config.Origins, new Api(Store, Pipeline, this).Handle, () => Config.Key);
         try { server.Start(quit.Token); }
         catch (System.Net.Sockets.SocketException e) { Log.Error("The CRM cannot read the recordings because another program is in the way. Restart the computer", e); }
         _ = Task.Run(AskCrm);

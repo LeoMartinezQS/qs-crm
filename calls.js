@@ -287,7 +287,7 @@
      Only when it can't be reached at all does the number open in Quo as before. */
   var dialing = 0, waking = false, START = 'quicksell-recorder:start';
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a[href^="tel:"]'); if (!a || !rec() || !S.cur) return; var L = S.cur, link = a.getAttribute('href');
+    var a = e.target.closest && e.target.closest('a[href^="tel:"]'); if (!a || !S.cur || !rec() && !/Win/.test(navigator.platform)) return; var L = S.cur, link = a.getAttribute('href');
     var agent = a.dataset.log === 'Call', num = link.replace('tel:', '') || L['Agent Phone'], who = { phone: num, leadId: String(L['Lead ID']), address: L.Address || '', city: L.City || '', state: L.State || '', name: agent ? L['Agent Name'] || '' : '' };
     e.preventDefault(); callNow(who).then(function (how) { if (how === 'link') location.href = link; });
   }, true);
@@ -296,23 +296,40 @@
     toast('Calling ' + (who.name ? who.name + ', ' : '') + phone(who.phone));
     return pc('dial', who).then(function () { watch(who.phone, 0); return 'quo'; }, function (x) { if (/not open/.test(x.message)) return 'link'; toast(x.message, 6000); return 'no'; });
   }
-  /* open: how the panel on Zillow opens the link that starts the recorder. In the CRM itself this page opens it. */
+  /* open: how the panel on Zillow opens the link that starts the recorder. In the CRM itself this page opens it.
+     When the answer is 'link', X.why says the reason: 'blocked' by the browser, 'closed', or 'setup' (this browser is not connected to the recorder). */
   function callNow(who, open) {
-    if (!rec()) return Promise.resolve('link'); if (waking || Date.now() - dialing < 4000) return Promise.resolve('no'); dialing = Date.now();
-    return pc('status').then(function (s) { return ready(s, who); }, function () {
+    if (waking || Date.now() - dialing < 4000) return Promise.resolve('no'); dialing = Date.now(); X.why = '';
+    return reach().then(function (s) { return ready(s, who); }, function (e) {
       return barred().then(function (no) {
-        if (no) { toast('This browser is not allowed to reach the call recorder. Click the icon left of the address, allow apps on this device, then call again.', 12000); return 'link'; }
-        return startable() ? wake(who, open) : 'link';
+        if (no || e.setup) { X.why = no ? 'blocked' : 'setup'; if (no) toast('This browser is not allowed to reach the call recorder. Click the icon left of the address, allow apps on this device, then call again.', 12000); return 'link'; }
+        X.why = 'closed'; return startable() ? wake(who, open) : 'link';
       });
+    });
+  }
+  /* The recorder's status. A browser that is not connected yet, or has an old connection, is connected first. */
+  function reach() {
+    if (!rec()) return hello().then(function () { return pc('status'); });
+    return pc('status').catch(function (e) { if (/not open/.test(e.message)) throw e; return hello().then(function () { return pc('status'); }); });
+  }
+  /* The recorder gives its link to a browser that is signed in to the same CRM. The page sends a fingerprint of its key, not the key. */
+  function hello() {
+    var port = rec().split('-')[0] || '47823', no = function () { var e = new Error('This browser is not connected to the call recorder'); e.setup = true; return e; };
+    if (!KEY || !root.crypto || !crypto.subtle) return Promise.reject(no());
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode('qs-recorder:' + KEY)).then(function (b) {
+      return fetch('http://127.0.0.1:' + port + '/hello', { headers: { 'X-Token': Array.from(new Uint8Array(b)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('') } });
+    }).then(function (r) { if (!r.ok) throw no(); return r.json(); }, function () { throw new Error('The recorder is not open on this computer'); }).then(function (j) {
+      if (!/^[a-f0-9]{20,}$/.test(j.token || '')) throw no(); root.REC = port + '-' + j.token; try { localStorage.setItem('qs_rec', root.REC); } catch (e) {}
     });
   }
   function ready(s, who) { note(s); if (s.canDial) return dial(who); pc('expect', who).catch(function () {}); return 'link'; }
   /* The recorder said once that Windows knows its link. The link only starts the program: no number and no token are in it. */
   function note(s) { C.st = s; try { if (s.starts) localStorage.setItem('qs_rec_start', '1'); } catch (e) {} }
   function startable() { try { return localStorage.getItem('qs_rec_start') === '1'; } catch (e) { return false; } }
+  /* Edge asks once before a page may reach a program on the computer. Unanswered counts as not allowed. */
   function barred() {
     if (!navigator.permissions) return Promise.resolve(false);
-    return Promise.all(['loopback-network', 'local-network-access'].map(function (n) { return navigator.permissions.query({ name: n }).then(function (p) { return p.state === 'denied'; }, function () { return false; }); })).then(function (x) { return x[0] || x[1]; });
+    return Promise.all(['loopback-network', 'local-network-access'].map(function (n) { return navigator.permissions.query({ name: n }).then(function (p) { return p.state; }, function () { return ''; }); })).then(function (x) { x = x.filter(Boolean); return x.length > 0 && x.indexOf('granted') < 0; });
   }
   /* Gives up after 30 seconds, so a call never starts long after the press. */
   function wake(who, open) {
@@ -321,7 +338,7 @@
     var end = Date.now() + 30000;
     return new Promise(function (done) {
       (function again() {
-        setTimeout(function () { pc('status').then(function (s) { done(ready(s, who)); }, function () { if (Date.now() < end) again(); else { toast('The call recorder did not start. The number is opened in Quo instead.', 8000); done('link'); } }); }, 500);
+        setTimeout(function () { reach().then(function (s) { done(ready(s, who)); }, function () { if (Date.now() < end) again(); else { toast('The call recorder did not start. The number is opened in Quo instead.', 8000); done('link'); } }); }, 500);
       })();
     }).then(function (how) { waking = false; dialing = Date.now(); return how; }, function (e) { waking = false; throw e; });
   }
