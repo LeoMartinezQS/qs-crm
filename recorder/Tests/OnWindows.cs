@@ -17,6 +17,16 @@ static class OnWindows
     [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(nint w, int what);
 
     struct Box { public int L, T, R, B; }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern nint GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowTextW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(nint w, System.Text.StringBuilder t, int max);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern uint GetWindowThreadProcessId(nint w, out uint id);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool IsIconic(nint w);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool ShowWindow(nint w, int how);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool GetLayeredWindowAttributes(nint w, out uint key, out byte alpha, out uint how);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern nint GetWindow(nint w, uint what);
+    static bool Over(nint w, nint page) { for (var x = GetWindow(page, 3); x != 0; x = GetWindow(x, 3)) if (x == w) return true; return false; }
+    /// <summary>Could a person see this window now?</summary>
+    static bool InSight(nint w) => w != 0 && IsWindowVisible(w) && !IsIconic(w) && !((GetWindowLong(w, -20) & 0x80000) != 0 && GetLayeredWindowAttributes(w, out _, out var alpha, out var how) && (how & 2) != 0 && alpha == 0);
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool GetWindowRect(nint w, out Box b);
     [System.Runtime.InteropServices.DllImport("user32")] static extern int GetSystemMetrics(int what);
 
@@ -138,11 +148,55 @@ static class OnWindows
             T.Is(await Until(s => (bool)s["captions"]!, 90), "the model for live captions is there");
             Task<HttpResponseMessage> Dial(string phone) => http!.PostAsync("dial", new StringContent(Json.To(new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state = "OH", name = "Pat Example" })));
             T.Eq((await Dial("555-0142")).StatusCode, System.Net.HttpStatusCode.BadRequest, "half a number is not called");
+            /* He is on another page. Quo must stay out of sight, also a Quo that was closed: its new window may flash for a moment. */
+            string InFront() { var f = GetForegroundWindow(); var t = new System.Text.StringBuilder(200); GetWindowText(f, t, 200); GetWindowThreadProcessId(f, out var id); try { return $"\"{t}\" of {Process.GetProcessById((int)id).ProcessName}"; } catch (ArgumentException) { return $"\"{t}\""; } }
+            async Task<(int Sight, int Taken)> Watch(nint page, Func<bool> end)
+            {
+                int sight = 0, taken = 0; var who = new HashSet<string>();
+                for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 20 && !end(); await Task.Delay(10)) { if (FindWindow(null, "Quo") is var q && InSight(q) && Over(q, page)) sight++; if (GetForegroundWindow() != page) { taken++; who.Add(InFront()); } }
+                Console.WriteLine("     in front instead: " + string.Join(", ", who));
+                return (sight, taken);
+            }
+            foreach (var minimized in new[] { false, true })
+            {
+                using var open = Go(quo, "app", "40");
+                await Task.Delay(1500);
+                var big = FindWindow(null, "Quo");
+                T.Is(InSight(big), "a pretend Quo is open");
+                var style = GetWindowLong(big, -20);
+                if (minimized) ShowWindow(big, 6);
+                /* Under another name: a window of a program called Quo would count as Quo. */
+                using var front = Go(other, "page", "30");
+                await Task.Delay(1500);
+                var page = FindWindow(null, "Another program");
+                T.Eq(GetForegroundWindow(), page, "he is on another page");
+                var press = Stopwatch.StartNew();
+                T.Is((await Dial("(330) 555-0142")).IsSuccessStatusCode, "the call button is accepted");
+                var (sight, taken) = await Watch(page, () => FindWindowEx(FindWindow(null, "OpenPhone"), 0, null, "Call in progress") != 0);
+                Console.WriteLine($"     calling after {press.Elapsed.TotalSeconds:0.0} s, Quo seen {sight} times, the page left {taken} times");
+                T.Eq(sight, 0, $"an open Quo{(minimized ? ", minimized," : "")} is never seen while it dials");
+                T.Is(taken <= 12, "and he stays on his page");
+                await Task.Delay(2500);
+                T.Is(IsIconic(big) && IsWindowVisible(FindWindow(null, "OpenPhone")), "then only Quo's small call card shows");
+                T.Eq(GetForegroundWindow(), page, "over the page he was on, in front is " + InFront());
+                T.Eq(GetWindowLong(big, -20) & 0x80028, style & 0x80028, "Quo's window is as it was");
+                Picture(minimized ? "behind-minimized" : "behind");
+                T.Is(await Until(s => s["phase"]!.ToString() == "recording", 10), "the call is recorded");
+                foreach (var x in Process.GetProcessesByName("Quo")) using (x) x.Kill(true);
+                front.Kill(true);
+                T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "and ends");
+                await Task.Delay(4000);
+            }
             var clicked = Stopwatch.StartNew();
             T.Is((await Dial("(330) 555-0142")).IsSuccessStatusCode, "the call button is accepted");
             T.Eq((await Dial("(330) 555-0142")).StatusCode, System.Net.HttpStatusCode.Conflict, "a double click makes one call");
             T.Is(await Until(s => s["phase"]!.ToString() == "recording" && !(bool)s["onlyYou"]!, 20), $"Quo calls by itself and both sides are recorded ({clicked.Elapsed.TotalSeconds:0.0} s)");
             T.Is(!File.Exists(Path.Combine(Path.GetDirectoryName(quo)!, "wrong.txt")), "no other call button was pressed");
+            var its = FindWindow(null, "Quo");
+            T.Is(IsIconic(its), "a Quo that was closed is out of sight too");
+            /* He opens Quo during the call. The panel then lies at the call card, as always. */
+            ShowWindow(its, 9);
+            T.Is(InSight(its), "Quo can be opened during the call");
             using (var me = Go(other, "play", you, length.ToString("0")))
             {
                 await Task.Delay(9000);
