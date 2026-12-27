@@ -166,6 +166,12 @@ static class OnWindows
                 T.Is(live["seller"]!.AsArray().Any(f => f!["name"]!.ToString() == "Roof"), "the roof is picked up during the call");
                 Picture("captions");
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "it ends with the call");
+                await Task.Delay(8000);
+                var log = Busy.Wait(() => File.ReadAllText(Path.Combine(home, "log.txt")));
+                var twice = System.Text.RegularExpressions.Regex.Match(log, @"(\d+) sentences, (\d+) heard again, (\d+) of them put right");
+                T.Is(twice.Success && int.Parse(twice.Groups[2].Value) > 0, "finished captions are heard a second time: " + twice.Value);
+                var drawn = System.Text.RegularExpressions.Regex.Match(log, @"drawn (\d+) times in (\d+) seconds.*");
+                T.Is(drawn.Success && int.Parse(drawn.Groups[1].Value) > 12 * int.Parse(drawn.Groups[2].Value), "the strip moves smoothly: " + drawn.Value);
             }
 
             Console.WriteLine("\nCalls dialed in Quo itself");

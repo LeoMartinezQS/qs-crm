@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -13,27 +14,34 @@ sealed class Strip : Form
 {
     /* It never takes more than this part of the screen's height, with the space under it. */
     const double Share = 0.12;
+    /* Windows rounds these to about 64 and 32 pictures a second. */
+    const int Quick = 15, Calm = 31;
     const int Most = 2, Cols = 48, Rows = 14;
     static readonly (Color Text, Color Edge, Color You, Color Them) OnLight = (Rgb(0x0B0B10), Rgb(0xFFFFFF), Rgb(0x0B4FE0), Rgb(0x00752F)), OnDark = (Rgb(0xFFFFFF), Rgb(0x000000), Rgb(0x6AA5FF), Rgb(0x3EE083));
     static Color Rgb(int c) => Color.FromArgb(255, Color.FromArgb(c));
 
     readonly Engine engine;
-    readonly System.Windows.Forms.Timer timer = new() { Interval = 40 };
+    readonly System.Windows.Forms.Timer timer = new() { Interval = Quick };
     /* One mark for every small piece of the screen behind the strip. */
     readonly bool[] light = new bool[Cols * Rows];
     readonly bool unseen;
     bool onLight;
     static readonly Color DarkShade = Color.FromArgb(160, 0x0E, 0x0E, 0x15), LightShade = Color.FromArgb(190, 0xFF, 0xFF, 0xFF);
-    /// <param name="Kind">0 = said, 1 = your name, 2 = the seller's.</param>
-    sealed record Word(string Text, float X, int Row, float Wide, int Kind);
-    List<Word> words = [];
+    readonly Flow flow = new();
+    static double Clock => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+    /* How much of the strip is there, 0 to 1. It comes and goes softly. */
+    double there, before, cost, since, longest;
+    int drawn;
+    bool heavy;
     float[] you = [], them = [];
     nint dc, dib, old;
     Bitmap? picture;
     Font big = null!, small = null!;
-    int version = -1, rows = 1, beat;
+    int version = -1, beat;
     string call = "";
-    bool shown, fresh;
+    bool shown, fresh, moving;
+    /* Below this is room noise. */
+    const float Silence = 0.008f;
     DateTime hideAt;
 
     public Strip(Engine engine)
@@ -47,7 +55,7 @@ sealed class Strip : Form
         _ = Handle;
         unseen = SetWindowDisplayAffinity(Handle, 0x11);
         if (!unseen) Log.Write("Windows shows the captions above the taskbar on shared screens too");
-        timer.Tick += (_, _) => { try { Draw(engine.Now); } catch (Exception e) when (e is ExternalException or ArgumentException or InvalidOperationException) { if (beat % 250 == 0) Log.Write("The captions above the taskbar could not be drawn: " + e.Message); } };
+        timer.Tick += (_, _) => { try { Draw(engine.Now); } catch (Exception e) when (e is ExternalException or ArgumentException or InvalidOperationException) { if (beat % 500 == 0) Log.Write("The captions above the taskbar could not be drawn: " + e.Message); } };
         timer.Start();
     }
 
@@ -67,46 +75,69 @@ sealed class Strip : Form
     void Draw(Engine.View v)
     {
         beat++;
+        var clock = Clock;
+        var passed = Math.Min(1, clock - before);
+        before = clock;
         var on = v.Phase == Phase.Recording && Config.S.Strip;
         if (on) hideAt = DateTime.UtcNow.AddSeconds(5);
-        if (!on && (!shown || !Config.S.Strip || DateTime.UtcNow > hideAt)) { if (shown) { shown = false; Hide(); } return; }
+        var leave = !on && (!shown || !Config.S.Strip || DateTime.UtcNow > hideAt);
+        if (leave && (!shown || there <= 0)) {
+            if (shown) { shown = false; Hide(); Log.Write($"The captions strip was drawn {drawn} times in {clock - since:0} seconds, {cost * 1000:0.0} ms each, longest wait {longest * 1000:0} ms"); }
+            there = 0; timer.Interval = Calm; return;
+        }
+        var fading = there;
+        there = Math.Clamp(there + Math.Min(0.05, passed) * (leave ? -1 : 1) / 0.18, 0, 1);
         var a = Screen.PrimaryScreen!.WorkingArea;
         fit = 1;
         fit = Math.Min(1, Screen.PrimaryScreen.Bounds.Height * Share / (High + U(6)));
         var size = new Size(Math.Min(U(960), a.Width * 47 / 100), High);
         var at = new Rectangle(a.X + (a.Width - size.Width) / 2, a.Bottom - size.Height - U(6), size.Width, size.Height);
         if (picture == null || picture.Size != size) { Make(size); fresh = true; }
-        if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; rows = 1; words = []; fresh = true; }
+        if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; flow.Clear(); fresh = true; heavy = false; cost = 0; (drawn, since, longest) = (0, clock, 0); }
+        else if (on) longest = Math.Max(longest, passed);
 
-        var changed = fresh;
-        if (!shown || beat % 6 == 0) changed |= Look(at);
-        if (engine.Live is { } live && live.Version != version) { version = live.Version; words = Place(live.Lines()); changed = true; }
-        var n = Math.Max(1, (size.Width / 2 - U(80)) / U(6));
-        float[] y = on ? engine.YouWave(n) : new float[n], t = on ? engine.ThemWave(n) : new float[n];
-        var moved = !y.AsSpan().SequenceEqual(you) || !t.AsSpan().SequenceEqual(them);
+        var changed = fresh || flow.Moving(clock);
+        if (!shown || beat % 16 == 0) changed |= Look(at);
+        if (engine.Live is { } live && live.Version != version) { version = live.Version; flow.Set(Place(live.Lines()), clock); changed = true; }
+        /* One more picture after the last move, so everything ends up in its place. */
+        (changed, moving) = (changed || moving, flow.Moving(clock));
+        var n = Math.Max(1, (size.Width / 2 - U(80)) / U(6)) + 1;
+        var part = 0f;
+        float[] y = on ? engine.YouWave(n, out part) : new float[n], t = on ? engine.ThemWave(n, out _) : new float[n];
+        /* Rows of dots stand still. */
+        var sound = y.Any(x => x >= Silence) || t.Any(x => x >= Silence);
+        if (!sound) part = 0;
+        var moved = sound || !y.AsSpan().SequenceEqual(you) || !t.AsSpan().SequenceEqual(them) || there != fading;
         (you, them) = (y, t);
-        if (!changed && !moved && shown) { if (beat % 25 == 0) Top(at); return; }
+        if (!changed && !moved && shown) { if (beat % 50 == 0) Top(at); timer.Interval = Calm; return; }
 
         using (var g = Graphics.FromImage(picture!))
         {
-            var top = size.Height - Edge / 2 - rows * RowHigh - WaveHigh;
+            var top = (int)Math.Round(size.Height - Edge / 2 - flow.Rows(clock) * RowHigh) - WaveHigh;
             /* When only the waves moved, only their row is drawn again. */
             if (!changed) g.SetClip(new Rectangle(0, 0, size.Width, top + WaveHigh));
             g.Clear(Color.Transparent);
             Shade(g, new Rectangle(0, top - Edge / 2, size.Width - 1, size.Height - top + Edge / 2 - 1));
-            Wave(g, Side - Edge, top, "You", you, false);
-            Wave(g, size.Width / 2 + U(4), top, "Seller", them, true);
+            Wave(g, Side - Edge, top, "You", you, part, false);
+            Wave(g, size.Width / 2 + U(4), top, "Seller", them, part, true);
             if (changed)
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                foreach (var w in words) Letters(g, w.Text, big, w.X, top + WaveHigh + w.Row * RowHigh, RowHigh, w.Kind);
+                /* A row on its way out goes away under the waves. */
+                g.SetClip(new Rectangle(0, top + WaveHigh, size.Width, size.Height));
+                foreach (var (w, seen, up) in flow.Look(clock)) Letters(g, w.Text, big, w.X, top + WaveHigh + up * RowHigh, RowHigh, w.Kind, seen);
             }
         }
         fresh = false;
         Push(at);
         if (!shown) { shown = true; ShowWindow(Handle, 8); Top(at); }
-        else if (beat % 25 == 0) Top(at);
-        if (Config.Testing && beat % 25 == 0) Keep(at);
+        else if (beat % 50 == 0) Top(at);
+        if (Config.Testing && beat % 50 == 0) Keep(at);
+        /* A picture that takes long to draw is drawn half as often, so the call always comes first. */
+        cost = cost * 0.95 + (Clock - clock) * 0.05;
+        drawn++;
+        heavy |= cost > 0.007;
+        timer.Interval = heavy ? Calm : Quick;
     }
 
     void Shade(Graphics g, Rectangle r)
@@ -124,9 +155,9 @@ sealed class Strip : Form
     }
 
     /// <summary>The newest words, at most two rows: the last two captions, or the end of a long one.</summary>
-    List<Word> Place(List<Line> lines)
+    List<Flow.Word> Place(List<Line> lines)
     {
-        var all = new List<List<Word>>();
+        var all = new List<List<Flow.Word>>();
         var last = lines.TakeLast(2).ToList();
         using var g = Graphics.FromImage(picture!);
         float Wide(string s) => g.MeasureString(s, big, int.MaxValue, StringFormat.GenericTypographic).Width;
@@ -136,7 +167,7 @@ sealed class Strip : Form
             var mine = last[i].Who == "you";
             var name = mine ? "You" : "Seller";
             float x = Wide(name) + gap * 1.5f, start = x;
-            var r = new List<List<Word>> { new() };
+            var r = new List<List<Flow.Word>> { new() };
             foreach (var t in last[i].Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 var w = Wide(t);
@@ -149,41 +180,46 @@ sealed class Strip : Form
             all.AddRange(r);
         }
         all = all.TakeLast(Most).ToList();
-        /* It grows with the words and does not jump back during the call. */
-        rows = Math.Clamp(Math.Max(rows, all.Count), 1, Most);
         return all.SelectMany((r, i) => r.Select(w => w with { X = w.X + Side, Row = i })).ToList();
     }
 
     (Color Text, Color Edge, Color You, Color Them) Colors => onLight ? OnLight : OnDark;
 
-    void Letters(Graphics g, string text, Font f, float x, float y, float high, int kind)
+    void Letters(Graphics g, string text, Font f, float x, float y, float high, int kind, float seen = 1)
     {
+        if (seen <= 0.02f) return;
         var c = Colors;
+        Color See(Color x) => Color.FromArgb((int)(255 * Math.Min(1, seen)), x);
         using var p = new GraphicsPath();
         p.AddString(text, f.FontFamily, (int)f.Style, f.SizeInPoints * g.DpiY / 72, new PointF(x, y + (high - f.GetHeight(g)) / 2), StringFormat.GenericTypographic);
-        using var edge = new Pen(c.Edge, U(3)) { LineJoin = LineJoin.Round };
+        using var edge = new Pen(See(c.Edge), U(3)) { LineJoin = LineJoin.Round };
         g.DrawPath(edge, p);
-        using var b = new SolidBrush(kind switch { 1 => c.You, 2 => c.Them, _ => c.Text });
+        using var b = new SolidBrush(See(kind switch { 1 => c.You, 2 => c.Them, _ => c.Text }));
         g.FillPath(b, p);
     }
 
     /// <summary>How loud this side really was in the last seconds. Silence is a row of dots.</summary>
-    void Wave(Graphics g, int x, int y, string name, float[] wave, bool seller)
+    void Wave(Graphics g, int x, int y, string name, float[] wave, float part, bool seller)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Letters(g, name, small, x + Edge, y, WaveHigh, seller ? 2 : 1);
-        g.SmoothingMode = SmoothingMode.None;
         int left = x + U(62), step = U(6), bar = U(3), e = Math.Max(1, U(1)), mid = y + WaveHigh / 2;
         var c = Colors;
+        using var edge = new SolidBrush(c.Edge);
+        using var b = new SolidBrush(seller ? c.Them : c.You);
+        /* It glides to the left. What comes in at the right and goes out at the left does so bit by bit. */
+        var all = g.Clip;
+        g.SetClip(new Rectangle(left - e, y, (wave.Length - 1) * step - (step - bar) + 2 * e, WaveHigh), CombineMode.Intersect);
         for (var i = 0; i < wave.Length; i++)
         {
-            var v = wave[i] < 0.008f ? 0 : Math.Min(1, Math.Sqrt(wave[i]) * 1.25);
-            var h = Math.Max(bar, (int)(v * (WaveHigh - 2 * e - 2)));
-            using var edge = new SolidBrush(c.Edge);
-            using var b = new SolidBrush(seller ? c.Them : c.You);
-            g.FillRectangle(edge, left + i * step - e, mid - h / 2 - e, bar + 2 * e, h + 2 * e);
-            g.FillRectangle(b, left + i * step, mid - h / 2, bar, h);
+            var v = wave[i] < Silence ? 0 : Math.Min(1, Math.Sqrt(wave[i]) * 1.25);
+            var h = (float)Math.Max(bar, v * (WaveHigh - 2 * e - 2));
+            var at = left + (i - part) * step;
+            g.FillRectangle(edge, at - e, mid - h / 2 - e, bar + 2 * e, h + 2 * e);
+            g.FillRectangle(b, at, mid - h / 2, bar, h);
         }
+        g.Clip = all;
+        all.Dispose();
     }
 
     /// <summary>Looks at the screen behind the strip, very small. True when the page went from light to dark or back.</summary>
@@ -246,7 +282,7 @@ sealed class Strip : Form
     {
         GdiFlush();
         var (p, s, zero) = (at.Location, at.Size, Point.Empty);
-        var blend = new Blend { Alpha = 255, Format = 1 };
+        var blend = new Blend { Alpha = (byte)(255 * there), Format = 1 };
         if (!UpdateLayeredWindow(Handle, 0, ref p, ref s, dc, ref zero, 0, ref blend, 2)) throw new ExternalException("Windows error " + Marshal.GetLastWin32Error());
     }
 

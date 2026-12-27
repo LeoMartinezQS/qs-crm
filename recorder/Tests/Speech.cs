@@ -19,9 +19,12 @@ static class Speech
     static async Task Captions(string model, float[] you, float[] them)
     {
         await Setup.GetLive(model, _ => { });
-        T.Is(Setup.HasLive(model), "the model for live captions is there");
+        await Setup.GetFix(model);
+        T.Is(Setup.HasLive(model) && Setup.HasFix(model), "the models for live captions are there");
+        Live.Warm(Setup.Live(model));
+        Live.WarmFix(Setup.Fix(model));
         var now = 0.0;
-        using var live = new Live(Setup.Live(model), () => now);
+        using var live = new Live(Setup.Live(model), () => now, Setup.Fix(model));
         var early = 0;
         for (var i = 0; i < Math.Max(you.Length, them.Length); i += 1600)
         {
@@ -36,6 +39,7 @@ static class Speech
         var lines = live.Lines();
         Console.WriteLine("Live captions:\n" + string.Join("\n", lines.Select(l => $"{l.T,5:0.0} {l.Who}: {l.Text}")));
         var t = string.Join(" ", lines.Where(l => l.Who == "them").Select(l => l.Text));
+        T.Is(live.Checked >= lines.Count - 1, $"live: finished sentences are heard a second time ({live.Checked} of {lines.Count})");
         T.Is(early > 50, "words show while they are spoken");
         T.Is(t.Contains("furnace") && t.Contains("January") && !t.Contains("how old"), "live: their words on their side");
         T.Is(lines.Any(l => l.Who == "you" && l.Text.Contains("roof")) && lines.All(l => !l.Open), "live: your words on yours, every line is finished");
@@ -53,7 +57,7 @@ static class Speech
         Console.WriteLine($"{you.Length / 16000.0:0} seconds of call in {clock.Elapsed.TotalSeconds:0.0} seconds");
         Console.WriteLine(Summarizer.Script(lines));
         var all = string.Join(" ", lines.Where(l => l.Who == "them").Select(l => l.Text));
-        T.Is(all.Contains("2021") && all.Contains("furnace") && all.Contains("January"), "their words are on their side");
+        T.Is(Grounding.Numbers(all).Contains(2021) && all.Contains("furnace") && all.Contains("January"), "their words are on their side");
         T.Is(Grounding.Numbers(all).Contains(70000), "the price is heard");
         T.Is(lines.Where(l => l.Who == "you").Any(l => l.Text.Contains("roof")) && !lines.Where(l => l.Who == "you").Any(l => l.Text.Contains("furnace")), "your words are on your side");
         T.Is(lines.Zip(lines.Skip(1)).All(p => p.First.T <= p.Second.T), "in order");

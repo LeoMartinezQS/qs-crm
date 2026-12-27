@@ -273,6 +273,9 @@ static class Rules
         c = new CallRecord { Lines = deal }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Tenant moving out in January" }); T.Eq(c.Main, "Tenant moving out in January", "what they said stays the headline");
         c = new CallRecord { Lines = lines, Name = "Chris Lead", Address = "1 Test St" }; Summarizer.Apply(c, new Summarizer.Raw { Name = "Pat", Address = "2 Other St" });
         T.Eq((c.Name, c.Address), ("Chris Lead", "1 Test St"), "what the CRM lead says stays");
+        T.Eq((Live.Trust("the roof was replays in two thousand", "The roof was replaced in two thousand"), Live.Trust("the roof was replaced last year by a company", "The roof."), Live.Trust("yes", ""), Live.Trust("okay", "Okay, I will send it over to you today.")), (true, false, false, false), "a second hearing counts only when it is about as long as the first");
+        T.Eq(Transcriber.Tidy(" It was$70,000 to him to night, not to days. Day to day. "), "It was $70,000 to him tonight, not to days. Day to day.", "words are written the normal way");
+        Motion();
         float[] Hum(double db, int from = 0) => Enumerable.Range(0, 16000).Select(i => i < from ? 0f : (float)(Math.Pow(10, db / 20) * Math.Sqrt(2) * Math.Sin(i * 0.1))).ToArray();
         T.Eq((Transcriber.Quiet(Hum(-90)), Transcriber.Quiet(Hum(-50)), Transcriber.Quiet(Hum(-35, 15000)), Transcriber.Quiet(new float[100])), (true, false, false, true), "a microphone that picked up next to nothing gives no words, soft or short speech does");
         var merged = Transcriber.Merge([new Line { T = 4.2, End = 6, Who = "you", Text = "it was replaced in 2021" }, new Line { T = 20, End = 21, Who = "you", Text = "Okay great thanks" }], [new Line { T = 4, End = 6, Who = "them", Text = lines[1].Text }]);
@@ -377,6 +380,31 @@ static class Rules
         stop.Cancel();
         T.Is(Crm.Read(JsonNode.Parse("""{"id":"AC1","state":"ended","at":1798000000000,"phone":"+13305550142","leads":[{"id":"7","address":"1 A St","city":"Akron","state":"OH","name":"Pat"}]}""")) is { Ended: true, Leads: [{ State: "OH" }] }, "the CRM's answer about a call is understood");
         T.Is(Crm.Read(JsonNode.Parse("""{"state":"idle","at":0}""")) == null, "no call is no call");
+    }
+
+    /// <summary>The captions move softly, and what stays does not move at all.</summary>
+    static void Motion()
+    {
+        List<Flow.Word> Row(int row, params string[] w) => w.Select((t, i) => new Flow.Word(t, 60 + i * 80, row, 70, 0)).ToList();
+        var f = new Flow();
+        f.Set(Row(0, "the", "roof"), 10);
+        var a = f.Look(10.02).ToList();
+        T.Is(a[0].Seen is > 0 and < 1 && a[1].Seen == 0 && f.Moving(10.02), "words come up one after the other");
+        T.Is(f.Look(10.5).All(p => p.Seen == 1 && p.Up == 0) && !f.Moving(10.5), "and then stand still");
+        f.Set(Row(0, "the", "roof", "is"), 11);
+        a = f.Look(11.01).ToList();
+        T.Is(a[0].Seen == 1 && a[1].Seen == 1 && a[2].Seen < 1, "only the new word moves");
+        f.Set(Row(0, "the", "proof", "is"), 12);
+        T.Eq(string.Join(" ", f.Look(12).Select(p => p.Seen)), "1 0.5 1", "a corrected word leaves no hole");
+        f.Set([.. Row(0, "the", "proof", "is"), .. Row(1, "new", "and")], 13);
+        T.Is(f.Rows(13) == 1 && f.Rows(13.1) is > 1 and < 2 && f.Rows(13.3) == 2, "room for the second row opens softly");
+        f.Set([.. Row(0, "new", "and"), .. Row(1, "good")], 14);
+        a = f.Look(14).ToList();
+        T.Is(a.Any(p => p.Word.Text == "proof" && p.Up == 0) && a.Any(p => p.Word.Text == "new" && p.Up == 1 && p.Seen == 1), "a full row starts from where it was");
+        a = f.Look(14.3).ToList();
+        T.Is(a.All(p => p.Word.Text != "proof") && a.Any(p => p.Word.Text == "new" && p.Up == 0) && f.Rows(14.3) == 2, "and ends one higher, the old one is gone");
+        f.Clear();
+        T.Is(!f.Look(15).Any() && f.Rows(15) == 1, "a new call starts empty");
     }
 
     static void SellerCalls()
