@@ -193,11 +193,28 @@ def test_one_press(e):
     assert (r["status"], r["owner"]["name"], r["owner"]["kind"], r["cost"], r["property"]["parcel"]) == ("found", "EXAMPLE JOHN Q", "person", 0, "10-001")
     assert (p["confidence"], p["fit"], p["record_date"], p["verification"]) == ("MEDIUM", "same", "2026-01-15", "not confirmed by the owner yet")
     assert p["sources"][0]["source"] == "Sample licences" and p["sources"][0]["url"].startswith("https://data.sample.test") and "same address" in p["sources"][0]["match"]
-    assert p["compliance"]["dnc"] == "not checked" and p["compliance"]["may_contact"] == "not cleared" and p["checks"]["reachable"] == "not tested" and p["type"] == "not known"
+    assert p["compliance"]["dnc"] == "not checked" and p["compliance"]["may_contact"] == "not cleared" and p["checks"]["reachable"] == "not tested" and p["checks"]["carrier"] == "not known"
+    assert p["type"] == "mobile" and "given to a mobile company" in p["line"]["says"] and p["line"]["as_of"] == "2026-12-26" and p["line"]["url"].startswith("https://nanpa.com/")
     assert [x["confidence"] for x in r["phones"]] == sorted((x["confidence"] for x in r["phones"]), key=scoring.GRADES.index)          # the surest first
     q = phones(r)["(330) 262-7777"]
+    assert q["type"] == "landline or internet phone" and "a text may not arrive" in q["line"]["says"]
+    assert (phones(r)["(740) 262-9876"]["type"], phones(r)["(740) 262-9876"]["line"]) == ("not known", {"says": ""})                    # the table does not know this block: nothing is claimed
     assert q["confidence"] == "UNVERIFIED" and "relative" in q["why"]                                                                  # John R at John Q's home
     assert lookup.answer(e, r["property"]["id"])["phones"] == r["phones"]                                                              # read again without asking anybody
+
+
+def test_mobile_or_landline(e):
+    """The record's own word counts more than the number table, and of two numbers that are equally sure the one that takes a text goes first."""
+    table(e.world, "trucks", [dict(no="1", who="WILLIAM T DUMMY", tel="(330) 262-7000", cell="(330) 262-7001", street="707 ASH DR", city="SAMPLETON", state="OH", zip="44999")])
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "trucks", "url": "https://data.sample.test/resource/trucks.json", "contacts": [{"by": "person", "name": "who", "person": "who", "phone": ["tel", "cell"], "addr": AD, "ref": "no", "title": "phone on a registration", "name_order": "first"}]}], [LAYER], COUNTIES)
+    r = e.lookup({"address": "707 Ash Dr, Sampleton, OH 44999"})
+    assert [(p["shown"], p["type"], p["line"].get("as_of")) for p in r["phones"]] == [("(330) 262-7001", "mobile", None), ("(330) 262-7000", "landline or internet phone", "2026-12-26")]
+    assert r["phones"][0]["points"] == r["phones"][1]["points"] and r["phones"][0]["line"]["says"] == "The record lists it as a mobile."
+    with e.db() as s:                                                  # an answer from before the program had the table
+        for x in s.scalars(select(Score).where(Score.kind == "phone")):
+            x.basis = {**x.basis, "check": {"ok": True, "type": "", "place": ""}}
+        s.commit()
+    assert [p["type"] for p in lookup.answer(e, r["property"]["id"])["phones"]] == ["landline or internet phone"] * 2
 
 
 def test_nothing_is_made_up(e):
@@ -550,6 +567,7 @@ def test_the_federal_company_list():
     t, sent = ask_table(spec, [row], JOHN)
     f = t.contacts(JOHN)
     assert [(x.data["phone"], x.data["email"]) for x in f] == [("3302624411", "J@SAMPLE.TEST"), ("3302624412", "")] and f[0].as_of == "2024-05-01"
+    assert [x.data["line_type"] for x in f] == ["", "mobile"]                                          # the owner wrote the second one down as a cell phone
     assert f[0].data["named"] == "JOHN OBRIEN & MARY SAMPLE" and f[0].data["org"] == "SAMPLE HAULING LLC" and f[0].data["address"].key == JOHN.addr.key
     assert f[0].data["title"].endswith("on file since 2010, not active any more")
     q = sent[0]["sql"]

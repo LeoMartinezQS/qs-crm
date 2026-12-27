@@ -45,7 +45,7 @@ def _fresh(s: Sum, as_of: str, what: str, table):
 
 
 def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = False) -> dict:
-    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|far}. The first 'agrees' record is the one the owner was read from.
+    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|one of|far}. The first 'agrees' record is the one the owner was read from.
     ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do.
     told: no list names an owner, and the name is the one the CRM has."""
     ok = [r for r in records if r["stance"] == "agrees"]
@@ -53,11 +53,13 @@ def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = Fa
         return {"value": 25, "band": "uncertain", "why": [{"points": 25, "text": "the CRM has this name for the owner. No free county list that was asked names one"}]} if told else {"value": 0, "band": "not_found", "why": [{"points": 0, "text": "no record names the owner"}]}
     s, top = Sum(), max(ok, key=lambda r: r["reliability"])
     s.add(top["reliability"] * 0.6, f"{top['source']} names this owner")
-    how = {r.get("how") for r in ok}
+    how = {r.get("how") for r in ok if not r.get("deed")}        # a deed is found by the parcel number of the list, so it says nothing about whether that is the home
     if how & {"exact", "apn"}:
         s.add(18, "the address or parcel number matches the record exactly")
     elif "close" in how:
         s.add(10, "the address matches, but one side leaves a part out")
+    elif "one of" in how:
+        s.add(-10, "a better list has several parcels with different owners at this address, and nothing says that it is this one")
     else:
         s.add(-10, "the street and the house number match, but not where the map has this address")
     newest = max((r["as_of"] for r in ok if r["as_of"]), default="")

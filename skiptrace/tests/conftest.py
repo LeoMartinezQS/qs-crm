@@ -34,6 +34,14 @@ def e(tmp_path, db_url):
     x.eng.dispose()
 
 
+@pytest.fixture(autouse=True)
+def number_table(monkeypatch):
+    """The real number table is new with every version, so no test looks at what it says about a number."""
+    from skiptrace import contacts
+    from world import blocks
+    monkeypatch.setattr(contacts, "blocks", blocks)
+
+
 @pytest.fixture
 def ask():
     return lambda street, **k: {"address": street, "city": "Sampleton", "state": "OH", "zip": "44999", "county": "Sample", **k}

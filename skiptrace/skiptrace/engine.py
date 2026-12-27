@@ -21,7 +21,7 @@ from .registry import Registry
 from .resolve import name_strength, same_business, same_person, turned
 from .sources.base import Ask, Connector, Found
 from .sources.others import OFF_MAP, Census
-from .text import Addr, Name, biz_core, biz_key, compare_addr, make_addr, owner_kind, parse_line, parse_owner, passed, squash, state2, upper
+from .text import Addr, Name, biz_core, biz_key, compare_addr, door, make_addr, owner_kind, parse_line, parse_owner, passed, squash, state2, upper
 
 INHERIT = re.compile(r"EXECUT|ADMINISTRAT|\bHEIR|PROBATE|INHERIT|PERSONAL REP|\bWILL\b|DISTRIBUTION|DESCENT|\bEXED\b|DEVISE", re.I)
 FORCED = re.compile(r"SHERIFF|FORECLOS|TRUSTEE'?S? DEED|TAX DEED|REFEREE|\bREFD\b|\bREF\b|LIS PENDENS|NOTICE OF DEFAULT|MARSHAL|IN LIEU", re.I)
@@ -230,6 +230,8 @@ class Engine:
             if len(found) == 1 or found and len({tuple(map(upper, f.data["owners"])) for f in found}) == 1:
                 if not case.parcels:
                     case.late, case.again = missed or case.late, down or case.again
+                if case.several and not self._settles(case, found[0].data["site"]):
+                    found[0].data["how"] += f", but {case.several[0].src.name} has {len(case.several)} parcels with different owners at this address"
                 case.parcels.append(Got(src, found[0]))
                 if len(self._sure(case)) == 2:
                     break
@@ -243,10 +245,16 @@ class Engine:
             case.how = case.parcels[0].f.data["how"]
 
     @staticmethod
+    def _settles(case: Case, at: Addr) -> bool:
+        """A better list has several parcels at this address and could not say which one it is. A list with one of them only knows it when it says what the better one does not: the unit that is looked for, or the town."""
+        unit, says = case.ask.addr.unit, lambda a: bool(a.city or a.zip)
+        return bool(unit and at.unit and door(at.unit) == door(unit)) or says(at) and not any(says(g.f.data["site"]) for g in case.several)
+
+    @staticmethod
     def _tie(d: dict) -> str:
-        """How a list's record was tied to the home: apn | exact | close | far (the same address, but not where the map has it)"""
+        """How a list's record was tied to the home: apn | exact | close | one of (a better list has several parcels at this address) | far (the same address, but not where the map has it)"""
         w = d["how"]
-        return "apn" if "parcel number" in w else "far" if "not where the map" in w else "close" if any(x in w for x in ("missing on one side", "the map point", "another town's name")) else "exact"
+        return "apn" if "parcel number" in w else "one of" if "parcels with different owners" in w else "far" if "not where the map" in w else "close" if any(x in w for x in ("missing on one side", "the map point", "another town's name")) else "exact"
 
     def _turn(self, case: Case):
         """Two lists that name different owners for one home: the one that shows it at a later time goes first."""
@@ -267,7 +275,7 @@ class Engine:
         return later or bool(b["sale"] and not a["sale"] and a["dated"] and when(b["sale"]) > when(a["as_of"]))
 
     def _sure(self, case: Case) -> list:
-        return [g for g in case.parcels if self._tie(g.f.data) != "far"]
+        return [g for g in case.parcels if self._tie(g.f.data) not in ("far", "one of")]
 
     def _history(self, case: Case):
         if not case.ask.apn:
@@ -798,7 +806,7 @@ class Engine:
                 self._evidence(s, p.id, o["raw"], kind, norm, "conflicts", f"{o['source']} gives it to {o['name']}", norm)
             verdict = self._team_verdict(s, p, kind, norm) or b["verdict"]
             x = self._score(s, p, kind, norm, scoring.contact(kind, [m for m in b["claims"] if m["match"] != "different" and not (m["crm"] and not verdict)], b["check"], others, verdict))
-            x.basis = {"check": {k: b["check"].get(k) for k in ("ok", "why", "type", "place", "mx")}, "crm_verdict": b["verdict"],
+            x.basis = {"check": {**{k: b["check"].get(k) for k in ("ok", "why", "place", "mx")}, "told": b["type"]}, "crm_verdict": b["verdict"],
                        "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "tested", "why", "raw", "org", "open", "echo")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
                        "others": [{k: o[k] for k in ("name", "source", "origin", "as_of")} for o in others]}
             self._grade(s, p, x)

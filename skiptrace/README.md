@@ -28,7 +28,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 | Unverified | The number exists, but no record shows that it is this owner's: a relative or another business at the address, or only a name that fits |
 | No verified number was found | None of the free records that cover the home prints a phone for the owner |
 
-The program never says that a number is active, that somebody answers it, or that it is a mobile, unless a record says so.
+Every number also says **Mobile** or **Probably a landline**. That comes from the official US phone number table, which names the company that got each block of 1,000 numbers (`data/blocks.bin`, read on your computer, nobody is asked). A mobile number gets your text. At a landline or internet phone company's number the window puts **Call** first and says that a text may not arrive: some of these numbers are on a mobile by now, because people may take them along. The program never says that a number is active, that somebody answers it, or which company runs it today.
 
 ## What it knows and what it does not
 
@@ -91,6 +91,7 @@ SQLite and Windows folders are not encrypted by the program. Turn on BitLocker (
 | "The county's service did not answer" | The county's site is down or slow. Press **Search again** later |
 | "The free map does not know this address" | The list of this state can only be asked by place. Check how the address is written |
 | "Several parcels share this address" | Add the unit number to the address. Some counties never say which unit is whose, then look it up by hand |
+| "A better list has several parcels with different owners at this address" | Another list has only one of them, and that one is shown. It can be one of the others: check it before you call. A number for such an owner is Low, unless its own record shows that this person lives there |
 | A source shows **Failing** or **Refused us** | **More > Sources and coverage**, **Check**. It is left alone for a while and asked again by itself |
 | Anything else | The last lines of `skiptrace.log` say what happened |
 
@@ -131,6 +132,7 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
     python tools/audit.py out.json              # are the columns of the county lists what their names say
     python tools/list_dates.py                  # from when the data in the county lists are
     python tools/zips.py FILE                   # where each ZIP code lies, from the table of the Census
+    python tools/blocks.py BLOCKS.zip CODES.zip # which phone numbers a mobile company got, from the two tables of the US number office
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
 
 This repository is public. No name, home, phone or key belongs in it, not in a test either.

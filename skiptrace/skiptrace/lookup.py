@@ -43,6 +43,19 @@ def compliance(s, norm: str) -> dict:
     return {"dnc": dnc, "blocked": x.reason if x else "", "may_contact": "no" if x or dnc == "on the list" else "not cleared", "says": says}
 
 
+BLOCKS = {"source": "US phone number table", "url": "https://nanpa.com/reports/thousands-block-reports/region"}
+
+
+def line(norm: str, told: str) -> tuple[str, dict]:
+    """Mobile or landline, and how that is known. told: what the record itself says."""
+    kind, day = told or contacts.phone(norm).get("type", ""), contacts.blocks()[0]
+    says = "The record lists it as a mobile." if told else {
+        "mobile": "It comes from a block of numbers that was given to a mobile company.",
+        "landline or internet phone": "It comes from a block of numbers that was given to a landline or internet phone company, so a text may not arrive. Some people have taken such a number along to a mobile.",
+        "pager": "It comes from a block of numbers that was given to a pager company, so nobody may answer."}.get(kind, "")
+    return kind or "not known", {"says": says, **({} if told or not says else {**BLOCKS, "as_of": day})}
+
+
 def first_name(top: dict) -> str:
     """The first name to write to: only when the record that ties the number to the owner names one person."""
     q = parse_owner(top.get("who") or "", False) if top.get("match") == "same" and (top.get("role") or "self") == "self" else None
@@ -60,14 +73,14 @@ def number(s, x: Score) -> dict:
     claims = sorted(claims, key=lambda c: (c["crm"], rank.get(c["match"], 9), "" if not c["as_of"] else str(9999 - int(c["as_of"][:4] or 0))))
     top = claims[0] if claims else {}
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]
-    line = next((c.get("line_type") for c in claims if c.get("line_type")), "") or chk.get("type", "")
     out = {"kind": x.kind, "value": x.subject, "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "confidence": x.grade or "UNVERIFIED", "why": x.grade_why, "points": x.value,
            "belongs_to": top.get("named") or top.get("org") or "", "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": (top.get("tested") or scoring.lasting(max(dates, default=""))) if top.get("match") == "same" and x.kind == "phone" else "",
-           "type": line or "not known", "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
+           "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
            "verification": "confirmed by the owner" if x.grade == "VERIFIED" else "not confirmed by the owner yet",
            "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"] or c.get("org") or "", "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],
            "against": [{"source": o["source"], "name": o["name"], "record_date": o["as_of"]} for o in b.get("others", [])]}
     if x.kind == "phone":
+        out["type"], out["line"] = line(x.subject, chk.get("told", ""))
         out["checks"] = {"format": "valid" if chk.get("ok") else "not valid", "area": chk.get("place") or "", "carrier": "not known", "reachable": "not tested", "subscriber": "not known"}
         out["compliance"] = compliance(s, x.subject)
     return out
@@ -82,6 +95,8 @@ def doubt_words(band: str, sm: dict) -> str:
         return "another record names somebody else"
     if sm.get("late"):
         return f"the better list, {sm['late']}, did not answer, so this can be an earlier owner"
+    if "parcels with different owners" in how:
+        return "a better list has several parcels with different owners at this address, so it can be one of the others"
     if "not where the map" in how:
         return "the county's list has this street and house number, but not where the map has it, so it can be a home in another town"
     return "the record is old or incomplete"
@@ -95,7 +110,7 @@ def answer(e, pid: int) -> dict:
         own = s.scalar(select(Score).where(Score.property_id == pid, Score.kind == "owner"))
         recs = [{"name": v.value, "stance": v.stance, "why": v.why, "source": src.name, "office": src.origin, "url": r.url, "record_date": r.as_of, "retrieved": r.fetched[:10]}
                 for v, r, src in s.execute(select(Evidence, RawRecord, Source).join(RawRecord, Evidence.raw_id == RawRecord.id).join(Source, RawRecord.source_id == Source.id).where(Evidence.property_id == pid, Evidence.field == "owner").order_by(Evidence.id))]
-        found = sorted((number(s, x) for x in s.scalars(select(Score).where(Score.property_id == pid, Score.kind.in_(("phone", "email"))))), key=lambda n: (ORDER.get(n["confidence"], 9), -n["points"]))
+        found = sorted((number(s, x) for x in s.scalars(select(Score).where(Score.property_id == pid, Score.kind.in_(("phone", "email"))))), key=lambda n: (ORDER.get(n["confidence"], 9), -n["points"], n.get("type") != "mobile"))        # of two that are equally sure, the one that takes a text goes first
         firms = [l.business_id for l in s.scalars(select(Link).where(Link.property_id == pid, Link.role == "owner", Link.business_id.is_not(None), Link.current == 1))]
         behind = []
         for l in s.scalars(select(Link).where(Link.of_business_id.in_(firms), Link.current == 1)) if firms else []:

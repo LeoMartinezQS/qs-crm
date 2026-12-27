@@ -64,6 +64,8 @@ def main(cmd):
                 raise AssertionError("a wrong key got in")
             except urllib.error.HTTPError as e:
                 assert e.code in (401, 403), e.code
+        r = ask("/check/phone?value=2024561111")                                    # the White House, on its own website
+        assert r["ok"] and r["type"] == "landline or internet phone", r              # the US number table is in the package
         cov = ask("/coverage")
         print("coverage", json.dumps(cov)[:200])
         qa = ask("/qa")

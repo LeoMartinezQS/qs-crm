@@ -264,10 +264,11 @@ class Table(Connector):
         elif m["by"] == "lot":                                             # found by its lot number: the record is about this very building
             d["site"] = a.addr
         out, mail = [], self.g(r, m.get("email"))
+        cells = {self.g(r, c) for c in _list(m.get("phone")) if re.search("cell|mobile", c, re.I)}         # the owner wrote it down as a mobile
         for i, c in enumerate(_list(m.get("phone")) or [None]):
             ph = self.g(r, c)
             if ph and not any(ph == f.data["phone"] for f in out) or mail and not i:
-                out.append(Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), {**d, "phone": ph, "email": "" if i else mail}))
+                out.append(Found("contact", r, self.g(r, m.get("ref")), self.link(where), day(self.g(r, m.get("as_of"))), {**d, "phone": ph, "email": "" if i else mail, "line_type": "mobile" if ph and ph in cells else ""}))
         return out
 
     def by_phone(self, digits: str) -> list[Found]:
