@@ -303,6 +303,7 @@ static class Rules
         using var web = new System.Net.HttpListener { Prefixes = { $"http://127.0.0.1:{port}/" } };
         web.Start();
         int chats = 0, unloads = 0;
+        var says = """{"summary":"The furnace is not working."}""";
         _ = Task.Run(async () =>
         {
             while (true)
@@ -311,7 +312,7 @@ static class Rules
                 var path = x.Request.Url!.AbsolutePath;
                 if (path == "/api/chat" && Interlocked.Increment(ref chats) == 1) continue;
                 if (path == "/api/generate") unloads++;
-                var answer = path == "/api/chat" ? "{\"message\":{\"content\":\"{\\\"summary\\\":\\\"The furnace is not working.\\\"}\"}}" : "{\"models\":[{\"name\":\"x\"}]}";
+                var answer = path == "/api/chat" ? Json.To(new { message = new { content = says } }) : "{\"models\":[{\"name\":\"x\"}]}";
                 x.Response.ContentType = "application/json";
                 x.Response.Close(System.Text.Encoding.UTF8.GetBytes(answer), false);
             }
@@ -332,6 +333,15 @@ static class Rules
         p.Call(false);
         T.Is(await Until(() => store.Get(id)!.Status == "done"), "after the call the summary is written");
         T.Is(store.Get(id)!.Summary.Contains("furnace"), "and it is there");
+        says = """{"summary":"The furnace is not working.","interest":"yes","important":[6,99999999999,2.5]}""";
+        store.Update(id, c => { c.Status = "error"; c.Error = "The summary could not be written. The transcript is ready. Press Try again."; c.Summary = ""; c.Report = null; });
+        p.Resume();
+        T.Is(await Until(() => store.Get(id)!.Status == "done") && store.Get(id)!.Summary != "" && store.Get(id)!.Report != null, "a summary that failed is written after a restart, a number that is no line does not stop it");
+        says = """{"summary":"The furnace is not working.","important":"cut o""";
+        store.Update(id, c => { c.Status = "error"; c.Error = "The summary could not be written. The transcript is ready. Press Try again."; });
+        var before = chats;
+        p.Resume();
+        T.Is(await Until(() => chats > before && !p.Working) && store.Get(id)!.Status == "error", "an answer that was cut off ends in an error, not in a hang");
         stop.Cancel();
         try { await run; } catch (OperationCanceledException) { }
     }

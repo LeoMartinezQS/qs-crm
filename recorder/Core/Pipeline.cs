@@ -29,6 +29,8 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
 
     public void Add(string id, bool summaryOnly = false) => queue.Writer.TryWrite((id, summaryOnly));
 
+    const string NoSummary = "The summary could not be written. The transcript is ready. Press Try again.";
+
     /// <summary>Finishes what a restart or a crash left open.</summary>
     public void Resume()
     {
@@ -36,7 +38,8 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         {
             if (c.Status == "recording") Log.Write($"Call {c.Id} was cut off by a restart. Saving what was recorded");
             if (c.Status is "recording" or "waiting" or "transcript") Add(c.Id);
-            else if (c.Status == "summary") Add(c.Id, true);
+            /* One that went wrong gets another try with every start, because a new version may be able to write it. */
+            else if (c.Status == "summary" || c.Status == "error" && c.Error == NoSummary && DateTimeOffset.Now - c.StartedAt < TimeSpan.FromDays(7)) Add(c.Id, true);
         }
     }
 
@@ -151,7 +154,9 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                 {
                     if (await s.NoPerson(c.Lines, stop)) break;
                     raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
-                    if (!Summarizer.Alone(c.Lines)) more = await s.AskReport(c.Lines, Summarizer.Known(c), stop);
+                    if (!Summarizer.Alone(c.Lines))
+                        try { more = await s.AskReport(c.Lines, Summarizer.Known(c), stop); }
+                        catch (System.Text.Json.JsonException e) { Log.Error($"The full report of call {id} could not be read. The short summary is there", e); }
                     break;
                 }
                 catch (Exception e) when (again < 2 && e is (HttpRequestException or InvalidOperationException))
@@ -175,7 +180,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException && !stop.IsCancellationRequested)
         {
-            store.Update(id, x => { x.Status = "error"; x.Error = "The summary could not be written. The transcript is ready. Press Try again."; });
+            store.Update(id, x => { x.Status = "error"; x.Error = NoSummary; });
             Log.Error($"The summary of call {id} could not be written", e);
         }
     }

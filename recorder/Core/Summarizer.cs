@@ -184,6 +184,19 @@ public sealed partial class Summarizer(string model, string server = "http://127
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
     }
 
+    /* A line number that cannot be one, such as 99999999999, is left out later. It must not cost the whole summary. */
+    static readonly JsonSerializerOptions Loose = new(Json.Options) { Converters = { new LineNumbers() } };
+    sealed class LineNumbers : System.Text.Json.Serialization.JsonConverter<int>
+    {
+        public override int Read(ref Utf8JsonReader r, Type _, JsonSerializerOptions o)
+        {
+            if (r.TokenType == JsonTokenType.Number) return r.TryGetInt32(out var n) ? n : 0;
+            r.Skip();
+            return 0;
+        }
+        public override void Write(Utf8JsonWriter w, int n, JsonSerializerOptions o) => w.WriteNumberValue(n);
+    }
+
     async Task<R> Chat<R>(string rules, JsonNode schema, List<Line> lines, string known, CancellationToken stop)
     {
         var script = (known == "" ? "" : known + "\n\n") + Script(lines);
@@ -199,7 +212,7 @@ public sealed partial class Summarizer(string model, string server = "http://127
         var text = await res.Content.ReadAsStringAsync(stop);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException("Ollama said: " + text[..Math.Min(200, text.Length)]);
         var answer = JsonNode.Parse(text)?["message"]?["content"]?.ToString() ?? "";
-        return Json.From<R>(answer) ?? throw new InvalidOperationException("Ollama gave an empty answer");
+        return JsonSerializer.Deserialize<R>(answer, Loose) ?? throw new InvalidOperationException("Ollama gave an empty answer");
     }
 
     /// <summary>A call with nothing to sum up (a recorded message, small talk) says so. No blank summary goes to the CRM.</summary>
