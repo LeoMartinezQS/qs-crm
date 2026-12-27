@@ -31,8 +31,6 @@ sealed class Behind : IDisposable
 
     void Watch()
     {
-        /* Windows gives a thread its message queue at the first look. Without one the keyboard can't be handed back. */
-        PeekMessage(out _, 0, 0, 0, 0);
         for (var n = 0; !done; n++)
         {
             var front = GetForegroundWindow();
@@ -78,10 +76,16 @@ sealed class Behind : IDisposable
         return whose[id] = yes;
     }
 
-    /// <summary>Windows lets only the program in front choose the next one, so this joins it for a moment.</summary>
+    /// <summary>
+    /// Windows lets only a program in front, or one that got the last input, choose the next one. So this sends a mouse
+    /// movement of nothing, and joins the program in front for a moment.
+    /// </summary>
     static void Front(nint w)
     {
         if (w == 0) return;
+        /* Windows gives a thread its message queue at the first look. Without one it can't join another. */
+        PeekMessage(out _, 0, 0, 0, 0);
+        SendInput(1, [new Input()], Marshal.SizeOf<Input>());
         uint there = GetWindowThreadProcessId(GetForegroundWindow(), out _), here = GetCurrentThreadId();
         var joined = there != here && AttachThreadInput(here, there, true);
         SetForegroundWindow(w);
@@ -95,7 +99,9 @@ sealed class Behind : IDisposable
         foreach (var (w, _) in hidden) ShowWindowAsync(w, 7);
         for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 2 && hidden.Keys.Any(w => IsWindow(w) && !IsIconic(w)); Thread.Sleep(15)) { }
         foreach (var (w, was) in hidden) if (IsWindow(w)) Show(w, was);
-        if (thread != null && GetForegroundWindow() is var front && (front == 0 || IsQuo(front))) Front(back);
+        if (thread == null) return;
+        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 1 && GetForegroundWindow() is var front && (front == 0 || IsQuo(front)); Thread.Sleep(30)) Front(back);
+        if (GetForegroundWindow() != back) Log.Write("The page he was on did not get the keyboard back");
     }
 
     /// <summary>If the recorder was stopped in the middle, Quo's window would stay invisible. Called when the recorder starts.</summary>
@@ -106,6 +112,9 @@ sealed class Behind : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)] struct Message { public nint Window; public uint What; public nint A, B; public uint Time; public int X, Y; public uint More; }
+    /// <summary>Empty, it is a mouse that does not move. The size is what Windows expects.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 40)] struct Input { public uint Kind; }
+    [DllImport("user32")] static extern uint SendInput(uint n, Input[] what, int size);
     [DllImport("user32", EntryPoint = "PeekMessageW")] static extern bool PeekMessage(out Message m, nint w, uint from, uint to, uint how);
     [DllImport("user32")] static extern nint GetForegroundWindow();
     [DllImport("user32")] static extern bool SetForegroundWindow(nint w);

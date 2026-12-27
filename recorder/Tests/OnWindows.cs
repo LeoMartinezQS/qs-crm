@@ -18,6 +18,8 @@ static class OnWindows
 
     struct Box { public int L, T, R, B; }
     [System.Runtime.InteropServices.DllImport("user32")] static extern nint GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowTextW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(nint w, System.Text.StringBuilder t, int max);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern uint GetWindowThreadProcessId(nint w, out uint id);
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool IsIconic(nint w);
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool ShowWindow(nint w, int how);
     [System.Runtime.InteropServices.DllImport("user32")] static extern bool GetLayeredWindowAttributes(nint w, out uint key, out byte alpha, out uint how);
@@ -147,10 +149,12 @@ static class OnWindows
             Task<HttpResponseMessage> Dial(string phone) => http!.PostAsync("dial", new StringContent(Json.To(new { phone, leadId = "7", address = "123 Sample Ave", city = "Test City", state = "OH", name = "Pat Example" })));
             T.Eq((await Dial("555-0142")).StatusCode, System.Net.HttpStatusCode.BadRequest, "half a number is not called");
             /* He is on another page. Quo must stay out of sight, also a Quo that was closed: its new window may flash for a moment. */
+            string InFront() { var f = GetForegroundWindow(); var t = new System.Text.StringBuilder(200); GetWindowText(f, t, 200); GetWindowThreadProcessId(f, out var id); try { return $"\"{t}\" of {Process.GetProcessById((int)id).ProcessName}"; } catch (ArgumentException) { return $"\"{t}\""; } }
             async Task<(int Sight, int Taken)> Watch(nint page, Func<bool> end)
             {
-                int sight = 0, taken = 0;
-                for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 20 && !end(); await Task.Delay(10)) { if (FindWindow(null, "Quo") is var q && InSight(q) && Over(q, page)) sight++; if (GetForegroundWindow() != page) taken++; }
+                int sight = 0, taken = 0; var who = new HashSet<string>();
+                for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 20 && !end(); await Task.Delay(10)) { if (FindWindow(null, "Quo") is var q && InSight(q) && Over(q, page)) sight++; if (GetForegroundWindow() != page) { taken++; who.Add(InFront()); } }
+                Console.WriteLine("     in front instead: " + string.Join(", ", who));
                 return (sight, taken);
             }
             foreach (var minimized in new[] { false, true })
@@ -174,7 +178,7 @@ static class OnWindows
                 T.Is(taken <= 12, "and he stays on his page");
                 await Task.Delay(2500);
                 T.Is(IsIconic(big) && IsWindowVisible(FindWindow(null, "OpenPhone")), "then only Quo's small call card shows");
-                T.Eq(GetForegroundWindow(), page, "over the page he was on");
+                T.Eq(GetForegroundWindow(), page, "over the page he was on, in front is " + InFront());
                 T.Eq(GetWindowLong(big, -20) & 0x80028, style & 0x80028, "Quo's window is as it was");
                 Picture(minimized ? "behind-minimized" : "behind");
                 T.Is(await Until(s => s["phase"]!.ToString() == "recording", 10), "the call is recorded");
