@@ -273,6 +273,8 @@ static class Rules
         c = new CallRecord { Lines = deal }; Summarizer.Apply(c, new Summarizer.Raw { Main = "Tenant moving out in January" }); T.Eq(c.Main, "Tenant moving out in January", "what they said stays the headline");
         c = new CallRecord { Lines = lines, Name = "Chris Lead", Address = "1 Test St" }; Summarizer.Apply(c, new Summarizer.Raw { Name = "Pat", Address = "2 Other St" });
         T.Eq((c.Name, c.Address), ("Chris Lead", "1 Test St"), "what the CRM lead says stays");
+        float[] Hum(double db, int from = 0) => Enumerable.Range(0, 16000).Select(i => i < from ? 0f : (float)(Math.Pow(10, db / 20) * Math.Sqrt(2) * Math.Sin(i * 0.1))).ToArray();
+        T.Eq((Transcriber.Quiet(Hum(-90)), Transcriber.Quiet(Hum(-50)), Transcriber.Quiet(Hum(-35, 15000)), Transcriber.Quiet(new float[100])), (true, false, false, true), "a microphone that picked up next to nothing gives no words, soft or short speech does");
         var merged = Transcriber.Merge([new Line { T = 4.2, End = 6, Who = "you", Text = "it was replaced in 2021" }, new Line { T = 20, End = 21, Who = "you", Text = "Okay great thanks" }], [new Line { T = 4, End = 6, Who = "them", Text = lines[1].Text }]);
         T.Eq(Transcriber.Merge([new Line { T = 4.2, End = 6, Who = "you", Text = "The roof was replaced in two thousand twenty one, so it is good" }, new Line { T = 4.5, End = 6, Who = "you", Text = "Okay, and who did the roof?" }], [new Line { T = 4, End = 6, Who = "them", Text = "The roof was replaced in 2021, so it is good." }]).Count, 2, "also when a number is written another way, but a real question stays");
         T.Eq(string.Join("|", merged.Select(l => l.Who)), "them|you", "speaker sound on your side is not written twice");

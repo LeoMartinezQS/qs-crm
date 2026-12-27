@@ -272,14 +272,16 @@ sealed class Engine : Api.IHost, IDisposable
 
     async Task KeepBook()
     {
+        /* Without internet the lists from last time still say who may be recorded. */
+        if (Config.TestBook == null && Config.Kept<Dictionary<string, List<Lead>>>("numbers") is { Count: > 0 } last) { book = last; Log.Write($"{last.Count} phone numbers from last time, until the CRM answers"); }
         while (!quit.IsCancellationRequested)
         {
             /* A lead that is newer than this list is still caught: the CRM's own answer comes a few seconds into the call. */
             var wait = TimeSpan.FromHours(3);
             try
             {
-                if (Config.TestBook is { } t) book = Json.From<Dictionary<string, List<Lead>>>(t);
-                else if (crm.Linked) { if (book == null) Log.Write("Reading the CRM's phone numbers"); book = await crm.Book(); Log.Write($"{book.Count} phone numbers from the CRM"); }
+                if (Config.TestBook is { } t) { book = Json.From<Dictionary<string, List<Lead>>>(t); Config.Keep("numbers", book!); }
+                else if (crm.Linked) { if (book == null) Log.Write("Reading the CRM's phone numbers"); var now = await crm.Book(); book = now; Log.Write($"{now.Count} phone numbers from the CRM"); if (now.Count > 0) Config.Keep("numbers", now); }
                 else wait = TimeSpan.FromSeconds(10);
             }
             catch (Exception e) when (!quit.IsCancellationRequested) { wait = TimeSpan.FromMinutes(20); if (book == null) Log.Write("The CRM's phone numbers could not be read, trying again in 20 minutes: " + e.Message); }
@@ -291,17 +293,19 @@ sealed class Engine : Api.IHost, IDisposable
     async Task KeepNames()
     {
         var told = false;
+        if (Config.TestNames == null && Config.Kept<Dictionary<string, string>>("names") is { } last) names = last;
         while (!quit.IsCancellationRequested)
         {
             var wait = TimeSpan.FromMinutes(20);
             try
             {
-                if (Config.TestNames is { } t) names = CardName.Index(Json.From<Dictionary<string, List<string>>>(t)!);
+                if (Config.TestNames is { } t) { names = CardName.Index(Json.From<Dictionary<string, List<string>>>(t)!); Config.Keep("names", names); }
                 else if (crm.Linked)
                 {
                     var all = CardName.Index(await crm.Names());
                     if (all.Count != names.Count) Log.Write($"{all.Count} contact names from Quo, {all.Values.Count(p => p != "")} with one US number");
                     names = all;
+                    if (all.Count > 0) Config.Keep("names", all);
                     told = false;
                 }
                 else wait = TimeSpan.FromSeconds(10);
