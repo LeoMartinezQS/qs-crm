@@ -63,8 +63,8 @@ function letterPost_(c) {
   var body = {}, at = function (tag, n) { var m = new RegExp('\\s' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i').exec(tag); return m ? (m[1] != null ? m[1] : m[2]) : ''; };
   (f.match(/<input[^>]*>/gi) || []).forEach(function (tag) { var n = at(tag, 'name'); if (n && !/^(submit|button)$/i.test(at(tag, 'type'))) body[n] = at(tag, 'value').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&'); });
   ['input_1', 'input_2.3', 'input_2.6', 'input_3', 'input_4', 'input_5.1', 'input_5.3', 'input_5.5', 'input_7', 'input_8'].forEach(function (n) { if (!(n in body)) throw new Error('DoubleClose changed its form, so no letter was asked for'); });
-  var d = c.date.split('-'), nm = c.name.split(' ');
-  body['input_1'] = d[1] + '/' + d[2] + '/' + d[0];
+  var nm = c.name.split(' ');
+  body['input_1'] = c.date;   // the page turns this box into a date picker, which sends yyyy-MM-dd
   body['input_2.3'] = nm[0]; body['input_2.6'] = nm.slice(1).join(' ');
   var tel = c.phone || String((quoLines_()[0] || {}).number || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '1 ($1) $2-$3');   // his Quo line, written the way the form's own box writes it (without the 1 it is refused)
   if (!tel) throw new Error('The letter needs your phone number: script property LETTER_PHONE');
