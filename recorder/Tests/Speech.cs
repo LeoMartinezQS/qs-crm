@@ -72,6 +72,18 @@ static class Speech
         Console.WriteLine($"Your side with echo: {before.Count} lines, cleaned: {after.Count}\n" + Summarizer.Script(merged));
         T.Is(!merged.Any(l => l.Who == "you" && (l.Text.Contains("furnace") || l.Text.Contains("2021") || l.Text.Contains("tonight"))), "the other person is gone from your side");
         T.Is(merged.Any(l => l.Who == "you" && l.Text.Contains("roof")) && merged.Any(l => l.Who == "you" && l.Text.Contains("offers")), "your own words are still there");
+
+        /* A hiccup of the computer: from second 15 on, the echo comes 95 ms earlier than before. */
+        var late = Room(them, 3000);
+        var early = Room(them, 1480);
+        for (var i = 0; i < mic.Length; i++) mic[i] = you[i] + 2.5f * (i < 15 * SideWriter.Rate ? late[i] : early[i]);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Echo.InStep(mic, them);
+        Console.WriteLine($"Finding the echo's delay in a call of {mic.Length / SideWriter.Rate} seconds took {watch.Elapsed.TotalSeconds:0.00} s");
+        var mine = string.Join(" ", t.Side(Echo.Remove(mic, them), "you").Select(l => l.Text));
+        T.Is(!mine.Contains("furnace") && !mine.Contains("said no") && !mine.Contains("replaced") && !mine.Contains("tonight"), "the other person is gone also when the echo jumps: " + mine);
+        T.Is(mine.Contains("roof") && mine.Contains("offers") && mine.Contains("email"), "and your own words are all there");
+        T.Is(ReferenceEquals(Echo.InStep(you, them), them), "with a headset nothing is moved");
         return T.Failed;
     }
 }
