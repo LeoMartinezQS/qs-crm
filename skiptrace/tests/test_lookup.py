@@ -1,4 +1,5 @@
 """One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
+import re
 import sqlite3
 import time
 from datetime import date
@@ -78,6 +79,26 @@ def test_a_state_list_that_comes_whole(d):
     assert [(x["source"], x["part"], x["people"], x["phones"]) for x in d("GET", "/files")["rows"]] == [("rent", "All", 1, 1), ("build", "All", 1, 1), ("both", "All", 1, 1)]
     assert d("DELETE", "/files/rent/All") == {"ok": True, "deleted": 1} and [x["source"] for x in d("GET", "/files")["rows"]] == ["build", "both"]
     d("DELETE", "/files/permits/All", status=404), d("DELETE", "/files/build/All", "key-maker", 403)
+
+
+def test_a_list_whose_mobile_numbers_are_better_than_its_landlines(d):
+    """What a test found out about a list's mobile numbers says nothing about its landlines. The email of a record has nothing to do with either."""
+    from test_sources import LONG, OFFICE, agent, agents
+    mine = ("101 MAPLE ST", "SAMPLETON", "OH", "44999")
+    web = agents(agent("A1", "John", "Example", "3302624501", "3/4/2012 12:00:00 AM", mid="Q"), agent("A2", "John", "Example", "3302627502", mid="Q", email="John@example.com"), agent("A3", "John", "Example", "3302624503", at=OFFICE, home=mine), agent("A4", "John", "Example", "3302627504", at=OFFICE, home=mine), agent("A5", "John", "Example", "3302628505", "3/4/2012 12:00:00 AM"))
+    d.e.http.http._transport = httpx.MockTransport(lambda r: web(r) if r.url.host == "agents.test" else d.e.world(r))
+    d.e.http.http._mounts.clear()
+    lines = {"mobile": {"lasts": 1, "tested": "Most mobile numbers were right.", "office": "Also at an office."}, "landline or internet phone": {"doubt": "it is a landline", "tested": "Few landlines were right."}}
+    d.e.reg.seed([*SOURCES, {**LONG, "tested": "Half of them were right.", "lines": lines}], [LAYER], COUNTIES)
+    d.e.reg.fetch_long()
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert {k: (v["type"], v["confidence"], v["why"], v["test"]) for k, v in phones(r).items() if k[10:12] in ("45", "75", "85")} == {
+        "(330) 262-4501": ("mobile", "MEDIUM", "one official record ties it to this owner by name and address. It is 15 years old, but people keep a mobile number", "Most mobile numbers were right."),
+        "(330) 262-4503": ("mobile", "MEDIUM", "one official record ties it to this owner by name and address", "Also at an office."),
+        "(330) 262-7502": ("landline or internet phone", "LOW", "it is a landline", "Few landlines were right."),
+        "(330) 262-7504": ("landline or internet phone", "LOW", "it rings at an office", "Few landlines were right."),
+        "(330) 262-8505": ("not known", "LOW", "the record is this owner's own, but it is 15 years old", "Half of them were right.")}
+    assert [(x["shown"], x["confidence"]) for x in r["emails"]] == [("john@example.com", "MEDIUM")]
 
 
 def test_a_long_list_and_the_person_at_the_button(d):
@@ -193,11 +214,59 @@ def test_one_press(e):
     assert (r["status"], r["owner"]["name"], r["owner"]["kind"], r["cost"], r["property"]["parcel"]) == ("found", "EXAMPLE JOHN Q", "person", 0, "10-001")
     assert (p["confidence"], p["fit"], p["record_date"], p["verification"]) == ("MEDIUM", "same", "2026-01-15", "not confirmed by the owner yet")
     assert p["sources"][0]["source"] == "Sample licences" and p["sources"][0]["url"].startswith("https://data.sample.test") and "same address" in p["sources"][0]["match"]
-    assert p["compliance"]["dnc"] == "not checked" and p["compliance"]["may_contact"] == "not cleared" and p["checks"]["reachable"] == "not tested" and p["type"] == "not known"
+    assert p["compliance"]["dnc"] == "not checked" and p["compliance"]["may_contact"] == "not cleared" and p["checks"]["reachable"] == "not tested" and p["checks"]["carrier"] == "not known"
+    assert p["type"] == "mobile" and "given to a mobile company" in p["line"]["says"] and p["line"]["as_of"] == "2026-12-26" and p["line"]["url"].startswith("https://nanpa.com/")
     assert [x["confidence"] for x in r["phones"]] == sorted((x["confidence"] for x in r["phones"]), key=scoring.GRADES.index)          # the surest first
     q = phones(r)["(330) 262-7777"]
+    assert q["type"] == "landline or internet phone" and "a text may not arrive" in q["line"]["says"]
+    assert (phones(r)["(740) 262-9876"]["type"], phones(r)["(740) 262-9876"]["line"]) == ("not known", {"says": ""})                    # the table does not know this block: nothing is claimed
     assert q["confidence"] == "UNVERIFIED" and "relative" in q["why"]                                                                  # John R at John Q's home
     assert lookup.answer(e, r["property"]["id"])["phones"] == r["phones"]                                                              # read again without asking anybody
+
+
+def test_mobile_or_landline(e):
+    """The record's own word counts more than the number table, and of two numbers that are equally sure the one that takes a text goes first."""
+    table(e.world, "trucks", [dict(no="1", who="WILLIAM T DUMMY", tel="(330) 262-7000", cell="(330) 262-7001", street="707 ASH DR", city="SAMPLETON", state="OH", zip="44999")])
+    e.reg.seed(SOURCES + [{**SOURCES[2], "key": "trucks", "url": "https://data.sample.test/resource/trucks.json", "contacts": [{"by": "person", "name": "who", "person": "who", "phone": ["tel", "cell"], "addr": AD, "ref": "no", "title": "phone on a registration", "name_order": "first"}]}], [LAYER], COUNTIES)
+    r = e.lookup({"address": "707 Ash Dr, Sampleton, OH 44999"})
+    assert [(p["shown"], p["type"], p["line"].get("as_of")) for p in r["phones"]] == [("(330) 262-7001", "mobile", None), ("(330) 262-7000", "landline or internet phone", "2026-12-26")]
+    assert r["phones"][0]["points"] == r["phones"][1]["points"] and r["phones"][0]["line"]["says"] == "The record lists it as a mobile."
+    with e.db() as s:                                                  # an answer from before the program had the table
+        for x in s.scalars(select(Score).where(Score.kind == "phone")):
+            x.basis = {**x.basis, "check": {"ok": True, "type": "", "place": ""}}
+        s.commit()
+    assert [p["type"] for p in lookup.answer(e, r["property"]["id"])["phones"]] == ["landline or internet phone"] * 2
+
+
+def unknown_to_the_map(e, monkeypatch, of: dict):
+    """An address typed in without a county, which the map service does not know. of: the counties of each ZIP code."""
+    e.http.http._transport = httpx.MockTransport(lambda r: httpx.Response(200, json={"result": {"addressMatches": []}}) if r.url.host == "geocoding.geo.census.gov" else e.world(r))
+    e.http.http._mounts.clear()
+    monkeypatch.setattr(registry, "zip_counties", lambda: of)
+
+
+@pytest.mark.parametrize("counties", [["39999"], ["39998", "39999"], ["39998", "39999", "39998"]])
+def test_the_zip_code_says_the_county(e, monkeypatch, counties):
+    """The one that has the home counts, also when most of the ZIP code lies in another one."""
+    unknown_to_the_map(e, monkeypatch, {"44999": counties})
+    r = e.lookup({"address": HOME})
+    assert r["status"] == "found" and r["owner"]["sure"] and r["property"]["county"] == "Sample" and phones(r)["(330) 262-4411"]["confidence"] == "MEDIUM"
+    r = e.lookup({"address": "999 Nowhere St, Sampleton, OH 44999"})
+    assert r["status"] == "no owner" and r["property"]["county"] == ("Sample" if counties[0] == "39999" else "Nodata")
+    monkeypatch.setattr(registry, "zip_counties", dict)
+    assert e.lookup({"address": "404 Nowhere St, Sampleton, OH 44999"})["status"] == "no owner"
+
+
+@pytest.mark.parametrize("counties", [["39999"], ["39998", "39999"]])
+def test_a_list_without_towns_in_a_zip_code_of_two_counties(e, monkeypatch, counties):
+    """In the wrong one of two counties it would name a stranger, so the owner is not sure."""
+    unknown_to_the_map(e, monkeypatch, {"44999": counties})
+    e.reg.seed(SOURCES, [{**LAYER, "cols": {k: v for k, v in LAYER["cols"].items() if k not in ("site_city", "site_zip")}}], COUNTIES)
+    e.world.lite.execute("update permits set street = '9 FAR RD', city = 'FARVILLE', zip = '43999'")              # no record of a number says who lives here
+    r = e.lookup({"address": HOME})
+    assert r["property"]["county"] == "Sample" and r["owner"]["name"] == "EXAMPLE JOHN Q"
+    assert r["owner"]["sure"] == (len(counties) == 1) and ("more than one county" in r["owner"]["review"]) == (len(counties) == 2)
+    assert not {x["confidence"] for x in r["phones"]} & {"HIGH", "MEDIUM"}
 
 
 def test_nothing_is_made_up(e):
@@ -469,6 +538,31 @@ def test_grades(want, claims, others, mark):
     assert g == want and why
 
 
+@pytest.mark.parametrize("want,line,claims,others", [
+    ("MEDIUM", scoring.MOBILE, [claim(as_of="2011-01-01", lasts=1)], ()),            # people keep a mobile number
+    ("MEDIUM", scoring.MOBILE, [claim(as_of="2010-01-01"), claim(as_of="2011-01-01", lasts=1)], ()),
+    ("LOW", scoring.MOBILE, [claim(as_of="2011-01-01")], ()),                        # a list whose old mobile numbers nobody tested
+    ("LOW", scoring.LANDLINE, [claim(as_of="2011-01-01", lasts=1)], ()),
+    ("LOW", "", [claim(as_of="2011-01-01", lasts=1)], ()),
+    ("LOW", scoring.MOBILE, [claim(as_of="2011-01-01", lasts=1, role="office")], ()),
+    ("LOW", scoring.MOBILE, [claim(as_of="2011-01-01", lasts=1)], OTHER),
+])
+def test_old_mobile_numbers(want, line, claims, others):
+    g, why = scoring.grade("phone", claims, {"ok": True, "line": line}, others)
+    assert g == want and why.endswith("years old, but people keep a mobile number") == (want == "MEDIUM")
+
+
+def test_what_the_kind_of_line_does_to_the_points():
+    """Of two numbers from the same record the mobile one goes first, and its age costs next to nothing."""
+    new, old = "2026-06-01", "2012-06-01"
+    points = lambda line, day: scoring.contact("phone", [claim(as_of=day, reliability=80, source="Office A")], {"ok": True, "line": line})["value"]
+    assert points(scoring.MOBILE, new) == points("", new) > points("", old) == points(scoring.LANDLINE, old) == points(scoring.LANDLINE, new)
+    assert 0 <= points(scoring.MOBILE, new) - points(scoring.MOBILE, old) <= 2
+    said = [scoring.lasting(day, line) for line in (scoring.MOBILE, scoring.LANDLINE, "") for day in (new, "2020-06-01", old)]
+    assert [re.search(r"(\d+) of 100 (.+) this old", x).groups() for x in said] == [(n, w) for w, v in (("mobile numbers", "86 81 80"), ("landlines", "64 58 59"), ("numbers", "85 79 72")) for n in v.split()]
+    assert scoring.lasting("", scoring.MOBILE) == ""
+
+
 def test_a_number_that_cannot_exist():
     assert scoring.grade("phone", [claim()], {"ok": False, "why": "too short"})[0] == "UNVERIFIED"
 
@@ -550,6 +644,7 @@ def test_the_federal_company_list():
     t, sent = ask_table(spec, [row], JOHN)
     f = t.contacts(JOHN)
     assert [(x.data["phone"], x.data["email"]) for x in f] == [("3302624411", "J@SAMPLE.TEST"), ("3302624412", "")] and f[0].as_of == "2024-05-01"
+    assert [x.data["line_type"] for x in f] == ["", "mobile"]                                          # the owner wrote the second one down as a cell phone
     assert f[0].data["named"] == "JOHN OBRIEN & MARY SAMPLE" and f[0].data["org"] == "SAMPLE HAULING LLC" and f[0].data["address"].key == JOHN.addr.key
     assert f[0].data["title"].endswith("on file since 2010, not active any more")
     q = sent[0]["sql"]

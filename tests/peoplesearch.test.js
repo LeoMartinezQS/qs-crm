@@ -1,5 +1,5 @@
 // Run: node tests/peoplesearch.test.js
-/* Owners' numbers come from free official records only (Leo, Dec 26 2026). No people-search or background-check site is opened, linked, embedded or
+/* Owners' numbers come from free public records and open data only (Leo, Dec 26 2026). No people-search or background-check site is opened, linked, embedded or
    asked anywhere in the CRM, and the browser add-on that read them is gone. This looks through every file, so that none of it comes back by accident. */
 const assert = require('assert'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
 const SITES = /cyber\s?background|true\s?people\s?search|fast\s?people\s?search|thatsthem|spokeo|whitepages|beenverified|truth\s?finder|instant\s?checkmate|intelius|people\s?finders|people\s?looker|us\s?search\.com|radaris|nuwber|clustrmaps|smart\s?background|search\s?people\s?free|family\s?tree\s?now|people\s?smart|zaba\s?search|any\s?who\.com|cocofinder|veripages|unmask\.com/i;

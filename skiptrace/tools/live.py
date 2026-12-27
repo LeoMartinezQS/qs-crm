@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 from sqlalchemy import select                                        # noqa: E402
 
 from skiptrace.config import Config                                  # noqa: E402
-from skiptrace.db import Item, Property, Score, Source               # noqa: E402
+from skiptrace.db import Evidence, Item, Property, RawRecord, Score, Source      # noqa: E402
 from skiptrace.engine import Engine                                  # noqa: E402
 from skiptrace.jobs import Jobs                                      # noqa: E402
 from skiptrace.resolve import name_strength                          # noqa: E402
@@ -103,22 +103,22 @@ def main(want: int, out: Path | None, state: str = ""):
             n["same owner"] += bool(same)
             by[c["state"]]["same owner"] += bool(same)
             special[kind]["same owner"] += bool(same)
-            tie = "home found by " + {"exact": "its address", "close": "its address, a part is missing", "apn": "its parcel number", "far": "its address at another place than the map, marked as unsure"}[e._tie({"how": (p.summary or {}).get("how") or ""})]
+            tie = "home found by " + {"exact": "its address", "close": "its address, a part is missing", "apn": "its parcel number", "far": "its address at another place than the map, marked as unsure", "one of": "its address, where a better list has several parcels, marked as unsure", "wide": "its address, in one of the counties of its ZIP code, marked as unsure"}[e._tie({"how": (p.summary or {}).get("how") or ""})]
             special[tie]["homes"] += 1
             special[tie]["same owner"] += bool(same)
             if not same:                                              # what a different owner comes from, in words that name nobody
                 plain = lambda x: "".join(ch for ch in str(x or "").upper() if ch.isalnum())
-                srcs = p.summary.get("sources", [])
+                told = {n for v, n in s.execute(select(Evidence.value, Source.name).join(RawRecord, Evidence.raw_id == RawRecord.id).join(Source, RawRecord.source_id == Source.id).where(Evidence.property_id == p.id, Evidence.field == "owner")) if upper(v) == upper(p.owner)}
                 sure = any(v.value >= 60 for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == "owner")))
                 n["another owner, not flagged"] += sure
                 n["another owner, flagged as unsure"] += not sure
-                other[f"{c['state']}: {'same' if plain(apn) == plain(p.apn) else 'another'} parcel, {'same' if name in srcs else 'another'} list"] += 1
+                other[f"{c['state']}: {'same' if plain(apn) == plain(p.apn) else 'another'} parcel, {'two owners in the same' if name in told else 'a later record in another'} list"] += 1
             n["with mailing address"] += bool(p.mailing)
             n["owned by a person"] += p.owner_kind == "person"
             for k in ("phone", "email"):
-                sc = [v for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == k)) if v.value >= 50]
-                n["with " + k + " 50 or more"] += bool(sc)
-                n["with " + k + " 60 or more"] += any(v.value >= 60 and v.band != "conflicting" for v in sc)
+                words = set(s.scalars(select(Score.grade).where(Score.property_id == p.id, Score.kind == k)))
+                n["with a usable " + k] += bool(words & {"VERIFIED", "HIGH", "MEDIUM"})
+                n["with only a weak " + k] += "LOW" in words and not words & {"VERIFIED", "HIGH", "MEDIUM"}
     res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "another owner because": dict(other), "not sampled": dict(silent), **{k: dict(v) for k, v in special.items() if k}, "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
     print(json.dumps(res, indent=1), flush=True)
     if out:

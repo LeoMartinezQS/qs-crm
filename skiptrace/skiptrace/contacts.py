@@ -2,20 +2,40 @@
 from __future__ import annotations
 
 import re
+import zlib
+from functools import lru_cache
 
 import dns.exception
 import dns.resolver
 import phonenumbers
 from email_validator import EmailNotValidError, validate_email
 
+from .config import data_file
+
 FREE = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "aol.com", "icloud.com", "msn.com", "comcast.net", "att.net", "live.com", "me.com", "sbcglobal.net", "verizon.net", "bellsouth.net", "proton.me", "protonmail.com", "ymail.com", "cox.net", "charter.net"}
 ROLE = {"info", "admin", "office", "sales", "support", "contact", "billing", "hello", "team", "webmaster", "noreply", "no-reply", "postmaster", "accounting", "leasing", "help"}
 THROWAWAY = {"mailinator.com", "guerrillamail.com", "10minutemail.com", "tempmail.com", "yopmail.com", "trashmail.com", "sharklasers.com", "maildrop.cc", "getnada.com", "dispostable.com"}
 KIND = {phonenumbers.PhoneNumberType.FIXED_LINE: "landline", phonenumbers.PhoneNumberType.MOBILE: "mobile", phonenumbers.PhoneNumberType.FIXED_LINE_OR_MOBILE: "", phonenumbers.PhoneNumberType.TOLL_FREE: "toll free", phonenumbers.PhoneNumberType.PREMIUM_RATE: "premium", phonenumbers.PhoneNumberType.VOIP: "internet phone"}
+LINES = ("", "mobile", "landline or internet phone", "pager")
+
+
+@lru_cache(1)
+def blocks() -> tuple[str, dict[str, bytes]]:
+    """The official US number table, made by tools/blocks.py: the day it is from, and for each area code two bits for every block of 1,000 numbers."""
+    f = data_file("blocks.bin")
+    b = f.read_bytes() if f.exists() else b""
+    t = zlib.decompress(b[10:]) if b else b""
+    return b[:10].decode(), {t[i:i + 3].decode(): t[i + 3:i + 2003] for i in range(0, len(t), 2003)}
+
+
+def line(nat: str) -> str:
+    """The kind of company that got this number. People can take a number along to another company: a landline's may be on a mobile by now, the other way round is rare. Who runs it today, no free table says."""
+    b, i = blocks()[1].get(nat[:3], b""), int(nat[3:7]) - 2000
+    return LINES[b[i // 4] >> i % 4 * 2 & 3] if b and i >= 0 else ""
 
 
 def phone(raw: str) -> dict:
-    """{ok, norm, area, country, type, place, why}. In the US a number alone does not tell a mobile from a landline, so type stays empty unless a record says it."""
+    """{ok, norm, area, country, type, place, why}. A US number alone does not tell a mobile from a landline, so its type comes from the number table, and stays empty when that does not know it."""
     try:
         n = phonenumbers.parse(str(raw or ""), "US")
     except phonenumbers.NumberParseException:
@@ -27,7 +47,7 @@ def phone(raw: str) -> dict:
         return {"ok": False, "norm": phonenumbers.format_number(n, phonenumbers.PhoneNumberFormat.E164), "why": "a placeholder number"}
     from phonenumbers import geocoder
     return {"ok": True, "norm": phonenumbers.format_number(n, phonenumbers.PhoneNumberFormat.E164), "area": nat[:3] if n.country_code == 1 else "", "country": phonenumbers.region_code_for_number(n) or "",
-            "type": KIND.get(phonenumbers.number_type(n), ""), "place": geocoder.description_for_number(n, "en"), "ext": n.extension or "", "why": "format is valid"}
+            "type": KIND.get(phonenumbers.number_type(n), "") or (line(nat) if n.country_code == 1 else ""), "place": geocoder.description_for_number(n, "en"), "ext": n.extension or "", "why": "format is valid"}
 
 
 def show(norm: str) -> str:

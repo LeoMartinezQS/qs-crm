@@ -1,5 +1,12 @@
+import importlib.util
+import re
+import zipfile
+from collections import Counter
+from pathlib import Path
+
 import pytest
 from skiptrace import contacts, scoring, tables
+from skiptrace.contacts import blocks as number_table                 # the real one: conftest.py gives the tests a made-up one
 from skiptrace.resolve import dedupe, same_business, same_person
 from skiptrace.text import Name, compare_addr, legal_units, make_addr, owner_kind, parse_line, parse_owner, parse_street, passed, read_line, two_lines, unit_no
 
@@ -154,8 +161,39 @@ def test_dedupe_finds_the_planted_pairs():
 
 def test_phone():
     p = contacts.phone("(919) 962-2211 x5")
-    assert p["ok"] and p["norm"] == "+19199622211" and p["ext"] == "5" and p["type"] == ""       # a US number alone does not say mobile or landline
+    assert p["ok"] and p["norm"] == "+19199622211" and p["ext"] == "5" and p["type"] == ""       # a US number alone does not say mobile or landline, and the number table of the tests does not know this one
+    assert [contacts.phone(x)["type"] for x in ("330-262-4411", "330-262-7777", "330-262-5050", "800-262-4411")] == ["mobile", "landline or internet phone", "", "toll free"]
     assert not contacts.phone("12345")["ok"] and not contacts.phone("216-555-0123")["ok"] and not contacts.phone(None)["ok"] and not contacts.phone("000-000-0000")["ok"]
+
+
+def test_the_number_table(tmp_path, monkeypatch):
+    """tools/blocks.py packs the two official tables, and the program reads what it packed."""
+    m = importlib.util.spec_from_file_location("number_blocks", Path(__file__).resolve().parents[1] / "tools" / "blocks.py")
+    tool = importlib.util.module_from_spec(m)
+    m.loader.exec_module(tool)
+
+    def pack(name, sep, heads, *lines):
+        with zipfile.ZipFile(tmp_path / name, "w") as z:
+            z.writestr(zipfile.ZipInfo("t.txt", (2027, 3, 4, 1, 2, 2)), "\r\n".join(sep.join(x) for x in (heads, *lines)).encode("latin-1"))
+        return tmp_path / name
+    blocks = pack("blocks.zip", ",", ["NPA", "NXX", "X", "STATUS", "Contaminated (Y or N)", "Assigned To"], ["330", "262", "4", "AS", "", '"SAMPLE WIRELESS, LLC"'], ["330", "262", "7", "RT", "", "SAMPLE BELL TEL CO"],
+                  ["330", "262", "8", "AV", "y", ""], ["330", "262", "9", "AV", "N", ""], ["330", "263", "0", "AV", "Y", ""])
+    codes = pack("codes.zip", "\t", ["State", "NPA-NXX ", "Company ", "Use", "Pooled Code"], ["OH", "330-262", "SAMPLE CELLULAR ", "AS", "Y"], ["OH", "330-777", "SAMPLE PAGING", "AS", "N"], ["OH", "330-778", "SAMPLE PAGING", "UA", "N"], ["OH", "614-999", "T-MOBILE SAMPLE", "AS", "N"])
+    tool.main(blocks, codes, tmp_path / "blocks.bin")
+    monkeypatch.setattr(contacts, "data_file", lambda name: tmp_path / name)
+    monkeypatch.setattr(contacts, "blocks", number_table.__wrapped__)
+    assert contacts.blocks()[0] == "2027-03-04" and set(contacts.blocks()[1]) == {"330", "614"}
+    assert [contacts.line(x + "111") for x in ("3302624", "3302627", "3302628", "3302629", "3302630", "3307770", "3307779", "3307780", "6149999", "2162624")] == \
+        ["mobile", "landline or internet phone", "mobile", "", "", "pager", "pager", "", "mobile", ""]
+    monkeypatch.setattr(contacts, "data_file", lambda name: tmp_path / "missing")
+    assert contacts.line("3302624111") == ""                         # a copy without the table claims nothing
+
+
+def test_the_number_table_that_is_shipped():
+    day, areas = number_table()
+    n = Counter(x >> i & 3 for b in areas.values() for x in b for i in (0, 2, 4, 6))
+    assert re.fullmatch(r"20\d\d-\d\d-\d\d", day) and len(areas) > 350 and {len(b) for b in areas.values()} == {2000}
+    assert n[1] > 500_000 and n[2] > 900_000 and 5_000 < n[3] < 60_000, n
 
 
 def test_email():

@@ -2,6 +2,8 @@ from sqlalchemy import func, select
 
 from skiptrace import audit
 from skiptrace.db import (Audit, Business, Claim, Contact, Evidence, Link, Match, Person, Property, RawRecord, Review, Score, Source, Transfer)
+from skiptrace.lookup import answer
+from world import engine
 
 
 def look(e, r):
@@ -63,6 +65,38 @@ def test_several_units_are_not_guessed(e, ask):
     p, sc, ev = look(e, r)
     assert r["outcome"] == "several parcels" and p.owner == "" and sum(x.stance == "info" for x in ev) == 2
     assert look(e, e.research(ask("606 Elm St Unit 2")))[0].owner == "UNIT TWO OWNER"
+
+
+def test_a_lesser_list_does_not_settle_which_of_several_parcels_it_is(tmp_path, db_url, ask):
+    """The county's list has two parcels at this address. A copy that knows only one of them is shown and called unsure, unless it says which unit it is."""
+    import httpx
+
+    from world import COUNTIES, HOMES, LAYER, SOURCES, World, home
+    e = engine(tmp_path, World(HOMES + [home("20-001", "FIRST LAND LLC", "12 SHARED ST"), home("20-002", "SECOND PAT", "12 SHARED ST")]), db=db_url)
+    copy = {**LAYER, "key": "gis-copy", "name": "Old copy", "url": "https://old.sample.test/FeatureServer/0", "origin": "OH county assessors", "reliability": 78}
+    e.reg.seed(SOURCES, [LAYER, copy], [{**COUNTIES[0], "sources": ["gis-sample", "gis-copy"]}])
+    row = {"PARCEL_ID": "20-002", "OWNER_NAME": "SECOND PAT", "SITE_ADDRESS": "12 SHARED ST", "SITE_CITY": "SAMPLETON", "SITE_ZIP": "44999", "TAX_YEAR": "2026"}
+    e.world.down["old.sample.test"] = lambda: httpx.Response(200, json={"features": [{"attributes": row}]})
+    r = e.research(ask("12 Shared St"))
+    p, sc, ev = look(e, r)
+    own = sc[("owner", p.owner)]
+    assert p.owner == "SECOND PAT" and own.band == "uncertain" and any("several parcels with different owners" in w["text"] for w in own.why) and sum("one of several parcels" in x.why for x in ev) == 2
+    assert "it can be one of the others" in answer(e, p.id)["owner"]["review"]
+    row["SITE_ADDRESS"] = "12 SHARED ST UNIT 5"
+    p, sc, _ = look(e, e.research(ask("12 Shared St Unit 5")))
+    assert p.owner == "SECOND PAT" and sc[("owner", p.owner)].band == "probable" and answer(e, p.id)["owner"]["review"] == ""
+
+
+def test_what_a_lesser_list_has_to_say_to_settle_it():
+    from types import SimpleNamespace as N
+
+    from skiptrace.engine import Engine
+    from skiptrace.text import parse_line
+    case = lambda want, *rows: N(ask=N(addr=parse_line(want)), several=[N(f=N(data={"site": parse_line(x)})) for x in rows])
+    says = lambda want, at, *rows: Engine._settles(case(want, *rows), parse_line(at))
+    A, B = "12 Shared St, Sampleton, OH 44999", "12 Shared St Unit A-5, Sampleton, OH 44999"
+    assert not says(A, A, A, A) and not says(A, B, A, A) and not says(B, A, A, A) and says(B, "12 Shared St Unit A5, Sampleton, OH 44999", A, A)
+    assert says(A, A, "12 Shared St", "12 Shared St") and not says(A, "12 Shared St", "12 Shared St", "12 Shared St")                  # the better list does not say the towns: its two can be in two of them
 
 
 def test_po_box_is_not_absentee(e, ask):

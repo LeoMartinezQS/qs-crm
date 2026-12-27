@@ -119,6 +119,16 @@ COUNTIES = [{"fips": "39999", "state": "OH", "name": "Sample", "status": "tested
             {"fips": "39998", "state": "OH", "name": "Nodata", "status": "manual", "sources": [], "assessor_url": "https://assessor.nodata.test/"}]
 
 
+def blocks():
+    """A made-up number table: which blocks of 1,000 numbers a mobile company got, and which a landline company."""
+    out = {}
+    for kind, all_ in ((1, ("3302624", "3052629")), (2, ("3302627", "3052621"))):
+        for x in all_:
+            i = int(x[3:]) - 2000
+            out.setdefault(x[:3], bytearray(2000))[i // 4] |= kind << i % 4 * 2
+    return "2026-12-26", {k: bytes(v) for k, v in out.items()}
+
+
 class FakeMail:
     def __init__(self, dead=("dead.test",)):
         self.dead = dead

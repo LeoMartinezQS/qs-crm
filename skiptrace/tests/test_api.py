@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from skiptrace import api, tables
 from skiptrace import review as rv
 from skiptrace.api import create_app
-from skiptrace.db import Change, Evidence, Item, Job, Listed, Property, RawRecord, Review
+from skiptrace.db import Change, Contact, Evidence, Item, Job, Listed, Property, RawRecord, Review
 from world import HOMES, Crm, World, engine, home
 
 ORIGIN = "https://leomartinezqs.github.io"
@@ -361,6 +361,13 @@ def test_pages_have_data(d, ask):
     assert d("GET", "/properties?q=maple")["total"] == 1 and d("GET", "/properties?flags=llc")["total"] == 1, d("GET", "/properties")["rows"][0]["flags"]
     assert d("GET", "/properties?flags=llc,absentee")["total"] == 1 and d("GET", "/properties?flags=llc,inherited")["total"] == 0
     assert d("GET", "/contacts/phone")["total"] >= 1 and d("GET", "/contacts/email")["rows"][0]["sources"]
+    line = lambda: [(d("GET", "/check/phone?value=3302624411")["type"],), *{(x["checks"]["line_type"],) for x in d("GET", "/contacts/phone?q=2624411")["rows"]}, (d("GET", f"/properties/{r['property_id']}")["contacts"]["+13302624411"]["checks"]["line_type"],)]
+    assert line() == [("mobile",)] * 3
+    with d.e.db() as s:                                                # found before the program had the number table
+        for c in s.scalars(select(Contact)):
+            c.checks = {k: v for k, v in c.checks.items() if k not in ("line_type", "type")}
+        s.commit()
+    assert line() == [("mobile",)] * 3
     f = d("GET", "/businesses?q=sample")["rows"]
     assert f and f[0]["people"] and f[0]["properties"]
     assert d("GET", "/registers?name=Sample Rentals LLC&state=FL")["rows"]

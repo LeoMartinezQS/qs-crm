@@ -256,11 +256,15 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             sc = [{**row(x, "property_id"), "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "measured": measured(x.kind, x.value, e.calibration(x.kind))} for x in s.scalars(select(Score).where(Score.property_id == pid).order_by(Score.value.desc()))]
             info = {}
             for c in s.scalars(select(Contact).where(Contact.norm.in_([x["subject"] for x in sc if x["kind"] != "owner"]))):
-                info[c.norm] = {"checks": c.checks, "first_seen": c.first_seen, "last_checked": c.last_checked, "claims": [{"named": m.named, "at": m.at_address, "original": m.original, "as_of": m.as_of, "found": m.found, "verdict": m.verdict, "line_type": m.line_type, **src(m.raw_id)} for m in s.scalars(select(Claim).where(Claim.contact_id == c.id, Claim.property_id == pid))], "dnc": dnc(s, c)}
+                info[c.norm] = {"checks": checks(c), "first_seen": c.first_seen, "last_checked": c.last_checked, "claims": [{"named": m.named, "at": m.at_address, "original": m.original, "as_of": m.as_of, "found": m.found, "verdict": m.verdict, "line_type": m.line_type, **src(m.raw_id)} for m in s.scalars(select(Claim).where(Claim.contact_id == c.id, Claim.property_id == pid))], "dnc": dnc(s, c)}
             return {**row(p, "key"), "words": FLAGS, "links": links, "businesses": [firm(s, b, src) for b in firms], "transfers": [{**row(t, "property_id", "raw_id"), **src(t.raw_id)} for t in s.scalars(select(Transfer).where(Transfer.property_id == pid).order_by(Transfer.date.desc()))],
                     "scores": sc, "contacts": info, "evidence": [{**row(v, "property_id", "raw_id"), **src(v.raw_id)} for v in s.scalars(select(Evidence).where(Evidence.property_id == pid).order_by(Evidence.id))],
                     "matches": [{**row(m, "property_id", "raw_id"), **src(m.raw_id)} for m in s.scalars(select(Match).where(Match.property_id == pid).order_by(Match.score.desc()))],
                     "reviews": [row(r, "property_id") for r in s.scalars(select(Review).where(Review.property_id == pid).order_by(Review.id))]}
+
+    def checks(c) -> dict:
+        """A number that was found before the program had the number table gets its kind of line now."""
+        return c.checks if c.kind != "phone" or c.checks.get("line_type") else {**c.checks, "line_type": contacts.phone(c.norm).get("type", "")}
 
     def dnc(s, c) -> str:
         """on | off | not checked"""
@@ -308,7 +312,7 @@ def create_app(cfg, engine: Engine | None = None, ask_crm=None, work=True) -> Fa
             for r in rows:
                 p, c = s.get(Property, r.property_id), s.scalar(select(Contact).where(Contact.kind == kind, Contact.norm == r.subject))
                 m = s.scalars(select(Claim).where(Claim.contact_id == c.id, Claim.property_id == p.id)).all() if c else []
-                out.append({"value": r.value, "band": r.band, "why": r.why, "norm": r.subject, "shown": contacts.show(r.subject), "owner": p.owner, "property": p.line, "property_id": p.id, "checks": c.checks if c else {}, "found": c.first_seen if c else "", "last_checked": c.last_checked if c else "", "dnc": dnc(s, c) if c else "",
+                out.append({"value": r.value, "band": r.band, "why": r.why, "norm": r.subject, "shown": contacts.show(r.subject), "owner": p.owner, "property": p.line, "property_id": p.id, "checks": checks(c) if c else {}, "found": c.first_seen if c else "", "last_checked": c.last_checked if c else "", "dnc": dnc(s, c) if c else "",
                             "original": m[0].original if m else "", "as_of": max((y.as_of for y in m), default=""), "sources": sorted({s.get(Source, s.get(RawRecord, y.raw_id).source_id).name for y in m}), "measured": measured(kind, r.value, e.calibration(kind))})
             return {"total": total, "rows": out}
 

@@ -15,61 +15,61 @@
  {
   "name": "The right person on a list",
   "data": "real",
-  "at": "2026-12-25",
-  "n": 2864,
-  "note": "NC voter files of 3 counties, January 2023 against December 2026. 574 of the owners were taken off the list on purpose. Owner names and homes came from the same file, so a county roll with an old or misspelled name does worse.",
+  "at": "2026-12-27",
+  "n": 2410,
+  "note": "NC voter files of 3 counties, January 2023 against December 2026. 476 of the owners were taken off the list on purpose. Owner names and homes came from the same file, so a county roll with an old or misspelled name does worse.",
   "result": {
-   "precision": 0.9947735191637631,
-   "recall": 0.9973799126637555,
-   "false positive rate": 0.0017421602787456446,
-   "false negative rate": 0.0026200873362445254,
-   "left for a person": 0.0013100436681222707
+   "precision": 0.9938271604938271,
+   "recall": 0.9989658738366081,
+   "false positive rate": 0.0,
+   "false negative rate": 0.0010341261633919352,
+   "left for a person": 0.0
   }
  },
  {
   "name": "score:phone",
   "data": "real",
-  "at": "2026-12-25",
-  "n": 1568,
-  "note": "NC voter files of 3 counties, January 2023 against December 2026, people who moved in between and filled in a new form: was the number still the one they gave",
+  "at": "2026-12-27",
+  "n": 1747,
+  "note": "NC voter files of 3 counties, January 2023 against December 2026, people who gave another house number on a newer form: was the number still the one they gave",
   "result": {
    "ranges": [
     {
      "lo": 0,
      "hi": 49,
-     "n": 214,
-     "right": 26
+     "n": 621,
+     "right": 27
     },
     {
      "lo": 50,
      "hi": 59,
-     "n": 257,
-     "right": 199
+     "n": 223,
+     "right": 156
     },
     {
      "lo": 60,
      "hi": 69,
-     "n": 1084,
-     "right": 862
+     "n": 305,
+     "right": 219
     },
     {
      "lo": 70,
      "hi": 79,
-     "n": 13,
-     "right": 11
+     "n": 598,
+     "right": 487
     }
    ],
-   "right among probable": 0.7958067456700091
+   "right among probable": 0.7814938684503902
   }
  },
  {
   "name": "Speed of the program itself",
   "data": "made_up",
-  "at": "2026-12-25",
-  "n": 4259,
+  "at": "2026-12-27",
+  "n": 3583,
   "note": "Without waiting for county sites, which set the real pace.",
   "result": {
-   "homes an hour": 137126
+   "homes an hour": 67985
   }
  },
  {
