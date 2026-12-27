@@ -98,6 +98,7 @@ public sealed class Live : IDisposable
     {
         try
         {
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
             var r = WarmFix(folder);
             while (finished.Reader.WaitToReadAsync().AsTask().Result)
                 while (finished.Reader.TryRead(out var f))
@@ -147,7 +148,8 @@ public sealed class Live : IDisposable
             c.ModelConfig.Transducer.Joiner = F("joiner.int8.onnx");
             c.ModelConfig.Tokens = F("tokens.txt");
             c.ModelConfig.ModelType = "nemo_transducer";
-            c.ModelConfig.NumThreads = 2;
+            /* It has time. The words being spoken and the drawing go first. */
+            c.ModelConfig.NumThreads = 1;
             c.ModelConfig.Debug = 0;
             return fixers[folder] = new OfflineRecognizer(c);
         }
