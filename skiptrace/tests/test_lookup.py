@@ -1,6 +1,7 @@
 """One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
 import re
 import sqlite3
+import threading
 import time
 from datetime import date
 from types import SimpleNamespace
@@ -480,18 +481,21 @@ def test_an_old_list_gets_a_second_opinion(e, monkeypatch):
 
 
 def test_one_slow_office_does_not_hold_up_the_rest(e):
+    free = threading.Event()                                          # the slow office answers only when it is let go, so the speed of the computer decides nothing here
+
     class Src:
         def __init__(self, key, sec):
             self.key, self.name, self.sec = key, key, sec
 
         def contacts(self, a):
-            time.sleep(self.sec)
+            free.wait(self.sec)
             return [self.key]
-    case, t = Case(Ask(), ""), time.time()
-    fast, slow = Src("fast", 0), Src("slow", 1.5)
-    out = e._ask_all(case, [(slow, slow.contacts, None), (fast, fast.contacts, None)], 0.3)
-    assert [(s.key, r) for s, r in out] == [("slow", []), ("fast", ["fast"])] and time.time() - t < 1
-    assert case.errors == ["slow: no answer within 0 seconds"] and [a["error"] for a in case.asked if a["key"] == "fast"] == [""]
+    case = Case(Ask(), "")
+    fast, slow = Src("fast", 0), Src("slow", 60)
+    out = e._ask_all(case, [(slow, slow.contacts, None), (fast, fast.contacts, None)], 2)
+    free.set()
+    assert [(s.key, r) for s, r in out] == [("slow", []), ("fast", ["fast"])]
+    assert case.errors == ["slow: no answer within 2 seconds"] and [a["error"] for a in case.asked if a["key"] == "fast"] == [""]
 
 
 # ------------------------------------------------------------------ what a number is called

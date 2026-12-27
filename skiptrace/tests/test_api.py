@@ -186,10 +186,10 @@ def test_pause_resume_cancel(d):
     j = d("POST", "/jobs", files=csv([f"{h['SITE_ADDRESS']},Sampleton,OH,44999,Sample" for h in many(80)]))["id"]
     until(lambda: d("GET", f"/jobs/{j}")["counts"]["done"] > 3)
     d("POST", f"/jobs/{j}/pause")
-    time.sleep(1)
-    a = d("GET", f"/jobs/{j}")["counts"]["done"]
+    a = until(lambda: (c := d("GET", f"/jobs/{j}")["counts"])["running"] == 0 and c)["done"]      # the lines that had begun are finished first, however slow the computer is
     time.sleep(0.6)
-    assert d("GET", f"/jobs/{j}")["counts"]["done"] == a and a < 80
+    c = d("GET", f"/jobs/{j}")["counts"]
+    assert c["done"] == a < 80 and c["running"] == 0 and c["queued"] == 80 - a, c
     d("POST", f"/jobs/{j}/resume")
     until(lambda: d("GET", f"/jobs/{j}")["counts"]["done"] > a)
     d("POST", f"/jobs/{j}/cancel")
