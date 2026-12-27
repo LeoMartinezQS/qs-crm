@@ -220,8 +220,9 @@ static class OnWindows
                 var log = Busy.Wait(() => File.ReadAllText(Path.Combine(home, "log.txt")));
                 var twice = System.Text.RegularExpressions.Regex.Match(log, @"(\d+) sentences, (\d+) heard again, (\d+) of them put right");
                 T.Is(twice.Success && int.Parse(twice.Groups[2].Value) > 0, "finished captions are heard a second time: " + twice.Value);
-                var drawn = System.Text.RegularExpressions.Regex.Match(log, @"drawn (\d+) times in (\d+) seconds.*");
+                var drawn = System.Text.RegularExpressions.Regex.Match(log, @"drawn (\d+) times in (\d+) seconds.*longest wait (\d+) ms.*", System.Text.RegularExpressions.RegexOptions.RightToLeft);
                 T.Is(drawn.Success && int.Parse(drawn.Groups[1].Value) > 12 * int.Parse(drawn.Groups[2].Value), "the strip moves smoothly: " + drawn.Value);
+                T.Is(drawn.Success && int.Parse(drawn.Groups[3].Value) < 400, "also while Quo's window is busy for half a second at a time");
             }
 
             Console.WriteLine("\nCalls dialed in Quo itself");
