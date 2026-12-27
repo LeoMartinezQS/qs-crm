@@ -175,7 +175,7 @@ var homeKey = (function () {
   function did(added, called) {
     if (!L || L.draft) return; var m = {}, o = { id: String(L['Lead ID']), set: { Status: L.Status || 'New', 'Follow Up': L['Follow Up'] || '', 'Offer Amount': L['Offer Amount'] || '' }, mark: m }, iso = function (t) { return isNaN(t) ? '' : t.toLocaleDateString('en-CA'); };
     (L.activity || []).forEach(function (a) {
-      var k = a.type === 'Call' ? 'call' : a.type === 'Text' && /^Text sent/.test(a.details) ? 'text' : a.type === 'Offer' ? 'offer' : '', d = k && iso(a.at ? new Date(+a.at) : new Date(a.when)); if (d && !(m[k] >= d)) m[k] = d;
+      var k = a.type === 'Call' ? 'call' : a.type === 'Text' && /^Text sent/.test(a.details) ? 'text' : a.type === 'Offer' && !/^Offer set to /.test(a.details) ? 'offer' : '', d = k && iso(a.at ? new Date(+a.at) : new Date(a.when)); if (d && !(m[k] >= d)) m[k] = d;
       if (k === 'offer' && /preapproval letter/i.test(a.details)) m.letter = 1;
     });
     if (called) m.call = iso(new Date());

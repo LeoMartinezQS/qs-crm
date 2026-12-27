@@ -34,5 +34,5 @@ function markOf_(type, txt) {
   if (type === 'Call' || type === 'Note' && /^Call summary, /.test(txt)) return 'call';
   if (type === 'Text') return /^Text sent /.test(txt) ? 'text' : ''; /* the Texts tab says which ones came in */
   if (type === 'Email') return /^(Reply to your offer from|Email received from) /.test(txt) ? /mailer-daemon|postmaster/i.test(txt.slice(0, 120)) ? '' : 'reply' : '';
-  return type === 'Offer' ? 'offer' : '';
+  return type === 'Offer' && !/^Offer set to /.test(txt) ? 'offer' : ''; /* an amount typed on the lead is not a sent offer */
 }
