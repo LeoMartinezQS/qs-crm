@@ -1,0 +1,39 @@
+/* The lead list beside Zillow (zlist.js). It is as wide as the browser's side panel, 320 to 500 pixels. */
+.zl .top,.zl #drawer,.zl #rail,.zl #shade,.zl #mp{display:none!important}
+.zl,.zl body{height:100%;overflow:hidden}.zl main{max-width:none;height:100vh;margin:0;padding:0}
+#zl{display:flex;flex-direction:column;height:100%;background:var(--card);color:var(--ink)}
+.zl-h{flex:none;padding:14px 14px 10px;border-bottom:1px solid var(--line)}
+.zl-t{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}.zl-t b{font-size:17px;font-weight:600}.zl-t span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.zl-a{display:flex;gap:8px}.zl-a .btn{height:40px;justify-content:center;gap:8px;white-space:nowrap}.zl-a .pri{flex:1}.zl-a svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.zl-a [aria-pressed=true],html[data-theme=dark] .zl-a [aria-pressed=true]{background:var(--ta);border-color:transparent;color:var(--ta-i)}.zl-a [aria-pressed=true] svg{fill:currentColor}
+.zl-on{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;margin-top:10px}.zl-on:empty{display:none}
+.zl-on button{border:0;background:none;padding:2px 0;color:var(--ink);font-size:13.5px;cursor:pointer}.zl-on button span{margin-left:5px;color:var(--muted)}.zl-on button:hover{color:var(--red)}.zl-on .all{color:var(--blue)}
+#zlS{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;outline:none}
+#zlC{position:relative}
+.zl-r{position:absolute;left:0;right:0;display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-content:start;column-gap:4px;padding:12px 14px 0 12px;overflow:hidden;border-bottom:1px solid var(--line);cursor:pointer;contain:strict}
+.zl-r:hover{background:var(--soft)}.zl-r.near{background:var(--soft)}
+.zl-r.now,html[data-theme=dark] .zl-r.now{background:var(--blue-bg)}
+.zl-r .star{grid-row:1/3;align-self:start;margin:-4px 0 0;padding:6px}.zl-r .star svg{width:18px;height:18px}
+.zl-r b,.zl-r span.c{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zl-r b{font-size:14.5px;font-weight:600;line-height:20px}.zl-r b.p{text-align:right;font-variant-numeric:tabular-nums}
+.zl-r .c{color:var(--muted);font-size:13px;line-height:19px}.zl-r .c.p{text-align:right}
+.zl-g{grid-column:2/4;display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.zl-g i{padding:2px 8px;border-radius:6px;background:var(--tn);color:var(--tn-i);font-style:normal;font-size:12px;font-weight:550;line-height:18px;white-space:nowrap}
+.zl-g .g{background:var(--tg);color:var(--tg-i)}.zl-g .b{background:var(--tb);color:var(--tb-i)}.zl-g .p{background:var(--tp);color:var(--tp-i)}.zl-g .a{background:var(--ta);color:var(--ta-i)}.zl-g .r{background:var(--tr);color:var(--tr-i)}.zl-g .t{background:var(--tt);color:var(--tt-i)}
+.zl-f{flex:none;padding:11px 14px;border-top:1px solid var(--line)}
+.zl-e{padding:28px 18px;color:var(--muted);line-height:1.55}.zl-e b{display:block;margin-bottom:4px;color:var(--ink);font-size:15px}.zl-e .btn{margin-top:14px}
+.zl .toast{left:14px;right:14px;bottom:60px;max-width:none;transform:none;text-align:center}
+/* Search: the CRM's own Leads filters in one sheet over the list */
+.zl #v-leads{position:fixed;inset:0;z-index:20;display:block;visibility:hidden;overflow-y:auto;padding:0 16px 84px;background:var(--card);transform:translateY(14px);opacity:0;transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .16s,visibility 0s .22s;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.zl.zl-find #v-leads{visibility:visible;transform:none;opacity:1;transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .16s}
+.zl .lhead,.zl #fmore,.zl .tblwrap,.zl .pager,.zl .fp-h,.zl #v-leads>.fon{display:none!important}
+.zl-sh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;margin:0 -16px 12px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}.zl-sh b{font-size:17px;font-weight:600}
+.zl .fbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}.zl .fbar .q,.zl .fbar .rng,.zl .fbar #fl{grid-column:1/-1}.zl .fbar select,.zl .fbar .q{width:100%}.zl .rng input{flex:1;width:50%}
+.zl-d{grid-column:1/-1;margin:8px 0 6px}.zl-d h3,.zl .zl-k{margin:0 0 9px;font-size:14.5px;font-weight:600}.zl .zl-k{flex:1 1 100%;margin:12px 0 2px}
+.zl-d div{display:flex;flex-wrap:wrap;gap:7px}.zl-d button{border:1px solid var(--line);border-radius:8px;padding:6px 11px;background:none;color:var(--ink);font-size:13.5px;font-weight:500;cursor:pointer;transition:background-color .12s,border-color .12s}
+.zl-d button:hover{background:var(--soft)}.zl-d button[aria-pressed=true]{background:var(--tb);border-color:transparent;color:var(--tb-i)}
+.zl .fbar2{flex-direction:column;align-items:stretch;gap:11px;margin-top:8px}.zl .fbar2>span{padding-left:24px}.zl .fbar2>span:not([style*=none]){display:grid!important;gap:11px}.zl .rank{order:-1;display:flex;align-items:center;justify-content:space-between;margin:6px 0 0}.zl .rank select{height:38px;border:1px solid var(--line);font-weight:500}
+.zl .fpanel{position:static;display:block;width:auto;border:0}.zl .fp-b{overflow:visible;padding:0}
+.zl .fp-e{position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:var(--card)}
+.zl :is(.zl-r,.zl-d button,.zl-on button):focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){.zl #v-leads{transition:none!important}}

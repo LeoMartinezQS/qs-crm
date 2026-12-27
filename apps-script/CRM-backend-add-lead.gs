@@ -15,7 +15,7 @@
 var HAND_TIER = 'M';
 function byHand_(row) { return row[col_('Tier') - 1] === HAND_TIER; }
 
-/** o = {Address, City, State, ZIP, Beds, ..., calc: {what was typed in the calculator}, result: one line for the timeline}. Returns {lead, existed}. */
+/** o = {Address, City, State, ZIP, Beds, ..., calc: {what was typed in the calculator}, result: one line for the timeline, looked: added by a star, a call, a text or an offer on Zillow, no numbers typed}. Returns {lead, existed}. */
 function addLead(k, o) {
   checkKey_(k);
   o = o || {};
@@ -39,7 +39,7 @@ function addLead(k, o) {
     /* 13 digits, so it can never be a listing's own 10-digit number */
     var id = Date.now(); while (ids[String(id)]) id++; id = String(id);
     var today = today_(), row = LEAD_COLS.map(function () { return ''; }), set = function (c, v) { row[col_(c) - 1] = typeof v === 'string' ? handText_(v) : v; };
-    set('Lead ID', id); set('Status', 'Lead Calculated'); set('Tier', HAND_TIER); set('Lead Type', 'Added by you'); set('Reason', 'Added from the calculator'); set('Listing Status', 'Active');
+    set('Lead ID', id); set('Status', o.looked ? 'Lead Checked' : 'Lead Calculated'); set('Tier', HAND_TIER); set('Lead Type', 'Added by you'); set('Reason', o.looked ? 'Added from its Zillow page' : 'Added from the calculator'); set('Listing Status', 'Active');
     set('First Seen', today); set('Last Seen', today);
     set('Address', address); set('City', city); set('State', state); set('ZIP', zip); set('County', txt('county', 60)); set('Type', txt('Type', 30));
     ['Beds', 'Baths', 'SqFt', 'Year Built'].forEach(function (c) { set(c, num_(txt(c, 12))); });
@@ -52,7 +52,7 @@ function addLead(k, o) {
     ensureStatuses_(sh);
     if (n + 2 > sh.getMaxRows()) { sh.insertRowsAfter(sh.getMaxRows(), 200); applyLeadFormats_(sh); }
     sh.getRange(n + 2, 1, 1, LEAD_COLS.length).setValues([row]);
-    logActivity_(ss, id, handText_(address), 'Note', 'Added from the calculator.' + (o.result ? ' ' + txt('result', 300) : ''));
+    logActivity_(ss, id, handText_(address), 'Note', (o.looked ? 'Added from its Zillow page.' : 'Added from the calculator.') + (o.result ? ' ' + txt('result', 300) : ''));
     SpreadsheetApp.flush(); bumpVer_();
     return { lead: getLead_(id), existed: false };
   } finally { lock.releaseLock(); }
