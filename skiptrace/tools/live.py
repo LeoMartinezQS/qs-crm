@@ -103,7 +103,7 @@ def main(want: int, out: Path | None, state: str = ""):
             n["same owner"] += bool(same)
             by[c["state"]]["same owner"] += bool(same)
             special[kind]["same owner"] += bool(same)
-            tie = "home found by " + {"exact": "its address", "close": "its address, a part is missing", "apn": "its parcel number", "far": "its address at another place than the map, marked as unsure", "one of": "its address, where a better list has several parcels, marked as unsure"}[e._tie({"how": (p.summary or {}).get("how") or ""})]
+            tie = "home found by " + {"exact": "its address", "close": "its address, a part is missing", "apn": "its parcel number", "far": "its address at another place than the map, marked as unsure", "one of": "its address, where a better list has several parcels, marked as unsure", "wide": "its address, in one of the counties of its ZIP code, marked as unsure"}[e._tie({"how": (p.summary or {}).get("how") or ""})]
             special[tie]["homes"] += 1
             special[tie]["same owner"] += bool(same)
             if not same:                                              # what a different owner comes from, in words that name nobody

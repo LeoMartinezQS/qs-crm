@@ -33,7 +33,7 @@ OWN = re.compile(r"['’]S?\b")                                          # PAT'S
 @cache
 def zips() -> dict[str, tuple[float, float, float]]:
     """{ZIP: (latitude, longitude, km from the middle to the edge if it were round)}, made from the table of the Census by tools/zips.py. A ZIP that only has PO boxes is not in it."""
-    return {z: (float(a), float(b), float(r)) for z, a, b, r in (x.split() for x in data_file("zips.txt").read_text(encoding="utf-8").splitlines())}
+    return {z: (float(a), float(b), float(r)) for z, a, b, r, _ in (x.split() for x in data_file("zips.txt").read_text(encoding="utf-8").splitlines())}
 
 
 class Far(io.RawIOBase):

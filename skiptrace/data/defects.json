@@ -328,5 +328,13 @@
   "fix": "The kind of line decides, from the record or from the official number table. An old mobile number from a list where that was tested is Medium. A landline from the insurance and the tax preparer list is Low.",
   "retest": "14,678 North Carolina voters who filled in a new form: 81 of 100 mobile numbers were still theirs, on forms over eight years old 80, and 59 of 100 landlines. License holders at home: 72 of 100 mobile numbers right, 10 of 100 landlines. Of 1,533 counted homes 92 have a usable number, before 78.",
   "at": "2026-12-27"
+ },
+ {
+  "severity": "high",
+  "what": "For an address typed in without a county often no owner was found, although the county's list has the home.",
+  "cause": "Only the free map service said the county, and it did not know 22 of 240 real addresses.",
+  "fix": "When the map does not know the address, the ZIP code says which counties it can be in, from a Census table, and their lists are asked one after the other. Where a list does not say the town and the ZIP code lies in several counties, the owner is marked as not sure.",
+  "retest": "On 14,995 leads the right county is one of those of the ZIP code for 14,872. The 22 addresses once more: 15 owners found without the county, the same 15 as with it.",
+  "at": "2026-12-27"
  }
 ]

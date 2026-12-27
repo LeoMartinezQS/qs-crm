@@ -131,7 +131,7 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
     python tools/live.py 600                    # a bulk run against the live county sites, counts only
     python tools/audit.py out.json              # are the columns of the county lists what their names say
     python tools/list_dates.py                  # from when the data in the county lists are
-    python tools/zips.py FILE                   # where each ZIP code lies, from the table of the Census
+    python tools/zips.py FILE COUNTIES          # where each ZIP code lies and in which counties, from two tables of the Census
     python tools/blocks.py BLOCKS.zip CODES.zip # which phone numbers a mobile company got, from the two tables of the US number office
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
     python tools/lines.py FOLDER                # the same records: do people keep a mobile number longer than a landline, and does the age of the record count

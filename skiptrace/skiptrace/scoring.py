@@ -44,8 +44,11 @@ def _fresh(s: Sum, as_of: str, what: str, table):
     return a
 
 
+UNSURE = {"far", "one of", "wide"}                # how a list's record was tied to the home when it can be another home (engine._tie)
+
+
 def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = False) -> dict:
-    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|one of|far}. The first 'agrees' record is the one the owner was read from.
+    """records: {name, origin, source, reliability, as_of, stance: agrees|conflicts|outdated, how: exact|close|apn|one of|far|wide}. The first 'agrees' record is the one the owner was read from.
     ruling: confirmed | wrong, when a reviewer settled it. late: the better list that did not answer, so that an older copy had to do.
     told: no list names an owner, and the name is the one the CRM has."""
     ok = [r for r in records if r["stance"] == "agrees"]
@@ -60,6 +63,8 @@ def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = Fa
         s.add(10, "the address matches, but one side leaves a part out")
     elif "one of" in how:
         s.add(-10, "a better list has several parcels with different owners at this address, and nothing says that it is this one")
+    elif "wide" in how:
+        s.add(-10, "the street and the house number match, but the list does not say the town, and the ZIP code lies in more than one county")
     else:
         s.add(-10, "the street and the house number match, but not where the map has this address")
     newest = max((r["as_of"] for r in ok if r["as_of"]), default="")
@@ -84,10 +89,12 @@ def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = Fa
     v = s.value()
     if bad and ruling != "confirmed":
         band = "conflicting"
-    elif ruling == "confirmed" or len(origins) > 1 and v >= 80:
+    elif ruling == "confirmed":
         band = "verified"
+    elif how and how <= UNSURE:                                  # then it does not matter how many offices agree on the owner of that parcel
+        band = "uncertain"
     else:
-        band = "probable" if v >= 60 else "uncertain"
+        band = "verified" if len(origins) > 1 and v >= 80 else "probable" if v >= 60 else "uncertain"
     return {"value": v, "band": band, "why": s.why}
 
 

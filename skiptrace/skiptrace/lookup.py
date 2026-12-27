@@ -100,6 +100,8 @@ def doubt_words(band: str, sm: dict) -> str:
         return "a better list has several parcels with different owners at this address, so it can be one of the others"
     if "not where the map" in how:
         return "the county's list has this street and house number, but not where the map has it, so it can be a home in another town"
+    if "more than one county" in how:
+        return "the list has this street and house number but does not say the town, and this ZIP code lies in more than one county, so it can be another home"
     return "the record is old or incomplete"
 
 

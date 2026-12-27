@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from skiptrace.net import SourceError
-from skiptrace.registry import data_file
+from skiptrace.registry import data_file, zip_counties
 from skiptrace.sources import openmap
 from skiptrace.sources.base import Ask
 from skiptrace.sources.openmap import OpenMap
@@ -346,6 +346,9 @@ def test_a_check_of_the_map(shop):
 
 def test_where_the_zip_codes_lie():
     rows = [x.split() for x in data_file("zips.txt").read_text(encoding="utf-8").splitlines()]
-    at = {z: (float(a), float(b), float(r)) for z, a, b, r in rows}
+    at = {z: (float(a), float(b), float(r)) for z, a, b, r, _ in rows}
     assert len(at) == len(rows) > 33000 and all(-15 < a < 72 and (-180 < b < -64 or 144 < b < 180) and 0 <= r < 200 for a, b, r in at.values())
     assert at["10001"][:2] == pytest.approx((40.75, -74.0), abs=.02)
+    of = zip_counties()                                       # and in which counties, the main one first
+    assert set(of) == set(at) and all(1 <= len(v) <= 4 and all(re.fullmatch(r"\d{5}", f) for f in v) for v in of.values())
+    assert of["10001"] == ["36061"] and of["30339"][0] == "13067" and "13121" in of["30339"]

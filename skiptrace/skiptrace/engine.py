@@ -66,6 +66,7 @@ class Case:
     lists: int = 0                                # owner lists that cover this home, its county's own and the state's
     quick: bool = False                            # one home, and a person is waiting for the answer
     mapped: bool = False                           # the map service was asked for this address, and once is enough
+    wide: bool = False                             # nobody said the county, and the ZIP code lies in several
     asked: list = field(default_factory=list)      # every source that was asked and what came of it
 
 
@@ -153,10 +154,20 @@ class Engine:
         geo = None
         if not ask.fips and a.number:
             geo = self._geo(case)
-        sources, case.coverage = self.reg.parcels(ask.fips, a.state)
-        if geo is None and a.number and not ask.lat and any(s.by_map for s in sources[:3]):
-            geo = self._geo(case)
-        self._parcel(case, sources)
+        maybe = [] if ask.fips or not a.number else self.reg.around(a.zip, a.state)         # the map service does not know one address in ten. Then the ZIP code says which counties it can be in
+        case.wide, hit = len(maybe) > 1, ""
+        for ask.fips in maybe or [ask.fips]:
+            sources, case.coverage = self.reg.parcels(ask.fips, a.state)
+            if geo is None and a.number and not ask.lat and any(s.by_map for s in sources[:3]):
+                geo = self._geo(case)
+            self._parcel(case, sources)
+            if self._sure(case) or case.several:
+                hit = ask.fips
+                break
+            hit = hit or (ask.fips if case.parcels else "")
+        if case.wide and ask.fips != (hit or maybe[0]):                         # back to the county that has the home, or else to the one that has most of the ZIP code
+            ask.fips = hit or maybe[0]
+            sources, case.coverage = self.reg.parcels(ask.fips, a.state)
         if not case.parcels and not case.several and geo is None and a.number and sources and not ask.lat and not case.errors:
             if self._geo(case):                                             # try once more by map point
                 case.how = ""
@@ -232,6 +243,8 @@ class Engine:
                     case.late, case.again = missed or case.late, down or case.again
                 if case.several and not self._settles(case, found[0].data["site"]):
                     found[0].data["how"] += f", but {case.several[0].src.name} has {len(case.several)} parcels with different owners at this address"
+                if case.wide and not (found[0].data["site"].city or found[0].data["site"].zip):
+                    found[0].data["how"] += ", but this list does not say the town, and the ZIP code lies in more than one county"
                 case.parcels.append(Got(src, found[0]))
                 if len(self._sure(case)) == 2:
                     break
@@ -252,9 +265,9 @@ class Engine:
 
     @staticmethod
     def _tie(d: dict) -> str:
-        """How a list's record was tied to the home: apn | exact | close | one of (a better list has several parcels at this address) | far (the same address, but not where the map has it)"""
+        """How a list's record was tied to the home: apn | exact | close | one of (a better list has several parcels at this address) | far (the same address, but not where the map has it) | wide (the same address, in one of several counties it can be in)"""
         w = d["how"]
-        return "apn" if "parcel number" in w else "one of" if "parcels with different owners" in w else "far" if "not where the map" in w else "close" if any(x in w for x in ("missing on one side", "the map point", "another town's name")) else "exact"
+        return "apn" if "parcel number" in w else "one of" if "parcels with different owners" in w else "far" if "not where the map" in w else "wide" if "more than one county" in w else "close" if any(x in w for x in ("missing on one side", "the map point", "another town's name")) else "exact"
 
     def _turn(self, case: Case):
         """Two lists that name different owners for one home: the one that shows it at a later time goes first."""
@@ -275,7 +288,7 @@ class Engine:
         return later or bool(b["sale"] and not a["sale"] and a["dated"] and when(b["sale"]) > when(a["as_of"]))
 
     def _sure(self, case: Case) -> list:
-        return [g for g in case.parcels if self._tie(g.f.data) not in ("far", "one of")]
+        return [g for g in case.parcels if self._tie(g.f.data) not in scoring.UNSURE]
 
     def _history(self, case: Case):
         if not case.ask.apn:

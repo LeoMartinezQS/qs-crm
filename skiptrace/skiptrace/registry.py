@@ -5,6 +5,7 @@ import json
 import threading
 import time
 import urllib.parse
+from functools import cache
 
 from sqlalchemy import func, select
 
@@ -35,6 +36,12 @@ def cost(d: dict) -> str:
 
 def _host(url: str) -> str:
     return urllib.parse.urlparse(url or "").netloc.lower()
+
+
+@cache
+def zip_counties() -> dict[str, list[str]]:
+    """{ZIP: the FIPS codes of its counties, the one with most of its land first}, made from the tables of the Census by tools/zips.py."""
+    return {r[0]: r[4].split(",") for r in map(str.split, data_file("zips.txt").read_text(encoding="utf-8").splitlines())}
 
 
 class Registry:
@@ -166,6 +173,13 @@ class Registry:
         with self.db() as s:
             on = {x.key for x in s.scalars(select(Source).where(Source.key.in_(WHOLE.get(state, ())), Source.enabled == 1))}
         return [x for x in (self.get(k) for k in WHOLE.get(state, ()) if k in on and k not in but) if x]
+
+    def around(self, z: str, state: str) -> list[str]:
+        """The counties that a ZIP code lies in, the one with most of its land first."""
+        all_ = zip_counties().get(z, [])
+        with self.db() as s:
+            ours = {c.fips for c in s.scalars(select(County).where(County.fips.in_(all_))) if c.state == (state or c.state)}
+        return [f for f in all_ if f in ours]
 
     def county(self, name: str, state: str) -> str:
         """FIPS code from a county name."""

@@ -238,6 +238,37 @@ def test_mobile_or_landline(e):
     assert [p["type"] for p in lookup.answer(e, r["property"]["id"])["phones"]] == ["landline or internet phone"] * 2
 
 
+def unknown_to_the_map(e, monkeypatch, of: dict):
+    """An address typed in without a county, which the map service does not know. of: the counties of each ZIP code."""
+    e.http.http._transport = httpx.MockTransport(lambda r: httpx.Response(200, json={"result": {"addressMatches": []}}) if r.url.host == "geocoding.geo.census.gov" else e.world(r))
+    e.http.http._mounts.clear()
+    monkeypatch.setattr(registry, "zip_counties", lambda: of)
+
+
+@pytest.mark.parametrize("counties", [["39999"], ["39998", "39999"], ["39998", "39999", "39998"]])
+def test_the_zip_code_says_the_county(e, monkeypatch, counties):
+    """The one that has the home counts, also when most of the ZIP code lies in another one."""
+    unknown_to_the_map(e, monkeypatch, {"44999": counties})
+    r = e.lookup({"address": HOME})
+    assert r["status"] == "found" and r["owner"]["sure"] and r["property"]["county"] == "Sample" and phones(r)["(330) 262-4411"]["confidence"] == "MEDIUM"
+    r = e.lookup({"address": "999 Nowhere St, Sampleton, OH 44999"})
+    assert r["status"] == "no owner" and r["property"]["county"] == ("Sample" if counties[0] == "39999" else "Nodata")
+    monkeypatch.setattr(registry, "zip_counties", dict)
+    assert e.lookup({"address": "404 Nowhere St, Sampleton, OH 44999"})["status"] == "no owner"
+
+
+@pytest.mark.parametrize("counties", [["39999"], ["39998", "39999"]])
+def test_a_list_without_towns_in_a_zip_code_of_two_counties(e, monkeypatch, counties):
+    """In the wrong one of two counties it would name a stranger, so the owner is not sure."""
+    unknown_to_the_map(e, monkeypatch, {"44999": counties})
+    e.reg.seed(SOURCES, [{**LAYER, "cols": {k: v for k, v in LAYER["cols"].items() if k not in ("site_city", "site_zip")}}], COUNTIES)
+    e.world.lite.execute("update permits set street = '9 FAR RD', city = 'FARVILLE', zip = '43999'")              # no record of a number says who lives here
+    r = e.lookup({"address": HOME})
+    assert r["property"]["county"] == "Sample" and r["owner"]["name"] == "EXAMPLE JOHN Q"
+    assert r["owner"]["sure"] == (len(counties) == 1) and ("more than one county" in r["owner"]["review"]) == (len(counties) == 2)
+    assert not {x["confidence"] for x in r["phones"]} & {"HIGH", "MEDIUM"}
+
+
 def test_nothing_is_made_up(e):
     r = e.lookup({"address": "707 Ash Dr, Sampleton, OH 44999"})
     assert r["owner"]["name"] == "DUMMY WILLIAM T" and r["phones"] == [] and r["status"] == "none"
