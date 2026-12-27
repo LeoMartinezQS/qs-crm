@@ -29,8 +29,8 @@ sealed class Engine : Api.IHost, IDisposable
     public sealed record View(Phase Phase, string App, string Phone, string Why, string Address, List<Lead> Leads, bool Told, bool OnlyYou, bool ByButton, bool Agreed, double Seconds, float You, float Them, string Warning, string Id);
     public volatile View Now = new(Phase.Idle, "", "", "", "", new(), false, false, false, false, 0, 0, 0, "", "");
     public Live? Live => rec?.Live;
-    public float[] YouWave(int n) => rec?.YouWave(n) ?? new float[n];
-    public float[] ThemWave(int n) => rec?.ThemWave(n) ?? new float[n];
+    public float[] YouWave(int n, out float part) { part = 0; return rec?.YouWave(n, out part) ?? new float[n]; }
+    public float[] ThemWave(int n, out float part) { part = 0; return rec?.ThemWave(n, out part) ?? new float[n]; }
     volatile string liveText = "Captions start with the next call. The small speech model is still being downloaded.";
     /// <summary>Why there are no captions.</summary>
     public string LiveText => liveText;
@@ -210,6 +210,15 @@ sealed class Engine : Api.IHost, IDisposable
                 try { await Task.Delay(TimeSpan.FromMinutes(5), quit.Token); } catch (OperationCanceledException) { return; }
             }
         try { QuickSell.Recorder.Live.Warm(Setup.Live(Config.Models)); } catch (Exception e) { Log.Error("The live captions could not be prepared", e); }
+        while (!quit.IsCancellationRequested && !Setup.HasFix(Config.Models))
+            try { await Setup.GetFix(Config.Models, quit.Token); }
+            catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                Log.Write("The model that corrects the live captions could not be downloaded, trying again in 5 minutes: " + e.Message);
+                try { await Task.Delay(TimeSpan.FromMinutes(5), quit.Token); } catch (OperationCanceledException) { return; }
+            }
+        try { QuickSell.Recorder.Live.WarmFix(Setup.Fix(Config.Models)); } catch (Exception e) { Log.Error("The live captions cannot be corrected", e); }
     }
 
     public object Captions()

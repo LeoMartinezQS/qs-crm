@@ -50,16 +50,19 @@ sealed class Side : IDisposable
     /// <summary>Gets every kept piece of sound and the second at which it ends, for the live captions.</summary>
     public Action<short[], double>? Hear { get; set; }
 
-    /* The loudest point of every 40 ms, for the moving line on screen. Taken from the real sound, nothing is made up. */
-    public const double WaveStep = 0.04;
+    /* The loudest point of every 60 ms, for the moving line on screen. Taken from the real sound, nothing is made up. */
+    public const double WaveStep = 0.06;
     readonly float[] wave = new float[256];
     readonly long[] slot = new long[256];
 
     /// <summary>The last n steps, oldest first. No sound = 0.</summary>
-    public float[] Wave(int n)
+    /// <param name="part">How much of the next step went by, 0 to 1, so the line can glide in place of jump.</param>
+    public float[] Wave(int n, out float part)
     {
         /* A moment behind, because Windows hands over sound in small parcels. */
-        var last = (long)((Stopwatch.GetElapsedTime(zero).TotalSeconds - 0.12) / WaveStep);
+        var at = Math.Max(0, (Stopwatch.GetElapsedTime(zero).TotalSeconds - 0.14) / WaveStep);
+        var last = (long)at - 1;
+        part = (float)(at - Math.Floor(at));
         var r = new float[n];
         for (var i = 0; i < n; i++) { var k = last - n + 1 + i; if (k >= 0 && Volatile.Read(ref slot[k % 256]) == k) r[i] = wave[k % 256]; }
         return r;
@@ -188,8 +191,8 @@ sealed class Recording : IDisposable
     public float YouLevel => you.Level;
     public float ThemLevel => them.Level;
     public bool ThemTalking => them.Talking;
-    public float[] YouWave(int n) => you.Wave(n);
-    public float[] ThemWave(int n) => them.Wave(n);
+    public float[] YouWave(int n, out float part) => you.Wave(n, out part);
+    public float[] ThemWave(int n, out float part) => them.Wave(n, out part);
     /// <summary>What is being said, while it is said. Null when the model for it is not there yet.</summary>
     public Live? Live { get; private set; }
     DateTime liveAt;
@@ -209,7 +212,7 @@ sealed class Recording : IDisposable
     void Listen()
     {
         if (Live != null || !Setup.HasLive(Config.Models)) return;
-        var live = Live = new Live(Setup.Live(Config.Models), () => Seconds);
+        var live = Live = new Live(Setup.Live(Config.Models), () => Seconds, Setup.HasFix(Config.Models) ? Setup.Fix(Config.Models) : "");
         /* Without a headset your microphone hears them too. Their words must not show up as yours. */
         you.Hear = (pcm, end) => live.Feed("you", !headset && them.Loud ? new short[pcm.Length] : pcm, end);
         them.Hear = (pcm, end) => live.Feed("them", pcm, end);

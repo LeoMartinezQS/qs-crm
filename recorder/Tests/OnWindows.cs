@@ -121,6 +121,8 @@ static class OnWindows
                 T.Is(!t.Contains("roof?") && !t.Contains("Sample"), "your words are not on their side");
                 T.Is(y.Contains("roof") && y.Contains("offer"), "your words are on your side");
                 T.Is(!y.Contains("furnace") && !y.Contains("2021") && !y.Contains("replaced") && !y.Contains("said no"), "their echo is gone from your side");
+                /* To find out why, from the pretend voices only. */
+                if (T.Failed > 0) foreach (var w in new[] { "you.wav", "them.wav" }) File.Copy(Path.Combine(home, "calls", id, w), Path.Combine(pictures, $"{id}-{w}"), true);
                 T.Eq(c["address"]!.ToString(), "123 Sample Ave", "the lead from the CRM is on it");
                 var a = await http!.GetAsync($"calls/{id}/audio");
                 T.Is(a.IsSuccessStatusCode && a.Content.Headers.ContentLength > length * 60000, "the recording plays");
@@ -166,6 +168,12 @@ static class OnWindows
                 T.Is(live["seller"]!.AsArray().Any(f => f!["name"]!.ToString() == "Roof"), "the roof is picked up during the call");
                 Picture("captions");
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "it ends with the call");
+                await Task.Delay(8000);
+                var log = Busy.Wait(() => File.ReadAllText(Path.Combine(home, "log.txt")));
+                var twice = System.Text.RegularExpressions.Regex.Match(log, @"(\d+) sentences, (\d+) heard again, (\d+) of them put right");
+                T.Is(twice.Success && int.Parse(twice.Groups[2].Value) > 0, "finished captions are heard a second time: " + twice.Value);
+                var drawn = System.Text.RegularExpressions.Regex.Match(log, @"drawn (\d+) times in (\d+) seconds.*");
+                T.Is(drawn.Success && int.Parse(drawn.Groups[1].Value) > 12 * int.Parse(drawn.Groups[2].Value), "the strip moves smoothly: " + drawn.Value);
             }
 
             Console.WriteLine("\nCalls dialed in Quo itself");

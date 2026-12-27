@@ -20,5 +20,6 @@ static async Task<int> Model(string folder)
     var last = -1;
     await QuickSell.Recorder.Setup.GetModel(folder, p => { if (p / 20 != last) Console.WriteLine($"model {p}%"); last = p / 20; });
     await QuickSell.Recorder.Setup.GetLive(folder, _ => { });
-    return QuickSell.Recorder.Setup.HasLive(folder) && QuickSell.Recorder.Setup.HasModel(folder) ? 0 : 1;
+    await QuickSell.Recorder.Setup.GetFix(folder);
+    return QuickSell.Recorder.Setup.HasFix(folder) && QuickSell.Recorder.Setup.HasLive(folder) && QuickSell.Recorder.Setup.HasModel(folder) ? 0 : 1;
 }

@@ -9,8 +9,10 @@ public static class Setup
     public const string VadFile = "silero_vad.onnx";
     const string Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/";
     const string Pack = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
-    const string PackHash = "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", VadHash = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6";
+    const string PackHash = "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", VadHash = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6";
     static readonly string[] Files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", VadFile];
+    /* Since Dec 25, 2026 the pack keeps the numbers of the encoder in a file of their own. It is the same model, and the one big file from before still works. */
+    const string Weights = "encoder.int8.weights";
 
     /* The small one for live captions. Community model by Banafo (Kroko ASR). */
     const string LivePack = "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", LiveHash = "c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834";
@@ -21,18 +23,38 @@ public static class Setup
     public static async Task GetLive(string folder, Action<int> progress, CancellationToken stop = default)
     {
         if (HasLive(folder)) return;
-        var tmp = Path.Combine(Live(folder), "download");
-        Directory.CreateDirectory(tmp);
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        var pack = Path.Combine(tmp, "live.tar.bz2");
-        await Get(http, Base + LivePack + ".tar.bz2", pack, LiveHash, p => progress(Math.Min(95, p * 95 / 100)), stop);
-        await Unpack(pack, tmp, stop);
-        foreach (var f in LiveFiles) File.Move(Path.Combine(tmp, LivePack, f), Path.Combine(Live(folder), f), true);
-        Directory.Delete(tmp, true);
+        await Small(LivePack, LiveHash, LiveFiles, Live(folder), progress, stop);
         Log.Write("The model for live captions is ready");
     }
 
-    public static bool HasModel(string folder) => Files.All(f => File.Exists(Path.Combine(folder, f)));
+    static async Task Small(string name, string hash, string[] files, string to, Action<int> progress, CancellationToken stop)
+    {
+        var tmp = Path.Combine(to, "download");
+        Directory.CreateDirectory(tmp);
+        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var pack = Path.Combine(tmp, "pack.tar.bz2");
+        await Get(http, Base + name + ".tar.bz2", pack, hash, p => progress(Math.Min(95, p * 95 / 100)), stop);
+        await Unpack(pack, tmp, stop);
+        foreach (var f in files) File.Move(Path.Combine(tmp, name, f), Path.Combine(to, f), true);
+        Directory.Delete(tmp, true);
+    }
+
+    /* It hears a finished sentence once more and puts the live caption right. By NVIDIA (FastConformer, CC BY 4.0). On 42 minutes of real phone talk
+       the live captions went from 8.7 to 7.4 wrong words in 100 with it, and it needs 200 MB of memory. The model for the transcript is better still, but needs 1 GB, too much during a call. */
+    const string FixPack = "sherpa-onnx-nemo-fast-conformer-transducer-en-24500-int8", FixHash = "0a3323333a70360b6d85bc88b076ccaeeb31e90ce8cc1b72f322ba85d8d0632d";
+    static readonly string[] FixFiles = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
+    public static string Fix(string folder) => Path.Combine(folder, "fix");
+    public static bool HasFix(string folder) => FixFiles.All(f => File.Exists(Path.Combine(Fix(folder), f)));
+
+    public static async Task GetFix(string folder, CancellationToken stop = default)
+    {
+        if (HasFix(folder)) return;
+        await Small(FixPack, FixHash, FixFiles, Fix(folder), _ => { }, stop);
+        Log.Write("The model that corrects the live captions is ready");
+    }
+
+    public static bool HasModel(string folder) => Files.All(f => File.Exists(Path.Combine(folder, f)))
+        && (File.Exists(Path.Combine(folder, Weights)) || new FileInfo(Path.Combine(folder, Files[0])).Length > 100_000_000);
 
     public static async Task GetModel(string folder, Action<int> progress, CancellationToken stop = default)
     {
@@ -46,6 +68,7 @@ public static class Setup
         await Get(http, Base + Pack + ".tar.bz2", pack, PackHash, p => progress(Math.Min(95, p * 95 / 100)), stop);
         Log.Write("Unpacking the transcript model");
         await Unpack(pack, tmp, stop);
+        File.Move(Path.Combine(tmp, Pack, Weights), Path.Combine(folder, Weights), true);
         foreach (var f in Files) File.Move(Path.Combine(tmp, f == VadFile ? "" : Pack, f), Path.Combine(folder, f), true);
         Directory.Delete(tmp, true);
         progress(100);

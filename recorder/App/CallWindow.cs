@@ -75,8 +75,8 @@ sealed class CallWindow : Form
         {
             /* The waves move 25 times a second. The rest is looked at 5 times a second. */
             var n = you.Steps;
-            you.Show(engine.YouWave(n));
-            them.Show(engine.ThemWave(n));
+            you.Show(engine.YouWave(n, out _));
+            them.Show(engine.ThemWave(n, out _));
             if (Visible && ++beat % 5 != 0) return;
             if (v.Id != "" && v.Id != call) { call = v.Id; version = sentences = -1; captions.Clear(); seller.Show([]); filling = true; address.Items.Clear(); address.Text = ""; filling = false; }
             Put(status, v.Seconds == 0 && v.Id == "" ? "Not recording yet" : v.OnlyYou ? "Recording your side" : "Recording both sides");
