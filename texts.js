@@ -106,20 +106,23 @@
     D.oninput = T.oninput = upd; upd(); go.onclick = function () { upd(); if (!go.disabled) done(at, go); };
     box.recheck = upd;
   }
-  setTimeout(function () { Q.load().then(after).catch(function () {}); }, 6000); setInterval(function () { Q.load().catch(function () {}); }, 600000);
+  /* In the Zillow panel (panel.js) the scheduled texts are read when the window opens. */
+  if (!root.SIDE) { setTimeout(function () { Q.load().then(after).catch(function () {}); }, 6000); setInterval(function () { Q.load().catch(function () {}); }, 600000); }
 
   /* o = {to, name, keep} texts the owner instead of the agent: the number that was picked, a first name when one is sure, and keep() saves the number on the lead.
-     o = {say, who} writes a ready text to the number on the listing. */
+     o = {say, who} writes a ready text to the number on the listing.
+     o = {pick, name, keep} texts the agent on the number that was picked, which goes on the lead when it is not there yet. */
   root.openText = function (L, o) {
-    var say = o && o.say, whom = o && o.who; if (say) o = null;
+    var say = o && o.say, whom = o && o.who, pick = o && o.pick, keep = o && o.keep, called = pick && o.name; if (say || pick) o = null;
     var ov = $('#ofr'); if (!ov) { ov = document.createElement('div'); ov.id = 'ofr'; document.body.appendChild(ov); }
     var own = !!o, who = own ? 'owner' : whom || 'agent', name = o && o.name || '', list = function () { return pickList(all(), own); }, put1 = function (t) { return fill(t, L, S.today, name); };
-    var to = own ? phones({ 'Extra Phones': [o.to, offM(L) ? L['Extra Phones'] : ''].join(',') }).map(function (p) { return { to: p.to, label: p.label.split(',')[0] }; }) : phones(whom ? Object.assign({}, L, { 'Agent Name': whom }) : L), sending = false, live = function () { return ov.classList.contains('on') && $('#txBox'); };
+    var to = own ? phones({ 'Extra Phones': [o.to, offM(L) ? L['Extra Phones'] : ''].join(',') }).map(function (p) { return { to: p.to, label: p.label.split(',')[0] }; }) : phones(whom ? Object.assign({}, L, { 'Agent Name': whom }) : L), sending = false, one = pick && phones({ 'Extra Phones': pick })[0], live = function () { return ov.classList.contains('on') && $('#txBox'); };
+    if (one) to = [called ? { to: one.to, label: one.label.split(',')[0] + ', ' + called } : to.filter(function (p) { return p.to === one.to; })[0] || { to: one.to, label: one.label.split(',')[0] }].concat(to.filter(function (p) { return p.to !== one.to; }));
     var close = function () { if (sending) return; ov.classList.remove('on'); ov.innerHTML = ''; };
     ST.pick = say ? -1 : 0; ov.classList.add('on');
     function onLead(n) { return phones(L).some(function (p) { return p.to === n; }); }
     /* The backend texts only numbers that are saved on the lead. */
-    function ready(n) { return !own || onLead(n) ? Promise.resolve() : o.keep().then(function (l) { L = Object.assign({}, L, { 'Extra Phones': l['Extra Phones'] }); }); }
+    function ready(n) { return onLead(n) || !own && !one ? Promise.resolve() : keep(n).then(function (l) { L = Object.assign({}, L, { 'Agent Phone': l['Agent Phone'], 'Extra Phones': l['Extra Phones'] }); }); }
     function shell(title, body, foot) {
       ov.innerHTML = '<div class="obox tx" id="txBox" role="dialog" aria-label="' + title + '"><div class="oh"><b>' + title + '</b><span class="city">' + esc(L.Address) + ', ' + esc(L.City) + '</span><button class="btn sm" id="txX">Close</button></div><div class="ob">' + body + '</div><div class="of">' + foot + '</div></div>';
       $('#txX').onclick = close;
@@ -133,7 +136,7 @@
         '<div class="ofld"><label>To<select id="txTo">' + to.map(function (p) { return '<option value="' + p.to + '">' + esc(p.label) + '</option>'; }).join('') + '</select></label><label id="txFromL">From<select id="txFrom"><option>Loading...</option></select></label></div>' +
         '<div class="txg"><div class="txl" role="listbox" aria-label="Templates"></div><div><label class="txm">Message<textarea id="txMsg" rows="6" maxlength="1600"></textarea></label><p class="txw" id="txNote"></p>' +
         '<p class="city' + (late ? ' txlate' : '') + '">It is ' + esc(clock) + (whom ? ' where the home is' : ' for the ' + who) + (late ? ', outside 8 AM to 8 PM.' : '.') + '</p>' +
-        (own ? '<p class="city" id="txKeep"></p>' : '') + '<div id="txQ"></div>' + (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
+        (own || one ? '<p class="city" id="txKeep"></p>' : '') + '<div id="txQ"></div>' + (past.length ? '<div class="txp"><b>Last texts on this lead</b>' + past.map(function (a) { return '<p><span>' + esc(a.when) + '</span> ' + esc(a.details) + '</p>'; }).join('') + '</div>' : '') + '</div></div>',
         '<button class="btn" id="txEd">Edit templates</button><span class="city" id="txErr"></span><button class="btn" id="txSch" disabled>Schedule</button><button class="btn pri" id="txGo" disabled>Send text</button>');
       var sb = document.createElement('div'); sb.className = 'osch txs'; sb.style.display = 'none'; $('#txBox .of').before(sb);
       var msg = $('#txMsg');
@@ -155,7 +158,7 @@
         if (ST.setup && !ls.length) $('#txErr').textContent = 'Quo has no phone number on this key.';
       }
       $('#txFrom').onchange = function () { try { localStorage.setItem('qs_text_line', this.value); } catch (e) {} };
-      if (own) { $('#txTo').onchange = function () { $('#txKeep').textContent = onLead(this.value) ? '' : 'Sending or scheduling this text also saves the number on the lead.'; }; $('#txTo').onchange(); }
+      if (own || one) { $('#txTo').onchange = function () { $('#txKeep').textContent = onLead(this.value) ? '' : 'Sending or scheduling this text also saves the number on the lead.'; }; $('#txTo').onchange(); }
       msg.oninput = check; msg.value = text == null ? put1(list()[ST.pick] || list()[0]) : text; var start = msg.value;
       if (!to.length) $('#txErr').textContent = 'No US phone number on this lead. Add one under Contacts.';
       function queue() {

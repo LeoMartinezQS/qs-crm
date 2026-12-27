@@ -437,7 +437,7 @@
 
   /* ---------- "Find owner's phone number", the button on every lead: the answer pops up over the lead, and nothing else moves ---------- */
   var RUN = {}, BTN = 'Find owner\'s phone number';                                 /* lead id -> the search that is going on, so a second press joins it */
-  function here(id) { return S.cur && String(S.cur['Lead ID']) === id && $('#drawer').classList.contains('on'); }
+  function here(id) { return S.cur && String(S.cur['Lead ID']) === id && (!!window.SIDE || $('#drawer').classList.contains('on')); }
   function norm(p) { var d = String(p || '').replace(/\s*(?:ext|x)\.?\s*\d+\s*$/i, '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '1') d = d.slice(1); return /^[2-9]\d{9}$/.test(d) ? '+1' + d : ''; }
   function mark(id) { var b = $('#skLead'); if (b && here(id)) { b.disabled = !!RUN[id]; b.textContent = RUN[id] ? 'Searching...' : BTN; } }
   function wait_(t) { return '<p role="status" class="sk-wait"><i></i>' + esc(t) + '</p>'; }
@@ -562,6 +562,6 @@
   }
   function drop(L, n) { var id = String(L['Lead ID']); return callQ('getLead', id).then(function (l) { return callQ('updateLead', id, { 'Extra Phones': list(l['Extra Phones']).filter(function (p) { return norm(p) !== n; }).join(', ') }); }).then(function () { return fresh(id); }).then(function (l) { L['Extra Phones'] = l['Extra Phones']; if (here(id)) drawLead(l); }); }
 
-  window.SKIP = { render: draw, mount: mount, press: press, go: function (t) { S.view === 'skip' ? go(t) : (T.tab = t, show('skip')); } };
-  if (LINK && !TEAM) setTimeout(function () { ask('/me').then(meet).catch(function () { }); }, 1500);
+  window.SKIP = { link: function (v) { LINK = v || ''; }, render: draw, mount: mount, press: press, go: function (t) { S.view === 'skip' ? go(t) : (T.tab = t, show('skip')); } };
+  if (LINK && !TEAM && !window.SIDE) setTimeout(function () { ask('/me').then(meet).catch(function () { }); }, 1500);
 })();

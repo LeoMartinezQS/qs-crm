@@ -1,11 +1,12 @@
 /* The CRM's own deal calculator inside the Zillow Deal Assistant (Leo, Dec 27 2026: "Deal Calculator needs to replicate what the CRM shows").
    The extension opens this page in its side panel with #side=<the listing>. Nothing is worked out twice: the boxes, the taxes, rent and
    insurance, the seven tabs and the results are index.html's. This file finds the lead at that address, puts the calculator on the screen and
-   tells the panel its height, its messages and the offer figures. A home that is not in the CRM is a draft until "Add to CRM" is pressed. */
+   tells the panel its height, its messages and the offer figures. A home that is not in the CRM is a draft until "Add to CRM" is pressed, or until
+   he sends an offer, texts or calls from the listing. */
 (function () {
   'use strict';
   if (!SIDE) return;
-  var H = SIDE, L = null, P = { shown: !!H.shown, asked: false, saved: '', adding: false }, HOST = 'https://www.zillow.com', drew = calcOut, wide = 0;
+  var H = SIDE, L = null, P = { shown: !!H.shown, asked: false, saved: '', adding: null, win: false, job: 0 }, HOST = 'https://www.zillow.com', drew = calcOut, wide = 0;
   function tell(o) { o.qsPanel = 1; try { parent.postMessage(o, HOST); } catch (e) {} }
   function size() { var h = Math.ceil($('#sd').getBoundingClientRect().height); if (h !== wide) { wide = h; tell({ height: h }); } }
   function round(n, to) { return Math.round(n / to) * to; }
@@ -22,6 +23,7 @@
     tell({ offers: { cash: c.ready ? offer : 0, sf: price > 0 && pay > 0 ? { price: price, down: down, pay: pay, rate: v.sfRate, carry: q.carry, years: q.carry / pay / 12, balloon: q.yrs, balance: q.bal, tag: p ? p + '% ' + (d > 0 ? 'above' : 'below') + ' asking' : 'asking price' } : null } });
   }
 
+  P.ready = new Promise(function (ok) { P.go = ok; });
   function wait(t, more) { $('#sdTop').innerHTML = ''; $('#calcSec').innerHTML = '<div class="sdw">' + t + (more || '') + '</div>'; setTimeout(size, 0); }
   function spin(t) { wait('<div class="spin"></div>' + t); }
 
@@ -64,12 +66,13 @@
   /* n: the lead, or null for a home that is not in the CRM. The second time it only fills in what changed. */
   function ready(n, mine) {
     if (P.run !== mine) return;
-    if (n && L && !L.draft && String(L['Lead ID']) === String(n['Lead ID'])) { Object.assign(L, n, { ZIP: fixZip(n.ZIP), activity: n.activity || [] }); calcAgain(); top(); costMount(L); return; }
+    if (n && L && !L.draft && String(L['Lead ID']) === String(n['Lead ID'])) { Object.assign(L, n, { ZIP: fixZip(n.ZIP), activity: n.activity || [] }); calcAgain(); top(); costMount(L); emit(); return; }
     if (n) { again(n); }
     else { L = { 'Lead ID': 'calc ' + H.zpid, draft: true, side: true, key: 'qs_calc_z' + H.zpid, activity: [], Tier: 'M', County: H.county || '' }; listed();
       try { if (H.typed && localStorage.getItem(L.key) == null) localStorage.setItem(L.key, JSON.stringify(H.typed)); } catch (e) {}
       calcMount(L); top(); costMount(L); quote(); if (!L.County) place(); }
     if (!S.calcs) { S.calcs = 1; CALCS.start(); }
+    P.go(); emit();
   }
   /* A home that is not a lead yet, in the shape of one */
   function listed() {
@@ -85,23 +88,89 @@
   function top() {
     var el = $('#sdTop'), h, now = +H.asking, had = L.draft ? 0 : +L['List Price'];
     if (L.draft) h = '<span class="tag">Not in the CRM yet</span><span>Your numbers stay on this computer until you add it.</span><button class="btn sm pri" id="sdAdd"' + (P.adding ? ' disabled' : '') + '>' + (P.adding ? 'Adding...' : 'Add to CRM') + '</button>';
-    else h = '<span class="tag good">In the CRM</span><span id="sdSaved">' + esc1(P.saved || 'The same numbers as on the lead.') + '</span><a class="btn sm" target="_blank" rel="noopener" href="https://leomartinezqs.github.io/qs-crm/#/lead/' + esc1(L['Lead ID']) + '">Open the lead</a>';
+    else h = '<span class="tag good">In the CRM</span><span id="sdSaved">' + esc1(P.saved || 'The same numbers as on the lead.') + '</span><a class="btn sm" target="_blank" rel="noopener" href="https://leomartinezqs.github.io/qs-crm/#/lead/' + esc1(L['Lead ID']) + '">Open the lead</a>' + dispoBar(L);
     if (now > 0 && had > 0 && now !== had && CK.v.asking !== now) h += '<p>Zillow asks ' + cm(now) + ' now. The CRM has ' + cm(had) + '. <button class="btn sm" id="sdAsk">Use ' + cm(now) + '</button></p>';
     el.innerHTML = h;
-    if ($('#sdAdd')) $('#sdAdd').onclick = add; if ($('#sdAsk')) $('#sdAsk').onclick = function () { cSetV('asking', now); used(); top(); };
+    if ($('#sdAdd')) $('#sdAdd').onclick = function () { add().catch(function () {}); }; if ($('#sdAsk')) $('#sdAsk').onclick = function () { cSetV('asking', now); used(); top(); };
+    if (!L.draft) wireDispo(L);
   }
-  function add() {
-    if (P.adding) return; var e = Object.assign({}, CK.edited), o; ['asking', 'arv', 'hoa'].forEach(function (k) { if (!(k in e) && CK.v[k] > 0) e[k] = CK.v[k]; }); delete e.cRate;
+  /* quiet: a button on the listing needed it, so only a problem is worth a message */
+  function add(quiet) {
+    if (P.adding) return P.adding; var e = Object.assign({}, CK.edited), o; ['asking', 'arv', 'hoa'].forEach(function (k) { if (!(k in e) && CK.v[k] > 0) e[k] = CK.v[k]; }); delete e.cRate;
     o = { calc: e, result: window.CALCPAGE ? CALCPAGE.result() : '', county: L.County || '' };
     ['Address', 'City', 'State', 'ZIP', 'Beds', 'Baths', 'SqFt', 'Year Built', 'Type', 'Agent Name', 'Agent Phone', 'Listing URL', 'Description'].forEach(function (k) { o[k] = L[k]; });
-    P.adding = true; top();
-    callQ('addLead', o).then(function (r) { P.adding = false; var n = r.lead, id = String(n['Lead ID']);
+    if (H.off && !H.asking) o.Description = ('Off the market on Zillow when it was added. ' + (o.Description || '')).trim();
+    P.adding = callQ('addLead', o).then(function (r) { P.adding = null; var n = r.lead, id = String(n['Lead ID']);
       if (!r.existed) { try { localStorage.setItem('qs_calc_' + id, JSON.stringify(e)); } catch (x) {} CALCS.changed(n); }
-      toast(r.existed ? 'This home was already in the CRM. Its own numbers are shown now.' : n.Address + ' is in the CRM', 5000); again(n); CALCS.pull();
+      if (!quiet || !r.existed) toast(r.existed ? 'This home was already in the CRM. Its own numbers are shown now.' : n.Address + ' is in the CRM', 5000); again(n); CALCS.pull(); emit();
       cset('L' + id, n); cget('boot').then(function (b) { if (b && !find(b)) { b.rows.push(b.cols.map(function (c) { return n[c] == null ? '' : n[c]; })); cset('boot', b); } }); },
-    function (x) { P.adding = false; top(); toast('Not added: ' + (x && x.message || x), 7000); });
+    function (x) { P.adding = null; top(); if (!quiet) toast('Not added: ' + (x && x.message || x), 7000); throw x; });
+    top(); return P.adding;
   }
   function again(n) { L = n; L.ZIP = fixZip(L.ZIP); L.activity = L.activity || []; S.cur = L; S.allLeads = [L]; P.asked = false; calcMount(L); top(); costMount(L); quote(); }
+  /* ---- Send offer, Text and Call from the listing (Leo, Dec 27 2026: "exactly like the CRM"). The windows, templates, signature, files,
+     schedules and the one-click call are the CRM's own. The buttons are the extension's. Their messages come through the extension
+     (crm.js in it), never through Zillow's page, so nothing on Zillow can press them. ---- */
+  function out(o) { o.zpid = String(H.zpid); document.dispatchEvent(new CustomEvent('qs-out', { detail: JSON.stringify(o) })); }
+  function digits(p) { var d = String(p || '').replace(/\s*(?:ext|x)\.?\s*\d+\s*$/i, '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '1') d = d.slice(1); return /^[2-9]\d{9}$/.test(d) ? d : ''; }
+  function split(list) { return String(list || '').split(/[,;\/]| or /).map(digits).filter(Boolean); }
+  function saved(l) { return split(l['Agent Phone']).concat(split(l['Extra Phones'])); }
+  /* Sold by the owner, or off the market with nobody listing it: the person at the other end is the owner. */
+  function byOwner() { return !!L && (offM(L) || !!H.fsbo || L.FSBO === 'Yes' || !!H.off && !digits(L['Agent Phone'])); }
+  function emit() {
+    var nums = [], own = byOwner(), add1 = function (n, name, role) { if (!nums.some(function (x) { return x.n === n; })) nums.push({ n: n, name: name, role: role }); };
+    if (L && !L.draft) {
+      if (!offM(L)) split(L['Agent Phone']).forEach(function (n, i) { add1(n, i ? '' : String(L['Agent Name'] || '').trim(), own ? 'owner' : 'agent'); });
+      split(L['Extra Phones']).forEach(function (n) { add1(n, offM(L) ? OFFM.first(L) : '', offM(L) || own && !digits(L['Agent Phone']) ? 'owner' : 'extra'); });
+    }
+    out({ state: { ready: !!L, key: !!KEY, crm: !!L && !L.draft, owner: own, nums: nums, find: !!window.SKIP } });
+  }
+  function win() { var o = $('#ofr'), on = !!(o && o.classList.contains('on') || $('.sk-ov')); if (on !== P.win) { P.win = on; tell({ win: on }); if (!on) emit(); } }
+  /* A window of the CRM that only says something while the home is being looked up or added */
+  function hold(h) { var o = $('#ofr'); if (!o) { o = document.createElement('div'); o.id = 'ofr'; document.body.appendChild(o); } o.innerHTML = '<div class="obox"><div class="oh"><b>' + esc1(H.street) + '</b><span class="city">' + esc1(H.city) + '</span><button class="btn sm" id="sdX">Close</button></div><div class="sdf">' + h + '</div></div>'; o.classList.add('on'); $('#sdX').onclick = function () { P.job = 0; shut(); }; win(); }
+  function shut() { var o = $('#ofr'); if (o) { o.classList.remove('on'); o.innerHTML = ''; } win(); }
+  /* The lead for this home. One that is not in the CRM yet is added first. */
+  function lead() {
+    return P.ready.then(function () { if (!L.draft) return L; if (P.shown) hold('<div class="spin"></div><b>Adding this home to the CRM</b>'); return add(true).then(function () { return L; }); });
+  }
+  /* A number from Zillow goes on the lead, behind the ones that are there. The listing agent's goes in the agent's box when that is empty. */
+  function keep(n, name, role) {
+    var id = String(L['Lead ID']);
+    return callQ('getLead', id).then(function (l) {
+      if (saved(l).indexOf(digits(n)) >= 0) return l; var d = digits(n), nice = '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6), ch = {}, was = String(l['Extra Phones'] || '').trim();
+      if (!offM(L) && !String(l['Agent Phone'] || '').trim() && (role === 'agent' || role === 'owner')) { ch['Agent Phone'] = nice; if (name && !String(l['Agent Name'] || '').trim()) ch['Agent Name'] = name; }
+      else ch['Extra Phones'] = was ? was + ', ' + nice : nice;
+      return callQ('updateLead', id, ch).then(function (x) { return x && x['Lead ID'] ? x : callQ('getLead', id); });
+    }).then(function (l) { drawLead(l); return l; });
+  }
+  function act(m) {
+    if (m.do === 'state') { emit(); return; }
+    if (m.do === 'call') { ring(m); return; }
+    var job = P.job = Date.now(); if (!KEY) { hold('<b>Open your CRM once in this browser.</b><p>These buttons are the CRM\'s own, so it needs to be signed in.</p><a class="btn pri" href="https://leomartinezqs.github.io/qs-crm/" target="_blank" rel="noopener">Open the CRM</a>'); return; }
+    hold('<div class="spin"></div><b>Opening the lead</b>');
+    lead().then(function () {
+      if (P.job !== job) return; L.owner = byOwner(); S.cur = L;
+      if (m.do === 'find') { shut(); SKIP.press(L); }
+      else if (m.do === 'offer') openOffer(L);
+      else if (m.do === 'text') { var own = L.owner && m.role !== 'agent' && m.role !== 'broker', k = function (n) { return keep(n || m.n, m.name, m.role); }; openText(L, !m.n ? null : own ? { to: m.n, name: offM(L) ? OFFM.first(L) : person(m.name), keep: k } : { pick: m.n, name: m.name, keep: k }); }
+      win();
+    }).catch(function (e) { if (P.job !== job) return; hold('<b>That did not work.</b><p>' + esc1(e && e.message || e) + '</p><button class="btn pri" id="sdAgain">Try again</button>'); $('#sdAgain').onclick = function () { act(m); }; });
+  }
+  /* A first name for the owner's text. Zillow often says only "Property Owner". */
+  function person(n) { n = String(n || '').trim(); return /owner|seller|llc|inc\b|trust|propert|homes?\b|zillow/i.test(n) || !/^[A-Za-z][A-Za-z'.-]+(\s|$)/.test(n) ? '' : n.split(/\s+/)[0]; }
+  /* The call starts at once. Adding the home and saving the number happen while it rings. */
+  function ring(m) {
+    var who = function () { var l = L && !L.draft ? L : null; return { phone: m.n, leadId: l ? String(l['Lead ID']) : '', address: H.street || '', city: H.city || '', state: H.state || '', name: m.name || '' }; };
+    out({ got: m.id }); CALLS.now(who()).then(function (how) {
+      out({ call: how, id: m.id }); if (how === 'no' || !KEY) return; var had = who().leadId;
+      return lead().then(function () { if (!had && how === 'quo') CALLS.expect(who()).catch(function () {}); return saved(L).indexOf(digits(m.n)) < 0 ? keep(m.n, m.name, m.role) : null; }).then(emit);
+    }).catch(function (e) { toast('The call is not affected, but the home was not saved in the CRM: ' + (e && e.message || e), 8000); });
+  }
+  document.addEventListener('qs-do', function (e) { var m; try { m = JSON.parse(e.detail); } catch (x) { return; } if (m && String(m.zpid) === String(H.zpid)) act(m); });
+  /* What the CRM's windows do to the page behind them when they are done */
+  syncLocal = function () {}; goSec = function () {};
+  drawLead = function (n) { if (!n || !L || L.draft || String(n['Lead ID']) !== String(L['Lead ID'])) return; Object.assign(L, n, { ZIP: fixZip(n.ZIP), activity: n.activity || L.activity || [] }); S.cur = L; if (CK.L === L) calcAgain(); top(); emit(); };
+  logFrom = function () { setTimeout(function () { var w = $('#dpw'); if (w) { w.classList.add('on'); $('#dNote').focus(); } }, 60); };
   /* Using the calculator marks the lead Lead Calculated, the same as in the CRM */
   function used() { if (L && !L.draft) stAuto(L, 'Lead Calculated'); }
 
@@ -113,9 +182,10 @@
     if (m.theme === 'dark' || m.theme === 'light') applyTheme(m.theme);
     if (m.home && String(m.home.zpid) === String(H.zpid)) { Object.assign(H, m.home); if (L && L.draft) { listed(); if (CK.L === L) calcAgain(); } if (L && CK.v) top(); }
     if ('shown' in m) { P.shown = !!m.shown; if (P.shown && L) { quote(); CALCS.look(); } } });
-  document.addEventListener('qs-key', function () { if (!L && !KEY) start(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tell({ close: 1 }); });
+  document.addEventListener('qs-key', function () { try { REC = localStorage.getItem('qs_rec') || ''; if (window.SKIP) SKIP.link(localStorage.getItem('qs_st')); } catch (e) {} if (!L && !KEY) start(); });
+  new MutationObserver(win).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if ($('#ofr') && $('#ofr').classList.contains('on')) { toast('Press Close or Cancel to leave this window. Nothing was sent.'); return; } tell({ close: 1 }); });
 
   window.PANEL = { shown: function () { return P.shown; }, saved: function (t) { P.saved = t; var s = $('#sdSaved'); if (s) s.textContent = t; } };
-  start();
+  emit(); start();
 })();

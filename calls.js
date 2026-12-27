@@ -290,14 +290,23 @@
     var agent = a.dataset.log === 'Call', num = link.replace('tel:', '') || L['Agent Phone'], who = { phone: num, leadId: String(L['Lead ID']), address: L.Address || '', city: L.City || '', state: L.State || '', name: agent ? L['Agent Name'] || '' : '' };
     if (!C.st || !C.st.canDial) { if (agent) pc('expect', who).catch(function () {}); return; }
     e.preventDefault(); if (Date.now() - dialing < 4000) return; dialing = Date.now();
-    toast('Calling ' + (who.name ? who.name + ', ' : '') + phone(num));
-    pc('dial', who).then(function () { watch(num, 0); }, function (x) { if (/not open/.test(x.message)) location.href = link; else toast(x.message, 6000); });
+    dial(who).then(function (how) { if (how === 'link') location.href = link; });
   }, true);
+  /* 'quo' = the recorder is pressing Quo's call button, 'link' = the recorder is closed, so the number has to be opened in Quo, 'no' = it said why not. */
+  function dial(who) {
+    toast('Calling ' + (who.name ? who.name + ', ' : '') + phone(who.phone));
+    return pc('dial', who).then(function () { watch(who.phone, 0); return 'quo'; }, function (x) { if (/not open/.test(x.message)) return 'link'; toast(x.message, 6000); return 'no'; });
+  }
+  /* A call from the Zillow panel (panel.js), where the recorder is asked for nothing until a call is wanted. */
+  function callNow(who) {
+    if (!rec()) return Promise.resolve('link'); if (Date.now() - dialing < 4000) return Promise.resolve('no'); dialing = Date.now();
+    return pc('status').then(function (s) { C.st = s; if (s.canDial) return dial(who); pc('expect', who).catch(function () {}); return 'link'; }, function () { return 'link'; });
+  }
   function watch(num, i) {
     if (i > 20) return;
     setTimeout(function () { pc('status').then(function (s) { C.st = s; if (s.dial === 'dialing') watch(num, i + 1); else if (s.dial === 'calling') toast('Quo is calling ' + phone(num)); else if (s.dial) toast(s.dial, 8000); }, function () {}); }, 800);
   }
-  var n = 0; setInterval(function () { if (document.hidden) return; n++; if (rec() && (S.view === 'calls' && !S.cur ? n % 3 === 0 : n % 12 === 0)) pcLoad(); if (KEY && n % 90 === 0) crmLoad(); }, 1000);
-  setTimeout(function () { if (KEY) { crmLoad(); pcLoad(); } }, 1500);
-  root.CALLS = Object.assign(X, { lead: leadPart, next: next, settings: settings, state: C, load: pcLoad, mix: mix });
+  var n = 0; if (!root.SIDE) setInterval(function () { if (document.hidden) return; n++; if (rec() && (S.view === 'calls' && !S.cur ? n % 3 === 0 : n % 12 === 0)) pcLoad(); if (KEY && n % 90 === 0) crmLoad(); }, 1000);
+  if (!root.SIDE) setTimeout(function () { if (KEY) { crmLoad(); pcLoad(); } }, 1500);
+  root.CALLS = Object.assign(X, { lead: leadPart, next: next, settings: settings, state: C, load: pcLoad, mix: mix, now: callNow, expect: function (who) { return pc('expect', who); } });
 })(this);
