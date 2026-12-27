@@ -56,16 +56,16 @@ def number(s, x: Score) -> dict:
     mark = s.scalar(select(Mark).where(Mark.property_id == x.property_id, Mark.kind == x.kind, Mark.norm == x.subject).order_by(Mark.id.desc()))
     dead = mark or s.scalar(select(Mark).where(Mark.kind == x.kind, Mark.norm == x.subject, Mark.mark == "disconnected").order_by(Mark.id.desc()))
     claims, chk = b.get("claims", []), b.get("check", {})
-    rank = {"same": 0, "home": 1, "review": 2, "household": 3, "nearby": 4, "different": 5}
+    rank = {"same": 0, "home": 1, "kin": 2, "review": 3, "household": 4, "nearby": 5, "different": 6}
     claims = sorted(claims, key=lambda c: (c["crm"], rank.get(c["match"], 9), "" if not c["as_of"] else str(9999 - int(c["as_of"][:4] or 0))))
     top = claims[0] if claims else {}
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]
     line = next((c.get("line_type") for c in claims if c.get("line_type")), "") or chk.get("type", "")
     out = {"kind": x.kind, "value": x.subject, "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "confidence": x.grade or "UNVERIFIED", "why": x.grade_why, "points": x.value,
-           "belongs_to": top.get("named", ""), "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": (top.get("tested") or scoring.lasting(max(dates, default=""))) if top.get("match") == "same" and x.kind == "phone" else "",
+           "belongs_to": top.get("named") or top.get("org") or "", "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": (top.get("tested") or scoring.lasting(max(dates, default=""))) if top.get("match") == "same" and x.kind == "phone" else "",
            "type": line or "not known", "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
            "verification": "confirmed by the owner" if x.grade == "VERIFIED" else "not confirmed by the owner yet",
-           "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"], "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],
+           "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"] or c.get("org") or "", "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],
            "against": [{"source": o["source"], "name": o["name"], "record_date": o["as_of"]} for o in b.get("others", [])]}
     if x.kind == "phone":
         out["checks"] = {"format": "valid" if chk.get("ok") else "not valid", "area": chk.get("place") or "", "carrier": "not known", "reachable": "not tested", "subscriber": "not known"}

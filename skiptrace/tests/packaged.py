@@ -2,7 +2,7 @@
 
     python tests/packaged.py COMMAND...        the program and its words, for example: SkipTrace.exe run
 
-One home is looked up at the live source: Philadelphia's city hall, owned by the city."""
+One home is looked up at the live source: Philadelphia's city hall, owned by the city. And the open map of businesses is read."""
 import io
 import json
 import os
@@ -71,6 +71,9 @@ def main(cmd):
         r = ask("/lookup", {"address": "1400 John F Kennedy Blvd", "city": "Philadelphia", "state": "PA", "zip": "19107"})
         print("city hall, live:", r.get("outcome"), "| owner:", r.get("owner"), "| notes:", r.get("notes"), r.get("errors"))
         assert ask("/duplicates") is not None                                       # Splink and DuckDB are in the package
+        r = ask(f"/sources/{next(x['id'] for x in ask('/sources?q=overture')['rows'] if x['key'] == 'us-openmap')}/check", {})
+        print("the open map of businesses, live:", r)
+        assert r["ok"] or "can't be read" not in r["error"]                         # DuckDB reads it from inside the package. A store that does not answer is no mistake of the program
         csv = "Address,City,State,Zip\n" + "\n".join(f"{i} Nowhere Test Rd,Tribune,KS,67879" for i in range(1, 31))
         j = ask("/jobs/preview", form={"file": ("homes.csv", csv.encode())})
         assert j, j

@@ -678,6 +678,39 @@
   }
  },
  {
+  "key": "us-openmap",
+  "cls": "OpenMap",
+  "kind": "contact",
+  "does": [
+   "contacts"
+  ],
+  "name": "Overture Maps, the open map of businesses",
+  "url": "https://overturemaps-us-west-2.s3.amazonaws.com/",
+  "part": "theme=places/type=place/",
+  "page": "https://docs.overturemaps.org/guides/places/",
+  "origin": "Overture Maps Foundation",
+  "attribution": "Overture Maps Foundation, overturemaps.org, with data from Meta, Microsoft, BrightQuery, Foursquare and others",
+  "reliability": 70,
+  "license": "open",
+  "terms": "https://docs.overturemaps.org/attribution/ (CDLA Permissive 2.0, Apache 2.0 and CC0 1.0, by where a business comes from)",
+  "cost": "free",
+  "open": 1,
+  "long": 2,
+  "days": 30,
+  "tested": "In a test on 4,788 Florida companies, the phone on this map was the one the company had given the state for 69 of 100.",
+  "about": {
+   "page": "https://docs.overturemaps.org/guides/places/",
+   "account": "None",
+   "card": "None",
+   "charge": "None, for one search or for many",
+   "commercial": "Yes. The licenses allow every use, also for business",
+   "keep": "No limit stated",
+   "limits": "No key needed. The files lie open for everybody and are read in part, about 5 MB for each ZIP code. The table of contents, 51 MB, is fetched in the background once a month",
+   "phones": "Yes, of the business, and an email for one in three. Tests on Florida companies that had given the state their phone and email: with the same name and address, 69 of 100 phones on the map were the same (3,901 companies) and 67 of 100 emails were the same or at the company's own domain. With the same name in the same ZIP code it was 65 and 60 of 100. Both are Medium. In the ZIP codes around it was 49 of 100 phones, so that is Low. The phone of another business at the door where the owner gets the tax bill was the owner's in 35 to 54 of 100 when the two names share something (Low), and in 11 to 16 of 100 when not (Unverified)",
+   "covers": "All states: about 18 million businesses with a phone. The map does not say how old a phone is"
+  }
+ },
+ {
   "key": "sec-edgar",
   "cls": "Edgar",
   "kind": "business",
@@ -1384,7 +1417,7 @@
    "ref": "License Number",
    "date": "License Issue Date"
   },
-  "long": 1,
+  "long": 10,
   "own": 1,
   "days": 90,
   "away": "it rings at an office. The list has the owner's home only as the place where this license holder gets the mail, and in a test only 21 of 100 such numbers were the person's own",

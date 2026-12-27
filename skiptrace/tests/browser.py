@@ -22,6 +22,8 @@ from playwright.sync_api import expect, sync_playwright                         
 from skiptrace import api                                                         # noqa: E402
 from skiptrace.api import create_app                                              # noqa: E402
 from skiptrace.review import crm_call                                             # noqa: E402
+from skiptrace.sources import openmap                                             # noqa: E402
+from test_openmap import MAP, ZIPS, Store, firm                                   # noqa: E402
 from test_sources import LONG, agent, agents                                      # noqa: E402
 from world import COUNTIES, HOMES, LAYER, SOURCES, World, engine, home             # noqa: E402
 
@@ -655,6 +657,32 @@ def main():
                 expect(body()).to_contain_text("Agents of every state")
                 assert not errors, errors
                 return "The first press said which list is missing. Once it was in, one press found the number and put it on the lead"
+
+            @test(24, "A home that a company owns: its own number from the open map of businesses, and who else is at its door")
+            def _():
+                (tmp / "map").mkdir()
+                openmap.zips = lambda: ZIPS
+                shop = Store(tmp / "map", [firm("Sample Rentals", "+13052620001"), firm("Sample Rentals Realty", "+13052620002"), firm("Harbor Accounting", "+13052620003")])
+                eng.e.http.http._transport = httpx.MockTransport(lambda r: shop(r) if r.url.host == "store.test" else world(r))
+                eng.e.reg.seed([*SOURCES, MAP], [LAYER], COUNTIES)
+                eng.e.reg.fetch_long()
+                at("1002")
+                pg.click(BTN)
+                pop().get_by_role("button", name="Search again").click()
+                n = pop().locator(".sk-num", has_text="(305) 262-0001")
+                expect(n).to_contain_text("Medium confidence")
+                expect(n).to_contain_text("In the name of Sample Rentals: it is on the open map of businesses under this owner's name, at the same address. The map does not say how old it is.")
+                n = pop().locator(".sk-num", has_text="(305) 262-0002")
+                expect(n).to_contain_text("Low confidence")
+                expect(n.locator("p").first).to_have_text("It belongs to Sample Rentals Realty, a business at the address where the company gets the tax bill, and both names have Sample Rentals in them. No record says that the two belong together.")
+                shot("24-open-map")
+                pop().locator("summary", has_text="could not be tied to the owner").click()
+                expect(pop().locator(".sk-num", has_text="(305) 262-0003").locator("p").first).to_have_text("It belongs to Harbor Accounting, a business at the address where the company gets the tax bill. No record says that the two belong together.")
+                shot("24-at-the-door")
+                on = sheet("Leads")[1]["Extra Phones"]
+                assert not re.search("262-000[23]", on), on
+                assert not errors, errors
+                return "The company's number is Medium, the realty company at the same door Low, the accountant there in the closed list, and neither of the two went on the lead"
 
             pg.evaluate("closeLead()")
 

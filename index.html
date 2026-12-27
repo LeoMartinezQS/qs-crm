@@ -1274,7 +1274,7 @@ function renderSet(el){
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Owner of record</h3><p class="city" style="font-size:13px;line-height:1.5">Shows the owner of record, their mailing address and the people behind a company on each lead. The daily bot fills it from county records. Paste the Phone Finder link and key from the setup steps (apps-script/README.md).</p>'+
    '<div class="form"><label class="full">Phone Finder link<input id="pfUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(pfUrl())+'"></label><label class="full">Phone Finder key<input id="pfKey" type="password" autocomplete="off" placeholder="'+(pfKey()?'(saved)':'Paste the key')+'"></label></div>'+
    '<p><button class="btn pri" id="pfSave">Save and test</button></p><div id="pfMsg" class="city"></div></div>'+
-   '<div class="card"><h3>How sure a phone number is</h3><p class="city" style="font-size:13px;line-height:1.6"><b>Verified by the owner</b>: the owner confirmed it to you. Only this one is certain.<br><b>High confidence</b>: two separate offices give the same number for this owner, and nothing speaks against it.<br><b>Medium confidence</b>: one official record ties it to the owner by name and address, and nobody else confirms it.<br><b>Low confidence</b>: the record is old, the number may be shared, or another record gives it to somebody else.<br><b>Unverified</b>: the number exists, but no record shows that it is this owner\'s.</p></div></div>'+
+   '<div class="card"><h3>How sure a phone number is</h3><p class="city" style="font-size:13px;line-height:1.6"><b>Verified by the owner</b>: the owner confirmed it to you. Only this one is certain.<br><b>High confidence</b>: two separate offices give the same number for this owner, and nothing speaks against it.<br><b>Medium confidence</b>: one official record, or the open map of businesses, ties it to the owner by name and address, and nobody else confirms it.<br><b>Low confidence</b>: the record is old, the number may be shared, another record gives it to somebody else, or it belongs to a business that shares the owner\'s name and the address of the tax bill.<br><b>Unverified</b>: the number exists, but no record shows that it is this owner\'s.</p></div></div>'+
    '<div class="grid2" style="margin-top:16px"><div class="card"><h3>Offer schedule send</h3><p class="city" style="font-size:13px;line-height:1.5">Lets you write an offer now and pick when it goes out. At that time the scheduler sends it through this CRM, from the same Gmail, with the same signature and logging as <b>Send offer</b>. Paste the Offer Scheduler link and key from the setup steps (apps-script/README.md).</p>'+
    '<div class="form"><label class="full">Offer Scheduler link<input id="osUrl" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(osUrl())+'"></label><label class="full">Offer Scheduler key<input id="osKey" type="password" autocomplete="off" placeholder="'+(osKey()?'(saved)':'Paste the key')+'"></label></div>'+
    '<p><button class="btn pri" id="osSave">Save and test</button></p><div id="osMsg" class="city"></div></div>'+
@@ -2446,7 +2446,7 @@ if(!KEY)askKey();else if(!TEAM)boot();
 <script src="calculator.js?v=104"></script>
 <script src="contract-docs.js?v=85"></script>
 <script src="contracts.js?v=104"></script>
-<script src="skiptrace.js?v=100"></script>
+<script src="skiptrace.js?v=101"></script>
 <script>if(TEAM)bootTeam()</script>
 </body>
 </html>

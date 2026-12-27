@@ -42,6 +42,11 @@ class Client:
     def set_gap(self, host: str, gap: float):
         self.gaps[host] = max(gap, self.gaps.get(host, 0))
 
+    def many(self, host: str, at_once: int):
+        """A store that is made for it takes several requests side by side and needs no gap between them."""
+        self.gaps[host] = 0
+        self._sem[host] = threading.Semaphore(at_once)
+
     def _pass(self, req: httpx.Request):
         """Every request goes through here, the ones a site sends us on to as well."""
         if self.gate and (why := self.gate(req.url.netloc.decode().lower(), getattr(self._from, "host", ""))):

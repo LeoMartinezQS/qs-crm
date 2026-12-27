@@ -1,6 +1,6 @@
 # SkipTrace
 
-One press on **Find owner's phone number**, on any lead or for a typed address, looks up who owns the home and which phone numbers free official records tie to that owner. The answer opens in the CRM, with the source, the date and how sure it is. Nothing in it costs money, no people-search site is opened, linked or read, and nothing in it calls, texts or emails anyone.
+One press on **Find owner's phone number**, on any lead or for a typed address, looks up who owns the home and which phone numbers free public records and an open map of businesses tie to that owner. The answer opens in the CRM, with the source, the date and how sure it is. Nothing in it costs money, no people-search site is opened, linked or read, and nothing in it calls, texts or emails anyone.
 
 ## Put it on your computer (Windows 10 or 11)
 
@@ -23,9 +23,9 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 |---|---|
 | Verified by the owner | The owner confirmed it to you. No record can earn this |
 | High confidence | Two separate offices give the same number for this owner, and nothing speaks against it |
-| Medium confidence | One official record ties it to the owner by name and address, and nobody else confirms it |
-| Low confidence | The record is old or nobody knows how old, the number is shared or an agent's, another record gives it to somebody else, the owner of record is this person's estate, or the county's register of rental homes has it for this very home under another name |
-| Unverified | The number exists, but no record shows that it is this owner's: a relative at the address, or only a name that fits |
+| Medium confidence | One official record, or the open map of businesses, ties it to the owner by name and address, and nobody else confirms it |
+| Low confidence | The record is old or nobody knows how old, the number is shared or an agent's, another record gives it to somebody else, the owner of record is this person's estate, the county's register of rental homes has it for this very home under another name, or it belongs to a business where the owner gets the tax bill that has a word of the owner's name in its own |
+| Unverified | The number exists, but no record shows that it is this owner's: a relative or another business at the address, or only a name that fits |
 | No verified number was found | None of the free records that cover the home prints a phone for the owner |
 
 The program never says that a number is active, that somebody answers it, or that it is a mobile, unless a record says so.
@@ -33,8 +33,8 @@ The program never says that a number is active, that somebody answers it, or tha
 ## What it knows and what it does not
 
 * **Owners** come from the counties' own open records. `data/counties.json` holds every US county with its status. "Available and tested" means that homes were found by address on the day it was checked. Where a county gives nothing for free, the owner the CRM has from the daily county lookup, or the one typed in on the lead, is used and marked as such.
-* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, the voter lists of two Colorado counties (Arapahoe and Boulder), Florida's insurance licenses (people in every state hold one), the IRS list of tax preparers, the federal directory of small firms (with the phone and email of a contact person), Florida's licenses for rental homes and contractors, the register of rental homes of Dayton, Ohio (Montgomery County), license, permit and rental registers of some other states and places, such as Broward County, Florida, the notaries of Texas (emails, no phones), the federal register of health professionals, the federal company census, what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
-* **One long list**, Florida's insurance licenses (342 MB), is fetched in the background soon after the program starts, and again when it is three months old. Until it is in, the window says that it was not looked at yet. It lies in a file of its own, `lists.db`, which can be deleted at any time: the program fetches it again.
+* **Phones and emails** are the weak side of free data. No free, lawful source covers private people across the country. What there is: North Carolina's voter list, the voter lists of two Colorado counties (Arapahoe and Boulder), Florida's insurance licenses (people in every state hold one), the IRS list of tax preparers, the federal directory of small firms (with the phone and email of a contact person), Florida's licenses for rental homes and contractors, the register of rental homes of Dayton, Ohio (Montgomery County), license, permit and rental registers of some other states and places, such as Broward County, Florida, the notaries of Texas (emails, no phones), the federal register of health professionals, the federal company census, an open map of 18 million businesses (Overture Maps, for homes that a company owns), what is already in the CRM, and any list you load that you have the right to use. `data/sources.json` names every one of them with its cost, terms and limits, and **Skip trace > More > Sources and coverage** shows it. Expect many homes with an owner and no phone.
+* **Two things are fetched in the background** soon after the program starts: the table of contents of the open map of businesses (51 MB, again every month) and Florida's insurance licenses (342 MB, again when they are three months old). Until they are in, the window says that they were not looked at yet. They lie in the folder `openmap` and in a file of their own, `lists.db`, which can be deleted at any time: the program fetches them again.
 * **Points** run from 0 to 100, one each for the owner, the phone and the email, with the reasons beside them. They are not a percentage of certainty. Where they were measured against known answers the page shows the result, elsewhere it says "Not measured yet".
 
 ## Rules built in
@@ -71,12 +71,12 @@ The ones for daily use are on **Skip trace > Settings**. The others are in `conf
 | `db` | SQLite file | Another database: `postgresql+psycopg://user:password@host/name` |
 | `contact` | empty | An email that some official sites want from programs that read them |
 | `updates` | 1 | 0 switches the automatic updates off |
-| `long` | 1 | 0: the long list is not fetched in the background, for a small disk or a slow line |
+| `long` | 1 | 0: the long list and the map's table of contents are not fetched in the background, for a small disk or a slow line |
 | `token` | made at the first start | The pairing code. Keep it private: it works like a password |
 
 ## Database and backup
 
-Everything is in `%LOCALAPPDATA%\QuickSell SkipTrace`: `skiptrace.db` (homes, owners, numbers, sources, marks, reviews, history), `lists.db` (the long public list, which needs no backup), `skiptrace.log` (what the program did, without the requests it sent, because those hold names) and `config.json`. To back it up, stop the program and copy the folder. When a new version changes the database it first puts a copy beside it, `backup-DATE.db`, and keeps the three newest.
+Everything is in `%LOCALAPPDATA%\QuickSell SkipTrace`: `skiptrace.db` (homes, owners, numbers, sources, marks, reviews, history), `lists.db` and the folder `openmap` (the long public list and the map's table of contents, which need no backup), `skiptrace.log` (what the program did, without the requests it sent, because those hold names) and `config.json`. To back it up, stop the program and copy the folder. When a new version changes the database it first puts a copy beside it, `backup-DATE.db`, and keeps the three newest.
 
 SQLite and Windows folders are not encrypted by the program. Turn on BitLocker (Windows device encryption) if the computer leaves the office.
 
@@ -130,6 +130,7 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
     python tools/live.py 600                    # a bulk run against the live county sites, counts only
     python tools/audit.py out.json              # are the columns of the county lists what their names say
     python tools/list_dates.py                  # from when the data in the county lists are
+    python tools/zips.py FILE                   # where each ZIP code lies, from the table of the Census
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
 
 This repository is public. No name, home, phone or key belongs in it, not in a test either.
@@ -150,6 +151,7 @@ This repository is public. No name, home, phone or key belongs in it, not in a t
 **Lists that only say where the owners get their mail**, such as San Antonio's: asked last, close to the map point, and only for the parcel whose owner gets mail at the home that is looked for (`Parcels._lives`). Owners who live elsewhere are not found there.
 **An owner who is not sure:** a number is never better than Low then, unless its record is from this very home (`_grade` in `skiptrace/engine.py`).
 **A new register:** an entry in `data/sources.json`, with `"cost": "free"` and its terms under `about`. Without a cost it stays switched off. Tables on Socrata, Carto, CKAN and ArcGIS need no code, and neither do whole CSV files (`"cls": "StateLists"`, `"CountyLists"` for lists that single counties put online, each in its own shape, or `"RentalRegister"` for a county's list with one line for each rental home). Such a file may be packed, and there can be one for each state. The columns are given by their place or, better, by their name in the heading.
+**The open map of businesses:** `skiptrace/sources/openmap.py`. The map's files hold the whole world, 13 GB, in a store that is open to everybody. Only the end of each file is kept here, which says what lies where. DuckDB then reads the businesses with a phone around the home's ZIP code and the one of the tax bill (`data/zips.txt`), about 3 MB each. What counts, and how often it was right in tests on Florida companies whose phone the state knows, and on Colorado voters: a business with the company's name at an address of the owner (69 of 100 phones) or in the same ZIP code (65) is Medium, in a ZIP code next to it (49), one of many branches, or one the map is not sure of, Low. So is another business at the door where the owner gets the tax bill, when the names begin alike or share a word that hardly any other business around has (35 to 54). Without such a word it is Unverified (11 to 16), and it is only shown when no more than two businesses are at that door. The phones that the map has from a firm that collects what offices publish are no second opinion on what an office says (`ECHO`).
 
 ## Updates
 

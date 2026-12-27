@@ -38,9 +38,9 @@ def _host(url: str) -> str:
 
 
 class Registry:
-    def __init__(self, db, http: Client, contact: str = "", lists=None):
-        """lists: a database of its own for the long lists. While one of them goes in, nobody else can write there, and a home that is looked up meanwhile must not wait for it."""
-        self.db, self.http, self.contact, self.lists = db, http, contact, lists or db
+    def __init__(self, db, http: Client, contact: str = "", lists=None, home=None):
+        """lists: a database of its own for the long lists. While one of them goes in, nobody else can write there, and a home that is looked up meanwhile must not wait for it. home: the folder for what is kept as files."""
+        self.db, self.http, self.contact, self.lists, self.home = db, http, contact, lists or db, home
         self._made: dict[str, object] = {}
         self._lock = threading.Lock()
         self._rest: dict[str, float] = {}
@@ -114,6 +114,9 @@ class Registry:
             c = getattr(others, cls)(spec, self.http, self.lists if spec.get("long") else self.db)
         elif cls == "Parcels":
             c = others.Parcels(spec, self.http, self.db)
+        elif cls == "OpenMap":
+            from .sources.openmap import OpenMap                       # it brings DuckDB along, which is large
+            c = OpenMap(spec, self.http, self.home)
         else:
             c = getattr(others, cls)({**spec, "contact": self.contact}, self.http)
         return c
@@ -136,17 +139,16 @@ class Registry:
         return [c for c in map(self.get, keys) if set(c.does) & set(does) and not (c.s.get("needs") == "contact" and not self.contact)]
 
     def fetch_long(self):
-        """The lists that take minutes, one after the other, while nobody waits for them. Costs nothing when they are there and not too old."""
-        for c in self.usable("contacts"):
-            if c.s.get("long"):
-                self.loading = c.name
-                try:
-                    c.fetch()
-                    self.heard(c.key)
-                except SourceError as e:
-                    self.heard(c.key, str(e), e.kind == "blocked")
-                finally:
-                    self.loading = ""
+        """The lists that take minutes, one after the other, the quickest first, while nobody waits for them. Costs nothing when they are there and not too old."""
+        for c in sorted((c for c in self.usable("contacts") if c.s.get("long")), key=lambda c: c.s["long"]):
+            self.loading = c.name
+            try:
+                c.fetch()
+                self.heard(c.key)
+            except SourceError as e:
+                self.heard(c.key, str(e), e.kind == "blocked")
+            finally:
+                self.loading = ""
 
     def parcels(self, fips: str, state: str) -> tuple[list, dict | None]:
         """Parcel sources for a county, best first, resting ones too (see rests), and its row in the coverage list. With no county known: the statewide layers."""

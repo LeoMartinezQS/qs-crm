@@ -103,7 +103,7 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
         return {"value": 0, "band": "uncertain", "why": [{"points": 0, "text": f"not a usable {word}: {check.get('why', '')}"}]}
     if verdict in ("wrong", "disconnected"):
         return {"value": 0, "band": "conflicting", "why": [{"points": 0, "text": "the team marked it " + ("as somebody else's" if verdict == "wrong" else "disconnected")}]}
-    claims = [r for r in claims if r["match"] in ("same", "review", "home")]
+    claims = [r for r in claims if r["match"] in ("same", "review", "home", "kin")]
     if not claims and verdict != "owner":
         return {"value": 0, "band": "not_found", "why": [{"points": 0, "text": f"no record ties this {word} to the owner"}]}
     if claims:
@@ -111,7 +111,7 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
         s.add(top["reliability"] * 0.35, f"{top['source']} lists it")
         s.add(top["match_score"] * 0.35, "the person on that record is the owner" if top["match"] == "same" else "the person on that record may be the owner")
         same = [r for r in claims if r["match"] == "same"]
-        origins = {r["origin"] for r in same}
+        origins = {r["origin"] for r in same if not r.get("echo")}
         if len(origins) > 1:
             s.add(min(24, 13 * (len(origins) - 1)), f"{len(origins)} separate sources give it for this owner: {', '.join(sorted(origins))}")
         _fresh(s, max((r["as_of"] for r in claims if r["as_of"]), default=""), "the newest record", CONTACT_AGE)
@@ -158,12 +158,13 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     """The word next to a number, and why in one line.
 
     VERIFIED    the owner personally confirmed it to the team. No record can earn this
-    HIGH        two or more separate offices give the same number for this owner, and nothing speaks against it
-    MEDIUM      one good record ties it to this owner by name and address. Nobody else confirms it
+    HIGH        two or more separate offices give the same number for this owner, and nothing speaks against it. The open map of businesses counts as one, unless it has the number from a firm that collects what offices publish
+    MEDIUM      one good record ties it to this owner by name and address, or a business of the owner's name in the same ZIP code. Nobody else confirms it
     LOW         it is this owner's record but old, of an age nobody knows, shared or given to somebody else as well, or the whole name fits in the same town at another address,
                 or a register gives it for the owner or the agent of this very home, under another name than the tax roll,
+                or it belongs to a business at the door where the owner gets the tax bill, and the two names share a rare word or the family name,
                 or it is this person's, but it is not sure that this person owns the home (engine._grade), or the owner is this person's estate
-    UNVERIFIED  the number is real, but the record does not show that it is the owner's: a relative at the address, or only a name that fits"""
+    UNVERIFIED  the number is real, but the record does not show that it is the owner's: a relative or another business at the address, or only a name that fits"""
     word = "number" if kind == "phone" else "email"
     if mark == "correct":
         return "VERIFIED", "the owner confirmed it to the team"
@@ -179,6 +180,9 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
         if home:
             return "LOW", SHARED.get(home.get("role")) or "the county's register of rental homes gives it for the owner of this very home, " + \
                 (f"under the name {home['named'].title()}, which is not the name on the tax roll" if home["named"] else "without a name") + ", so it can be an earlier owner's"
+        kin = next((r for r in claims if r["match"] == "kin"), None)
+        if kin:
+            return "LOW", kin["why"][0]
         near = [r for r in claims if r["match"] in ("household", "nearby")]
         may = max((r for r in claims if r["match"] == "review" and not r.get("crm")), key=lambda r: r["match_score"], default=None)
         clash = next((w for w in (may or {}).get("why", []) if CLASH.search(w)), "")
@@ -186,6 +190,8 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
             return "UNVERIFIED", f"the name fits only in part, {clash}, so it can be a relative or another person"
         if may and may["match_score"] >= 60 and not near:
             return "LOW", "the name fits and it is the same town, but the record has another address, so it can be another person with this name"
+        if near and not near[0]["named"]:
+            return "UNVERIFIED", near[0]["why"][0]
         if near:
             return "UNVERIFIED", f"it belongs to {near[0]['named'].title()}, " + ("who is registered at the same address with the same family name. No record says the owner uses it" if near[0]["match"] == "household" else "who is registered where the company gets its mail. No record says that this person owns the company")
         if may:
@@ -200,7 +206,7 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     if others:
         later = max((r.get("as_of") or "" for r in others), default="") > newest
         return "LOW", f"{'a newer' if later else 'another'} record gives the same {word} to somebody else: {others[0]['name'].title()}"
-    origins = sorted({r["origin"] for r in same if (r.get("role") or "self") not in SHARED})
+    origins = sorted({r["origin"] for r in same if (r.get("role") or "self") not in SHARED and not r.get("echo")})
     if len(origins) > 1:
         return "HIGH", "separate offices give it for this owner: " + " and ".join(origins)
     if all(r.get("doubt") for r in same):
@@ -208,6 +214,9 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     years = age(newest)
     if years is not None and years > OLD:
         return "LOW", f"the record is this owner's own, but it is {years:.0f} years old"
+    if all(r.get("open") for r in same):
+        there = any(re.search(r"same address|address fits", w) for r in same for w in r["why"])
+        return "MEDIUM", "it is on the open map of businesses under this owner's name, " + ("at the same address" if there else "in the same ZIP code") + ". The map does not say how old it is"
     very = [next((w for w in r["why"] if "this very home" in w), "") for r in same]
     return "MEDIUM", "one official record ties it to this owner" + (" by name and address" if "" in very else ": " + very[0]) + ("" if years is not None else ". The record has no date of its own")
 

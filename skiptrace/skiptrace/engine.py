@@ -75,7 +75,7 @@ class Engine:
         self.eng, self.db = connect(cfg.db)
         self.http = http or Client()
         self.long, self.lists = connect(cfg.lists, [Listed.__table__])
-        self.reg = Registry(self.db, self.http, cfg.contact, self.lists)
+        self.reg = Registry(self.db, self.http, cfg.contact, self.lists, cfg.home)
         self.census = Census(self.http)
         self.mail = mail or contacts.Mail()
         self._write = threading.Lock()
@@ -314,10 +314,11 @@ class Engine:
         seen = set()
         for src, rows in self._ask_all(case, [(x, x.contacts, a) for a in asks for x in people if x.covers(a)], within):
             for f in rows:
-                k = (src.key, sha(f.raw), f.data["phone"], f.data["email"])
+                k = (src.key, sha(f.raw), f.data["phone"], f.data["email"], f.data.get("door"))
                 if k not in seen:
                     seen.add(k)
                     case.contacts.append(Got(src, f))
+        case.contacts = self._closest(case.contacts)
         mine = [g for g in case.contacts if g.f.data["phone"] and self._whose(party, places, [], g.f.data)[0] == "same"]
         numbers = list(dict.fromkeys(x["norm"] for x in (contacts.phone(g.f.data["phone"]) for g in mine or ([] if case.quick else case.contacts)) if x["ok"] and x["norm"].startswith("+1")))
         for src, rows in self._ask_all(case, [(x, x.by_phone, n[2:]) for n in numbers[:4] for x in people if type(x).by_phone is not Connector.by_phone], 12 if case.quick else 60):      # who else has the same number
@@ -328,6 +329,15 @@ class Engine:
             if rows:
                 mine = [f for f in rows if f.data["owners"] and upper(f.data["owners"][0]) == upper(top["owners"][0]) and (party.kind in ("business", "trust") or top.get("mail") and f.data["mail"] and compare_addr(top["mail"], f.data["mail"])[0] in ("exact", "close"))]
                 case.also_owns = len({f.data["apn"] or f.data["site_raw"] for f in mine})
+
+    @staticmethod
+    def _closest(rows: list[Got]) -> list[Got]:
+        """A business at the owner's door can turn up for the company, for its manager and for a second owner. The record that has most in common with one of them is kept: the name itself, a word of it, nothing."""
+        tie = lambda g: 0 if "door" not in g.f.data else 1 if g.f.data["door"] else 2
+        one, best = lambda g: (g.src.key, g.f.data.get("org"), g.f.data["phone"]), {}
+        for g in rows:
+            best[one(g)] = min(tie(g), best.get(one(g), 2))
+        return [g for g in rows if tie(g) in (0, best[one(g)])]
 
     def _mail_county(self, case: Case, top: dict, people: list) -> list[tuple[str, str]]:
         """Some states keep their voters county by county. An owner whose tax bill goes to another town there is on that county's list, not on the home's."""
@@ -753,15 +763,15 @@ class Engine:
                     continue
                 if dec == "different" and g.src.key != "crm":
                     continue                                                        # somebody else's record: not this owner's contact, so it is not kept on this property
-                if dec in ("household", "nearby") and (kind == "email" or len(living.setdefault(d["address"].key, set()) | {d["named"]}) > 4):
+                if dec in ("household", "nearby") and (kind == "email" or len(living.setdefault(d["address"].key, set()) | {d["named"] or d["org"]}) > 4):
                     continue                                                        # five people and more: an apartment house or an office, and it says nothing
                 raw = raw or self._raw(s, g.src.id, g.f)
                 if dec in ("household", "nearby"):
-                    living[d["address"].key].add(d["named"])
+                    living[d["address"].key].add(d["named"] or d["org"])
                 elif g.src.key != "crm":
-                    self._match(s, p.id, p.owner or party.raw, f"{d['named']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V("review" if dec == "home" else dec, score, why))
+                    self._match(s, p.id, p.owner or party.raw, f"{d['named'] or d['org']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V("review" if dec in ("home", "kin") else dec, score, why))
                 b = book.setdefault((kind, chk["norm"]), {"check": chk, "claims": [], "verdict": "", "type": ""})
-                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or kind == "phone" and d.get("away") or "", "tested": d.get("tested") or "", "url": g.f.url, "org": d.get("org") or ""})
+                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or kind == "phone" and d.get("away") or "", "tested": d.get("tested") or "", "url": g.f.url, "org": d.get("org") or "", "open": bool(g.src.s.get("open")), "echo": bool(d.get("echo"))})
                 b["type"] = b["type"] or d.get("line_type", "")
                 if d.get("verdict"):
                     b["verdict"] = d["verdict"]
@@ -781,7 +791,7 @@ class Engine:
                     s.add(x)
                 x.original, x.at_address, x.line_type, x.verdict, x.as_of = str(m["original"])[:200], m["address"].line()[:300] if m["address"] else "", b["type"], b["verdict"], m["as_of"]
                 st = "agrees" if m["match"] == "same" else "info"
-                self._evidence(s, p.id, m["raw"], kind, norm, st, f"{m['title']}: {m['named']}. " + "; ".join(m["why"]), norm)
+                self._evidence(s, p.id, m["raw"], kind, norm, st, f"{m['title']}: {m['named'] or m['org']}. " + "; ".join(m["why"]), norm)
             s.flush()
             others = self._others(s, c, p, party, case, {biz_core(m["org"]) for m in b["claims"] if m["match"] == "same" and m["org"]})
             for o in others:
@@ -789,7 +799,7 @@ class Engine:
             verdict = self._team_verdict(s, p, kind, norm) or b["verdict"]
             x = self._score(s, p, kind, norm, scoring.contact(kind, [m for m in b["claims"] if m["match"] != "different" and not (m["crm"] and not verdict)], b["check"], others, verdict))
             x.basis = {"check": {k: b["check"].get(k) for k in ("ok", "why", "type", "place", "mx")}, "crm_verdict": b["verdict"],
-                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "tested", "why", "raw")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
+                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "tested", "why", "raw", "org", "open", "echo")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
                        "others": [{k: o[k] for k in ("name", "source", "origin", "as_of")} for o in others]}
             self._grade(s, p, x)
 
@@ -878,7 +888,8 @@ class Engine:
         return not party.people or any(name_strength(a, b)[0] >= 0.45 for a in party.people for b in q.people)
 
     def _whose(self, party, places, officers, d, as_of="", sold=""):
-        """(decision, score, reasons, who): is the person or company on this record the owner? same, review, different, household, nearby, or home: a register's own line for this home that names somebody else."""
+        """(decision, score, reasons, who): is the person or company on this record the owner? same, review, different, household, nearby, home: a register's own line for this home that names somebody else,
+        or kin: a business at the door where the owner gets the tax bill, whose name has a word in common with the owner's."""
         best = ("different", 0, ["different name"], "")
         rank = {"different": 0, "review": 1, "same": 2}
         there = [x for x in [d["address"], *(d.get("more") or [])] if x]
@@ -919,6 +930,15 @@ class Engine:
                 return "household", 0, ["the same family name at the owner's address, and another first name"], name.display()
             if party.business and not d["org"] and lives([y for y in places[1:] if compare_addr(y, places[0])[0] not in ("exact", "close")]):
                 return "nearby", 0, ["registered at the address where the company gets its tax bill"], name.display()
+        if best[0] == "different" and "door" in d and d["address"]:                 # a business under another name
+            at = lambda where: any(compare_addr(d["address"], y)[0] in ("exact", "close") for y in where if y.number)
+            lone, firm = bool(party.people), squash(d["org"])
+            there = f"it belongs to {firm}, a business at the address where the {'owner' if lone else 'company'} gets the tax bill"
+            no = "No record says that " + ("it is the owner's" if lone else "the two belong together")
+            if d["door"] and at(places[1:]):
+                return "kin", 40, [f"{there}, and " + (f"it carries the name {d['door'].title()}" if lone else f"both names have {d['door'].title()} in them") + f". {no}"], ""
+            if at([y for y in places[1:] if lone or compare_addr(y, places[0])[0] not in ("exact", "close")]):      # a business at the home that a company owns can be the tenant's
+                return "nearby", 0, [f"{there}. {no}"], ""
         return best
 
     # ---------------------------------------------------------------- filters

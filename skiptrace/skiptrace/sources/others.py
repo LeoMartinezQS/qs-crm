@@ -527,7 +527,7 @@ class StateLists(FileList):
       away: the same, only for a phone at an office, when the owner's home is no more than the place where the license holder gets the mail. The email is the holder's own wherever the phone rings
       own: 1, a phone or an email that people of two family names gave is left out. It belongs to an office
       tested: what a test said about its phones, for the line below the number
-      long: 1, too long for somebody to wait until it is in. It is fetched in the background (Registry.fetch_long), and has a database of its own"""
+      long: about how many minutes it takes, when that is too long for somebody to wait. It is fetched in the background (Registry.fetch_long), and has a database of its own"""
     MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
 
     def __init__(self, spec, http, db=None):
@@ -625,7 +625,7 @@ class StateLists(FileList):
         if not self.s.get("long"):
             self.fetch(files)
         elif not any(self.made(p) for p in {f["part"] for f in files}):
-            raise SourceError("later", "this long list is still on its way. The computer fetches it in the background, once, and that takes about ten minutes")
+            raise SourceError("later", f"this long list is still on its way. The computer fetches it in the background, once, and that takes about {self.s['long']} minutes")
 
     def fetch(self, files: list | None = None):
         """What is missing or too old. A list that cannot be fetched is asked for again after an hour, and an old copy serves until then."""
