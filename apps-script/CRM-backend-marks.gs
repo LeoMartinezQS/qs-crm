@@ -21,7 +21,7 @@ function leadMarks(k) {
   marksRows_(ss.getSheetByName('Activity'), 5).forEach(function (r) {
     var type = String(r[3] || ''), txt = String(r[4] || ''), what = markOf_(type, txt);
     if (what) put(r[1], what, r[0]);
-    if (what === 'offer' && /preapproval letter/i.test(txt)) out[normId_(r[1])].letter = 1;
+    if (what === 'offer' && /preapproval letter/i.test(txt) && out[normId_(r[1])]) out[normId_(r[1])].letter = 1;
   });
   marksRows_(ss.getSheetByName('Texts'), 5).forEach(function (r) { put(r[1], r[4] === 'incoming' ? 'reply' : 'text', r[0]); });
   /* Calls the recorder heard, once the lead is known */
