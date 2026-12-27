@@ -125,6 +125,10 @@ public static class Config
         Log.Write("Connected to the CRM");
     }
 
+    /// <summary>The installer tells Windows about this link. It starts the recorder and does nothing else, so no website can call or read anything with it.</summary>
+    public const string LinkName = "quicksell-recorder";
+    public static bool StartsByLink { get { using var k = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{LinkName}\shell\open\command"); return k != null; } }
+
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "QuickSell Call Recorder";
     public static bool StartsWithWindows
     {

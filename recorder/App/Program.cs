@@ -19,10 +19,12 @@ static class Program
         using var only = new Mutex(true, @"Local\QuickSellCallRecorder" + (Config.Testing ? "Test" : ""), out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\QuickSellCallRecorderShow" + (Config.Testing ? "Test" : ""));
         if (!first && args.Contains("--again")) try { first = only.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
-        if (!first) { wake.Set(); return; }
+        /* The Call button in the CRM starts a closed recorder with a link. Windows passes only this word on, never the link itself. */
+        var link = args.Contains("--started-by-call");
+        if (!first) { if (!link) wake.Set(); return; }
         Log.Open(Config.LogFile);
         Config.Load();
-        Log.Write("Started");
+        Log.Write(link ? "Started by the Call button" : "Started");
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Error("Something went wrong in a window. Recording is not affected", e.Exception);
         /* If the program ever stops by a mistake it opens again by itself, but not over and over. */
@@ -34,7 +36,7 @@ static class Program
             if (since.Elapsed.TotalSeconds > 30) Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--started-by-windows --again") { UseShellExecute = false });
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Write("ERROR " + e.Exception); e.SetObserved(); };
-        using var tray = new Tray(wake, args.Contains("--started-by-windows"));
+        using var tray = new Tray(wake, link || args.Contains("--started-by-windows"));
         Application.Run(tray);
         Log.Write("Closed");
     }

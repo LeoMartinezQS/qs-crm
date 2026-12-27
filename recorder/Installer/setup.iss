@@ -31,6 +31,11 @@ Filename: "{app}\QuickSellRecorder.exe"; Description: "Start it now"; Flags: now
 ; Only removed with the program. The program itself turns this on and off.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "QuickSell Call Recorder"; Flags: uninsdeletevalue dontcreatekey
 
+; quicksell-recorder: links start the program, so the Call button works when it is closed. The link itself is not passed on: a website must not be able to give the program orders.
+Root: HKCU; Subkey: "Software\Classes\quicksell-recorder"; ValueType: string; ValueData: "URL:QuickSell Call Recorder"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\quicksell-recorder"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\quicksell-recorder\shell\open\command"; ValueType: string; ValueData: """{app}\QuickSellRecorder.exe"" --started-by-call"
+
 [UninstallRun]
 Filename: "taskkill"; Parameters: "/IM QuickSellRecorder.exe /F"; Flags: runhidden; RunOnceId: "stop"
 

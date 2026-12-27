@@ -536,7 +536,7 @@ sealed class Engine : Api.IHost, IDisposable
     public object Status() => new
     {
         app = "QuickSell Call Recorder", version = typeof(Engine).Assembly.GetName().Version!.ToString(3), linked = Linked, transcripts = Pipeline.ModelReady, summaries = Summaries, setup = SetupText,
-        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText, dial, canDial = true, captions = Setup.HasLive(Config.Models),
+        phase = Now.Phase.ToString().ToLowerInvariant(), call = Now.App, callId = Now.Id, seconds = (int)Now.Seconds, warning = Now.Warning, why = Now.Why, onlyYou = Now.OnlyYou, phone = Now.Phone, mayStop = MayStop, update = Newer?.Version.ToString() ?? "", updating = UpdateText, dial, canDial = true, starts = Config.StartsByLink, captions = Setup.HasLive(Config.Models),
     };
 
     public void Dispose()
