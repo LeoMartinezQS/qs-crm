@@ -1,18 +1,18 @@
 /**
  * Preapproval letters from DoubleClose.com for offers (Leo, Dec 27 2026). Part of the CRM backend ("QuickSell Homes CRM").
  *
- *  - letterAsk fills in DoubleClose's own free request form (https://www.doubleclose.com/proof-of-funds-request/) with the home, the price
- *    and QS CAPITAL LLC, the way Leo does by hand. DoubleClose emails the letter to this mailbox.
+ *  - A PERSON asks for the letter on DoubleClose's own free form (https://www.doubleclose.com/proof-of-funds-request/). That form has a
+ *    check that keeps out requests not made in a real browser, so nothing here sends it. Don't copy the check's mark to get around it.
  *  - letterFind looks for that email, downloads the PDF and READS it. Only a letter with the right date, address, amount and
  *    company is given back. The PDF is never changed.
  *  - The letter always carries the day it was asked for, in US Central time, whatever date is typed on the form. So a letter for an
- *    offer that goes out later is asked for on that day (OfferScheduler.gs does that).
+ *    offer that goes out later has to be asked for on that day.
  *  - testOffer sends the finished offer with its files to this mailbox only, never to an agent, and logs nothing on the lead.
  *
- * doPost fns: letterAsk, letterFind, testOffer.
- * Script properties (optional): LETTER_NAME, LETTER_LLC, and LETTER_PHONE (without it, the first Quo number is used).
+ * doPost fns: letterFind, testOffer.
+ * Script property (optional): LETTER_LLC.
  */
-var LETTER_FORM = 'https://www.doubleclose.com/proof-of-funds-request/', LETTER_TZ = 'America/Chicago', LETTER_MAX = 40;
+var LETTER_TZ = 'America/Chicago';
 var LETTER_STATES = { AL: 'Alabama', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 
 /** o = {address, city, state (TN), zip, amount, date (yyyy-MM-dd)}. Checked and cleaned, or an error that says what is missing. */
@@ -20,7 +20,7 @@ function letterClean_(o) {
   o = o || {};
   var t = function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().replace(/[ ,]+$/, ''); }, p = props_();
   var c = { address: t(o.address), city: t(o.city), state: t(o.state).toUpperCase(), zip: ('00000' + t(o.zip).replace(/-.*/, '')).slice(-5), amount: Math.round(Number(o.amount)), date: t(o.date),
-    llc: p.getProperty('LETTER_LLC') || 'QS CAPITAL LLC', name: p.getProperty('LETTER_NAME') || 'Leo Martinez', phone: p.getProperty('LETTER_PHONE') || '' };
+    llc: p.getProperty('LETTER_LLC') || 'QS CAPITAL LLC' };
   if (!/\d/.test(c.address) || !c.city || !/^\d{5}$/.test(c.zip) || c.zip === '00000') throw new Error('The letter needs the full address: street, city, state and ZIP');
   if (/^(AK|HI|NY)$/.test(c.state)) throw new Error('DoubleClose does not fund homes in Alaska, Hawaii or New York, so there is no letter for this one');
   if (!LETTER_STATES[c.state]) throw new Error('The letter needs the state of the home');
@@ -28,57 +28,10 @@ function letterClean_(o) {
   if (!/^\d{4}-\d\d-\d\d$/.test(c.date)) throw new Error('The letter needs a date');
   return c;
 }
-function letterToday_() { return Utilities.formatDate(new Date(), LETTER_TZ, 'yyyy-MM-dd'); }
 function letterFile_(c) { return (c.address + ', ' + c.city + ', ' + c.state + ' ' + c.zip + ' - Preapproval Letter.pdf').replace(/[\\\/:*?"<>|]/g, '_'); }
 
-/** Asks DoubleClose for the letter, once. Gives back the letter when a right one is already in the mailbox, or {asked: true}. */
-function letterAsk(k, o) {
-  checkKey_(k);
-  var c = letterClean_(o), today = letterToday_();
-  if (c.date !== today) throw new Error('A letter gets the date of the day it is asked for, and it is ' + today + ' in the US now');
-  var l = LockService.getScriptLock(); l.waitLock(30000);
-  try {
-    var had = letterLook_(c); if (had.ready) return had;
-    var cache = CacheService.getScriptCache(), key = 'LET' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, letterKey_(c)));
-    if (cache.get(key)) return { ready: false, asked: true, again: true };   // asked a moment ago, the email is on its way
-    var p = props_(), used = String(p.getProperty('LETTER_USED') || '').split(':'), n = used[0] === today ? +used[1] : 0;
-    if (n >= LETTER_MAX) throw new Error('Already ' + LETTER_MAX + ' letters asked for today, so this one was held back');
-    cache.put(key, '1', 600);
-    try { letterPost_(c); } catch (e) { cache.remove(key); throw e; }
-    p.setProperty('LETTER_USED', today + ':' + (n + 1));
-    return { ready: false, asked: true };
-  } finally { l.releaseLock(); }
-}
 /** Read only. {ready: true, name, type, data (base64), size, date} or {ready: false}. */
 function letterFind(k, o) { checkKey_(k); return letterLook_(letterClean_(o)); }
-function letterKey_(c) { return [c.address, c.city, c.state, c.zip, c.amount, c.llc, c.date].join('|').toUpperCase(); }
-
-/** The form is read first, so its own hidden boxes go back exactly as the page gives them. */
-function letterPost_(c) {
-  var page = UrlFetchApp.fetch(LETTER_FORM, { muteHttpExceptions: true });
-  if (page.getResponseCode() !== 200) throw new Error('DoubleClose did not answer (' + page.getResponseCode() + ')');
-  var html = page.getContentText(), f = (/<form[^>]*id=['"]gform_11['"][\s\S]*?<\/form>/i.exec(html) || [''])[0];
-  if (!f) throw new Error('DoubleClose changed its form, so no letter was asked for');
-  if (/g-recaptcha|h-captcha|cf-turnstile/i.test(f)) throw new Error('DoubleClose now asks for a person to fill in its form, so ask for this letter by hand');
-  var body = {}, at = function (tag, n) { var m = new RegExp('\\s' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i').exec(tag); return m ? (m[1] != null ? m[1] : m[2]) : ''; };
-  (f.match(/<input[^>]*>/gi) || []).forEach(function (tag) { var n = at(tag, 'name'); if (n && !/^(submit|button)$/i.test(at(tag, 'type'))) body[n] = at(tag, 'value').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&'); });
-  ['input_1', 'input_2.3', 'input_2.6', 'input_3', 'input_4', 'input_5.1', 'input_5.3', 'input_5.5', 'input_7', 'input_8'].forEach(function (n) { if (!(n in body)) throw new Error('DoubleClose changed its form, so no letter was asked for'); });
-  var nm = c.name.split(' ');
-  body['input_1'] = c.date;   // the page turns this box into a date picker, which sends yyyy-MM-dd
-  body['input_2.3'] = nm[0]; body['input_2.6'] = nm.slice(1).join(' ');
-  var tel = c.phone || String((quoLines_()[0] || {}).number || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '1 ($1) $2-$3');   // his Quo line, written the way the form's own box writes it (without the 1 it is refused)
-  if (!tel) throw new Error('The letter needs your phone number: script property LETTER_PHONE');
-  body['input_3'] = tel; body['input_4'] = Session.getEffectiveUser().getEmail();
-  body['input_5.1'] = c.address + ','; body['input_5.3'] = c.city + ',';   // the commas are printed, Leo wants the address written like on Zillow
-  body['input_5.4'] = LETTER_STATES[c.state]; body['input_5.5'] = c.zip;
-  body['input_8'] = String(c.amount); body['input_7'] = c.llc;
-  var res = UrlFetchApp.fetch(LETTER_FORM, { method: 'post', payload: body, muteHttpExceptions: true, followRedirects: true }), out = res.getContentText();
-  if (res.getResponseCode() >= 400) throw new Error('DoubleClose did not take the request (' + res.getResponseCode() + ')');
-  if (!/Thanks for filling out the form/i.test(out)) {
-    var why = (/<\w+[^>]*class=['"][^'"]*\bvalidation_message\b[^>]*>([^<]{3,200})</i.exec(out.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ')) || [])[1];
-    throw new Error('DoubleClose did not take the request' + (why ? ': ' + why.replace(/\s+/g, ' ').trim() : ''));
-  }
-}
 
 /** Goes through DoubleClose's emails of the last 2 days, newest first, until a letter says exactly what this one has to say. */
 function letterLook_(c) {
