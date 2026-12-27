@@ -17,9 +17,12 @@ public sealed record Reply(int Status, string Type, byte[]? Bytes = null, string
 /// Lets the CRM page in this computer's browser read the calls. It listens on 127.0.0.1 only, so nothing else on the
 /// network can reach it, answers only pages from the CRM's own address, and needs the secret token on every request.
 /// </summary>
-public sealed class LocalServer(int port, string token, string[] origins, Func<Request, Task<Reply>> handle)
+public sealed class LocalServer(int port, string token, string[] origins, Func<Request, Task<Reply>> handle, Func<string>? crmKey = null)
 {
     TcpListener? listener;
+
+    /// <summary>What the CRM page sends to show that it is signed in to the same CRM. The key itself is not sent.</summary>
+    public static string Proof(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("qs-recorder:" + key)));
     public int Port { get; private set; } = port;
 
     public void Start(CancellationToken stop)
@@ -36,6 +39,17 @@ public sealed class LocalServer(int port, string token, string[] origins, Func<R
                 catch (Exception e) when (e is SocketException or OperationCanceledException or ObjectDisposedException) { if (stop.IsCancellationRequested) return; }
             }
         }, stop);
+    }
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> told = new();
+    /// <summary>One line in the log, at most every ten minutes for the same thing. Never the token or what comes after the question mark.</summary>
+    void Refused(string why, string[] first, string origin)
+    {
+        static string Plain(string x, int most) => new(x.Where(c => char.IsAsciiLetterOrDigit(c) || "/:.-_".Contains(c)).Take(most).ToArray());
+        var line = $"A page was refused: {why} ({Plain(first[0], 8)} {Plain(first[1].Split('?')[0], 40)} from {(origin == "" ? "no page" : Plain(origin, 80))})";
+        if (told.Count > 200 || told.TryGetValue(line, out var at) && DateTime.UtcNow - at < TimeSpan.FromMinutes(10)) return;
+        told[line] = DateTime.UtcNow;
+        Log.Write(line);
     }
 
     async Task Serve(TcpClient client, CancellationToken stop)
@@ -59,8 +73,8 @@ public sealed class LocalServer(int port, string token, string[] origins, Func<R
 
             /* A page that renames its own address to 127.0.0.1 still sends its own name as Host. */
             var host = h.GetValueOrDefault("Host", "");
-            if (host != $"127.0.0.1:{Port}" && host != $"localhost:{Port}") { await Send(s, Reply.Bad(403, "Wrong address"), "", null, false, stop); return; }
-            if (origin != "" && !known) { await Send(s, Reply.Bad(403, "This page may not use the recorder"), "", null, false, stop); return; }
+            if (host != $"127.0.0.1:{Port}" && host != $"localhost:{Port}") { Refused("it was sent to another address", first, origin); await Send(s, Reply.Bad(403, "Wrong address"), "", null, false, stop); return; }
+            if (origin != "" && !known) { Refused("this page may not use the recorder", first, origin); await Send(s, Reply.Bad(403, "This page may not use the recorder"), "", null, false, stop); return; }
             if (first[0] == "OPTIONS")
             {
                 await Send(s, new Reply(204, "text/plain", []), cors + "Access-Control-Allow-Methods: GET, POST\r\nAccess-Control-Allow-Headers: X-Token, Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Allow-Local-Network: true\r\nAccess-Control-Max-Age: 600\r\n", null, false, stop);
@@ -71,8 +85,15 @@ public sealed class LocalServer(int port, string token, string[] origins, Func<R
             var q = (u.Length > 1 ? u[1] : "").Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)).Where(p => p.Length == 2)
                 .GroupBy(p => p[0]).ToDictionary(p => p.Key, p => Uri.UnescapeDataString(p.First()[1]));
             var given = h.GetValueOrDefault("X-Token") ?? q.GetValueOrDefault("t", "");
+            /* A browser that never opened the CRM from the recorder gets the token here, when it is signed in to the same CRM. */
+            if (first[0] == "GET" && u[0] == "/hello" && known && crmKey?.Invoke() is { Length: > 0 } key && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(Proof(key))))
+            {
+                await Send(s, Reply.Ok(new { token }), cors, null, false, stop);
+                return;
+            }
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(token)))
             {
+                Refused(given == "" ? "it came without the recorder's token" : "its token is wrong", first, origin);
                 await Send(s, Reply.Bad(401, "The CRM is not connected to the recorder yet"), cors, null, false, stop);
                 return;
             }

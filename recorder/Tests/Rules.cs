@@ -358,7 +358,7 @@ static class Rules
         var api = new Api(store, new Pipeline(store, crm, () => new Summarizer("x"), dir), host);
         using var stop = new CancellationTokenSource();
         const string page = "https://crm.example";
-        var srv = new LocalServer(0, "secret", [page], api.Handle);
+        var srv = new LocalServer(0, "secret", [page], api.Handle, () => "crm-key");
         srv.Start(stop.Token);
         using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{srv.Port}/") };
         async Task<HttpResponseMessage> Ask(HttpMethod m, string path, string? token = "secret", string? origin = page, string? body = null, string? hostName = null, string? range = null)
@@ -373,8 +373,22 @@ static class Rules
         }
         var ok = await Ask(HttpMethod.Get, "calls");
         T.Eq(ok.StatusCode, HttpStatusCode.OK, "the CRM page can read the calls"); T.Eq(ok.Headers.GetValues("Access-Control-Allow-Origin").Single(), page, "and the browser lets it");
+        var screen = Console.Out;
+        var log = new StringWriter();
+        Console.SetOut(TextWriter.Synchronized(log));
+        for (var i = 0; i < 3; i++) await Ask(HttpMethod.Get, "calls/7/audio?t=private", token: "alsoprivate");
+        await Ask(HttpMethod.Post, "dial", origin: "https://www.zillow.com", body: "{}");
+        Console.SetOut(screen);
+        T.Is(log.ToString().Split("token is wrong (GET /calls/7/audio").Length == 2 && log.ToString().Contains("(POST /dial from https://www.zillow.com)") && !log.ToString().Contains("private"), "a refused page is in the log once, without the token");
         T.Eq((await Ask(HttpMethod.Get, "calls", token: "wrong")).StatusCode, HttpStatusCode.Unauthorized, "a wrong token is refused");
         T.Eq((await Ask(HttpMethod.Get, "calls", token: null)).StatusCode, HttpStatusCode.Unauthorized, "no token is refused");
+        var hello = LocalServer.Proof("crm-key");
+        T.Eq(hello, "c774bcd52814e142170aa43ee3cbe6643eac92c327ea2954bfd7efac740f580a", "the page works out the same proof");
+        T.Eq(JsonNode.Parse(await (await Ask(HttpMethod.Get, "hello", token: hello)).Content.ReadAsStringAsync())!["token"]!.ToString(), "secret", "a browser signed in to the same CRM gets connected by itself");
+        T.Eq((await Ask(HttpMethod.Get, "hello", token: LocalServer.Proof("other"))).StatusCode, HttpStatusCode.Unauthorized, "another CRM's key does not connect");
+        T.Eq((await Ask(HttpMethod.Get, "hello", token: hello, origin: null)).StatusCode, HttpStatusCode.Unauthorized, "only the CRM's page can ask for that");
+        T.Eq((await Ask(HttpMethod.Get, "hello", token: hello, origin: "https://evil.example")).StatusCode, HttpStatusCode.Forbidden, "no other website");
+        T.Eq((await Ask(HttpMethod.Get, "calls", token: hello)).StatusCode, HttpStatusCode.Unauthorized, "and it opens nothing else");
         T.Eq((await Ask(HttpMethod.Get, "calls", origin: "https://evil.example")).StatusCode, HttpStatusCode.Forbidden, "another website is refused");
         T.Eq((await Ask(HttpMethod.Get, "calls", hostName: "evil.example")).StatusCode, HttpStatusCode.Forbidden, "a renamed address is refused");
         T.Eq((await Ask(HttpMethod.Options, "calls", token: null)).StatusCode, HttpStatusCode.NoContent, "the browser's question before a request is answered");

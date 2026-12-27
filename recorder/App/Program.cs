@@ -47,7 +47,6 @@ sealed class Tray : ApplicationContext
     readonly Engine engine = new();
     readonly NotifyIcon icon = new();
     readonly CallWindow window;
-    readonly Strip strip;
     readonly ToolStripMenuItem record;
     readonly Icon idle = Look.Icon(false), busy = Look.Icon(true);
     SettingsWindow? settings;
@@ -55,7 +54,7 @@ sealed class Tray : ApplicationContext
     public Tray(EventWaitHandle wake, bool quiet)
     {
         window = new CallWindow(engine, OpenCrm);
-        strip = new Strip(engine);
+        Strip.Open(engine);
         record = new ToolStripMenuItem("Record now", null, (_, _) => { if (engine.IsRecording) engine.StopNow(); else engine.RecordNow(); });
         var update = new ToolStripMenuItem("Update", null, (_, _) => engine.Update()) { Visible = false };
         var over = new ToolStripMenuItem("Captions above the taskbar", null, (_, _) => { Config.S.Strip = !Config.S.Strip; Config.Save(); });
