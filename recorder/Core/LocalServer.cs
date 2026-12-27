@@ -17,9 +17,12 @@ public sealed record Reply(int Status, string Type, byte[]? Bytes = null, string
 /// Lets the CRM page in this computer's browser read the calls. It listens on 127.0.0.1 only, so nothing else on the
 /// network can reach it, answers only pages from the CRM's own address, and needs the secret token on every request.
 /// </summary>
-public sealed class LocalServer(int port, string token, string[] origins, Func<Request, Task<Reply>> handle)
+public sealed class LocalServer(int port, string token, string[] origins, Func<Request, Task<Reply>> handle, Func<string>? crmKey = null)
 {
     TcpListener? listener;
+
+    /// <summary>What the CRM page sends to show that it is signed in to the same CRM. The key itself is not sent.</summary>
+    public static string Proof(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("qs-recorder:" + key)));
     public int Port { get; private set; } = port;
 
     public void Start(CancellationToken stop)
@@ -71,6 +74,12 @@ public sealed class LocalServer(int port, string token, string[] origins, Func<R
             var q = (u.Length > 1 ? u[1] : "").Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)).Where(p => p.Length == 2)
                 .GroupBy(p => p[0]).ToDictionary(p => p.Key, p => Uri.UnescapeDataString(p.First()[1]));
             var given = h.GetValueOrDefault("X-Token") ?? q.GetValueOrDefault("t", "");
+            /* A browser that never opened the CRM from the recorder gets the token here, when it is signed in to the same CRM. */
+            if (first[0] == "GET" && u[0] == "/hello" && known && crmKey?.Invoke() is { Length: > 0 } key && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(Proof(key))))
+            {
+                await Send(s, Reply.Ok(new { token }), cors, null, false, stop);
+                return;
+            }
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(token)))
             {
                 await Send(s, Reply.Bad(401, "The CRM is not connected to the recorder yet"), cors, null, false, stop);
