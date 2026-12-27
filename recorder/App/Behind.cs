@@ -36,8 +36,9 @@ sealed class Behind : IDisposable
             var front = GetForegroundWindow();
             if (front != 0 && front != back)
             {
-                if (!IsQuo(front)) back = front;
-                else if (Hide(front) && !Hold) Front(back);
+                /* He went to another window himself. Quo's and the recorder's own windows are not his choice. */
+                if (!Ours(front)) back = front;
+                else { Hide(front); if (!Hold) Front(back); }
             }
             /* A Quo that was closed opens its window now. */
             if (n % 8 == 0) foreach (var w in QuoWindow.All()) Hide(w);
@@ -66,6 +67,8 @@ sealed class Behind : IDisposable
         SetLayeredWindowAttributes(w, 0, 255, 2);
         SetWindowLong(w, More, GetWindowLong(w, More) & ~(Layered | Through) | was & (Layered | Through));
     }
+
+    bool Ours(nint w) { GetWindowThreadProcessId(w, out var id); return id == Environment.ProcessId || IsQuo(w); }
 
     bool IsQuo(nint w)
     {
@@ -100,8 +103,9 @@ sealed class Behind : IDisposable
         for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 2 && hidden.Keys.Any(w => IsWindow(w) && !IsIconic(w)); Thread.Sleep(15)) { }
         foreach (var (w, was) in hidden) if (IsWindow(w)) Show(w, was);
         if (thread == null) return;
-        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 1 && GetForegroundWindow() is var front && (front == 0 || IsQuo(front)); Thread.Sleep(30)) Front(back);
-        if (GetForegroundWindow() != back) Log.Write("The page he was on did not get the keyboard back");
+        /* The call card comes to the front once more when it opens. */
+        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 0.8; Thread.Sleep(20)) if (GetForegroundWindow() is var front && (front == 0 || Ours(front))) Front(back);
+        if (GetForegroundWindow() is var last && (last == 0 || Ours(last))) Log.Write("The page he was on did not get the keyboard back");
     }
 
     /// <summary>If the recorder was stopped in the middle, Quo's window would stay invisible. Called when the recorder starts.</summary>
