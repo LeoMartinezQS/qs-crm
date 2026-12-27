@@ -1,0 +1,197 @@
+/* The lead list beside Zillow (Leo, Dec 28 2026: "star the property ... search button to be able to select all the filters ... when I scroll to a
+   lead it just automatically go to that zillow page ... a list on the right side with the tags showing what I have done to that lead").
+   The Zillow Deal Assistant opens this page in the browser's side panel with #list=. The leads, the filters, the scores and the stars are the CRM's
+   own (index.html, stars.js). This file draws them as a list, adds what was done with each lead, and says which Zillow page to open.
+   His picks: always on the right, only the CRM's leads, best score first, passed leads left out until he asks for them. */
+(function () {
+  'use strict';
+  if (!ZL) return;
+  var HOST = String(location.ancestorOrigins && location.ancestorOrigins[0] || ''); if (!/^chrome-extension:\/\/[a-p]{32}$/.test(HOST) || location.ancestorOrigins.length !== 1) return;
+  function tell(o) { o.qsList = 1; try { parent.postMessage(o, HOST); } catch (e) {} }
+
+  /* ---- what was done with a lead ---- */
+  var DONE = { none: 'Nothing yet', looked: 'Looked at', numbers: 'Numbers done', called: 'Called', texted: 'Texted', replied: 'Agent replied', sched: 'Offer scheduled', offer: 'Offer sent', letter: 'Letter attached', due: 'Follow up due', passed: 'Passed' };
+  var MK = {}, HAVE = false, by = { note: {}, os: {}, tx: {} }, KEEP = read('qs_zl_marks'); /* KEEP: calls, texts and offers made beside this list, until the CRM's own list of them has them too */
+  function read(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function idOf(l) { return String(l['Lead ID']); }
+  function group() {
+    by = { note: {}, os: {}, tx: {} };
+    NT.list.forEach(function (r) { if (bounced(r.from)) return; var h = by.note[r.id]; if (!h || r.at > h.at) by.note[r.id] = r; });
+    OS.list.forEach(function (r) { if (!r.test) (by.os[r.lead_id] = by.os[r.lead_id] || []).push(r); });
+    txQ().forEach(function (r) { (by.tx[r.lead_id] = by.tx[r.lead_id] || []).push(r); });
+  }
+  function late(a, b) { return !a ? b || '' : !b ? a : a > b ? a : b; }
+  function iso(t) { return new Date(t).toLocaleDateString('en-CA'); }
+  function day(d) { return !d ? '' : d === S.today ? ' today' : ' ' + new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.slice(0, 4) === S.today.slice(0, 4) ? undefined : 'numeric' }); }
+  /* [[key, words, color], ...], the most important first */
+  function tags(l) {
+    var id = idOf(l), m = MK[id] || {}, k = KEEP[id] || {}, st = l.Status || 'New', o = [], call = late(m.call, k.call), text = late(m.text, k.text), offer = late(m.offer, k.offer), note = by.note[id], os = by.os[id] || [], amt = +String(l['Offer Amount'] || '').replace(/[^\d.]/g, '');
+    if (st === 'Dead') o.push(['passed', 'Passed', 'r']);
+    var rep = late(note ? iso(note.at) : '', m.reply); if (rep) o.push(['replied', (offM(l) ? 'Owner' : 'Agent') + ' replied' + day(rep), 'g']);
+    if (isDue(l)) o.push(['due', 'Follow up' + (l['Follow Up'] ? day(l['Follow Up']) : ' due'), 'a']);
+    if (/^(Negotiating|Under Contract|Closed)$/.test(st)) o.push(['stage', st, 'g']);
+    os.filter(function (r) { return r.status === 'scheduled'; }).forEach(function (r) { o.push(['sched', 'Offer scheduled' + day(iso(r.send_at)), 'p']); });
+    if (offer || /^(Offer Sent|Negotiating|Under Contract)$/.test(st)) o.push(['offer', 'Offer sent' + (amt > 0 ? ' ' + money(amt) : day(offer)), 'g']);
+    if (m.letter || k.letter || os.some(function (r) { return /^(scheduled|sent)$/.test(r.status) && (r.files || []).some(function (f) { return /preapproval letter/i.test(f && f.name || f); }); })) o.push(['letter', 'Letter attached', 'p']);
+    if (call) o.push(['called', 'Called' + day(call), 'b']);
+    if (text) o.push(['texted', 'Texted' + day(text), 'b']);
+    (by.tx[id] || []).filter(function (r) { return r.status === 'scheduled'; }).forEach(function (r) { o.push(['textsched', 'Text scheduled' + day(iso(r.send_at)), 'p']); });
+    if (st === 'Contacted Agent' && !call && !text) o.push(['contact', offM(l) ? 'Owner contacted' : 'Agent contacted', 'b']);
+    if (st === 'Lead Calculated') o.push(['numbers', 'Numbers done', 't']); else if (st === 'Lead Checked' && !o.length) o.push(['looked', 'Looked at', '']);
+    if (l['First Seen'] === S.today) o.push(['new', 'New', '']);
+    return o;
+  }
+  /* The filter: any of the picked ones. Passed leads stay out unless he asks for them, searches or looks at his stars. */
+  function ok(l) {
+    var f = S.f, d = f.done || [];
+    if (l.Status === 'Dead' && !f.q && !f.star && f.status !== 'Dead' && d.indexOf('passed') < 0) return false;
+    if (!d.length) return true;
+    var t = tags(l).map(function (x) { return x[0]; });
+    return d.some(function (k) { return k === 'none' ? !t.some(function (x) { return x !== 'new'; }) : t.indexOf(k) >= 0 || t.indexOf('contact') >= 0 && !HAVE && (k === 'called' || k === 'texted'); });
+  }
+  window.ZLIST = { DONE: DONE, ok: ok, tags: tags };
+
+  /* ---- the list: only the rows in sight are in the page, however many leads there are ---- */
+  var rows = [], tops = [0], high = [], tg = [], saved = read('qs_zl'), cur = saved.cur || '', auto = saved.auto !== false, near = -1, moved = false, timer = 0, sheet = null, want = '', drawn = {}, S0 = null, C0 = null;
+  function keep() { save('qs_zl', { cur: cur, auto: auto }); }
+  function at(id) { for (var i = 0; i < rows.length; i++) if (idOf(rows[i]) === id) return i; return -1; }
+  function first(y) { var a = 0, b = rows.length; while (a < b) { var m = (a + b) >> 1; if (tops[m + 1] <= y) a = m + 1; else b = m; } return Math.min(a, rows.length - 1); }
+  function setRows(r) {
+    rows = r; tops = [0]; high = []; tg = r.map(tags); drawn = {}; C0.textContent = '';
+    for (var i = 0; i < r.length; i++) { high[i] = tg[i].length > 2 ? 119 : tg[i].length ? 91 : 64; tops[i + 1] = tops[i] + high[i]; }
+    /* Room under the last lead, so it can come to the top too */
+    C0.style.height = r.length ? tops[r.length] + Math.max(0, S0.clientHeight - high[r.length - 1]) + 'px' : 'auto';
+    if (!r.length) { var on = activeFilters(S.f); C0.innerHTML = '<div class="zl-e">' + (S.allLeads && S.allLeads.length ? '<b>No leads match.</b>' + (on.length ? 'Take a filter off above, or open Search.' : '') : '<div class="spin"></div>') + '</div>'; }
+  }
+  function draw() {
+    if (!rows.length) { near = -1; heads(); return; }
+    var y = S0.scrollTop, a = Math.max(0, first(y) - 4), b = Math.min(rows.length - 1, first(y + S0.clientHeight) + 4), i, k; near = first(y + high[first(y)] * .45);
+    for (k in drawn) if (+k < a || +k > b) { drawn[k].remove(); delete drawn[k]; }
+    for (i = a; i <= b; i++) { if (!drawn[i]) { drawn[i] = row(i); C0.appendChild(drawn[i]); } drawn[i].classList.toggle('now', idOf(rows[i]) === cur); drawn[i].classList.toggle('near', moved && auto && i === near); }
+    heads();
+  }
+  function row(i) {
+    var l = rows[i], d = document.createElement('div'), sz = [l.Beds ? l.Beds + ' bd' : '', l.Baths ? l.Baths + ' ba' : ''].filter(Boolean).join(', ') || (l.SqFt ? Number(l.SqFt).toLocaleString() + ' sqft' : '');
+    d.className = 'zl-r'; d.dataset.i = i; d.style.top = tops[i] + 'px'; d.style.height = high[i] + 'px'; d.title = 'Open on Zillow';
+    d.innerHTML = STARS.button(l) + '<b>' + esc(l.Address) + '</b><b class="p">' + (offM(l) ? money(OFFM.top(l)) : money(l['List Price'])) + '</b><span class="c">' + esc(l.City) + ', ' + esc(l.State) + ' ' + esc(l.ZIP) + '</span><span class="c p">' + esc(sz) + '</span>' +
+      (tg[i].length ? '<div class="zl-g">' + tg[i].map(function (t) { return '<i class="' + t[2] + '">' + esc(t[1]) + '</i>'; }).join('') + '</div>' : '');
+    return d;
+  }
+  function heads() {
+    var i = moved && auto ? near : at(cur); $('#zlN').textContent = rows.length.toLocaleString() + (rows.length === 1 ? ' lead' : ' leads'); $('#zlP').textContent = rows.length && i >= 0 ? (i + 1).toLocaleString() + ' of ' + rows.length.toLocaleString() : '';
+    $('#zlStar').setAttribute('aria-pressed', !!S.f.star);
+  }
+  function chips() {
+    var on = activeFilters(S.f), el = $('#zlOn'); el.innerHTML = on.length ? on.map(function (x, i) { return '<button data-x="' + i + '" title="Remove this filter">' + esc(x[0]) + '<span aria-hidden="true">&times;</span></button>'; }).join('') + '<button class="all" data-x="all">Clear all</button>' : '';
+    $$('button', el).forEach(function (b) { b.onclick = function () {
+      if (b.dataset.x === 'all') S.f = Object.assign({}, FDEF);
+      else { var x = on[+b.dataset.x]; if (x[2]) S.f[x[1][0]] = S.f[x[1][0]].filter(function (k) { return k !== x[2]; }); else x[1].forEach(function (k) { S.f[k] = FDEF[k]; }); if (/^(ls|star)$/.test(x[1][0]) || x[1][0] === 'done' && !S.f.done.length) S.f.ls = 'Active'; }
+      if (window.OFFM) OFFM.sync(S.f); saveF(); fill(filtered(), true); if (sheet) sheet = null; }; });
+  }
+  /* New results. fresh: other filters, so it starts at the top. Else the lead at the top stays where it is. */
+  function fill(r, fresh) {
+    var i = near, hold = rows[i] && idOf(rows[i]), off = i >= 0 ? S0.scrollTop - tops[i] : 0; setRows(r);
+    if (fresh) { stop(); S0.scrollTop = 0; } else if (hold) { var n = at(hold); if (n >= 0) S0.scrollTop = tops[n] + off; }
+    draw(); chips(); send();
+  }
+  function stop() { moved = false; clearTimeout(timer); }
+  function refresh() { if (!S.allLeads || !S0) return; group(); fill(filtered(), false); }
+  var soonT; function soon() { clearTimeout(soonT); soonT = setTimeout(refresh, 150); }
+  /* What the extension needs for the strip with up and down, while this list is folded */
+  function send() { var i = at(cur), a = Math.max(0, i - 150); tell({ list: { n: rows.length, i: i, from: a, items: rows.slice(a, a + 300).map(function (l) { return [idOf(l), url(l)]; }) } }); }
+
+  /* ---- opening a lead on Zillow ---- */
+  function url(l) {
+    var u = String(l['Listing URL'] || ''); if (/^https:\/\/www\.zillow\.com\/homedetails\//.test(u)) return u;
+    return 'https://www.zillow.com/homes/' + encodeURIComponent([l.Address, l.City, (l.State + ' ' + l.ZIP).trim()].filter(Boolean).join(', ').replace(/#\s*/g, 'APT ').replace(/\b(apt|unit) APT /gi, '$1 ').replace(/[^A-Za-z0-9 ,-]/g, '').replace(/\s+/g, '-')).replace(/%2C/g, ',') + '_rb/';
+  }
+  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = cur; open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how } }); send(); look(); }
+  /* The page has been open for a few seconds: looked at, the same as opening it in the CRM */
+  function look() { clearTimeout(look.t); var id = cur; look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (l && cur === id && document.visibilityState === 'visible') stAuto(l, 'Lead Checked'); }, 4000); }
+  function toRow(i, smooth) { S0.scrollTo({ top: tops[i], behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
+  function step(by) { var i = at(cur); i = i < 0 ? Math.max(0, near) : Math.max(0, Math.min(rows.length - 1, i + by)); if (!rows[i]) return; stop(); cur = idOf(rows[i]); if (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight) toRow(i, false); draw(); clearTimeout(step.t); step.t = setTimeout(function () { open(i, 'key'); }, 450); }
+  /* Only his own scrolling opens pages, never the list moving by itself. */
+  function mine() { moved = true; clearTimeout(step.t); }
+  function scrolled() { if (!scrolled.f) scrolled.f = requestAnimationFrame(function () { scrolled.f = 0; draw(); }); if (!moved) return; clearTimeout(timer); if (auto) timer = setTimeout(function () { if (moved && !hand) { var i = near; open(i, 'scroll'); } }, 900); }
+  var hand = false;
+
+  /* The page that is open on Zillow, also when he got there without this list */
+  function home(h) {
+    var k = homeKey(h.street, h.zip); if (!k) return; var hit = rows.concat(S.allLeads || []).find(function (l) { return homeKey(l.Address, l.ZIP) === k; }), id = hit ? idOf(hit) : '';
+    /* the page he is leaving may still say its own name */
+    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (id === cur) return; cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); send(); if (id) look();
+  }
+
+  /* ---- Search: the CRM's own filters, in one sheet ---- */
+  var plain = renderLeads;
+  table = function (r) { table.r = r; return ''; };
+  bindRows = function () { fill(table.r || [], !bindRows.quiet); table.r = null; };
+  renderLeads = function (el) {
+    var y = el.scrollTop; plain(el); sheet = el; el.scrollTop = y;
+    var h = document.createElement('div'); h.className = 'zl-sh'; h.innerHTML = '<b>Search leads</b><button class="btn sm" id="zlX">Close</button>'; el.prepend(h); $('#zlX').onclick = shut;
+    var d = document.createElement('div'); d.className = 'zl-d'; d.innerHTML = '<h3>What I have done</h3><div>' + Object.keys(DONE).map(function (k) { return '<button type="button" data-k="' + k + '" aria-pressed="' + (S.f.done.indexOf(k) >= 0) + '">' + DONE[k] + '</button>'; }).join('') + '</div>'; $('.fbar .q', el).after(d);
+    $$('button', d).forEach(function (b) { b.onclick = function () { var k = b.dataset.k, on = S.f.done.indexOf(k) < 0, was = S.f.done.length; S.f.done = on ? S.f.done.concat(k) : S.f.done.filter(function (x) { return x !== k; });
+      /* What he did with a lead that has expired since counts too */
+      if (!was && S.f.ls === 'Active') S.f.ls = ''; else if (!S.f.done.length && !S.f.ls) S.f.ls = 'Active'; saveF(); b.setAttribute('aria-pressed', on); $('#fl').value = S.f.ls; var r = filtered(), n = r.length; fill(r, true); $('#fpok').textContent = 'Show ' + n.toLocaleString() + (n === 1 ? ' lead' : ' leads'); }; });
+    var t = document.createElement('h3'); t.className = 'zl-k'; t.textContent = 'Lists and buyers'; $('.fbar2', el).prepend(t); $('#fpok').onclick = shut;
+  };
+  function find() { S.page = 0; bindRows.quiet = true; renderLeads($('#v-leads')); bindRows.quiet = false; $('#v-leads').scrollTop = 0; document.body.classList.add('zl-find'); setTimeout(function () { var q = $('#fq'); if (q) q.focus(); }, 60); }
+  function shut() { document.body.classList.remove('zl-find'); $('#zlFind').focus(); }
+  goLeads = function (f) { S.f = Object.assign({}, FDEF); saveF(); S.page = 0; renderLeads($('#v-leads')); };
+
+  /* ---- the parts of the CRM page that have no place here ---- */
+  S.view = 'leads'; S.per = 1e9; S.calcs = 1; renderShell = route = function () {}; openLead = function () {}; softRender = function () { soon(); };
+  render = function () { soon(); };
+  askKey = function () { say('<b>Open your CRM once in this browser.</b>The list is the CRM\'s own, so it needs to be signed in. It loads here by itself as soon as the CRM has opened.<br><a class="btn pri" href="https://leomartinezqs.github.io/qs-crm/" target="_blank" rel="noopener">Open the CRM</a>'); try { localStorage.removeItem('qs_key'); } catch (e) {} KEY = ''; };
+  function say(h) { C0.style.height = 'auto'; C0.innerHTML = '<div class="zl-e">' + h + '</div>'; rows = []; drawn = {}; }
+  function start() {
+    try { KEY = localStorage.getItem('qs_key') || ''; } catch (e) { KEY = ''; } if (!KEY) { askKey(); return; } if (start.on) return; start.on = true; say('<div class="spin"></div>Opening your leads...');
+    cget('marks').then(function (m) { if (m && !HAVE) { MK = m; soon(); } });
+    load().then(function () { first1(); marks(); }).catch(function (e) { start.on = false; if (!KEY || S.allLeads && S.allLeads.length) return; say('<b>The CRM did not answer.</b>Check the internet connection, then try again.<br><button class="btn pri" id="zlTry">Try again</button>'); $('#zlTry').onclick = start; });
+  }
+  /* Back where he was before the list was folded */
+  function first1() { refresh(); clearTimeout(soonT); var i = at(cur); if (i >= 0) toRow(i, false); draw(); tell({ ready: 1 }); }
+  function marks() {
+    callQ('leadMarks').then(function (m) { MK = m || {}; HAVE = true; cset('marks', MK); Object.keys(KEEP).forEach(function (id) { var a = KEEP[id], b = MK[id] || {}; if (['call', 'text', 'offer'].every(function (k) { return !a[k] || b[k] >= a[k]; })) delete KEEP[id]; }); save('qs_zl_marks', KEEP); soon(); }, function () {});
+    callQ('getNotes').then(function (r) { NT.list = r || []; soon(); }, function () {}); osTick(); if (window.TEXTS && TEXTS.sched) TEXTS.sched.load().catch(function () {}); STARS.load();
+  }
+  var badge = osBadge; osBadge = function () { badge(); soon(); };
+  /* What was done on the listing just now shows here at once. */
+  function did(m) {
+    var l = S.allLeads.find(function (x) { return idOf(x) === String(m.id); });
+    if (!l && m.lead) { l = {}; S.cols.forEach(function (c) { l[c] = m.lead[c] == null ? '' : m.lead[c]; }); l.ZIP = fixZip(l.ZIP); S.allLeads.push(l); want = ''; if (!cur) cur = idOf(l); cget('boot').then(function (b) { if (b && b.rows) { b.rows.push(b.cols.map(function (c) { return l[c]; })); cset('boot', b); } }); }
+    if (l && m.set) for (var c in m.set) l[c] = m.set[c];
+    if (m.mark) { var k = KEEP[m.id] = KEEP[m.id] || {}; ['call', 'text', 'offer'].forEach(function (x) { if (m.mark[x]) k[x] = late(k[x], m.mark[x]); }); if (m.mark.letter) k.letter = 1; save('qs_zl_marks', KEEP); }
+    soon();
+  }
+
+  /* ---- the screen ---- */
+  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'zlist.css?v=1'; document.head.appendChild(css);
+  document.documentElement.classList.add('zl'); document.body.classList.add('zl');
+  $('#app').innerHTML = '<div id="zl"><div class="zl-h"><div class="zl-t"><b id="zlN">Leads</b><span id="zlP"></span></div><div class="zl-a"><button class="btn pri" id="zlFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.500 4.500"/></svg>Search</button><button class="btn" id="zlStar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.200 2.700 5.600 6.100.8-4.500 4.300 1.100 6.100-5.400-3-5.400 3 1.100-6.100L3.200 9.600l6.100-.8z"/></svg>Starred</button></div><div class="zl-on" id="zlOn"></div></div>' +
+    '<div id="zlS" tabindex="0" aria-label="Leads"><div id="zlC"></div></div><div class="zl-f"><label class="chk"><input type="checkbox" id="zlAuto"> Open the page when I stop scrolling</label></div></div><section class="view" id="v-leads"></section>';
+  S0 = $('#zlS'); C0 = $('#zlC'); $('#zlAuto').checked = auto;
+  $('#zlAuto').onchange = function () { auto = this.checked; stop(); keep(); draw(); };
+  $('#zlFind').onclick = find;
+  $('#zlStar').onclick = function () { S.f.star = !S.f.star; S.f.ls = S.f.star ? '' : 'Active'; saveF(); fill(filtered(), true); };
+  S0.addEventListener('scroll', scrolled, { passive: true });
+  ['wheel', 'touchmove'].forEach(function (k) { S0.addEventListener(k, mine, { passive: true }); });
+  /* Dragging the scroll bar: wait until it is let go */
+  S0.addEventListener('pointerdown', function (e) { if (e.target === S0) { mine(); hand = true; } }); addEventListener('pointerup', function () { if (hand) { hand = false; scrolled(); } });
+  C0.addEventListener('click', function (e) { var r = e.target.closest('.zl-r'); if (r) open(+r.dataset.i, 'click'); });
+  document.addEventListener('keydown', function (e) {
+    if (document.body.classList.contains('zl-find')) { if (e.key === 'Escape') shut(); return; } if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); } else if (/^(PageDown|PageUp|Home|End| )$/.test(e.key) && e.target === S0) mine(); else if (e.key === '/') { e.preventDefault(); find(); }
+  });
+  addEventListener('resize', function () { if (rows.length) { C0.style.height = tops[rows.length] + Math.max(0, S0.clientHeight - high[rows.length - 1]) + 'px'; draw(); } });
+  document.addEventListener('qs-stars', function () { tell({ stars: 1 }); });
+  document.addEventListener('qs-key', function () { if (!KEY) start(); });
+  addEventListener('message', function (e) {
+    var m = e.data; if (e.source !== parent || e.origin !== HOST || !m || !m.qsList) return;
+    if (m.theme === 'dark' || m.theme === 'light') applyTheme(m.theme); if (m.home && S.allLeads) home(m.home); if (m.did && S.allLeads) did(m.did); if (m.stars) STARS.load(); if (m.say) toast(String(m.say), 5000); if (m.missed) { cur = want = ''; draw(); }
+  });
+  /* Homes that came in, and what was done elsewhere */
+  setInterval(function () { if (KEY && document.visibilityState === 'visible' && !document.body.classList.contains('zl-find')) load().then(marks, function () {}); }, 600000);
+  tell({ hello: 1 }); start();
+})();

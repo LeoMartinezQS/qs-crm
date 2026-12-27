@@ -28,14 +28,14 @@
     var n = {}; rows.forEach(function (r) { n[String(r[0])] = String(r[1] || '').toLowerCase() });
     Object.keys(wait).forEach(function (id) { if (wait[id][0]) n[id] = wait[id][1]; else delete n[id] });
     var was = JSON.stringify(have); have = n; keep(); follow();
-    if (JSON.stringify(have) !== was) { paint(); if (S.f.star && S.view === 'leads' && $('#fstar')) softRender() }
+    if (JSON.stringify(have) !== was) { paint(); document.dispatchEvent(new Event('qs-stars')); if (S.f.star && S.view === 'leads' && $('#fstar')) softRender() }
   }
   function send() {
     var ids = Object.keys(wait).slice(0, 500); if (busy || !ids.length) return;
     busy = true; var sent = {}; ids.forEach(function (id) { sent[id] = wait[id] });
     callQ('saveStars', ids.map(function (id) { return [id, !!sent[id][0], sent[id][1]] })).then(function (rows) {
       ids.forEach(function (id) { if (wait[id] === sent[id]) delete wait[id] }); /* changed again meanwhile: goes with the next one */
-      busy = false; take(rows); send();
+      busy = false; take(rows); document.dispatchEvent(new Event('qs-stars')); send();
     }, function () { busy = false });
   }
   function load() { if (Object.keys(wait).length) send(); else callQ('stars').then(take, function () {}) }

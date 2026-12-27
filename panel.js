@@ -3,6 +3,15 @@
    insurance, the seven tabs and the results are index.html's. This file finds the lead at that address, puts the calculator on the screen and
    tells the panel its height, its messages and the offer figures. A home that is not in the CRM is a draft until "Add to CRM" is pressed, or until
    he sends an offer, texts or calls from the listing. */
+/* A home, whichever way its street is written (St = Street, N = North, Unit 4 = #4, as in the backend's addrKey_), with its ZIP */
+var homeKey = (function () {
+  var SHORT = { STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', BOULEVARD: 'BLVD', CIRCLE: 'CIR', TERRACE: 'TER', PARKWAY: 'PKWY', HIGHWAY: 'HWY', TRAIL: 'TRL', SQUARE: 'SQ',
+    NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', APARTMENT: '#', APT: '#', UNIT: '#', SUITE: '#', STE: '#' };
+  return function (address, zip) {
+    var a = String(address || '').toUpperCase().replace(/#/g, ' # ').replace(/[^A-Z0-9# ]+/g, ' ').trim().split(/\s+/).map(function (w) { return SHORT.hasOwnProperty(w) ? SHORT[w] : w; }).join(' ').replace(/(# )+/g, '#');
+    return /\d/.test(a) ? a + '|' + ('00000' + String(zip || '').replace(/-.*/, '')).slice(-5) : '';
+  };
+})();
 (function () {
   'use strict';
   if (!SIDE) return;
@@ -52,14 +61,10 @@
   /* The rent of a home with several units comes from two small lists, which have to be here first */
   function lists() { return Promise.race([Promise.all([RL.got, TKGOT]), new Promise(function (ok) { setTimeout(ok, 4000); })]).catch(function () {}); }
 
-  /* The lead at this address: the same street written any way (St = Street, N = North, Unit 4 = #4, as in the backend's addrKey_) and the same ZIP. Listed twice: the one still on the market. */
-  var SHORT = { STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', BOULEVARD: 'BLVD', CIRCLE: 'CIR', TERRACE: 'TER', PARKWAY: 'PKWY', HIGHWAY: 'HWY', TRAIL: 'TRL', SQUARE: 'SQ',
-    NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', APARTMENT: '#', APT: '#', UNIT: '#', SUITE: '#', STE: '#' };
-  function street(a) { return String(a || '').toUpperCase().replace(/#/g, ' # ').replace(/[^A-Z0-9# ]+/g, ' ').trim().split(/\s+/).map(function (w) { return SHORT.hasOwnProperty(w) ? SHORT[w] : w; }).join(' ').replace(/(# )+/g, '#'); }
-  function zip5(z) { return ('00000' + String(z || '').replace(/-.*/, '')).slice(-5); }
+  /* The lead at this address. Listed twice: the one still on the market. */
   function find(b) {
-    var at = function (c) { return b.cols.indexOf(c); }, a = at('Address'), z = at('ZIP'), t = at('Listing Status'), want = street(H.street), zip = zip5(H.zip); if (!/\d/.test(want)) return '';
-    var hit = b.rows.filter(function (r) { return zip5(r[z]) === zip && street(r[a]) === want; }), on = hit.filter(function (r) { return (r[t] || 'Active') === 'Active'; });
+    var at = function (c) { return b.cols.indexOf(c); }, a = at('Address'), z = at('ZIP'), t = at('Listing Status'), want = homeKey(H.street, H.zip); if (!want) return '';
+    var zip = want.slice(-5), hit = b.rows.filter(function (r) { return ('00000' + String(r[z] || '').replace(/-.*/, '')).slice(-5) === zip && homeKey(r[a], r[z]) === want; }), on = hit.filter(function (r) { return (r[t] || 'Active') === 'Active'; });
     return String(((on[0] || hit[0] || [])[at('Lead ID')]) || '');
   }
 
@@ -71,7 +76,7 @@
     else { L = { 'Lead ID': 'calc ' + H.zpid, draft: true, side: true, key: 'qs_calc_z' + H.zpid, activity: [], Tier: 'M', County: H.county || '' }; listed();
       try { if (H.typed && localStorage.getItem(L.key) == null) localStorage.setItem(L.key, JSON.stringify(H.typed)); } catch (e) {}
       calcMount(L); top(); costMount(L); quote(); if (!L.County) place(); }
-    if (!S.calcs) { S.calcs = 1; CALCS.start(); }
+    if (!S.calcs) { S.calcs = 1; CALCS.start(); STARS.load(); }
     P.go(); emit();
   }
   /* A home that is not a lead yet, in the shape of one */
@@ -98,11 +103,12 @@
   function add(quiet) {
     if (P.adding) return P.adding; var e = Object.assign({}, CK.edited), o; ['asking', 'arv', 'hoa'].forEach(function (k) { if (!(k in e) && CK.v[k] > 0) e[k] = CK.v[k]; }); delete e.cRate;
     o = { calc: e, result: window.CALCPAGE ? CALCPAGE.result() : '', county: L.County || '' };
+    if (quiet && !Object.keys(CK.edited).length) { o.looked = 1; o.result = ''; }
     ['Address', 'City', 'State', 'ZIP', 'Beds', 'Baths', 'SqFt', 'Year Built', 'Type', 'Agent Name', 'Agent Phone', 'Listing URL', 'Description'].forEach(function (k) { o[k] = L[k]; });
     if (H.off && !H.asking) o.Description = ('Off the market on Zillow when it was added. ' + (o.Description || '')).trim();
     P.adding = callQ('addLead', o).then(function (r) { P.adding = null; var n = r.lead, id = String(n['Lead ID']);
       if (!r.existed) { try { localStorage.setItem('qs_calc_' + id, JSON.stringify(e)); } catch (x) {} CALCS.changed(n); }
-      if (!quiet || !r.existed) toast(r.existed ? 'This home was already in the CRM. Its own numbers are shown now.' : n.Address + ' is in the CRM', 5000); again(n); CALCS.pull(); emit();
+      if (!quiet || !r.existed) toast(r.existed ? 'This home was already in the CRM. Its own numbers are shown now.' : n.Address + ' is in the CRM', 5000); again(n); CALCS.pull(); emit(); if (!r.existed) did(true);
       cset('L' + id, n); cget('boot').then(function (b) { if (b && !find(b)) { b.rows.push(b.cols.map(function (c) { return n[c] == null ? '' : n[c]; })); cset('boot', b); } }); },
     function (x) { P.adding = null; top(); if (!quiet) toast('Not added: ' + (x && x.message || x), 7000); throw x; });
     top(); return P.adding;
@@ -123,7 +129,7 @@
       if (!offM(L)) split(L['Agent Phone']).forEach(function (n, i) { add1(n, i ? '' : String(L['Agent Name'] || '').trim(), own ? 'owner' : 'agent'); });
       split(L['Extra Phones']).forEach(function (n) { add1(n, offM(L) ? OFFM.first(L) : '', offM(L) || own && !digits(L['Agent Phone']) ? 'owner' : 'extra'); });
     }
-    out({ state: { ready: !!L, key: !!KEY, crm: !!L && !L.draft, owner: own, nums: nums, find: !!window.SKIP } });
+    out({ state: { ready: !!L, key: !!KEY, crm: !!L && !L.draft, owner: own, nums: nums, find: !!window.SKIP, star: !!L && !L.draft && STARS.is(L) } });
   }
   function win() { var o = $('#ofr'), on = !!(o && o.classList.contains('on') || $('.sk-ov')); if (on !== P.win) { P.win = on; tell({ win: on }); if (!on) emit(); } }
   /* A window of the CRM that only says something while the home is being looked up or added */
@@ -146,6 +152,8 @@
   function act(m) {
     if (m.do === 'state') { emit(); return; }
     if (m.do === 'call') { ring(m); return; }
+    if (m.do === 'star') { star(m.on); return; }
+    if (m.do === 'stars') { if (KEY) STARS.load(); return; }
     var job = P.job = Date.now(); if (!KEY) { hold('<b>Open your CRM once in this browser.</b><p>These buttons are the CRM\'s own, so it needs to be signed in.</p><a class="btn pri" href="https://leomartinezqs.github.io/qs-crm/" target="_blank" rel="noopener">Open the CRM</a>'); return; }
     hold('<div class="spin"></div><b>Opening the lead</b>');
     lead().then(function () {
@@ -156,6 +164,24 @@
       win();
     }).catch(function (e) { if (P.job !== job) return; hold('<b>That did not work.</b><p>' + esc1(e && e.message || e) + '</p><button class="btn pri" id="sdAgain">Try again</button>'); $('#sdAgain').onclick = function () { act(m); }; });
   }
+  /* The same stars as in the CRM. A home that is not in the CRM yet is added first. */
+  function star(on) {
+    if (!KEY) { toast('Open your CRM once in this browser, then press the star again.', 7000); out({ star: 'no' }); return; }
+    if (!on && L && L.draft) { emit(); return; }
+    lead().then(function () { STARS.set(L, !!on); emit(); }).catch(function (e) { toast('Not starred: ' + (e && e.message || e), 7000); out({ star: 'no' }); });
+  }
+  document.addEventListener('qs-stars', function () { out({ stars: 1 }); emit(); });
+  /* What changed on this lead, for the list beside the page */
+  function did(added, called) {
+    if (!L || L.draft) return; var m = {}, o = { id: String(L['Lead ID']), set: { Status: L.Status || 'New', 'Follow Up': L['Follow Up'] || '', 'Offer Amount': L['Offer Amount'] || '' }, mark: m }, iso = function (t) { return isNaN(t) ? '' : t.toLocaleDateString('en-CA'); };
+    (L.activity || []).forEach(function (a) {
+      var k = a.type === 'Call' ? 'call' : a.type === 'Text' && /^Text sent/.test(a.details) ? 'text' : a.type === 'Offer' ? 'offer' : '', d = k && iso(a.at ? new Date(+a.at) : new Date(a.when)); if (d && !(m[k] >= d)) m[k] = d;
+      if (k === 'offer' && /preapproval letter/i.test(a.details)) m.letter = 1;
+    });
+    if (called) m.call = iso(new Date());
+    if (added) { o.lead = {}; Object.keys(L).forEach(function (c) { if (/^[A-Z]/.test(c) && !/Description|Math/.test(c)) o.lead[c] = L[c]; }); }
+    out({ did: o });
+  }
   /* A first name for the owner's text. Zillow often says only "Property Owner". */
   function person(n) { n = String(n || '').trim(); return /owner|seller|llc|inc\b|trust|propert|homes?\b|zillow/i.test(n) || !/^[A-Za-z][A-Za-z'.-]+(\s|$)/.test(n) ? '' : n.split(/\s+/)[0]; }
   /* The call starts at once. Adding the home and saving the number happen while it rings. */
@@ -163,13 +189,13 @@
     var who = function () { var l = L && !L.draft ? L : null; return { phone: m.n, leadId: l ? String(l['Lead ID']) : '', address: H.street || '', city: H.city || '', state: H.state || '', name: m.name || '' }; };
     out({ got: m.id }); CALLS.now(who(), function () { out({ call: 'start', id: m.id }); }).then(function (how) {
       out({ call: how, why: CALLS.why || '', id: m.id }); if (how === 'no' || !KEY) return; var had = who().leadId;
-      return lead().then(function () { if (!had && how === 'quo') CALLS.expect(who()).catch(function () {}); return saved(L).indexOf(digits(m.n)) < 0 ? keep(m.n, m.name, m.role) : null; }).then(emit);
+      return lead().then(function () { if (!had && how === 'quo') CALLS.expect(who()).catch(function () {}); return saved(L).indexOf(digits(m.n)) < 0 ? keep(m.n, m.name, m.role) : null; }).then(function () { emit(); did(false, how === 'quo'); });
     }).catch(function (e) { toast('The call is not affected, but the home was not saved in the CRM: ' + (e && e.message || e), 8000); });
   }
   document.addEventListener('qs-do', function (e) { var m; try { m = JSON.parse(e.detail); } catch (x) { return; } if (m && String(m.zpid) === String(H.zpid)) act(m); });
   /* What the CRM's windows do to the page behind them when they are done */
   syncLocal = function () {}; goSec = function () {};
-  drawLead = function (n) { if (!n || !L || L.draft || String(n['Lead ID']) !== String(L['Lead ID'])) return; Object.assign(L, n, { ZIP: fixZip(n.ZIP), activity: n.activity || L.activity || [] }); S.cur = L; if (CK.L === L) calcAgain(); top(); emit(); };
+  drawLead = function (n) { if (!n || !L || L.draft || String(n['Lead ID']) !== String(L['Lead ID'])) return; Object.assign(L, n, { ZIP: fixZip(n.ZIP), activity: n.activity || L.activity || [] }); S.cur = L; if (CK.L === L) calcAgain(); top(); emit(); did(); };
   logFrom = function () { setTimeout(function () { var w = $('#dpw'); if (w) { w.classList.add('on'); $('#dNote').focus(); } }, 60); };
   /* Using the calculator marks the lead Lead Calculated, the same as in the CRM */
   function used() { if (L && !L.draft) stAuto(L, 'Lead Calculated'); }

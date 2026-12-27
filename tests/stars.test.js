@@ -21,7 +21,7 @@ assert.deepStrictEqual(api.saveStars([['11', false, ''], ['99', false, '']]), [[
 
 // ---- the page ----
 function device(leads, online) {
-  var store = {}, W = { online: online, sent: 0, localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = v; } }, document: { addEventListener: function () {} },
+  var store = {}, W = { online: online, sent: 0, localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = v; } }, Event: function () {}, document: { addEventListener: function () {}, dispatchEvent: function () {} },
     S: { allLeads: leads, f: {}, view: 'dash' }, $: function () { return null; }, $$: function () { return []; }, esc: String, toast: function () {}, softRender: function () {},
     callQ: function (fn, a) { return new Promise(function (ok, no) { setImmediate(function () { if (!W.online) return no(new Error('Unknown action')); if (fn === 'saveStars') W.sent++; ok(api[fn](a)); }); }); } };
   W.window = W; vm.createContext(W); vm.runInContext(read('stars.js'), W); W.STARS.follow(); return W;

@@ -675,7 +675,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <script src="costs.js?v=37"></script>
 <script src="equity.js?v=88"></script>
 <script src="offmarket.js?v=97"></script>
-<script src="stars.js?v=1"></script>
+<script src="stars.js?v=2"></script>
 <script src="calc-sync.js?v=1"></script>
 <script src="letter.js?v=1"></script>
 <script>
@@ -684,12 +684,14 @@ var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_
 var TEAM = (function(){var m=location.hash.match(/t=(t[a-f0-9]{64})/),v='';try{if(m){sessionStorage.setItem('qs_team',m[1]);if(!localStorage.getItem('qs_key'))localStorage.setItem('qs_team',m[1])}v=sessionStorage.getItem('qs_team')||(/k=[a-f0-9]{20,}/.test(location.hash)||localStorage.getItem('qs_key')?'':localStorage.getItem('qs_team'))||''}catch(e){v=m?m[1]:''}if(m)history.replaceState(null,'',location.pathname);return v})();
 /* Inside the Zillow Deal Assistant's panel: #side= holds the listing that is open, and panel.js shows this page's calculator for it. */
 var SIDE = (function(){var m=window.top!==window&&location.hash.match(/^#side=(.+)$/);if(!m)return null;try{return JSON.parse(decodeURIComponent(m[1]))}catch(e){return null}})();
+/* The lead list in the browser's side panel beside Zillow (zlist.js), opened by the Zillow Deal Assistant with #list=. */
+var ZL = window.top!==window&&/^#list=/.test(location.hash);
 var KEY = TEAM||(function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
 /* The call recorder on this computer opens the CRM with #rec=port-token (calls.js). */
 var REC = (function(){var m=location.hash.match(/rec=(\d{4,5}-[a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_rec',m[1])}catch(e){}history.replaceState(null,'',location.pathname+'#/calls');return m[1]}try{return localStorage.getItem('qs_rec')||''}catch(e){return ''}})();
 var S = { cols:[], rows:[], leads:[], statuses:[], view:'dash', page:0, per:50, sort:{k:'__score',asc:false},
           f:null, cur:null };
-var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,rob:false,royall:'',sf:false,tx:false,txb:'',coc:'',tk:'',star:false,chris:false,frank:false,strong:false,ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:''};
+var FDEF={q:'',status:'',tier:'',state:'',zip:'',ptype:'',ptypes:[],domMin:'',domMax:'',priceMin:'',priceMax:'',bedsMin:'',bathsMin:'',sqftMin:'',sqftMax:'',yearMin:'',yearMax:'',cutOnly:false,cutMin:'',maxDisc:'',kw:'',noHoa:false,rob:false,royall:'',sf:false,tx:false,txb:'',coc:'',tk:'',star:false,chris:false,frank:false,strong:false,ls:'Active',fsbo:false,newOnly:false,rank:'best',minScore:'',done:[]};
 /* Property type groups (Leo, Dec 15 2026). Realtor types are grouped; manufactured is also caught from the description. */
 var PT={sfh:'Single family',condo:'Condo',town:'Townhouse',multi:'Multi family (2-4)',apt:'Apartments (5+)',mfg:'Manufactured / mobile',land:'Land / farm',other:'Other'};
 function ptGroup(l){var t=String(l.Type||'').toLowerCase(),d=String(l.Description||'');
@@ -1115,6 +1117,7 @@ function filtered(){
     if(f.royall){var ry=fitsRoyall(l);if(!ry||(f.royall==='fit'&&ry!=='fit'))return false}
     if(f.newOnly&&l['First Seen']!==S.today)return false;
     if(f.minScore!==''&&scoreOf(l)<+f.minScore)return false;
+    if(window.ZLIST&&!ZLIST.ok(l))return false;
     if(q&&(l.Address+' '+l.City+' '+l.State+' '+l.ZIP+' '+l['Agent Name']+' '+l.County).toLowerCase().indexOf(q)<0)return false;
     return true});
   if(f.tx&&f.txb&&S.sort.k==='__score'&&!S.sort.asc)return r.sort(function(x,y){return txRank(y,f.txb)-txRank(x,f.txb)});
@@ -1159,7 +1162,7 @@ function activeFilters(f){var o=[],m=function(x){return '$'+(+x).toLocaleString(
   (f.ptypes||[]).forEach(function(k){o.push([PT[k]||k,['ptypes'],k])});if(f.ptype)one(String(f.ptype).replace(/_/g,' '),['ptype']);
   if(f.bedsMin!=='')one(f.bedsMin+'+ beds',['bedsMin']);if(f.bathsMin!=='')one(f.bathsMin+'+ baths',['bathsMin']);range('Sq ft','sqftMin','sqftMax',function(x){return (+x).toLocaleString()});range('Built','yearMin','yearMax');if(f.noHoa)one('No HOA',['noHoa']);
   if(f.zip)one('ZIP '+f.zip,['zip']);range('Days listed','domMin','domMax');if(f.cutOnly)one('Price cut',['cutOnly']);if(f.cutMin!=='')one('Cut of '+m(f.cutMin)+' or more',['cutMin']);
-  if(f.maxDisc!=='')one('MAO within '+f.maxDisc+'% of list',['maxDisc']);if(f.minScore!=='')one('Score '+f.minScore+' or more',['minScore']);if(f.kw)one('Words: '+f.kw,['kw']);if(f.fsbo)one('FSBO',['fsbo']);if(f.status)one('Status: '+f.status,['status']);
+  if(f.maxDisc!=='')one('MAO within '+f.maxDisc+'% of list',['maxDisc']);if(f.minScore!=='')one('Score '+f.minScore+' or more',['minScore']);if(f.kw)one('Words: '+f.kw,['kw']);if(f.fsbo)one('FSBO',['fsbo']);if(f.status)one('Status: '+f.status,['status']);if(window.ZLIST)(f.done||[]).forEach(function(k){o.push([ZLIST.DONE[k]||k,['done'],k])});
   return o}
 var F_BAR=['star','q','state','tier','ls','priceMin','priceMax','rob','royall','chris','frank','strong','sf','tx','txb','coc','tk','newOnly'];
 function renderLeads(el){
@@ -1209,7 +1212,7 @@ function renderLeads(el){
     var more=on.filter(function(x){return F_BAR.indexOf(x[1][0])<0}).length;
     $('#fcount').textContent=n+(rows.length===1?' lead':' leads');$('#fmore').textContent=more?'More filters ('+more+')':'More filters';$('#fpok').textContent='Show '+n+(rows.length===1?' lead':' leads');$('#fryw').style.display=f.royall?'':'none';$('#fcocw').style.display=f.coc?'':'none';$('#ftxw').style.display=f.tx&&S.leads.some(fitsTX)?'contents':'none';$('#ftxcw').style.display=f.txb==='w'||f.txb==='wc'?'contents':'none';
     $('#fon').innerHTML=on.length?on.map(function(x,i){return '<button data-x="'+i+'" title="Remove this filter">'+esc(x[0])+'<span aria-hidden="true">&times;</span></button>'}).join('')+'<button class="all" data-x="all">Clear all</button>':'';
-    $$('[data-x]',$('#fon')).forEach(function(b){b.onclick=function(){if(b.dataset.x==='all'){clearAll();return}var x=on[+b.dataset.x];if(x[2])S.f.ptypes=S.f.ptypes.filter(function(k){return k!==x[2]});else x[1].forEach(function(k){S.f[k]=FDEF[k]});if(x[1][0]==='ls'||x[1][0]==='star')S.f.ls='Active';if(window.OFFM)OFFM.sync(S.f);saveF();S.page=0;renderLeads(el)}});
+    $$('[data-x]',$('#fon')).forEach(function(b){b.onclick=function(){if(b.dataset.x==='all'){clearAll();return}var x=on[+b.dataset.x];if(x[2]){var many=x[1][0];S.f[many]=S.f[many].filter(function(k){return k!==x[2]})}else x[1].forEach(function(k){S.f[k]=FDEF[k]});if(x[1][0]==='ls'||x[1][0]==='star')S.f.ls='Active';if(window.OFFM)OFFM.sync(S.f);saveF();S.page=0;renderLeads(el)}});
     var slice=rows.slice(S.page*S.per,(S.page+1)*S.per);$('#ftab').innerHTML=slice.length?table(slice):'<div class="empty">No leads match these filters.'+(on.length?' Take one off above, or clear them all.':'')+'</div>';
     $('#fpage').innerHTML=pages>1?'<span>Page '+(S.page+1)+' of '+pages+'</span><span><button class="btn sm" id="pp" '+(S.page?'':'disabled')+'>Previous</button> <button class="btn sm" id="pn" '+(S.page<pages-1?'':'disabled')+'>Next</button></span>':'';
     if(pages>1){$('#pp').onclick=function(){S.page--;draw();scrollTo(0,0)};$('#pn').onclick=function(){S.page++;draw();scrollTo(0,0)}}
@@ -2263,7 +2266,7 @@ setTimeout(osTick,5000);setInterval(osTick,120000);
 
 /* ---------- reply notifications ---------- */
 var NT={list:[],seen:null};
-function notesTick(){if(!KEY||SIDE)return;callQ('getNotes').then(function(rows){var had=JSON.stringify(NT.list);NT.list=rows||[];if(had!==JSON.stringify(NT.list)&&(S.view==='dash'||S.view==='fu')&&$('#v-dash')&&S.leads.length)softRender();var un=NT.list.filter(function(r){return !r.read});
+function notesTick(){if(!KEY||SIDE||ZL)return;callQ('getNotes').then(function(rows){var had=JSON.stringify(NT.list);NT.list=rows||[];if(had!==JSON.stringify(NT.list)&&(S.view==='dash'||S.view==='fu')&&$('#v-dash')&&S.leads.length)softRender();var un=NT.list.filter(function(r){return !r.read});
   notesBadge();
   var newest=un.length?Math.max.apply(null,un.map(function(r){return r.at})):0;
   if(NT.seen!=null&&newest>NT.seen){var r=un.filter(function(x){return x.at>NT.seen})[0];toast('New reply: '+(r.address||'')+' from '+String(r.from).replace(/<.*>/,'').trim());snd('call');
@@ -2471,7 +2474,7 @@ function taxAhead(){if(!window.COSTS||!COSTS.ahead)return;COSTS.ahead(S.leads.fi
 function boot(n){n=n||0;var done=false;setTimeout(function(){if(!done&&!S.leads.length&&n<2)boot(n+1)},60000);load().then(function(){done=true;setTimeout(taxAhead,15000);autoSync()},function(e){done=true;if(/Access denied/.test(String(e&&e.message)))return;if(n<2){setTimeout(function(){boot(n+1)},2000);return}
   if(!S.leads.length)$('#app').innerHTML='<div class="card" style="max-width:420px;margin:60px auto;text-align:center"><h3>Could not load your leads</h3><p class="city">The connection dropped. Your data is safe.</p><button class="btn pri" id="rtry">Try again</button></div>',$('#rtry').onclick=function(){$('#app').innerHTML='<div class="load"><div><div class="spin"></div>Loading your pipeline...</div></div>';boot(0)}})}
 function bootTeam(){document.body.classList.add('team');VIEWS={contracts:'Contracts'};S.view='contracts';S.today=new Date().toLocaleDateString('en-CA');S.leads=S.allLeads=[];S.meta={};renderShell();$('#syncInfo').textContent='';show('contracts')}
-if(SIDE);else if(!KEY)askKey();else if(!TEAM)boot();
+if(SIDE||ZL);else if(!KEY)askKey();else if(!TEAM)boot();
 </script>
 <script src="hood.js?v=32"></script>
 <script src="texts.js?v=92"></script>
@@ -2481,6 +2484,7 @@ if(SIDE);else if(!KEY)askKey();else if(!TEAM)boot();
 <script src="contracts.js?v=104"></script>
 <script src="skiptrace.js?v=102"></script>
 <script>if(TEAM)bootTeam()</script>
-<script src="panel.js?v=1"></script>
+<script src="panel.js?v=2"></script>
+<script src="zlist.js?v=1"></script>
 </body>
 </html>
