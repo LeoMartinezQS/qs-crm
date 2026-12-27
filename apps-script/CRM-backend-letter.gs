@@ -9,8 +9,8 @@
  *    offer that goes out later has to be asked for on that day.
  *  - testOffer sends the finished offer with its files to this mailbox only, never to an agent, and logs nothing on the lead.
  *
- * doPost fns: letterFind, testOffer.
- * Script property (optional): LETTER_LLC.
+ * doPost fns: letterMe, letterFind, testOffer.
+ * Script properties (optional): LETTER_LLC, LETTER_NAME, LETTER_PHONE (without it, the first Quo number).
  */
 var LETTER_TZ = 'America/Chicago';
 var LETTER_STATES = { AL: 'Alabama', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
@@ -30,20 +30,28 @@ function letterClean_(o) {
 }
 function letterFile_(c) { return (c.address + ', ' + c.city + ', ' + c.state + ' ' + c.zip + ' - Preapproval Letter.pdf').replace(/[\\\/:*?"<>|]/g, '_'); }
 
+/** What goes on DoubleClose's form about Leo. Kept here, because the CRM page's code is public. */
+function letterMe(k) {
+  checkKey_(k); var p = props_(), n = String(p.getProperty('LETTER_NAME') || 'Leo Martinez').split(' '), tel = p.getProperty('LETTER_PHONE') || '';
+  if (!tel) try { tel = String((quoLines_()[0] || {}).number || ''); } catch (e) {}
+  return { first: n[0], last: n.slice(1).join(' '), phone: tel.replace(/^\+?1?\D*(\d{3})\D*(\d{3})\D*(\d{4})$/, '1 ($1) $2-$3'), email: Session.getEffectiveUser().getEmail(), llc: p.getProperty('LETTER_LLC') || 'QS CAPITAL LLC' };
+}
 /** Read only. {ready: true, name, type, data (base64), size, date} or {ready: false}. */
 function letterFind(k, o) { checkKey_(k); return letterLook_(letterClean_(o)); }
 
 /** Goes through DoubleClose's emails of the last 2 days, newest first, until a letter says exactly what this one has to say. */
 function letterLook_(c) {
-  var seen = {}, tries = 0, hit = null, near = '';
+  var seen = {}, tries = 0, hit = null, near = '', cache = CacheService.getScriptCache();
   GmailApp.search('from:doubleclose.com newer_than:2d', 0, 20).forEach(function (t) {
     if (hit) return;
     t.getMessages().slice().reverse().forEach(function (m) {
       if (hit || tries >= 25 || !/@doubleclose\.com>?\s*$/i.test(m.getFrom()) || Utilities.formatDate(m.getDate(), LETTER_TZ, 'yyyy-MM-dd') < c.date) return;
       letterLinks_(m.getBody()).forEach(function (u) {
         if (hit || seen[u]) return; seen[u] = 1; tries++;
+        var key = 'LET' + u.slice(-200), had = cache.get(key); if (had && letterWrong_(c, had)) { if (had.toUpperCase().indexOf(c.address.toUpperCase()) >= 0) near = near || letterWrong_(c, had); return; }   // read before, and not this one
         var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true }); if (r.getResponseCode() !== 200) return;
         var b = r.getContent(), text = letterText_(b), bad = letterWrong_(c, text);
+        if (text) cache.put(key, text.slice(0, 5000), 21600);
         if (!bad) hit = { ready: true, name: letterFile_(c), type: 'application/pdf', data: Utilities.base64Encode(b), size: b.length, date: c.date };
         else if (text.toUpperCase().indexOf(c.address.toUpperCase()) >= 0) near = near || bad;
       });

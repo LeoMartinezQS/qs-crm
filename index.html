@@ -82,6 +82,7 @@ table{width:100%;border-collapse:collapse}
 .osig{margin-top:10px;padding:10px 14px;border-radius:10px;background:#fff;opacity:.9}
 .of{flex-wrap:wrap;display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.of .city{flex:1;font-size:12px}.btn.warn{background:#B9503E!important;border-color:#B9503E!important;color:#fff!important}
 .bellw{position:relative}.bcnt{position:absolute;top:-6px;right:-6px;background:#B9503E;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:17px;padding:0 4px}
+.plet{margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}.plet .row,.lt-in .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.plet label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}.plet input{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--ink);background:var(--card)}.plet #ltA{width:110px}.plet #ltX{margin-left:auto}.plet #ltB{margin-top:10px;line-height:1.5}.plet .row>.city,.lt-in .row>.city{flex:1 1 220px}.lt-bad{color:#B42318}.lt-man{margin-top:10px;font-size:12.5px}.lt-man summary{cursor:pointer;color:var(--muted)}.lt-man div{display:flex;align-items:center;gap:8px;padding:3px 0}.lt-man div span{width:76px;color:var(--muted)}.lt-man div b{font-weight:600;flex:1;overflow-wrap:anywhere}.lt-row{margin:6px 0;font-size:12.5px}.lt-row>.btn,.lt-in{margin-top:6px}
 .osch{padding:12px 18px;border-top:1px solid var(--line);background:var(--bg,#F8FAFC);font-size:13px}.osch .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.osch input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;color:var(--ink);background:var(--card)}.osch .when{margin-top:8px;line-height:1.5}.osch .when.bad{color:#B42318}
 .osrow{padding:10px 14px;border-top:1px solid var(--line);font-size:13px}.osrow .bt{display:flex;justify-content:space-between;gap:8px}.osrow .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ost{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#EEF4FF;color:#3538CD}.ost-sent{background:#DCFAE6;color:#067647}.ost-failed,.ost-missed{background:#FEE4E2;color:#B42318}.ost-cancelled{background:#F2F4F7;color:#475467}
 .bpanel{display:none;position:absolute;right:0;top:42px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(16,24,40,.2);z-index:25}.bpanel.on{display:block}
@@ -676,6 +677,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <script src="offmarket.js?v=97"></script>
 <script src="stars.js?v=1"></script>
 <script src="calc-sync.js?v=1"></script>
+<script src="letter.js?v=1"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 /* A team link (#t=...) opens Contracts and nothing else. It never replaces the CRM's own key on this device. The backend refuses every other request from it. */
@@ -2115,7 +2117,7 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
    '<div class="ofld"><label style="flex:1">Subject<input id="oSub"></label></div>'+
    '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">List</button><button id="oAB" class="pri">Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
    '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div>'+
-   '<div class="ofiles" id="oFiles"></div><input type="file" id="oFileIn" multiple hidden>'+
+   '<div class="ofiles" id="oFiles"></div><div id="oLet"></div><input type="file" id="oFileIn" multiple hidden>'+
    '<div class="osig">'+sigHtml()+'</div></div>'+
    '<div class="osch" id="oSchBox" style="display:none"></div>'+
    '<div class="of"><span class="city" id="oSum"></span><button class="btn" id="oCan">Cancel</button><button class="btn" id="oSch" title="Pick a date and time for this offer to go out">Schedule send</button><button class="btn pri" id="oSend">Send offer</button></div></div>';
@@ -2128,9 +2130,10 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
   $('#oRe').onclick=build;
   $$('#ofr [data-cmd]').forEach(function(b){b.onmousedown=function(e){e.preventDefault();document.execCommand(b.dataset.cmd)}});
   $('#oAB').onclick=function(){autoBold($('#oEd'));toast('Key items are bold')};
-  OF.files=[];OF.reading=0;ofDraw();ofWire(ov);
+  OF.files=[];OF.reading=0;OF.lead=L;OF.letDay='';OF.letAmt=0;LETTER.reset();ofDraw();ofWire(ov);
   var close=function(){ov.classList.remove('on');ov.innerHTML=''};$('#oX').onclick=close;$('#oCan').onclick=close;
   var armed=0;$('#oSend').onclick=function(){var b=this,to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the '+(toOwner(L)?'owner':'agent')+' email first');$('#oTo').focus();return}
+    var lw=LETTER.check(0);if(lw){toast(lw,6000);return}
     if(!armed){armed=1;b.textContent='Click again to send';b.classList.add('warn');setTimeout(function(){armed=0;if(b.isConnected){b.textContent='Send offer';b.classList.remove('warn')}},4000);return}
     if(OF.reading){toast('Still reading the attached files, one moment');return}
     var html=offerHtml(),files=ofPayload(),o={to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:html,amount:OF.first,summary:OF.sum};
@@ -2145,10 +2148,10 @@ var OF_MAX_N=10,OF_MAX_B=20*1024*1024,OF_BLOCK=/\.(ade|adp|apk|appx|bat|cab|chm|
 function fSize(n){return n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(n<10485760?1:0)+' MB'}
 function ofTotal(){return (OF.files||[]).reduce(function(a,f){return a+f.size},0)}
 function ofDraw(){var el=$('#oFiles');if(!el)return;var fs=OF.files||[];
-  el.innerHTML='<button class="btn sm" id="oAtt" title="Attach files to this offer (or drop them on this window)">Attach files</button>'+
+  el.innerHTML='<button class="btn sm" id="oAtt" title="Attach files to this offer (or drop them on this window)">Attach files</button>'+LETTER.btn()+
     fs.map(function(f,i){return '<span class="fchip" title="'+esc(f.name)+'"><b>'+esc(f.name)+'</b><small>'+(f.data==null?'reading...':fSize(f.size))+'</small><button data-frm="'+i+'" title="Remove this file">&times;</button></span>'}).join('')+
-    '<span class="fhint">'+(fs.length?fs.length+' file'+(fs.length>1?'s':'')+', '+fSize(ofTotal())+' of 20 MB':'PDF, photos, Word, anything up to 20 MB in all. You can also drop files here.')+'</span>';
-  $('#oAtt').onclick=function(){$('#oFileIn').click()};
+    '<span class="fhint">'+(fs.length?fs.length+' file'+(fs.length>1?'s':'')+', '+fSize(ofTotal())+' of 20 MB':'PDF, photos, Word, anything up to 20 MB in all. You can also drop files here.')+'</span>'+(LETTER.has()?'<button class="btn sm" id="oTest" title="Sends this email with its files to your own mailbox only">Email me a test</button>':'');
+  $('#oAtt').onclick=function(){$('#oFileIn').click()};LETTER.draw();if($('#oTest'))$('#oTest').onclick=function(){LETTER.test(OF.lead,this)};
   $$('[data-frm]',el).forEach(function(b){b.onclick=function(){OF.files.splice(+b.dataset.frm,1);ofDraw()}})}
 function ofAdd(list){list=[].slice.call(list||[]);if(!list.length)return;var bad=[];
   list.forEach(function(f){
@@ -2201,7 +2204,7 @@ function osPicker(L){var box=$('#oSchBox');if(box.style.display!=='none'){box.st
   var chips=[['Tomorrow 9 AM',osPick(tz,1,9)],['Tomorrow 1 PM',osPick(tz,1,13)],['Monday 9 AM',osPick(tz,0,9,1)]];
   box.innerHTML='<div class="row"><b>Send on</b><input type="date" id="osD"><input type="time" id="osT" step="300"><span>'+esc(zn)+' (agent\'s time)</span>'+
    chips.map(function(c,i){return '<button class="btn sm" data-osc="'+i+'">'+c[0]+'</button>'}).join('')+'</div>'+
-   '<div class="when" id="osWhen"></div><div class="row" style="margin-top:8px"><button class="btn pri" id="osGo">Schedule offer</button><span class="city">It goes out from the CRM at that time. Change or cancel it from the clock button at the top'+(SIDE?' of the CRM':'')+'.</span></div>';
+   '<div class="when" id="osWhen"></div><div class="row" style="margin-top:8px"><button class="btn pri" id="osGo">Schedule offer</button><span class="city">It goes out from the CRM at that time. Change or cancel it from the clock button at the top'+(SIDE?' of the CRM':'')+'.</span></div><div class="when" id="osLet"></div>';LETTER.note();
   var upd=function(){var ms=getMs(),el=$('#osWhen');if(!ms){el.className='when';el.textContent='Pick a day and time.';return}
     var w=tzWall(ms,tz),warn=[],past=ms<Date.now()+60000;if(past)warn.push('That time has already passed.');
     if(w.wd==='Sat'||w.wd==='Sun')warn.push('That is a weekend for the agent.');if(w.h<8||w.h>=19)warn.push('That is outside 8 AM to 7 PM for the agent.');
@@ -2213,10 +2216,11 @@ function osPicker(L){var box=$('#oSchBox');if(box.style.display!=='none'){box.st
   $('#osGo').onclick=function(){var b=this,ms=getMs(),to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the '+(toOwner(L)?'owner':'agent')+' email first');$('#oTo').focus();return}
     if(!ms||ms<Date.now()+60000){toast('Pick a time at least 1 minute from now');return}
     if(OF.reading){toast('Still reading the attached files, one moment');return}
+    var lw=LETTER.check(ms);if(lw){toast(lw,6000);return}
     var files=ofPayload(),so={lead_id:String(L['Lead ID']),address:L.Address+', '+L.City+', '+L.State,to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:offerHtml(),amount:OF.first,summary:OF.sum,send_at:ms};
-    if(files.length)so.files=files;
+    if(files.length)so.files=files;if(OF.letter){so.letter=OF.letter;so.test=$('#osTest')&&$('#osTest').checked?1:0}
     b.disabled=true;b.textContent='Scheduling...';
-    (files.length?Promise.all([osCall('ping').then(function(p){if(!p||!p.files)throw new Error('the Offer Scheduler has not been updated to hold files yet. Remove the files or use Send offer')}),ofReady(files.length)]):Promise.resolve())
+    (files.length||OF.letter?Promise.all([osCall('ping').then(function(p){if(OF.letter&&!(p&&p.letters))throw new Error('the Offer Scheduler has not been updated for letters yet');if(!p||!p.files)throw new Error('the Offer Scheduler has not been updated to hold files yet. Remove the files or use Send offer')}),ofReady(files.length)]):Promise.resolve())
      .then(function(){return osCall('scheduleOffer',so)})
      .then(function(r){var ov=$('#ofr');ov.classList.remove('on');ov.innerHTML='';snd('ok');toast('Offer scheduled for '+tzFmt(r.send_at,tz));osTick();if(S.cur&&String(S.cur['Lead ID'])===String(L['Lead ID']))osLeadMount(L)})
      .catch(function(e){b.disabled=false;b.textContent='Schedule offer';toast('Not scheduled: '+(e.message||e))})}}
@@ -2224,12 +2228,12 @@ var OS={list:[]};
 var OSL={scheduled:'Scheduled',sending:'Sending',sent:'Sent',failed:'Failed',cancelled:'Cancelled',missed:'Missed (held)'};
 function osTzOf(r){var l=(S.leads||[]).filter(function(x){return String(x['Lead ID'])===String(r.lead_id)})[0];return stateTz(l?l.State:String(r.address||'').split(',').pop())}
 function osRow(r){var tz=osTzOf(r),open=r.status==='scheduled'||r.status==='missed'||r.status==='failed';
-  return '<div class="osrow"><div class="bt"><b>'+esc(r.address||'Lead')+'</b><span class="ost ost-'+esc(r.status)+'">'+esc(OSL[r.status]||r.status)+'</span></div>'+
+  return '<div class="osrow"><div class="bt"><b>'+(r.test?'TEST, to you only: ':'')+esc(r.address||'Lead')+'</b><span class="ost ost-'+esc(r.status)+'">'+esc(OSL[r.status]||r.status)+'</span></div>'+
    '<div class="city">'+(r.status==='sent'&&r.sent_at?'Sent '+esc(tzFmt(r.sent_at,tz)):esc(tzFmt(r.send_at,tz))+', '+esc(tzFmt(r.send_at,myTz(),1))+' your time')+'</div>'+
    '<div class="city">To '+esc(r.to)+(r.cc?', cc '+esc(r.cc):'')+', '+esc(r.summary||r.subject)+'</div>'+(r.files&&r.files.length?'<div class="city">'+r.files.map(esc).join(', ')+'</div>':'')+(r.error?'<div class="city" style="color:#B42318">'+esc(r.error)+'</div>':'')+
-   '<div class="ac"><button class="btn sm" data-osopen="'+esc(r.lead_id)+'">Open lead</button>'+(open?'<button class="btn sm" data-osre="'+esc(r.id)+'">Change time</button><button class="btn sm" data-ossend="'+esc(r.id)+'">Send now</button><button class="btn sm" data-oscan="'+esc(r.id)+'">Cancel</button>':'')+'</div>'+
+   LETTER.row(r)+'<div class="ac"><button class="btn sm" data-osopen="'+esc(r.lead_id)+'">Open lead</button>'+(open?'<button class="btn sm" data-osre="'+esc(r.id)+'">Change time</button><button class="btn sm" data-ossend="'+esc(r.id)+'">Send now</button><button class="btn sm" data-oscan="'+esc(r.id)+'">Cancel</button>':'')+'</div>'+
    '<div class="osre" style="display:none;margin-top:6px"></div></div>'}
-function osWire(root,after){
+function osWire(root,after){LETTER.wire(root);
   $$('[data-osopen]',root).forEach(function(b){b.onclick=function(){$('#osPanel').classList.remove('on');openLead(b.dataset.osopen)}});
   $$('[data-oscan]',root).forEach(function(b){b.onclick=function(e){e.stopPropagation();if(!confirm('Cancel this scheduled offer? It will not be sent.'))return;osCall('cancelOffer',b.dataset.oscan).then(function(){toast('Scheduled offer cancelled');return osTick()}).then(after).catch(function(x){toast('Error: '+(x.message||x))})}});
   $$('[data-ossend]',root).forEach(function(b){var armed=0;b.onclick=function(e){e.stopPropagation();if(!armed){armed=1;b.textContent='Click again to send now';b.classList.add('warn');setTimeout(function(){armed=0;if(b.isConnected){b.textContent='Send now';b.classList.remove('warn')}},4000);return}
@@ -2240,18 +2244,18 @@ function osWire(root,after){
     $('.btn',bx).onclick=function(){var d=$('input[type=date]',bx).value.split('-'),t=$('input[type=time]',bx).value.split(':'),ms=wallToMs(+d[0],+d[1],+d[2],+t[0],+t[1],tz);
       osCall('rescheduleOffer',r.id,ms).then(function(x){toast('Moved to '+tzFmt(x.send_at,tz));return osTick()}).then(after).catch(function(x){toast('Error: '+(x.message||x))})}}})}
 function txQ(){return window.TEXTS&&TEXTS.sched?TEXTS.sched.list:[]}
-function osBadge(){var all=OS.list.concat(txQ()),n=all.filter(function(r){return r.status==='scheduled'}).length,bad=all.filter(function(r){return r.status==='failed'||r.status==='missed'}).length,c=$('#osCnt');
+function osBadge(){var all=OS.list.concat(txQ()),n=all.filter(function(r){return r.status==='scheduled'}).length,bad=all.filter(function(r){return r.status==='failed'||r.status==='missed'||LETTER.need(r)}).length,c=$('#osCnt');
   if(c){c.textContent=n+(bad?'!':'');c.style.display=(n||bad)?'':'none';c.style.background=bad?'#B9503E':'#3F5FBF'}}
 function osTick(){if(!osUrl()||!osKey())return Promise.resolve();return osCall('listOffers').then(function(rows){OS.list=rows||[];osBadge();
     if($('#osPanel').classList.contains('on'))osDraw()}).catch(function(){})}
 function osDraw(){var p=$('#osPanel'),rk={failed:0,missed:0,sending:1,scheduled:2,sent:3,cancelled:4},L=OS.list.slice().sort(function(a,b){return (rk[a.status]-rk[b.status])||(a.status==='scheduled'?a.send_at-b.send_at:b.send_at-a.send_at)});
-  p.innerHTML=(txQ().length?'<div class="bh"><b>Scheduled texts</b></div>'+TEXTS.sched.html():'')+'<div class="bh"><b>Scheduled offers</b></div>'+(!osUrl()?'<div class="bp" style="padding:16px">Set up schedule send in <b>Settings &gt; Offer schedule send</b>.</div>':
+  var kp=LETTER.keep(p);p.innerHTML=(txQ().length?'<div class="bh"><b>Scheduled texts</b></div>'+TEXTS.sched.html():'')+'<div class="bh"><b>Scheduled offers</b></div>'+(!osUrl()?'<div class="bp" style="padding:16px">Set up schedule send in <b>Settings &gt; Offer schedule send</b>.</div>':
    L.length?L.slice(0,40).map(osRow).join(''):'<div class="bp" style="padding:16px">No scheduled offers. In <b>Send offer</b>, press <b>Schedule send</b>.</div>');
-  osWire(p,function(){});if(txQ().length)TEXTS.sched.wire(p,osDraw)}
+  osWire(p,function(){});LETTER.put(p,kp);if(txQ().length)TEXTS.sched.wire(p,osDraw)}
 function osLeadMount(L){var el=$('#osLead');if(!el||!osUrl())return;var id=String(L['Lead ID']);
   var draw=function(){if(!S.cur||String(S.cur['Lead ID'])!==id)return;var mine=OS.list.filter(function(r){return String(r.lead_id)===id&&r.status!=='cancelled'&&r.status!=='sent'});
-    el.innerHTML=mine.length?'<div class="sec" style="padding:8px 14px"><div class="why" style="background:#EEF4FF;color:#3538CD"><b>Scheduled offer'+(mine.length>1?'s':'')+' for this lead</b></div>'+mine.map(osRow).join('')+'</div>':'';
-    osWire(el,draw)};
+    var kp=LETTER.keep(el);el.innerHTML=mine.length?'<div class="sec" style="padding:8px 14px"><div class="why" style="background:#EEF4FF;color:#3538CD"><b>Scheduled offer'+(mine.length>1?'s':'')+' for this lead</b></div>'+mine.map(osRow).join('')+'</div>':'';
+    osWire(el,draw);LETTER.put(el,kp)};
   draw();osTick().then(draw)}
 $('#osBtn').onclick=function(e){e.stopPropagation();var p=$('#osPanel');p.classList.toggle('on');if(p.classList.contains('on')){osDraw();osTick();if(window.TEXTS&&TEXTS.sched)TEXTS.sched.load().catch(function(){})}};
 document.addEventListener('click',function(e){var p=$('#osPanel');if(p&&p.classList.contains('on')&&!e.target.closest('.bellw'))p.classList.remove('on')});

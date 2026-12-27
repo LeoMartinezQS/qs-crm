@@ -16,8 +16,11 @@
  */
 
 var OFFER_COLS = ['id', 'lead_id', 'address', 'to', 'cc', 'subject', 'send_at', 'send_at_text', 'status',
-  'amount', 'summary', 'html', 'created', 'sent_at', 'error', 'files'];
+  'amount', 'summary', 'html', 'created', 'sent_at', 'error', 'files', 'letter', 'test'];
 var LATE_LIMIT_HOURS = 6;
+/* Preapproval letters (Dec 28, 2026): DoubleClose dates a letter the day it is asked for, in US Central time. So an offer with a letter waits,
+   from its send time, until the CRM finds the letter dated that same day. No letter that day = nothing goes out. */
+var LETTER_TZ = 'America/Chicago';
 /* Attached files (Dec 19, 2026): kept in a "Files" tab, cut into pieces because one cell holds at most 50,000 characters. */
 var FILE_COLS = ['offer_id', 'name', 'type', 'part', 'data'];
 var FILE_PART = 40000, FILE_MAX_COUNT = 10, FILE_MAX_BYTES = 20 * 1024 * 1024;
@@ -115,13 +118,13 @@ function public_(r) {
   return { id: String(r.id), lead_id: String(r.lead_id), address: r.address, to: r.to, cc: r.cc, subject: r.subject,
     send_at: Number(r.send_at), status: r.status, amount: r.amount, summary: r.summary,
     created: Number(r.created) || '', sent_at: Number(r.sent_at) || '', error: r.error,
-    files: String(r.files || '') ? String(r.files).split(' | ') : [] };
+    files: String(r.files || '') ? String(r.files).split(' | ') : [], letter: letterOf_(r), test: String(r.test || '') === 'yes' };
 }
 
 /* ------------------------------------------------------------------ API */
 function ping() {
   var p = PropertiesService.getScriptProperties();
-  return { sheet: book_().getUrl(), crm: !!(p.getProperty('CRM_API') && p.getProperty('CRM_KEY')), trigger: hasTrigger_(), files: true };
+  return { sheet: book_().getUrl(), crm: !!(p.getProperty('CRM_API') && p.getProperty('CRM_KEY')), trigger: hasTrigger_(), files: true, letters: true };
 }
 
 /** Called by CRM Settings "Save and test": stores the CRM link + key, checks them, and turns on the 5-minute check. */
@@ -135,7 +138,8 @@ function connect(crmApi, crmKey) {
   return ping();
 }
 
-/** o = {lead_id, address, to, cc, subject, html, amount, summary, send_at (ms since 1970, UTC), files: [{name, type, data}] (optional)} */
+/** o = {lead_id, address, to, cc, subject, html, amount, summary, send_at (ms since 1970, UTC), files: [{name, type, data}] (optional),
+ *       letter: {address, city, state, zip, amount} (optional), test: true (optional, goes to the CRM's own mailbox only)} */
 function scheduleOffer(o) {
   o = o || {};
   if (!o.lead_id) throw new Error('Lead missing');
@@ -147,7 +151,8 @@ function scheduleOffer(o) {
   if (at > now_() + 60 * 24 * 3600 * 1000) throw new Error('Pick a time within the next 60 days');
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('CRM_API') || !p.getProperty('CRM_KEY')) throw new Error('Offer Scheduler is not connected to the CRM yet (Settings, Save and test)');
-  var files = cleanFiles_(o.files);
+  var files = cleanFiles_(o.files), letter = cleanLetter_(o.letter);
+  if (letter && files.length >= FILE_MAX_COUNT) throw new Error('Attach at most ' + (FILE_MAX_COUNT - 1) + ' files with a letter');
   var l = lock_();
   try {
     var sh = tab_(), id = 'S' + now_().toString(36) + Math.floor(Math.random() * 1296).toString(36);
@@ -157,6 +162,7 @@ function scheduleOffer(o) {
     row.send_at_text = new Date(at).toISOString(); row.status = 'scheduled'; row.amount = o.amount || '';
     row.summary = String(o.summary || ''); row.html = String(o.html); row.created = now_(); row.sent_at = ''; row.error = '';
     row.files = files.map(function (f) { return f.name; }).join(' | ');
+    row.letter = letter ? JSON.stringify(letter) : ''; row.test = o.test ? 'yes' : '';
     saveFiles_(id, files);
     sh.appendRow(OFFER_COLS.map(function (c) { return row[c]; }));
     ensureTrigger_();
@@ -201,7 +207,9 @@ function sendOfferNow(id) {
     var sh = tab_(), r = find_(sh, id);
     if (r.status === 'sent' || r.status === 'sending') throw new Error('This offer is already ' + r.status);
     if (r.status === 'cancelled') throw new Error('This offer was cancelled');
-    return public_(send_(sh, r));
+    var f = getLetter_(r);
+    if (f && !f.ready) throw new Error('Today\'s letter from DoubleClose is not here yet' + (f.near ? ' (' + f.near + ')' : '') + '. Press Get the letter first');
+    return public_(send_(sh, r, f));
   } finally { l.releaseLock(); }
 }
 
@@ -218,14 +226,39 @@ function processDueOffers() {
         set_(sh, r._row, { status: 'missed', error: 'Not sent: the check ran more than ' + LATE_LIMIT_HOURS + ' hours late. Press Send now or pick a new time.' });
         done.missed++; return;
       }
-      var x = send_(sh, r);
+      var f = null;
+      if (r.letter) {
+        if (usDay_(t) !== usDay_(Number(r.send_at))) {
+          set_(sh, r._row, { status: 'missed', error: 'Not sent: no letter was asked for on the day of the offer. Pick a new time, then press Get the letter on that day.' });
+          done.missed++; return;
+        }
+        var why = 'Waiting for today\'s letter. Press Get the letter, and the offer goes out within 5 minutes of it.';
+        try { f = getLetter_(r); if (!f.ready && f.near) why += ' A letter came, but ' + f.near + '.'; } catch (e) { f = {}; why = 'Waiting: the letter could not be checked (' + String(e && e.message || e) + ')'; }
+        if (!f.ready) { if (r.error !== why) set_(sh, r._row, { error: why }); done.waiting = (done.waiting || 0) + 1; return; }
+      }
+      var x = send_(sh, r, f);
       done[x.status === 'sent' ? 'sent' : 'failed']++;
     });
   } finally { l.releaseLock(); }
   return done;
 }
 
-function send_(sh, r) {
+function usDay_(ms) { return Utilities.formatDate(new Date(ms), LETTER_TZ, 'yyyy-MM-dd'); }
+function letterOf_(r) { try { return r.letter ? JSON.parse(r.letter) : null; } catch (e) { return null; } }
+function cleanLetter_(x) {
+  if (!x) return null;
+  var c = { address: String(x.address || '').trim(), city: String(x.city || '').trim(), state: String(x.state || '').trim(), zip: String(x.zip || '').trim(), amount: Math.round(Number(x.amount)) };
+  if (!c.address || !c.city || !c.state || !c.zip || !(c.amount > 0)) throw new Error('The letter needs the full address and an amount');
+  return c;
+}
+/** null when the offer has no letter, else what the CRM found in its mailbox: {ready, name, type, data} for today's date. */
+function getLetter_(r) {
+  if (!r.letter) return null;
+  var c = letterOf_(r); if (!c) throw new Error('The letter details are damaged. Cancel this offer and schedule it again');
+  c.date = usDay_(now_());
+  return crmCall_('letterFind', [c]);
+}
+function send_(sh, r, letter) {
   set_(sh, r._row, { status: 'sending', error: '' });
   if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
   try {
@@ -234,7 +267,11 @@ function send_(sh, r) {
       o.attachments = loadFiles_(r.id);
       if (o.attachments.length !== String(r.files).split(' | ').length) throw new Error('Attached files are missing from the Files tab, so nothing was sent');
     }
-    crmCall_('sendOffer', [r.lead_id, o]);
+    if (r.letter) {
+      if (!letter || !letter.ready || !letter.data) throw new Error('The letter is missing, so nothing was sent');
+      o.attachments = (o.attachments || []).concat([{ name: letter.name, type: letter.type, data: letter.data }]);
+    }
+    crmCall_(String(r.test || '') === 'yes' ? 'testOffer' : 'sendOffer', [r.lead_id, o]);
     r.status = 'sent'; r.sent_at = now_(); r.error = '';
     set_(sh, r._row, { status: 'sent', sent_at: r.sent_at });
   } catch (e) {

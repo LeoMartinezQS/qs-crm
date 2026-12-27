@@ -47,6 +47,16 @@ How it behaves:
 - Offers go out up to 5 minutes after their time. If the check runs more than 6 hours late, the offer is held as **Missed** and nothing goes out until you press Send now. A failed send is never retried by itself. Each offer is sent at most once.
 - Nothing is ever sent unless you scheduled it.
 
+# Preapproval letters with offers (one update of both backends)
+
+In **Send offer**, **Add preapproval letter** gets a free letter from DoubleClose.com for the home and the amount. The same button is in the Zillow tool.
+- **Goes out today**: press **Get the letter**. DoubleClose's form opens, filled in by the browser extension (1.18.0 or newer; without it the values are there to copy). Check it and press **Get My Letter**. The CRM finds the email, checks the letter's date, company, amount and address, and attaches it.
+- **Goes out on a later day**: DoubleClose dates a letter the day it is asked for (US Central time), so pick the day and schedule the offer. On that day the clock button shows a red mark: press **Get the letter** in its list, once. The offer waits for the letter. No letter within 6 hours of its time, or before the US day ends, and it is held as **Missed**. Nothing goes out without its letter.
+- **Email me a test** and **Test: send it to me only** send the finished email to the CRM's own mailbox, never to the agent.
+- A person has to press DoubleClose's button: their form refuses automatic requests, and that is not worked around.
+
+Go live: add `apps-script/CRM-backend-letter.gs` to the CRM backend as its own file, add `letterMe`, `letterFind` and `testOffer` to the list in `doPost`, deploy a new version. Paste the new `apps-script/OfferScheduler.gs` over the old one and deploy a new version. Until then the button says the backend has not been updated.
+
 # Full emails and offer replies (in the CRM backend, no setup)
 
 The CRM backend ("QuickSell Homes CRM" Apps Script, deployed as version 17 on Dec 16, 2026) now does this itself, read only, from the Gmail that sends the offers. The code added to it is kept in `apps-script/CRM-backend-emails.gs` for reference.
