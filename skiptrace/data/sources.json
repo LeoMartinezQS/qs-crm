@@ -766,12 +766,17 @@
    "commercial": "The state names no limit on use",
    "keep": "No limit stated",
    "limits": "Files of a whole county, new every week. One county is fetched the first time a home there is looked up",
-   "phones": "Yes, the phone the voter wrote on the form. About three in four voters gave one",
+   "phones": "Yes, the phone the voter wrote on the form. About three in four voters gave one. In a test on 14,678 voters who filled in a new form, 81 of 100 mobile numbers were still theirs, on old forms as often as on new ones, and 59 of 100 landlines",
    "covers": "North Carolina, all 100 counties"
   },
   "hosts": [
    "s3.amazonaws.com"
-  ]
+  ],
+  "lines": {
+   "mobile": {
+    "lasts": 1
+   }
+  }
  },
  {
   "key": "co-voters",
@@ -844,14 +849,23 @@
    "commercial": "The state says that this part of a voter's record must be given out \"without regard to how these people might use the information\"",
    "keep": "No limit stated",
    "limits": "One packed file for each county, new every day or every weekday. A county is fetched the first time a home there is looked up, and again when it is a month old",
-   "phones": "Yes, the phone the voter gave. Half of the voters gave one. In a test on people who also hold a license or prepare taxes from home, about 60 of 100 numbers were the same when the voter's record was up to 8 years old, and 35 to 41 of 100 when it was older. Those are Low",
+   "phones": "Yes, the phone the voter gave. Half of the voters gave one. In a test on voters who also hold a license or prepare taxes from home, 73 of 100 mobile numbers were the same on both lists, with old and new voter records alike, and 21 of 100 landlines",
    "covers": "Colorado: Arapahoe and Boulder counties. Adams and Douglas leave the phone out of their free files, El Paso and Weld charge for theirs"
   },
   "tested": "In a test on 231 tax preparers there who work from home, 60 of 100 had given the same phone when they registered to vote.",
   "hosts": [
    "gis.arapahoegov.com",
    "election.boco.solutions"
-  ]
+  ],
+  "lines": {
+   "mobile": {
+    "lasts": 1,
+    "tested": "In a test on 357 voters there who are also on a list of license holders or tax preparers, 73 of 100 had given the same mobile number there."
+   },
+   "landline or internet phone": {
+    "tested": "In a test on 265 voters there who are also on a list of license holders or tax preparers, 21 of 100 had given the same landline there."
+   }
+  }
  },
  {
   "key": "nyc-hpd",
@@ -1420,7 +1434,7 @@
   "long": 10,
   "own": 1,
   "days": 90,
-  "away": "it rings at an office. The list has the owner's home only as the place where this license holder gets the mail, and in a test only 21 of 100 such numbers were the person's own",
+  "away": "it rings at an office and is not a mobile number. The list has the owner's home only as the place where this license holder gets the mail, and in a test only 2 of 100 such numbers were the person's own",
   "tested": "In a test on 966 license holders whose phone rings at their home, 60 of 100 had given the same phone when they registered to vote.",
   "cost": "free",
   "about": {
@@ -1431,8 +1445,19 @@
    "commercial": "The state names no limit on use. It says that the addresses and contact data it prints there are public records",
    "keep": "No limit stated",
    "limits": "Two files, 342 MB together, new every day. They are fetched in the background, soon after the program starts, and again when they are three months old",
-   "phones": "Yes, one for each license. In a test on 966 holders in North Carolina whose phone rings at their home, 60 of 100 gave the same phone when they registered to vote. Nearly every license has an email address too. A phone or an email that several families share is left out",
+   "phones": "Yes, one for each license. In a test on holders in North Carolina, 72 of 100 mobile numbers of people at their home and 66 of 100 of people with an office elsewhere were the ones they gave when they registered to vote. Of landlines it was 10 and 2 of 100, so those are Low. Nearly every license has an email address too. A phone or an email that several families share is left out",
    "covers": "Every state: about 980,000 people with a Florida license to sell insurance or to settle claims. More than half of them live somewhere else"
+  },
+  "lines": {
+   "mobile": {
+    "lasts": 1,
+    "tested": "In a test on 1,190 license holders at their home, 72 of 100 had given the same mobile number when they registered to vote.",
+    "office": "In a test on 307 license holders with an office somewhere else, 66 of 100 had given the same mobile number when they registered to vote."
+   },
+   "landline or internet phone": {
+    "doubt": "it is a landline, and in a test most landlines on this list were not the number the person had given when registering to vote",
+    "tested": "In a test on 244 license holders at their home, 10 of 100 had given the same landline when they registered to vote."
+   }
   }
  },
  {
@@ -1536,8 +1561,17 @@
    "commercial": "The IRS names no limit on use. It says that the law makes it give the name, business address and phone to anybody",
    "keep": "No limit stated",
    "limits": "One packed file for each state, new twice a year. A state is fetched the first time an owner there is looked up, and again when it is four months old",
-   "phones": "Yes, four in five have one. In a test on 993 preparers in North Carolina who work from home, 66 of 100 gave the same phone when they registered to vote",
+   "phones": "Yes, four in five have one. In a test on preparers in North Carolina who work from home, 70 of 100 mobile numbers were the ones they gave when they registered to vote, and 39 of 100 landlines, so those are Low",
    "covers": "Every state: about 785,000 people who prepare tax returns for money"
+  },
+  "lines": {
+   "mobile": {
+    "tested": "In a test on 1,273 tax preparers who work from home, 70 of 100 had given the same mobile number when they registered to vote."
+   },
+   "landline or internet phone": {
+    "doubt": "it is a landline, and in a test most landlines on this list were not the number the person had given when registering to vote",
+    "tested": "In a test on 312 tax preparers who work from home, 39 of 100 had given the same landline when they registered to vote."
+   }
   }
  },
  {

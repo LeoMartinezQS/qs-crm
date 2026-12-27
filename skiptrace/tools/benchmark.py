@@ -96,7 +96,7 @@ def main(folder: Path, size: int):
     counties = sorted(int(p.stem[7:]) for p in folder.glob("ncvoter*.txt"))
     new, old = today(folder, counties), then(folder)
     by = {v["ref"]: v for v in old}
-    moved = [r for r, v in by.items() if v["phone"] and r in new and new[r][0] and new[r][1].split()[:2] != (v["number"] + " " + v["street"]).split()[:2]]
+    moved = [r for r, v in by.items() if v["phone"] and r in new and new[r][0] and new[r][1].split()[:1] != [v["number"]]]         # another house number: the two files do not write every street alike
     some = rnd.sample([r for r, v in by.items() if v["phone"]], size)
     pick = [("any", r) for r in some[: size * 4 // 5]] + [("off", r) for r in some[size * 4 // 5:]] + [("moved", r) for r in rnd.sample(sorted(set(moved) - set(some)), min(size // 2, len(moved) - size // 10))]
     off = {r for k, r in pick if k == "off"}
@@ -162,15 +162,16 @@ def main(folder: Path, size: int):
                 words = [len(v[k].split()) for k in ("first", "last")]
                 c["missed: " + ("no owner read" if not res[q["i"]]["owner"] else f"first name of {words[0]}, last name of {words[1]}, phone {'usable' if phone(v['phone'])['ok'] else 'not usable'}")] += 1
     print(dict(c), dict(sent), {k: dict(v) for k, v in ranges.items()}, f"{len(cases)} cases, {took:.0f} s", sep="\n")
-    hi = {0: 49, 50: 59, 60: 69, 70: 79, 80: 94}
+    hi, day = {0: 49, 50: 59, 60: 69, 70: 79, 80: 94}, time.strftime("%Y-%m-%d")
     where = f"NC voter files of {len(counties)} counties, January 2023 against December 2026"
     out = [
-        {"name": "The right person on a list", "data": "real", "at": "2026-12-25", "n": asked + c["off"], "note": f"{where}. {c['off']:,} of the owners were taken off the list on purpose. Owner names and homes came from the same file, so a county roll with an old or misspelled name does worse.",
+        {"name": "The right person on a list", "data": "real", "at": day, "n": asked + c["off"], "note": f"{where}. {c['off']:,} of the owners were taken off the list on purpose. Owner names and homes came from the same file, so a county roll with an old or misspelled name does worse.",
          "result": {"precision": same / max(1, same + alien), "recall": same / asked, "false positive rate": c["off with a probable number"] / c["off"], "false negative rate": 1 - same / asked, "left for a person": c["mine review"] / asked}},
-        {"name": "score:phone", "data": "real", "at": "2026-12-25", "n": sum(r["n"] for k, r in ranges.items() if k != "probable"), "note": f"{where}, people who moved in between and filled in a new form: was the number still the one they gave", 
+        {"name": "score:phone", "data": "real", "at": day, "n": sum(r["n"] for k, r in ranges.items() if k != "probable"), "note": f"{where}, people who gave another house number on a newer form: was the number still the one they gave",
          "result": {"ranges": [{"lo": k, "hi": hi[k], "n": ranges[k]["n"], "right": ranges[k]["right"]} for k in sorted(hi) if ranges[k]["n"]], "right among probable": ranges["probable"]["right"] / max(1, ranges["probable"]["n"])}},
-        {"name": "Speed of the program itself", "data": "made_up", "at": "2026-12-25", "n": len(cases), "note": "Without waiting for county sites, which set the real pace.", "result": {"homes an hour": round(len(cases) / took * 3600 / WORKERS)}}]
-    (HERE / "data/benchmarks.json").write_text(json.dumps(out, indent=1))
+        {"name": "Speed of the program itself", "data": "made_up", "at": day, "n": len(cases), "note": "Without waiting for county sites, which set the real pace.", "result": {"homes an hour": round(len(cases) / took * 3600 / WORKERS)}}]
+    f, new = HERE / "data/benchmarks.json", {x["name"]: x for x in out}
+    f.write_text(json.dumps([new.pop(x["name"], x) for x in json.loads(f.read_text())] + list(new.values()), indent=1))           # what other tests found stays as it is
 
 
 if __name__ == "__main__":

@@ -116,9 +116,9 @@ def main(want: int, out: Path | None, state: str = ""):
             n["with mailing address"] += bool(p.mailing)
             n["owned by a person"] += p.owner_kind == "person"
             for k in ("phone", "email"):
-                sc = [v for v in s.scalars(select(Score).where(Score.property_id == p.id, Score.kind == k)) if v.value >= 50]
-                n["with " + k + " 50 or more"] += bool(sc)
-                n["with " + k + " 60 or more"] += any(v.value >= 60 and v.band != "conflicting" for v in sc)
+                words = set(s.scalars(select(Score.grade).where(Score.property_id == p.id, Score.kind == k)))
+                n["with a usable " + k] += bool(words & {"VERIFIED", "HIGH", "MEDIUM"})
+                n["with only a weak " + k] += "LOW" in words and not words & {"VERIFIED", "HIGH", "MEDIUM"}
     res = {"homes": len(homes), "counties": len({h[0]["fips"] for h in homes}), "states": len(by), "seconds": round(took), "homes an hour": round(n["lines"] / took * 3600), "counts": dict(n), "no owner because": dict(why), "another owner because": dict(other), "not sampled": dict(silent), **{k: dict(v) for k, v in special.items() if k}, "by state": {k: dict(v) for k, v in sorted(by.items())}, "at": time.strftime("%Y-%m-%d")}
     print(json.dumps(res, indent=1), flush=True)
     if out:

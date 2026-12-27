@@ -320,5 +320,13 @@
   "fix": "About 80 words with their usual short forms are made the same wherever they stand, and the list is asked in a way that finds the joined and the split name.",
   "retest": "Tests with every form. 680 homes against the official spelling of the US Census: 496 known there, 457 the same, the other 39 gone through one by one. On 390 leads the first list alone finds 273 homes, before 271, and sends no more lines.",
   "at": "2026-12-26"
+ },
+ {
+  "severity": "high",
+  "what": "Every number from a record older than eight years was called weak, also mobile numbers, which people keep. And a landline an insurance agent had given counted as much as a mobile number.",
+  "cause": "Only the age of the record counted, not the kind of line.",
+  "fix": "The kind of line decides, from the record or from the official number table. An old mobile number from a list where that was tested is Medium. A landline from the insurance and the tax preparer list is Low.",
+  "retest": "14,678 North Carolina voters who filled in a new form: 81 of 100 mobile numbers were still theirs, on forms over eight years old 80, and 59 of 100 landlines. License holders at home: 72 of 100 mobile numbers right, 10 of 100 landlines. Of 1,533 counted homes 92 have a usable number, before 78.",
+  "at": "2026-12-27"
  }
 ]

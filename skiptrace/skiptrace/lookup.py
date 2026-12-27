@@ -73,14 +73,15 @@ def number(s, x: Score) -> dict:
     claims = sorted(claims, key=lambda c: (c["crm"], rank.get(c["match"], 9), "" if not c["as_of"] else str(9999 - int(c["as_of"][:4] or 0))))
     top = claims[0] if claims else {}
     dates = [c["as_of"] for c in claims if c["as_of"] and c["match"] == top.get("match")]
+    kind, how = line(x.subject, chk.get("told", "")) if x.kind == "phone" else ("", {})
     out = {"kind": x.kind, "value": x.subject, "shown": contacts.show(x.subject) if x.kind == "phone" else x.subject, "confidence": x.grade or "UNVERIFIED", "why": x.grade_why, "points": x.value,
-           "belongs_to": top.get("named") or top.get("org") or "", "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": (top.get("tested") or scoring.lasting(max(dates, default=""))) if top.get("match") == "same" and x.kind == "phone" else "",
+           "belongs_to": top.get("named") or top.get("org") or "", "first": first_name(top), "fit": top.get("match", ""), "role": top.get("role", ""), "record_date": max(dates, default=""), "retrieved": top.get("seen", ""), "test": (top.get("tested") or scoring.lasting(max(dates, default=""), kind)) if top.get("match") == "same" and x.kind == "phone" else "",
            "on_lead": any(c["crm"] for c in claims), "mark": dead.mark if dead else TOLD.get(b.get("crm_verdict", ""), ""), "marked": {"by": dead.by, "at": dead.at, "note": dead.note} if dead else None,
            "verification": "confirmed by the owner" if x.grade == "VERIFIED" else "not confirmed by the owner yet",
            "sources": [{"source": c["source"], "office": c["origin"], "url": c["url"], "record_date": c["as_of"], "retrieved": c.get("seen", ""), "says": c["title"], "name": c["named"] or c.get("org") or "", "address": c["at"], "fit": c["match"], "match": "; ".join(c["why"]), "own": c["crm"]} for c in claims],
            "against": [{"source": o["source"], "name": o["name"], "record_date": o["as_of"]} for o in b.get("others", [])]}
     if x.kind == "phone":
-        out["type"], out["line"] = line(x.subject, chk.get("told", ""))
+        out["type"], out["line"] = kind, how
         out["checks"] = {"format": "valid" if chk.get("ok") else "not valid", "area": chk.get("place") or "", "carrier": "not known", "reachable": "not tested", "subscriber": "not known"}
         out["compliance"] = compliance(s, x.subject)
     return out

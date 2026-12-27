@@ -91,15 +91,16 @@ def owner(records: list[dict], ruling: str = "", late: str = "", told: bool = Fa
     return {"value": v, "band": band, "why": s.why}
 
 
-# How long a number stays right, from 13,706 North Carolinians who moved between January 2023 and December 2026 and filled in a new form (tools/benchmark.py): the number on a form under
-# two years old was still theirs in 88 of 100 cases, two to eight years old in 80, older in 75. So age counts, but far less than one would think.
-CONTACT_AGE = [(1.5, 14), (5, 10), (9, 7), (99, 3)]
+# How long a number stays right, from 14,678 North Carolinians who filled in a new form between January 2023 and December 2026 (tools/lines.py): was it the number of their old form? What counts is the
+# kind of line and hardly the age. People keep a mobile number: 86, 81 and 80 of 100 on forms up to two, up to eight and more years old. Of landlines it was 64, 58 and 59.
+MOBILE, LANDLINE = "mobile", "landline or internet phone"
+CONTACT_AGE = {MOBILE: [(2, 14), (99, 12)], LANDLINE: [(99, 3)], "": [(1.5, 14), (5, 10), (9, 7), (99, 3)]}
 WEAK = 45                                         # the most a contact can get when only the name fits, or the name does not fit fully
 
 
 def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (), verdict: str = "") -> dict:
     """claims: records that tie it to this owner, {source, origin, reliability, as_of, match: same|review, match_score}. others: records that give the same number or
-    email to somebody else, {source, origin, name, as_of}. check: what contacts.py found. verdict: owner | wrong | disconnected, what the team learned."""
+    email to somebody else, {source, origin, name, as_of}. check: what contacts.py found, and line, the kind of line. verdict: owner | wrong | disconnected, what the team learned."""
     s, word = Sum(), "number" if kind == "phone" else "email"
     if not check.get("ok"):
         return {"value": 0, "band": "uncertain", "why": [{"points": 0, "text": f"not a usable {word}: {check.get('why', '')}"}]}
@@ -116,7 +117,10 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
         origins = {r["origin"] for r in same if not r.get("echo")}
         if len(origins) > 1:
             s.add(min(24, 13 * (len(origins) - 1)), f"{len(origins)} separate sources give it for this owner: {', '.join(sorted(origins))}")
-        _fresh(s, max((r["as_of"] for r in claims if r["as_of"]), default=""), "the newest record", CONTACT_AGE)
+        line = check.get("line", "")
+        dated = _fresh(s, max((r["as_of"] for r in claims if r["as_of"]), default=""), "the newest record", CONTACT_AGE.get(line) or CONTACT_AGE[""])
+        if dated is not None and line in (MOBILE, LANDLINE):
+            s.why[-1]["text"] += ", and people keep a mobile number" if line == MOBILE else ", and it is probably a landline, which people give up more often"
     if kind == "email":
         mx = check.get("mx", "not checked")
         if mx in ("none", "no domain"):
@@ -147,13 +151,13 @@ def contact(kind: str, claims: list[dict], check: dict, others: list[dict] = (),
 
 GRADES = ("VERIFIED", "HIGH", "MEDIUM", "LOW", "UNVERIFIED")
 GOOD = ("VERIFIED", "HIGH", "MEDIUM")             # goes on the lead by itself. Everything below waits for a person
-OLD = 8                                           # years. Older than this and the record is called old: 75 of 100 such numbers were still right in the test on known people
+OLD = 8                                           # years. Older than this and the record is called old. A mobile number from a list where that was tested (lasts in sources.json) does not get old
 SHARED = {"office": "an office line, which other people answer too", "agent": "the line of the registered agent, who does not have to be the owner",
           "manager": "the line of the agent on the county's register of rental homes, who does not have to be the owner"}
 PASSED = "the tax roll names this person's estate"                                # the owner has probably died: whatever number they had is not the way to whoever decides now
 CLASH = re.compile(r"^different middle names|\b(?:Jr|Sr|II|III|IV|Ii|Iii|Iv) against ", re.I)       # what same_person says when a part of the name speaks against it
 DEAD = {"incorrect": "the team marked it as wrong", "wrong_person": "the team reached somebody else on it", "disconnected": "the team found it disconnected"}
-HOW_LONG = [(2, 88), (OLD, 80), (99, 75)]         # what the test above CONTACT_AGE found, by the age of the form
+HOW_LONG = {MOBILE: [(2, 86), (OLD, 81), (99, 80)], LANDLINE: [(2, 64), (OLD, 58), (99, 59)], "": [(2, 85), (OLD, 79), (99, 72)]}          # what the test above CONTACT_AGE found, by the age of the form
 
 
 def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), mark: str = "") -> tuple[str, str]:
@@ -162,7 +166,7 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
     VERIFIED    the owner personally confirmed it to the team. No record can earn this
     HIGH        two or more separate offices give the same number for this owner, and nothing speaks against it. The open map of businesses counts as one, unless it has the number from a firm that collects what offices publish
     MEDIUM      one good record ties it to this owner by name and address, or a business of the owner's name in the same ZIP code. Nobody else confirms it
-    LOW         it is this owner's record but old, of an age nobody knows, shared or given to somebody else as well, or the whole name fits in the same town at another address,
+    LOW         it is this owner's record but old and no mobile number, of an age nobody knows, a landline from a list where most of them were not the person's own, shared or given to somebody else as well, or the whole name fits in the same town at another address,
                 or a register gives it for the owner or the agent of this very home, under another name than the tax roll,
                 or it belongs to a business at the door where the owner gets the tax bill, and the two names share a rare word or the family name,
                 or it is this person's, but it is not sure that this person owns the home (engine._grade), or the owner is this person's estate
@@ -213,22 +217,24 @@ def grade(kind: str, claims: list[dict], check: dict, others: list[dict] = (), m
         return "HIGH", "separate offices give it for this owner: " + " and ".join(origins)
     if all(r.get("doubt") for r in same):
         return "LOW", same[0]["doubt"]
-    years = age(newest)
-    if years is not None and years > OLD:
+    years, mobile = age(newest), check.get("line") == MOBILE
+    old = years is not None and years > OLD
+    if old and not (mobile and any(r.get("lasts") for r in same)):
         return "LOW", f"the record is this owner's own, but it is {years:.0f} years old"
     if all(r.get("open") for r in same):
         there = any(re.search(r"same address|address fits", w) for r in same for w in r["why"])
         return "MEDIUM", "it is on the open map of businesses under this owner's name, " + ("at the same address" if there else "in the same ZIP code") + ". The map does not say how old it is"
     very = [next((w for w in r["why"] if "this very home" in w), "") for r in same]
-    return "MEDIUM", "one official record ties it to this owner" + (" by name and address" if "" in very else ": " + very[0]) + ("" if years is not None else ". The record has no date of its own")
+    return "MEDIUM", "one official record ties it to this owner" + (" by name and address" if "" in very else ": " + very[0]) + ("" if years is not None else ". The record has no date of its own") + (f". It is {years:.0f} years old, but people keep a mobile number" if old else "")
 
 
-def lasting(as_of: str) -> str:
-    """What the test on people who moved says about a number of this age."""
+def lasting(as_of: str, line: str = "") -> str:
+    """What the test on people who filled in a new form says about a number of this kind and age."""
     a = age(as_of)
     if a is None:
         return ""
-    return f"In a test on 13,706 North Carolina voters who filled in a new form, {next(p for y, p in HOW_LONG if a <= y)} of 100 numbers this old were still theirs."
+    line = line if line in HOW_LONG else ""
+    return f"In a test on 14,678 North Carolina voters who filled in a new form, {next(p for y, p in HOW_LONG[line] if a <= y)} of 100 { {MOBILE: 'mobile numbers', LANDLINE: 'landlines', '': 'numbers'}[line]} this old were still theirs."
 
 
 def measured(kind: str, value: int, table: dict | None) -> str:

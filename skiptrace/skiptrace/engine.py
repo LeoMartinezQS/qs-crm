@@ -779,7 +779,7 @@ class Engine:
                 elif g.src.key != "crm":
                     self._match(s, p.id, p.owner or party.raw, f"{d['named'] or d['org']}" + (f", {d['address'].line()}" if d["address"] else ""), raw.id, _V("review" if dec in ("home", "kin") else dec, score, why))
                 b = book.setdefault((kind, chk["norm"]), {"check": chk, "claims": [], "verdict": "", "type": ""})
-                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or kind == "phone" and d.get("away") or "", "tested": d.get("tested") or "", "url": g.f.url, "org": d.get("org") or "", "open": bool(g.src.s.get("open")), "echo": bool(d.get("echo"))})
+                b["claims"].append({"source": g.src.name, "origin": g.src.origin if g.src.key != "crm" else "CRM: " + (d["title"] or "typed in"), "reliability": g.src.reliability, "as_of": g.f.as_of, "match": dec, "match_score": score, "raw": raw.id, "named": d["named"], "why": why, "who": who, "original": val, "address": d["address"], "title": d["title"], "crm": g.src.key == "crm", "role": "manager" if dec == "home" and d["home"] == "agent" else d.get("role") or "self", "doubt": d.get("doubt") or kind == "phone" and d.get("away") or "", "tested": d.get("tested") or "", "url": g.f.url, "org": d.get("org") or "", "open": bool(g.src.s.get("open")), "echo": bool(d.get("echo")), "lasts": bool(d.get("lasts"))})
                 b["type"] = b["type"] or d.get("line_type", "")
                 if d.get("verdict"):
                     b["verdict"] = d["verdict"]
@@ -805,9 +805,9 @@ class Engine:
             for o in others:
                 self._evidence(s, p.id, o["raw"], kind, norm, "conflicts", f"{o['source']} gives it to {o['name']}", norm)
             verdict = self._team_verdict(s, p, kind, norm) or b["verdict"]
-            x = self._score(s, p, kind, norm, scoring.contact(kind, [m for m in b["claims"] if m["match"] != "different" and not (m["crm"] and not verdict)], b["check"], others, verdict))
+            x = self._score(s, p, kind, norm, scoring.contact(kind, [m for m in b["claims"] if m["match"] != "different" and not (m["crm"] and not verdict)], self._number(kind, norm, b["check"], b["type"]), others, verdict))
             x.basis = {"check": {**{k: b["check"].get(k) for k in ("ok", "why", "place", "mx")}, "told": b["type"]}, "crm_verdict": b["verdict"],
-                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "tested", "why", "raw", "org", "open", "echo")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
+                       "claims": [{**{k: m[k] for k in ("source", "origin", "reliability", "url", "as_of", "match", "match_score", "named", "who", "title", "crm", "role", "doubt", "tested", "why", "raw", "org", "open", "echo", "lasts")}, "at": m["address"].line() if m["address"] else "", "seen": now()[:10]} for m in b["claims"] if m["match"] != "different" or m["crm"]],
                        "others": [{k: o[k] for k in ("name", "source", "origin", "as_of")} for o in others]}
             self._grade(s, p, x)
 
@@ -818,6 +818,11 @@ class Engine:
         """The team's last word on this number for this owner. A dead number is dead for everybody, so that one counts wherever it was found out."""
         m = s.scalar(select(Mark).where(Mark.property_id == prop_id, Mark.kind == kind, Mark.norm == norm).order_by(Mark.id.desc()))
         return m or s.scalar(select(Mark).where(Mark.kind == kind, Mark.norm == norm, Mark.mark == "disconnected").order_by(Mark.id.desc()))
+
+    @staticmethod
+    def _number(kind: str, norm: str, check: dict, told: str = "") -> dict:
+        """What is known about the number itself, with the kind of line: what a record says, or else the number table of today."""
+        return {**check, "line": told or check.get("told") or contacts.phone(norm).get("type", "")} if kind == "phone" else check
 
     def _team_verdict(self, s, p, kind, norm):
         m = self._newest_mark(s, p.id, kind, norm)
@@ -830,7 +835,7 @@ class Engine:
         """The word next to the number, from what was kept with the score and what the team has found out since."""
         b, m = x.basis or {}, self._newest_mark(s, p.id, x.kind, x.subject)
         told = m.mark if m else self.TOLD.get(b.get("crm_verdict", ""), "")
-        x.grade, x.grade_why = scoring.grade(x.kind, b.get("claims", []), b.get("check", {}), b.get("others", []), told)
+        x.grade, x.grade_why = scoring.grade(x.kind, b.get("claims", []), self._number(x.kind, x.subject, b.get("check", {})), b.get("others", []), told)
         own = s.scalar(select(Score).where(Score.property_id == p.id, Score.kind == "owner"))
         if x.grade in ("HIGH", "MEDIUM") and own and own.band not in ("verified", "probable"):                  # it is this person's number, but is this person the owner
             home = parse_line(p.line)
@@ -853,7 +858,7 @@ class Engine:
             s.flush()
             b = x.basis or {}
             says = self._team_verdict(s, p, kind, norm) or b.get("crm_verdict", "")
-            r = scoring.contact(kind, [m for m in b.get("claims", []) if says or not m["crm"]], b.get("check", {}), b.get("others", []), says)
+            r = scoring.contact(kind, [m for m in b.get("claims", []) if says or not m["crm"]], self._number(kind, norm, b.get("check", {})), b.get("others", []), says)
             x.value, x.band, x.why, x.at = r["value"], r["band"], r["why"], now()
             self._grade(s, p, x)
             if self.MARKS.get(mark) in ("wrong", "disconnected"):                 # it is no longer waiting to go to the CRM

@@ -1,4 +1,5 @@
 """One press, one home: which sources may be asked, what a number is called and why, and what the team can say about it. Every name, number and address is invented."""
+import re
 import sqlite3
 import time
 from datetime import date
@@ -78,6 +79,26 @@ def test_a_state_list_that_comes_whole(d):
     assert [(x["source"], x["part"], x["people"], x["phones"]) for x in d("GET", "/files")["rows"]] == [("rent", "All", 1, 1), ("build", "All", 1, 1), ("both", "All", 1, 1)]
     assert d("DELETE", "/files/rent/All") == {"ok": True, "deleted": 1} and [x["source"] for x in d("GET", "/files")["rows"]] == ["build", "both"]
     d("DELETE", "/files/permits/All", status=404), d("DELETE", "/files/build/All", "key-maker", 403)
+
+
+def test_a_list_whose_mobile_numbers_are_better_than_its_landlines(d):
+    """What a test found out about a list's mobile numbers says nothing about its landlines. The email of a record has nothing to do with either."""
+    from test_sources import LONG, OFFICE, agent, agents
+    mine = ("101 MAPLE ST", "SAMPLETON", "OH", "44999")
+    web = agents(agent("A1", "John", "Example", "3302624501", "3/4/2012 12:00:00 AM", mid="Q"), agent("A2", "John", "Example", "3302627502", mid="Q", email="John@example.com"), agent("A3", "John", "Example", "3302624503", at=OFFICE, home=mine), agent("A4", "John", "Example", "3302627504", at=OFFICE, home=mine), agent("A5", "John", "Example", "3302628505", "3/4/2012 12:00:00 AM"))
+    d.e.http.http._transport = httpx.MockTransport(lambda r: web(r) if r.url.host == "agents.test" else d.e.world(r))
+    d.e.http.http._mounts.clear()
+    lines = {"mobile": {"lasts": 1, "tested": "Most mobile numbers were right.", "office": "Also at an office."}, "landline or internet phone": {"doubt": "it is a landline", "tested": "Few landlines were right."}}
+    d.e.reg.seed([*SOURCES, {**LONG, "tested": "Half of them were right.", "lines": lines}], [LAYER], COUNTIES)
+    d.e.reg.fetch_long()
+    r = d("POST", "/api/skiptrace/lookup", json={"address": HOME})
+    assert {k: (v["type"], v["confidence"], v["why"], v["test"]) for k, v in phones(r).items() if k[10:12] in ("45", "75", "85")} == {
+        "(330) 262-4501": ("mobile", "MEDIUM", "one official record ties it to this owner by name and address. It is 15 years old, but people keep a mobile number", "Most mobile numbers were right."),
+        "(330) 262-4503": ("mobile", "MEDIUM", "one official record ties it to this owner by name and address", "Also at an office."),
+        "(330) 262-7502": ("landline or internet phone", "LOW", "it is a landline", "Few landlines were right."),
+        "(330) 262-7504": ("landline or internet phone", "LOW", "it rings at an office", "Few landlines were right."),
+        "(330) 262-8505": ("not known", "LOW", "the record is this owner's own, but it is 15 years old", "Half of them were right.")}
+    assert [(x["shown"], x["confidence"]) for x in r["emails"]] == [("john@example.com", "MEDIUM")]
 
 
 def test_a_long_list_and_the_person_at_the_button(d):
@@ -484,6 +505,31 @@ OTHER = [{"name": "STRANGER KIM", "as_of": "2026-05-05", "origin": "Office B"}]
 def test_grades(want, claims, others, mark):
     g, why = scoring.grade("phone", claims, {"ok": True}, others, mark)
     assert g == want and why
+
+
+@pytest.mark.parametrize("want,line,claims,others", [
+    ("MEDIUM", scoring.MOBILE, [claim(as_of="2011-01-01", lasts=1)], ()),            # people keep a mobile number
+    ("MEDIUM", scoring.MOBILE, [claim(as_of="2010-01-01"), claim(as_of="2011-01-01", lasts=1)], ()),
+    ("LOW", scoring.MOBILE, [claim(as_of="2011-01-01")], ()),                        # a list whose old mobile numbers nobody tested
+    ("LOW", scoring.LANDLINE, [claim(as_of="2011-01-01", lasts=1)], ()),
+    ("LOW", "", [claim(as_of="2011-01-01", lasts=1)], ()),
+    ("LOW", scoring.MOBILE, [claim(as_of="2011-01-01", lasts=1, role="office")], ()),
+    ("LOW", scoring.MOBILE, [claim(as_of="2011-01-01", lasts=1)], OTHER),
+])
+def test_old_mobile_numbers(want, line, claims, others):
+    g, why = scoring.grade("phone", claims, {"ok": True, "line": line}, others)
+    assert g == want and why.endswith("years old, but people keep a mobile number") == (want == "MEDIUM")
+
+
+def test_what_the_kind_of_line_does_to_the_points():
+    """Of two numbers from the same record the mobile one goes first, and its age costs next to nothing."""
+    new, old = "2026-06-01", "2012-06-01"
+    points = lambda line, day: scoring.contact("phone", [claim(as_of=day, reliability=80, source="Office A")], {"ok": True, "line": line})["value"]
+    assert points(scoring.MOBILE, new) == points("", new) > points("", old) == points(scoring.LANDLINE, old) == points(scoring.LANDLINE, new)
+    assert 0 <= points(scoring.MOBILE, new) - points(scoring.MOBILE, old) <= 2
+    said = [scoring.lasting(day, line) for line in (scoring.MOBILE, scoring.LANDLINE, "") for day in (new, "2020-06-01", old)]
+    assert [re.search(r"(\d+) of 100 (.+) this old", x).groups() for x in said] == [(n, w) for w, v in (("mobile numbers", "86 81 80"), ("landlines", "64 58 59"), ("numbers", "85 79 72")) for n in v.split()]
+    assert scoring.lasting("", scoring.MOBILE) == ""
 
 
 def test_a_number_that_cannot_exist():

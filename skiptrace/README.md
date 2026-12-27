@@ -24,7 +24,7 @@ The installer brings everything it needs. Nothing else has to be installed: no P
 | Verified by the owner | The owner confirmed it to you. No record can earn this |
 | High confidence | Two separate offices give the same number for this owner, and nothing speaks against it |
 | Medium confidence | One official record, or the open map of businesses, ties it to the owner by name and address, and nobody else confirms it |
-| Low confidence | The record is old or nobody knows how old, the number is shared or an agent's, another record gives it to somebody else, the owner of record is this person's estate, the county's register of rental homes has it for this very home under another name, or it belongs to a business where the owner gets the tax bill that has a word of the owner's name in its own |
+| Low confidence | The record is more than eight years old and the number is no mobile one, nobody knows how old the record is, it is a landline from a list where a test showed that most landlines were not the person's own, the number is shared or an agent's, another record gives it to somebody else, the owner of record is this person's estate, the county's register of rental homes has it for this very home under another name, or it belongs to a business where the owner gets the tax bill that has a word of the owner's name in its own |
 | Unverified | The number exists, but no record shows that it is this owner's: a relative or another business at the address, or only a name that fits |
 | No verified number was found | None of the free records that cover the home prints a phone for the owner |
 
@@ -134,6 +134,7 @@ Python 3.12 or newer. What it needs is in `requirements.txt`, all open source.
     python tools/zips.py FILE                   # where each ZIP code lies, from the table of the Census
     python tools/blocks.py BLOCKS.zip CODES.zip # which phone numbers a mobile company got, from the two tables of the US number office
     python tools/benchmark.py FOLDER            # accuracy on real voter records, see the top of the file
+    python tools/lines.py FOLDER                # the same records: do people keep a mobile number longer than a landline, and does the age of the record count
 
 This repository is public. No name, home, phone or key belongs in it, not in a test either.
 

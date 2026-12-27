@@ -16,7 +16,7 @@ from urllib.parse import urljoin
 
 from sqlalchemy import case, delete, func, or_, select, update
 
-from .. import tables
+from .. import contacts, tables
 from ..db import Listed, Setting, roomy
 from ..net import SourceError
 from ..text import Name, alike, biz_core, compare_addr, make_addr, parse_line, parse_owner, parse_street, squash, upper, zip5
@@ -459,12 +459,17 @@ class FileList(Connector):
                 seen.update((v.id, v) for v in s.scalars(x))
         return list(seen.values())
 
+    def of(self, phone: str) -> dict:
+        """What a test found out about this list's mobile numbers, or about its landlines, whichever this one is."""
+        return self.s.get("lines", {}).get(contacts.phone(phone).get("type", ""), {}) if phone else {}
+
     def found(self, v: Listed) -> Found:
         raw = {k: getattr(v, k) for k in ("ref", "first", "middle", "last", "gen", "org", "number", "street", "city", "state", "zip", "mail", "phone", "email", "status", "as_of", "part")}
         nm = Name(v.first, v.middle, v.last, v.gen, not self.s.get("either"))
         mail = parse_line(v.mail) if v.mail else None
+        of = self.of(v.phone)
         return Found("contact", raw, v.ref, self.s.get("page", ""), v.as_of, {"named": nm.display() or v.org, "name": nm if v.last else None, "org": v.org, "address": make_addr(v.number + " " + v.street, v.city, v.state, v.zip), "more": [mail] if mail and mail.street else [], "phone": v.phone, "email": v.email,
-                     "title": self.s.get("title", "") + {"I": ", registration not active", "S": ", registration not active", "ended": ", which has run out"}.get(v.status, ""), "line_type": "", "order": "first", "role": "self", "doubt": self.s.get("doubt", ""), "tested": self.s.get("tested", "")})
+                     "title": self.s.get("title", "") + {"I": ", registration not active", "S": ", registration not active", "ended": ", which has run out"}.get(v.status, ""), "line_type": "", "order": "first", "role": "self", "doubt": self.s.get("doubt", ""), "tested": of.get("tested") or self.s.get("tested", ""), "lasts": of.get("lasts", 0), **({"away": of["doubt"]} if of.get("doubt") else {})})
 
 
 class NcVoters(FileList):
@@ -527,6 +532,8 @@ class StateLists(FileList):
       away: the same, only for a phone at an office, when the owner's home is no more than the place where the license holder gets the mail. The email is the holder's own wherever the phone rings
       own: 1, a phone or an email that people of two family names gave is left out. It belongs to an office
       tested: what a test said about its phones, for the line below the number
+      lines: what tests said about its mobile numbers and its landlines, each on its own, {mobile: {tested, doubt, lasts, office}, "landline or internet phone": {...}}. doubt: why such a phone is never more than Low on its own
+        lasts: 1, old ones were right about as often as new ones, so their age does not count.  office: 1 of those tests was about phones at an office: what it said, and away is not for them
       long: about how many minutes it takes, when that is too long for somebody to wait. It is fetched in the background (Registry.fetch_long), and has a database of its own"""
     MOST = 40                                                          # lines kept for one name with one phone: a company that looks after 2,000 homes for other people says nothing about any of them
 
@@ -657,7 +664,8 @@ class StateLists(FileList):
         for f in super().contacts(a):
             d = f.data
             if self.s.get("away") and not any(compare_addr(d["address"], p)[0] in ("exact", "close") for p in homes):
-                d["away"] = self.s["away"]
+                own = self.of(d["phone"]).get("office")                # a mobile number is often the person's own, wherever the office is
+                d.update({"tested": own} if own else {"away": self.s["away"]})
             k = (d["named"], d["org"], d["phone"], d["address"].key, *(x.key for x in d["more"]))
             if k not in out or out[k].as_of < f.as_of:                 # one person has several licenses with the same phone: the newest one says how old it is
                 out[k] = f
