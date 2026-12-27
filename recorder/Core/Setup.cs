@@ -9,8 +9,10 @@ public static class Setup
     public const string VadFile = "silero_vad.onnx";
     const string Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/";
     const string Pack = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
-    const string PackHash = "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", VadHash = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6";
+    const string PackHash = "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", VadHash = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6";
     static readonly string[] Files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", VadFile];
+    /* Since Dec 25, 2026 the pack keeps the numbers of the encoder in a file of their own. It is the same model, and the one big file from before still works. */
+    const string Weights = "encoder.int8.weights";
 
     /* The small one for live captions. Community model by Banafo (Kroko ASR). */
     const string LivePack = "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06", LiveHash = "c8676e5ff9ac2a85296e53ee0fd4d5fb1db6770e7a7647166eeafe349ade6834";
@@ -51,7 +53,8 @@ public static class Setup
         Log.Write("The model that corrects the live captions is ready");
     }
 
-    public static bool HasModel(string folder) => Files.All(f => File.Exists(Path.Combine(folder, f)));
+    public static bool HasModel(string folder) => Files.All(f => File.Exists(Path.Combine(folder, f)))
+        && (File.Exists(Path.Combine(folder, Weights)) || new FileInfo(Path.Combine(folder, Files[0])).Length > 100_000_000);
 
     public static async Task GetModel(string folder, Action<int> progress, CancellationToken stop = default)
     {
@@ -65,6 +68,7 @@ public static class Setup
         await Get(http, Base + Pack + ".tar.bz2", pack, PackHash, p => progress(Math.Min(95, p * 95 / 100)), stop);
         Log.Write("Unpacking the transcript model");
         await Unpack(pack, tmp, stop);
+        File.Move(Path.Combine(tmp, Pack, Weights), Path.Combine(folder, Weights), true);
         foreach (var f in Files) File.Move(Path.Combine(tmp, f == VadFile ? "" : Pack, f), Path.Combine(folder, f), true);
         Directory.Delete(tmp, true);
         progress(100);
