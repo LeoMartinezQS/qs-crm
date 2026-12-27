@@ -6,7 +6,7 @@ namespace QuickSell.Recorder.App;
 
 /// <summary>
 /// Quo's own window. Quo has no way to put something inside it, so this reads where its call card is, through the
-/// Windows accessibility interface, and the captions are laid against it. Quo itself is never changed.
+/// Windows accessibility interface, and the captions are laid against it. Quo itself is never changed, it is only kept out of sight while its Call button is pressed (Behind).
 /// </summary>
 sealed class QuoWindow : IDisposable
 {
@@ -18,7 +18,7 @@ sealed class QuoWindow : IDisposable
     /// <summary>Where the call card is, or null when Quo is closed or minimized. Card is empty until it was seen.</summary>
     public volatile Spot? Now;
 
-    public QuoWindow() { thread = new Thread(Loop) { IsBackground = true, Name = "quo window" }; thread.Start(); }
+    public QuoWindow() { Behind.Repair(); thread = new Thread(Loop) { IsBackground = true, Name = "quo window" }; thread.Start(); }
 
     /// <summary>Only looks while a call is going on.</summary>
     public bool On { get => on.IsSet; set { if (value == on.IsSet) return; if (value) on.Set(); else { on.Reset(); Now = null; } } }
@@ -60,13 +60,13 @@ sealed class QuoWindow : IDisposable
         }
     }
 
-    static string[] Names => Config.S.Apps.FirstOrDefault(a => a.Name == "Quo")?.Exe.ToArray() ?? ["Quo"];
+    public static string[] Names => Config.S.Apps.FirstOrDefault(a => a.Name == "Quo")?.Exe.ToArray() ?? ["Quo"];
 
     /// <summary>
     /// All windows of the Quo program that are on, its big one first. Quo keeps the call card in a second window, see-through
     /// and without a frame, that lies over everything. Which of the two Windows calls the main one changes from moment to moment.
     /// </summary>
-    static List<nint> All()
+    public static List<nint> All()
     {
         var ids = new HashSet<uint>();
         foreach (var n in Names) foreach (var p in Process.GetProcessesByName(n)) using (p) ids.Add((uint)p.Id);
@@ -159,15 +159,50 @@ sealed class QuoWindow : IDisposable
     /// <returns>Empty when Quo is calling, else what went wrong in plain words.</returns>
     public static string Dial(string phone)
     {
+        var before = Find() is var w && w != 0 && !IsIconic(w);
+        var wrong = Press(phone, out var pressed);
+        if (pressed) _ = Task.Run(() => { try { KeepCard(before); } catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { Log.Write("Quo's call card was not looked for: " + e.Message); } });
+        return wrong;
+    }
+
+    /// <summary>A minimized Quo shows its small call card. When it does not, Quo itself is shown: he must be able to hang up.</summary>
+    static void KeepCard(bool open)
+    {
+        var t = Stopwatch.StartNew();
+        for (; t.Elapsed.TotalSeconds < 4; Thread.Sleep(200))
+            foreach (var w in All())
+            {
+                if (IsIconic(w) || (GetWindowLong(w, -16) & 0x40000) != 0) continue;
+                if (AutomationElement.FromHandle(w).FindFirst(TreeScope.Descendants, End) is not { } end) continue;
+                var r = end.Current.BoundingRectangle;
+                Log.Write(r.IsEmpty ? $"Quo's call card is there after {t.ElapsedMilliseconds} ms" : $"Quo's call card is there after {t.ElapsedMilliseconds} ms, its End call button at {r.X:0},{r.Y:0}");
+                return;
+            }
+        var big = Find();
+        if (big == 0 || !IsIconic(big)) return;
+        Log.Write($"Quo showed no call card, so its window is {(open ? "back" : "opened")}");
+        ShowWindowAsync(big, 4);
+    }
+
+    static string Press(string phone, out bool pressed)
+    {
+        pressed = false;
         var ten = Consent.Digits(phone);
         if (ten.Length != 10) return "That is not a full US phone number.";
         try { if (InCall()) return "Quo is already on a call."; }
         catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { }
-        try { Process.Start(new ProcessStartInfo($"openphone://dial?number=%2B1{ten}&action=call") { UseShellExecute = true })?.Dispose(); }
+        /* A closed Quo needs a while to open. */
+        var limit = Find() != 0 ? 15 : 40;
+        using var behind = new Behind();
+        void Give() => Process.Start(new ProcessStartInfo($"openphone://dial?number=%2B1{ten}&action=call") { UseShellExecute = true })?.Dispose();
+        try { Give(); }
         catch (System.ComponentModel.Win32Exception) { return "Quo is not installed on this computer."; }
-        var pressed = false;
-        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 15; Thread.Sleep(120))
+        var open = Stopwatch.StartNew(); var seen = false;
+        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < limit; Thread.Sleep(120))
         {
+            if (!seen && Find() != 0) { seen = true; open.Restart(); }
+            /* No Call button yet: the number is given once more, and this time Quo keeps the keyboard. This only fills it in, it does not call. */
+            if (seen && !pressed && !behind.Hold && open.Elapsed.TotalSeconds > 5) { Log.Write("Quo is given the number again"); behind.Hold = true; Give(); }
             try
             {
                 var w = Find();
@@ -201,6 +236,7 @@ sealed class QuoWindow : IDisposable
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint w, out uint id);
     [DllImport("user32")] static extern int GetWindowLong(nint w, int what);
     [DllImport("user32")] static extern bool IsIconic(nint w);
+    [DllImport("user32")] static extern bool ShowWindowAsync(nint w, int how);
     [DllImport("user32")] static extern bool IsWindowVisible(nint w);
     [DllImport("user32")] static extern bool GetWindowRect(nint w, out Rect r);
     [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(nint w, int what, out Rect r, int size);

@@ -343,7 +343,7 @@
     }).then(function (how) { waking = false; dialing = Date.now(); return how; }, function (e) { waking = false; throw e; });
   }
   function watch(num, i) {
-    if (i > 20) return;
+    if (i > 55) return;
     setTimeout(function () { pc('status').then(function (s) { C.st = s; if (s.dial === 'dialing') watch(num, i + 1); else if (s.dial === 'calling') toast('Quo is calling ' + phone(num)); else if (s.dial) toast(s.dial, 8000); }, function () {}); }, 800);
   }
   var n = 0; if (!root.SIDE) setInterval(function () { if (document.hidden) return; n++; if (rec() && (S.view === 'calls' && !S.cur ? n % 3 === 0 : n % 12 === 0)) pcLoad(); if (KEY && n % 90 === 0) crmLoad(); }, 1000);

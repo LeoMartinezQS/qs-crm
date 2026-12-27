@@ -109,7 +109,7 @@ sealed class CallWindow : Form
     void Place(Engine.View v, bool on)
     {
         int U(int x) => LogicalToDeviceUnits(x);
-        Rectangle box;
+        Rectangle box; var ask = false;
         if (quo.Now is { } q && v.App is "Quo" or "" && quo.Now != null)
         {
             q = quo.Now;
@@ -122,14 +122,15 @@ sealed class CallWindow : Form
         }
         else
         {
-            /* Quo is minimized, so this is too. Or its window was not looked at yet. */
-            if (v.App == "Quo" && QuoWindow.Find() != 0) { if (Visible) Hide(); return; }
+            /* Quo is minimized, so this is too, or its window was not looked at yet. Only the yes button has to stay within reach: without it their side is never recorded. */
+            ask = on && v.OnlyYou;
+            if (v.App == "Quo" && !ask && QuoWindow.Find() != 0) { if (Visible) Hide(); return; }
             if (attached != 0) { QuoWindow.Attach(Handle, attached = 0); }
             if (!TopMost) TopMost = true;
             var a = Screen.PrimaryScreen!.WorkingArea;
             box = new Rectangle(a.Right - U(305) - U(12), a.Bottom - U(560) - U(12), U(305), U(560));
         }
-        var full = on && !folded;
+        var full = on && !folded && !(ask && v.App == "Quo");
         int pad = U(12), w = box.Width - 2 * pad, y = U(8), line = U(22);
         void Set(Control c, bool show, int h, int gap = 0) { if (c.Visible != show) c.Visible = show; if (!show) return; var r = new Rectangle(pad, y, w, h); if (c.Bounds != r) c.Bounds = r; y += h + gap; }
         int High(Label l) => l.Text == "" ? 0 : TextRenderer.MeasureText(l.Text, l.Font, new Size(w, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + U(2);

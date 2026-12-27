@@ -4,6 +4,7 @@
 // Quo.exe mic <seconds>             only opens the microphone
 // Quo.exe /VERYSILENT               a bad new version: it breaks the program named in QS_BREAK
 // Quo.exe page <seconds>            another program on the whole screen, half white and half dark
+// Quo.exe app <seconds>             a Quo that is open: a link that comes later goes to this window, which then comes to the front, like the real one
 // Quo.exe link <wav> <seconds> <openphone link> [now] [contact's name] [inside]   a window like Quo's: the link only fills in the number, its Call button calls
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
@@ -52,8 +53,20 @@ switch (args[0])
         Application.Run(page);
         break;
     }
+    case "app":
+    {
+        File.Delete(Path.Combine(AppContext.BaseDirectory, "link.txt"));
+        var ui = new Thread(() => Window("", N(1, 60), "", false, "", false));
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        break;
+    }
     case "link":
     {
+        /* The second start of a real Quo hands its link to the first and lets it come to the front. */
+        var open = FindWindow(null, "Quo");
+        if (args.Length == 4 && open != 0) { GetWindowThreadProcessId(open, out var id); AllowSetForegroundWindow(id); File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "link.txt"), args[1..]); break; }
         var ui = new Thread(() => Window(args[1], N(2, 10), args[3], args.Length > 4, args.Length > 5 ? args[5] : "", args.Length > 6));
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
@@ -64,11 +77,15 @@ switch (args[0])
     case "mic": using (Mic()) Thread.Sleep(TimeSpan.FromSeconds(N(1, 10))); break;
 }
 
+[System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint FindWindow(string? kind, string title);
+[System.Runtime.InteropServices.DllImport("user32")] static extern uint GetWindowThreadProcessId(nint w, out uint id);
+[System.Runtime.InteropServices.DllImport("user32")] static extern bool AllowSetForegroundWindow(uint id);
+
 static void Window(string wav, double seconds, string link, bool now, string name, bool inside)
 {
     Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-    var ten = Uri.UnescapeDataString(link.Split("number=")[1].Split('&')[0])[2..];
-    var pretty = $"({ten[..3]}) {ten[3..6]}-{ten[6..]}";
+    var pretty = "";
+    void Read() { var ten = Uri.UnescapeDataString(link.Split("number=")[1].Split('&')[0])[2..]; pretty = $"({ten[..3]}) {ten[3..6]}-{ten[6..]}"; }
     var main = new Form { Text = "Quo", BackColor = Color.FromArgb(0x0E, 0x0E, 0x15), StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(10, 10, 1000, 720) };
     /* A trap: another number and a button named only Call. Neither may ever be pressed. */
     void Wrong(object? s, EventArgs e) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "wrong.txt"), ((Button)s!).Text); }
@@ -119,6 +136,21 @@ static void Window(string wav, double seconds, string link, bool now, string nam
         /* Somebody presses Call in Quo itself. */
         if (now) b.PerformClick();
     };
-    soon.Start();
+    var wait = new System.Windows.Forms.Timer { Interval = 50 };
+    var life = Stopwatch.StartNew();
+    wait.Tick += (_, _) =>
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "link.txt");
+        if (link == "" && life.Elapsed.TotalSeconds > seconds) main.Close();
+        if (link != "" || !File.Exists(file)) return;
+        string[] a;
+        try { a = File.ReadAllLines(file); File.Delete(file); } catch (IOException) { return; }
+        (wav, seconds, link) = (a[0], double.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture), a[2]);
+        Read();
+        if (main.WindowState == FormWindowState.Minimized) main.WindowState = FormWindowState.Normal;
+        main.Activate();
+        soon.Start();
+    };
+    if (link == "") wait.Start(); else { Read(); soon.Start(); }
     Application.Run(main);
 }
