@@ -66,7 +66,7 @@ function letterPost_(c) {
   var d = c.date.split('-'), nm = c.name.split(' ');
   body['input_1'] = d[1] + '/' + d[2] + '/' + d[0];
   body['input_2.3'] = nm[0]; body['input_2.6'] = nm.slice(1).join(' ');
-  var tel = c.phone || String((quoLines_()[0] || {}).number || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');   // his Quo line
+  var tel = c.phone || String((quoLines_()[0] || {}).number || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '1 ($1) $2-$3');   // his Quo line, written the way the form's own box writes it (without the 1 it is refused)
   if (!tel) throw new Error('The letter needs your phone number: script property LETTER_PHONE');
   body['input_3'] = tel; body['input_4'] = Session.getEffectiveUser().getEmail();
   body['input_5.1'] = c.address + ','; body['input_5.3'] = c.city + ',';   // the commas are printed, Leo wants the address written like on Zillow
@@ -75,8 +75,8 @@ function letterPost_(c) {
   var res = UrlFetchApp.fetch(LETTER_FORM, { method: 'post', payload: body, muteHttpExceptions: true, followRedirects: true }), out = res.getContentText();
   if (res.getResponseCode() >= 400) throw new Error('DoubleClose did not take the request (' + res.getResponseCode() + ')');
   if (!/Thanks for filling out the form/i.test(out)) {
-    var why = (/validation_message[^>]*>([^<]+)</i.exec(out) || [])[1];
-    throw new Error('DoubleClose did not take the request' + (why ? ': ' + why.trim() : ''));
+    var why = (/<\w+[^>]*class=['"][^'"]*\bvalidation_message\b[^>]*>([^<]{3,200})</i.exec(out.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ')) || [])[1];
+    throw new Error('DoubleClose did not take the request' + (why ? ': ' + why.replace(/\s+/g, ' ').trim() : ''));
   }
 }
 
