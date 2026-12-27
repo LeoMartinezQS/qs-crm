@@ -29,6 +29,9 @@ assert.ok(c.tkOf(see({ h: 100 })).at[0].coc < paid);
 const o = R.of(lead({}), 2), low = R.of(lead({}), 2, o.safe - 200), high = R.of(lead({}), 2, 99999);
 assert.ok(low.use === o.safe - 200 && low.from === 'lease' && high.use === o.likely && o.from === 'safe' && R.of(lead({}), 2, 0).use === o.use);
 assert.ok(c.tkOf(see({ l: o.safe - 50 })).at[0].coc < paid && c.tkOf(see({ l: o.likely })).at[0].coc > paid);
+// one of the two units is rented: its rent and the safe rent of the other one. The units somebody read win over the ones the listing's words give
+const half = o.unitSafe - 100, one = c.tkOf(see({ l: half, n: 1 })).at[0].coc; assert.ok(one < paid && c.tkOf(see({ l: half })) === null && c.rentOf(see({ l: half, n: 1 })).use === half + o.unitSafe);
+c.RL.units = { a: 2 }; assert.ok(c.rentOf(see({ u: 3 })).units === 3 && c.rentOf(see(null)).units === 2); c.RL.units = {};
 const house = { Type: 'single_family', Beds: 3, Description: '' };
 assert.strictEqual(R.of(lead(house), 0, 900).use, 900); assert.strictEqual(R.of(lead(Object.assign({}, house, { Description: 'Currently rented for $950 a month.' })), 0, 900).use, 950, 'the listing wins');
 // the order: best return at asking first, then the offers closest to it
@@ -41,6 +44,7 @@ c.COSTS.put(lead({}), { val: 60000, src: 'Lucas County, OH auditor' }); const ow
 // the row says the same as the bot's report, which comes from score.js
 const h = score.final({ zpid: '1', address: '1 Main St', city: 'Toledo', state: 'OH', zip: '43609', county: 'Lucas', beds: 4, baths: 2, sqft: 1800, type: 'multi_family', price: 165000, units: 2, hoa: 0, lease: 0 }); x = c.tkOf(see({}, { 'List Price': 165000 }));
 assert.ok(h.offer5 === x.at[0].offer && h.offer10 === x.at[1].offer && Math.abs(h.coc5 - x.at[0].coc) < .06, 'same math');
+for (const e of [{ l: 1100 }, { l: 99999 }, { l: half, n: 1 }, { l: 99999, n: 1 }]) assert.ok(Math.abs(score.final({ zpid: '1', address: '1 Main St', city: 'Toledo', state: 'OH', zip: '43609', county: 'Lucas', beds: 4, baths: 2, sqft: 1800, type: 'multi_family', price: 90000, units: 2, hoa: 0, lease: e.l, rented: e.n || 0 }).coc5 - c.tkOf(see(e)).at[0].coc) < .06, 'same rent ' + JSON.stringify(e));
 c.esc = String; c.money = n => '$' + Number(n).toLocaleString('en-US');
 const line = c.tkLine(see({ r: 1 }, { 'List Price': 165000 })); assert.ok(line.includes('$5K fee: 5% at $') && line.includes('% under') && line.includes('Turnkey, listing read') && !/\u2014/.test(line));
 assert.ok(c.tkLine(see({ c: 'r' })).includes('% at asking') && c.tkLine(see({ c: 'r' })).includes('Rented now, not read yet'));
@@ -66,7 +70,8 @@ assert.ok(c.fitsRoyall(lead(Object.assign({ Tier: 'R' }, big))) && !c.fitsRoyall
 // the file: ids, numbers and codes only, because this repository is public
 const j = JSON.parse(fs.readFileSync(__dirname + '/../turnkey-leads.json', 'utf8')), ids = Object.keys(j.leads);
 assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Date.parse(j.at) && ids.length);
-assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].d) && /^[tur]$/.test(j.leads[i].c) && Object.keys(j.leads[i]).every(k => 'dcuhlrt'.includes(k)) && ['u', 'h', 'l', 'r', 't'].every(k => j.leads[i][k] === undefined || Number.isInteger(j.leads[i][k]))));
+assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].d) && /^[tur]$/.test(j.leads[i].c) && Object.keys(j.leads[i]).every(k => 'dcuhlnrt'.includes(k)) && ['u', 'h', 'l', 'n', 'r', 't'].every(k => j.leads[i][k] === undefined || Number.isInteger(j.leads[i][k]))));
+assert.ok(ids.every(i => { const e = j.leads[i]; return e.n === undefined || e.l > 0 && e.n > 0 && e.n < e.u; }), 'rented units are fewer than all of them');
 
 // the page's wiring
 for (const s of ["tk:''", "K:'Turnkey rental'", "if(f.tk&&!fitsTK(l,f.tk))return false;", "'coc','tk','newOnly']", "fetch('turnkey-leads.json?d='", "&&!S.f.tk&&S.f.tier!=='Y'", ".lt-K", "main .lt-K"]) assert.ok(html.includes(s), s);

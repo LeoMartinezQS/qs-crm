@@ -663,7 +663,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <div class="shade" id="shade"></div>
 <aside class="drawer" id="drawer"></aside><aside class="rail" id="rail"></aside>
 <script src="rent-rates.js?v=1"></script>
-<script src="rents.js?v=4"></script>
+<script src="rents.js?v=5"></script>
 <div class="toast" id="toast"></div>
 
 <script src="cost-rates.js?v=32"></script>
@@ -774,9 +774,9 @@ function fitsCoc(l,min){var c=cocAsk(l);return c!=null&&c>=min-1e-9}
 /* Turnkey rentals by days listed (Leo, Dec 26 2026: Zillow homes 30 to 60, 61 to 90 and over 90 days, 5% cash on cash or better, turnkey, close
    to turnkey or rent ready, every day). turnkey-leads.json (bot: `python turnkey.py publish`) has every home whose listing says so, also the ones
    another scan had first: d = day listed, c = t turnkey, u close to turnkey, r rented now, r = 1 when its listing was read (else its words were
-   only searched), u = units, h = HOA a month, l = the lease on it, t = the tax a month by the county's own record, which counts
-   until this device has looked it up itself. The return is worked out here: DSCR cash tab, repairs $0, with a $5,000 and a $10,000 fee. A home shows
-   while 5% works with the $5,000 fee at an offer up to 15% under asking. */
+   only searched), u = units, h = HOA a month, l = the lease on it, n = how many of the units pay that lease when not all do (the others count
+   the safe rent), t = the tax a month by the county's own record, which counts until this device has looked it up itself. The return is worked
+   out here: DSCR cash tab, repairs $0, with a $5,000 and a $10,000 fee. A home shows while 5% works with the $5,000 fee at an offer up to 15% under asking. */
 var TK={},TK_GOAL=.05,TK_FEES=[5000,10000],TK_DAYS=[[30,60],[61,90],[91,1e9]],TK_NAMES={1:'30 to 60 days',2:'61 to 90 days',3:'over 90 days'},TKC=new WeakMap(),TKGOT=null;
 try{TKGOT=fetch('turnkey-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){TK=j.leads||{};TKC=new WeakMap();feedAt(j);
   if(typeof S!=='undefined'&&S.view==='leads'&&$('#ftk1'))render()}).catch(function(){})}catch(e){}
@@ -1494,7 +1494,7 @@ function setDscrRate(x){x=Math.round(+x*1000)/1000;if(!(x>0&&x<30))return;if(S.m
 function calcSaved(L){var r=null;try{r=localStorage.getItem(L.draft?L.key||'qs_calc_draft':'qs_calc_'+L['Lead ID'])}catch(e){}try{return (r!=null?JSON.parse(r):JSON.parse(L.Math||'{}').calc)||{}}catch(e){return {}}}
 function costNow(L){var v=calcDefaults(L),e=calcSaved(L);return [e.tax!=null?+e.tax:v.tax,e.ins!=null?+e.ins:v.ins]}
 /* Rent for a lead: rents.js works out a careful figure. Rents the Royall scan checked against nearby rentals or a rent roll are kept. */
-function rentOf(L){if(!window.RENTS||!L)return null;if(ryTier(L)||L.Tier==='M'&&+L['Rent Est']>0||L['Rent Source']&&!/^(zillow (zip|county|state)|safe rent|no rent)/i.test(L['Rent Source']))return null;return RENTS.of(L,RL.units[L['Lead ID']],(TK[L['Lead ID']]||{}).l)}
+function rentOf(L){if(!window.RENTS||!L)return null;if(ryTier(L)||L.Tier==='M'&&+L['Rent Est']>0||L['Rent Source']&&!/^(zillow (zip|county|state)|safe rent|no rent)/i.test(L['Rent Source']))return null;var t=TK[L['Lead ID']]||{};return RENTS.of(L,t.u||RL.units[L['Lead ID']],t.l,t.n)}
 function rentUse(L){var o=rentOf(L);return o?o.use:+L['Zillow Rent']||+L['Rent Est']||0}
 function rentNow(L){var e=calcSaved(L);return e.rent!=null?+e.rent:rentUse(L)}
 function leadDscr(L){var m={};try{m=JSON.parse(L.Math||'{}')}catch(e){}var r=dscrRate(),loan=+m.dscr_loan;
@@ -1586,6 +1586,7 @@ function rentAcc(){var L=CK.L,o=L&&rentOf(L),u=L&&rentUse(L),m=function(x){retur
   if('rent' in CK.edited)return [100,'ok','Your number','You typed this in. Clear the box to go back to the CRM\'s figure of '+m(u)+'.'];
   if(!o)return u?['Checked','md','From nearby rentals or the listing',L['Rent Source']||'This rent came with the lead.']:null;
   var how=o.units&&o.from==='lease'?'The likely total is '+m(o.likely)+' for '+o.units+' units, from Census and Zillow rents. ':'The likely rent is '+m(o.likely)+(o.bedsKnown?' for '+o.beds+(o.beds>4?' or more':'')+' bed'+(o.beds>1?'s':'')+(o.near?' in the ZIPs around it':' in this ZIP'):' (beds not listed, 3 assumed)')+', from Census and Zillow rents'+(o.cut?', lowered because the price is low for the area':'')+'. ',z=o.zillow?'Zillow said '+m(o.zillow)+'. ':'',last='Only a signed lease or an appraiser\'s rent report proves it.';
+  if(o.from==='lease'&&o.lease.n)return ['Leases','ok',o.lease.n+' of '+o.units+' units are rented','The listing says '+o.lease.n+' of the '+o.units+' units are rented for '+m(o.lease.v)+(o.lease.n>1?' in total':'')+'. '+(o.units-o.lease.n>1?'The others count the safe rent of '+m(o.unitSafe)+' each':'The other one counts the safe rent of '+m(o.unitSafe))+'. '+how+(o.lease.v>o.use-o.unitSafe*(o.units-o.lease.n)?'For the rented part the likely rent is used, because it is lower, as most DSCR lenders do. ':'')+'Ask for the signed leases before you offer.'];
   if(o.from==='lease')return ['Lease','ok',o.lease.v>o.use?'Listing says '+money(o.lease.v)+', area pays less':'From the lease in the listing',(o.lease.s?'The listing says: "'+o.lease.s.slice(0,160)+'". ':'The listing says it is rented for '+m(o.lease.v)+(o.units?' in total':'')+'. ')+how+'The lower of the two is used, as most DSCR lenders do. '+z+'Ask for the signed lease before you offer.'];
   if(o.from==='zillow')return ['Zillow','md','Zillow is lower, so it is used',how+z+'The lowest figure is used. '+last];
   if(o.multi)return o.units?['Estimate','es',o.units+' units at '+money(o.unitSafe)+' each','The listing reads as '+o.units+' units, so this is '+o.units+' times the safe rent of one '+o.unitBeds+' bed unit in this ZIP ('+m(o.unitSafe)+'). The likely total is '+m(o.likely)+'. Check the number of units and type in the real rents when you have them. '+last]:['Estimate','es','One unit only, add the others','This is a careful rent for one home of this size, not the whole building. Type in the total rent of all units. '+last];
@@ -2433,7 +2434,7 @@ function analysis(L){
    '<div class="kv" style="margin-top:12px">'+
     kv('Value estimate',money(L['Value Est'])+(L['Value Low']?' ('+money(L['Value Low'])+' to '+money(L['Value High'])+')':''))+
     kv('Price vs value',disc===null?'':(disc>0?disc+'% below value':Math.abs(disc)+'% above value'))+
-    (ro?kv(ro.from==='safe'?'Safe rent':ro.from==='lease'?'Rent (lease or area, lower one)':'Rent (Zillow, lowest)',money(ro.use)+'/mo')+kv('Likely rent',money(ro.likely)+'/mo'+(ro.multi?(ro.units?' for all '+ro.units+' units':' for one unit'):'')):kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':''))+
+    (ro?kv(ro.from==='safe'?'Safe rent':ro.from==='lease'?ro.lease.n?'Rent ('+ro.lease.n+' of '+ro.units+' units leased)':'Rent (lease or area, lower one)':'Rent (Zillow, lowest)',money(ro.use)+'/mo')+kv('Likely rent',money(ro.likely)+'/mo'+(ro.multi?(ro.units?' for all '+ro.units+' units':' for one unit'):'')):kv('Rent estimate',L['Rent Est']?money(L['Rent Est'])+'/mo':''))+
     '<div>Zillow rent<b>'+(L['Zillow Rent']?money(L['Zillow Rent'])+'/mo':(L['Zillow Rent Source']?'None available':'Not checked yet'))+'</b>'+(L['Zillow Rent']||L['Zillow Rent Source']?'<span class="city" style="display:block">'+esc(L['Zillow Rent Range']||'')+(L['Zillow Rent Range']?'. ':'')+esc(L['Zillow Rent Source']||'')+'</span>':'')+'</div>'+
     '<span id="anDscr" style="display:contents">'+dscrKv(L)+'</span>'+    kv('Repairs est.',L['Repair Est']?money(L['Repair Est']):'')+
     kv('Wholesale MAO',L.MAO?money(L.MAO):'')+

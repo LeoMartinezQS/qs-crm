@@ -19,6 +19,10 @@ b = R.of(home({ Description: 'Currently rented for $1,600 a month.' })); assert.
 b = R.of(home({ Description: 'Tenant pays $400 a month.' })); assert.strictEqual(b.from, 'safe', 'far too low to be the whole rent');
 b = R.of(home({ 'Zillow Rent': 3000 })); assert.strictEqual(b.use, b.safe); b = R.of(home({ 'Zillow Rent': 600 })); assert.strictEqual(b.use, 600);
 b = R.of(home({ Type: 'multi_family', Beds: 8, Description: 'Currently rented for $900 a month.' })); assert.ok(b.multi && !b.tested && b.from === 'safe');
+// A building where only some of the units are rented: what those pay, up to their likely rent, and the safe rent for the others
+var four = home({ Type: 'multi_family', Beds: 8 }), all = R.of(four, 4), part = function (paid, n) { return R.of(four, 4, paid, n).use; };
+assert.strictEqual(part(900, 3), 900 + all.unitSafe); assert.strictEqual(part(99999, 1), all.likely / 4 + 3 * all.unitSafe); assert.strictEqual(R.of(four, 4, 900, 3).lease.n, 3);
+assert.strictEqual(part(900, 4), 900); assert.strictEqual(part(900), 900, 'the whole building unless it says how many units'); assert.strictEqual(part(0, 3), all.safe);
 assert.ok(R.of(home({ Beds: 4 })).likely > a.likely && R.of(home({ Beds: 2 })).likely < a.likely); assert.strictEqual(R.of(home({ 'List Price': 9e5 })).cut, false);
 assert.ok(R.of(home({ 'List Price': 55000 })).likely < a.likely); assert.strictEqual(R.of(home({ 'List Price': 20000 })).likely, R.of(home({ 'List Price': 50000 })).likely);
 assert.strictEqual(R.of(home({ ZIP: '43605-1234' })).likely, a.likely); assert.strictEqual(R.of(home({ ZIP: '' })), null); assert.strictEqual(R.of(home({ ZIP: '00100' })), null); assert.ok(R.of(home({ State: 'MA', ZIP: 2790 })), 'a ZIP that lost its first zero');
