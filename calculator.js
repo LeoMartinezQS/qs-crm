@@ -130,6 +130,6 @@
   function settle() { clearTimeout(timer); if (!$('#cpg')) return; if (D.whole) { D.Address = D.whole; D.whole = ''; var i = $('#cpg [data-h="Address"]'); i.value = D.Address; }
     var s = stateOf(t('State')); if (s) D.State = s; D.ZIP = t('ZIP').replace(/-\d{0,4}$/, ''); fill(); keep(); follow(); find(); }
 
-  window.CALCPAGE = { render: render, split: split };
+  window.CALCPAGE = { render: render, split: split, result: result };
   if (S.view === 'calc' && $('#v-calc')) render($('#v-calc'));
 })();
