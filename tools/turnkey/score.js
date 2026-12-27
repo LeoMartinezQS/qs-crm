@@ -7,7 +7,7 @@
               pays     it does with the careful rent
               need     it does with this many units (never more than it has beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
-     final  the homes that are left, with units, hoa, lease and record (taxes.js) when they are known */
+     final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all) and record (taxes.js) when they are known */
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000];
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
 
@@ -20,11 +20,10 @@ function lead(h, units) {
    h.record = what the county says about it (taxes.js), so the tax is the one the CRM shows. Florida sets a new value the January after a sale, so there a
    county value far under the price is no reason to count on a low tax. */
 function numbers(h, units) {
+  c.TK = {}; c.TK[h.zpid] = { l: +h.lease || 0, n: +h.rented || 0 };
   var L = lead(h, units), ro = c.rentOf(L), v, usual; c.COSTS.forget(L); v = c.calcDefaults(L); usual = v.tax;
   if (h.record) { c.COSTS.put(L, h.record); v = c.calcDefaults(L); if (h.state === 'FL') v.tax = Math.max(v.tax, usual); }
-  var likely = ro ? ro.likely : v.rent;
-  v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = likely;
-  if (+h.lease > 0) v.rent = Math.min(+h.lease, likely);
+  v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = ro ? ro.likely : v.rent;
   return v;
 }
 function coc(v, offer, fee, rent) { return c.cCashAt(Object.assign({}, v, { fee: fee, rent: rent || v.rent }), offer).coc; }
