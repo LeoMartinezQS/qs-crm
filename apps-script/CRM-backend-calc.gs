@@ -2,7 +2,7 @@
  * One set of calculator numbers for every device (Dec 27, 2026). To be added to the CRM backend Apps Script ("QuickSell Homes CRM").
  *
  * 1. Paste everything in this file into the backend.
- * 2. doPost fns: add  calcNumbers: calcNumbers, saveCalcs: saveCalcs, calcHome: calcHome
+ * 2. doPost fns: add  calcNumbers: calcNumbers, saveCalcs: saveCalcs
  * 3. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
  * What is typed in a lead's calculator used to stay on the device it was typed on. It now lives in its own tab, "Calculator Numbers"
@@ -51,25 +51,4 @@ function calcClean_(n) {
   var o = {};
   Object.keys(n || {}).slice(0, 60).forEach(function (key) { if (/^[a-z]\w{1,14}$/i.test(key) && typeof n[key] === 'number' && isFinite(n[key])) o[key] = n[key]; });
   return o;
-}
-
-/** The lead at an address, for the Zillow Deal Assistant: {lead or null, calc, rate, statuses, today}. Read only. */
-function calcHome(k, address, zip) {
-  checkKey_(k);
-  var ss = getSpreadsheet_(false), sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, want = addrKey_(address), id = '', out = { lead: null, calc: null, rate: calcRate_(), statuses: CFG.STATUSES, today: today_() };
-  zip = ('00000' + String(zip || '').replace(/-.*/, '')).slice(-5);
-  if (n > 0 && /\d/.test(want)) {
-    var col = function (c) { return sh.getRange(2, col_(c), n, 1).getValues(); }, A = col('Address'), Z = col('ZIP'), at = [];
-    A.forEach(function (r, i) { if (('00000' + String(Z[i][0]).replace(/-.*/, '')).slice(-5) === zip && addrKey_(r[0]) === want) at.push(i); });
-    if (at.length) { /* listed twice: the one still on the market */
-      var on = function (i) { return String(sh.getRange(i + 2, col_('Listing Status')).getValue() || 'Active') === 'Active'; };
-      id = sh.getRange((at.length > 1 && at.filter(on)[0] !== undefined ? at.filter(on)[0] : at[0]) + 2, 1).getValue();
-    }
-  }
-  if (id !== '') {
-    out.lead = getLead_(id); id = normId_(id);
-    var r = calcRows_(ss.getSheetByName('Calculator Numbers')).filter(function (x) { return normId_(x[0]) === id; })[0];
-    if (r) out.calc = calcOut_(r);
-  }
-  return out;
 }

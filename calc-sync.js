@@ -72,7 +72,7 @@
   function say(t) { if (window.PANEL) PANEL.saved(t); }
 
   function start() {
-    pull();
+    look();
     setInterval(function () { if (on() && CK.v && CK.L && !CK.L.draft && $('#calcSec') && Date.now() - pulled >= EVERY) pull(); }, 4000);
     setInterval(function () { if (Object.keys(M.wait).length) send(); }, EVERY); /* what could not be sent before */
     document.addEventListener('visibilitychange', look); addEventListener('focus', look);

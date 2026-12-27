@@ -5,7 +5,7 @@ var B = require('./calc-backend-fake.js')([{ 'Lead ID': '9000000001', Address: '
 var ask = function (fn) { var r = B.run({ k: K, fn: fn, args: [].slice.call(arguments, 1) }); if (!r.ok) throw new Error(r.error); return r.data; };
 
 // ---- the backend ----
-assert.strictEqual(B.run({ k: 'bad', fn: 'calcNumbers' }).error, 'Access denied'); assert.strictEqual(B.run({ k: 'bad', fn: 'saveCalcs', args: [[{ id: '1' }]] }).error, 'Access denied'); assert.strictEqual(B.run({ k: 'bad', fn: 'calcHome', args: ['1', '2'] }).error, 'Access denied');
+assert.strictEqual(B.run({ k: 'bad', fn: 'calcNumbers' }).error, 'Access denied'); assert.strictEqual(B.run({ k: 'bad', fn: 'saveCalcs', args: [[{ id: '1' }]] }).error, 'Access denied');
 assert.deepStrictEqual(ask('calcNumbers', 0), { rows: [], rate: 7.78 }); assert.ok(!B.tabs['Calculator Numbers'], 'reading makes no tab');
 assert.throws(function () { ask('saveCalcs', [{ id: '=1+1', n: {} }]); }, /Not a lead number/); assert.throws(function () { ask('saveCalcs', []); }, /Not a list/);
 ask('saveCalcs', [{ id: '9000000002', home: '12 n main st|44306', n: { rent: 950, bad: 'x', '=a': 1, cOffer: 40000 } }]);
@@ -13,7 +13,6 @@ var one = ask('calcNumbers', 0).rows[0]; assert.deepStrictEqual(one[1], { rent: 
 ask('saveCalcs', [{ id: '9000000002', c: { m: { t: 5 } } }]); var two = ask('calcNumbers', one[3]).rows[0]; assert.deepStrictEqual(two[1], { rent: 950, cOffer: 40000 }, 'saving the lookups leaves the numbers alone'); assert.ok(two[3] > one[3]);
 assert.deepStrictEqual(ask('calcNumbers', two[3]).rows, []); ask('saveCalcs', [{ id: '9000000002', n: null }]); assert.strictEqual(ask('calcNumbers', 0).rows[0][1], null, 'reset'); assert.deepStrictEqual(ask('calcNumbers', 0).rows[0][2], { m: { t: 5 } });
 ask('saveCalcs', [{ id: '9000000003', c: { m: { t: 6 } } }]); assert.strictEqual(ask('calcNumbers', 0).rows[1][1], false, 'never typed in');
-var h = ask('calcHome', '12 n. Main St.', '44306'); assert.strictEqual(h.lead['Lead ID'], '9000000002', 'listed twice: the one on the market'); assert.strictEqual(h.calc[0], '9000000002'); assert.strictEqual(ask('calcHome', '5 oak avenue', '02118').lead['Lead ID'], '9000000003'); assert.strictEqual(ask('calcHome', '99 Oak Ave', '02118').lead, null);
 
 // ---- two devices ----
 B.tabs['Calculator Numbers'].rows.length = 1;

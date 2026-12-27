@@ -21,7 +21,7 @@ module.exports = function (leads) {
   ['add-lead', 'stars', 'calc'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/CRM-backend-' + f + '.gs'), 'utf8'), box); });
   var fns = { getLead: function (k, id) { box.checkKey_(k); return box.getLead_(id); }, getBootstrap: function (k) { box.checkKey_(k); return { cols: COLS, rows: tabs.Leads.rows.slice(1), statuses: box.CFG.STATUSES, today: '2026-12-27', lastSync: '2026-12-27T05:00:00Z', dscrRate: +props.DSCR_RATE }; },
     setDscrRate: function (k, r) { box.checkKey_(k); props.DSCR_RATE = String(r); return r; }, autoStatus: function (k, id, to) { var r = tabs.Leads.rows.filter(function (x) { return String(x[0]) === String(id); })[0]; r[1] = to; return { status: to, moved: true, when: 'now', by: '' }; } };
-  ['addLead', 'stars', 'saveStars', 'calcNumbers', 'saveCalcs', 'calcHome'].forEach(function (n) { fns[n] = box[n]; });
+  ['addLead', 'stars', 'saveStars', 'calcNumbers', 'saveCalcs'].forEach(function (n) { fns[n] = box[n]; });
   return { tabs: tabs, log: log, props: props, calls: [], run: function (req) {
     this.calls.push(req.fn);
     try { if (!fns[req.fn]) throw new Error('Unknown action'); return { ok: true, data: JSON.parse(JSON.stringify(fns[req.fn].apply(null, [req.k].concat(req.args || [])))) }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; } } };

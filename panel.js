@@ -29,21 +29,47 @@
   function start() {
     try { KEY = localStorage.getItem('qs_key') || ''; } catch (e) { KEY = ''; }
     if (!KEY) { wait('<b>Open your CRM once in this browser.</b><p>This calculator is the CRM\'s own, so it needs to be signed in. It loads here by itself as soon as the CRM has opened.</p>', '<a class="btn pri" href="https://leomartinezqs.github.io/qs-crm/" target="_blank" rel="noopener">Open the CRM</a>'); return; }
-    spin('Opening the calculator...');
-    callA('calcHome', [H.street, H.zip], true).then(function (r) { return lists().then(function () { ready(r); }); }, function (e) {
-      var why = String(e && e.message || e); if (/Access denied/.test(why)) { try { localStorage.removeItem('qs_key'); } catch (x) {} start(); return; }
-      wait('<b>The CRM did not answer.</b><p>' + (/unknown (function|action)/i.test(why) ? 'Its side of this is not switched on yet.' : 'Check the internet connection, then try again.') + '</p>', '<button class="btn pri" id="sdTry">Try again</button>'); $('#sdTry').onclick = start; });
+    var mine = P.run = (P.run || 0) + 1; spin('Opening the calculator...');
+    cget('boot').then(function (b) { return b && b.rows ? b : fresh(); }).then(function (b) {
+      if (P.run !== mine) return; S.meta = { dscrRate: b.dscrRate }; S.statuses = b.statuses || []; S.today = new Date().toLocaleDateString('en-CA'); S.allLeads = []; S.leads = [];
+      var id = find(b), had = id && cget('L' + id); /* a lead opened here before is there at once, and what changed since is filled in */
+      return Promise.resolve(had).then(function (c) {
+        if (c) ready(c, mine);
+        return Promise.all([id ? callA('getLead', [id], true) : null, CALCS.pull(), lists()]).then(function (r) { if (r[0]) cset('L' + id, r[0]); ready(r[0], mine); });
+      }).then(function () { if (Date.now() - (b.got || 0) > 60000) return fresh().then(function (n) { var now = find(n); if (P.run === mine && now && L && L.draft && !P.adding) start(); }, function () {}); });
+    }).catch(function (e) {
+      if (P.run !== mine) return;
+      if (/Lead not found/.test(String(e && e.message))) { cset('boot', null).then(start); return; } /* deleted since the list was read */
+      if (L) return;
+      if (/Access denied/.test(String(e && e.message || e))) { try { localStorage.removeItem('qs_key'); } catch (x) {} start(); return; }
+      wait('<b>The CRM did not answer.</b><p>Check the internet connection, then try again.</p>', '<button class="btn pri" id="sdTry">Try again</button>'); $('#sdTry').onclick = start; });
   }
   askKey = function () {};
+  /* The CRM's list of leads. It is kept in this panel, so only the first listing waits for it. */
+  function fresh() { return callA('getBootstrap', [], true).then(function (b) { b.got = Date.now(); cset('boot', b); return b; }); }
   /* The rent of a home with several units comes from two small lists, which have to be here first */
   function lists() { return Promise.race([Promise.all([RL.got, TKGOT]), new Promise(function (ok) { setTimeout(ok, 4000); })]).catch(function () {}); }
 
-  function ready(r) {
-    S.meta = { dscrRate: r.rate }; S.statuses = r.statuses || []; S.today = r.today; S.allLeads = []; S.leads = [];
-    if (r.lead) { L = r.lead; L.ZIP = fixZip(L.ZIP); L.activity = L.activity || []; S.cur = L; S.allLeads = [L]; if (r.calc) CALCS.take([r.calc]); }
+  /* The lead at this address: the same street written any way (St = Street, N = North, Unit 4 = #4, as in the backend's addrKey_) and the same ZIP. Listed twice: the one still on the market. */
+  var SHORT = { STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', BOULEVARD: 'BLVD', CIRCLE: 'CIR', TERRACE: 'TER', PARKWAY: 'PKWY', HIGHWAY: 'HWY', TRAIL: 'TRL', SQUARE: 'SQ',
+    NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', APARTMENT: '#', APT: '#', UNIT: '#', SUITE: '#', STE: '#' };
+  function street(a) { return String(a || '').toUpperCase().replace(/#/g, ' # ').replace(/[^A-Z0-9# ]+/g, ' ').trim().split(/\s+/).map(function (w) { return SHORT.hasOwnProperty(w) ? SHORT[w] : w; }).join(' ').replace(/(# )+/g, '#'); }
+  function zip5(z) { return ('00000' + String(z || '').replace(/-.*/, '')).slice(-5); }
+  function find(b) {
+    var at = function (c) { return b.cols.indexOf(c); }, a = at('Address'), z = at('ZIP'), t = at('Listing Status'), want = street(H.street), zip = zip5(H.zip); if (!/\d/.test(want)) return '';
+    var hit = b.rows.filter(function (r) { return zip5(r[z]) === zip && street(r[a]) === want; }), on = hit.filter(function (r) { return (r[t] || 'Active') === 'Active'; });
+    return String(((on[0] || hit[0] || [])[at('Lead ID')]) || '');
+  }
+
+  /* n: the lead, or null for a home that is not in the CRM. The second time it only fills in what changed. */
+  function ready(n, mine) {
+    if (P.run !== mine) return;
+    if (n && L && !L.draft && String(L['Lead ID']) === String(n['Lead ID'])) { Object.assign(L, n, { ZIP: fixZip(n.ZIP), activity: n.activity || [] }); calcAgain(); top(); costMount(L); return; }
+    if (n) { again(n); }
     else { L = { 'Lead ID': 'calc ' + H.zpid, draft: true, side: true, key: 'qs_calc_z' + H.zpid, activity: [], Tier: 'M', County: H.county || '' }; listed();
-      try { if (H.typed && localStorage.getItem(L.key) == null) localStorage.setItem(L.key, JSON.stringify(H.typed)); } catch (e) {} }
-    calcMount(L); top(); costMount(L); quote(); if (L.draft && !L.County) place(); CALCS.start();
+      try { if (H.typed && localStorage.getItem(L.key) == null) localStorage.setItem(L.key, JSON.stringify(H.typed)); } catch (e) {}
+      calcMount(L); top(); costMount(L); quote(); if (!L.County) place(); }
+    if (!S.calcs) { S.calcs = 1; CALCS.start(); }
   }
   /* A home that is not a lead yet, in the shape of one */
   function listed() {
@@ -71,10 +97,11 @@
     P.adding = true; top();
     callQ('addLead', o).then(function (r) { P.adding = false; var n = r.lead, id = String(n['Lead ID']);
       if (!r.existed) { try { localStorage.setItem('qs_calc_' + id, JSON.stringify(e)); } catch (x) {} CALCS.changed(n); }
-      toast(r.existed ? 'This home was already in the CRM. Its own numbers are shown now.' : n.Address + ' is in the CRM', 5000); again({ lead: n, calc: null, rate: S.meta.dscrRate, statuses: S.statuses, today: S.today }); },
+      toast(r.existed ? 'This home was already in the CRM. Its own numbers are shown now.' : n.Address + ' is in the CRM', 5000); again(n); CALCS.pull();
+      cset('L' + id, n); cget('boot').then(function (b) { if (b && !find(b)) { b.rows.push(b.cols.map(function (c) { return n[c] == null ? '' : n[c]; })); cset('boot', b); } }); },
     function (x) { P.adding = false; top(); toast('Not added: ' + (x && x.message || x), 7000); });
   }
-  function again(r) { L = r.lead; L.ZIP = fixZip(L.ZIP); L.activity = L.activity || []; S.cur = L; S.allLeads = [L]; P.asked = false; calcMount(L); top(); costMount(L); quote(); CALCS.pull(); }
+  function again(n) { L = n; L.ZIP = fixZip(L.ZIP); L.activity = L.activity || []; S.cur = L; S.allLeads = [L]; P.asked = false; calcMount(L); top(); costMount(L); quote(); }
   /* Using the calculator marks the lead Lead Calculated, the same as in the CRM */
   function used() { if (L && !L.draft) stAuto(L, 'Lead Calculated'); }
 

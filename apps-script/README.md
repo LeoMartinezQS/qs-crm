@@ -134,6 +134,6 @@ The star next to an address marks a home, and **Starred** above the lead list sh
 
 # One set of calculator numbers everywhere: backend part (one backend update)
 
-What is typed in a lead's calculator, and the taxes and insurance looked up for it, are saved in the Sheet, so every device and the Zillow Deal Assistant (the browser extension) show the same figures. Add `apps-script/CRM-backend-calc.gs` to the CRM backend, add `calcNumbers: calcNumbers, saveCalcs: saveCalcs, calcHome: calcHome` to the functions in `doPost`, then deploy a new version (same /exec link). It adds one tab when first used: **Calculator Numbers**. Until then the calculator works as before, and what was typed is sent in by itself once the backend is updated.
+What is typed in a lead's calculator, and the taxes and insurance looked up for it, are saved in the Sheet, so every device and the Zillow Deal Assistant (the browser extension) show the same figures. Add `apps-script/CRM-backend-calc.gs` to the CRM backend, add `calcNumbers: calcNumbers, saveCalcs: saveCalcs` to the functions in `doPost`, then deploy a new version (same /exec link). It adds one tab when first used: **Calculator Numbers**. Until then the calculator works as before, and what was typed is sent in by itself once the backend is updated.
 
 The extension shows this page's own calculator in its side panel (`panel.js`, opened with `#side=`). Test: `node tests/calc-sync.test.js`.
