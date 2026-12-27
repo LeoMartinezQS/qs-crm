@@ -35,9 +35,11 @@ function offer(v, fee) {
   for (var k = 0; k < 24; k++) { var m = (lo + hi) / 2; if (coc(v, m, fee) >= GOAL) lo = m; else hi = m; }
   return Math.floor(lo / 500) * 500;
 }
+/* In Georgia the tax follows the price, so the tax that goes to the page is the one at the offer that makes 5%, and the page finds the same offer. */
 function money(h, v) {
-  return Object.assign(h, { rent: Math.round(v.rent), likely: Math.round(v.likely), tax: Math.round(v.tax), ins: Math.round(v.ins),
-    coc5: Math.round(coc(v, v.asking, FEES[0]) * 1000) / 10, coc10: Math.round(coc(v, v.asking, FEES[1]) * 1000) / 10, offer5: offer(v, FEES[0]), offer10: offer(v, FEES[1]) });
+  var o = offer(v, FEES[0]);
+  return Object.assign(h, { rent: Math.round(v.rent), likely: Math.round(v.likely), tax: Math.round(c.atBuy(v, o || v.asking).tax), ins: Math.round(v.ins),
+    coc5: Math.round(coc(v, v.asking, FEES[0]) * 1000) / 10, coc10: Math.round(coc(v, v.asking, FEES[1]) * 1000) / 10, offer5: o, offer10: offer(v, FEES[1]) });
 }
 
 /* Before anyone has asked the county, a home passes on paper with the lowest tax that is likely: 1 bill in 20 is under half of the average that

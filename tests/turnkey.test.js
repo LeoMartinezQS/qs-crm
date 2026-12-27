@@ -55,6 +55,9 @@ const plain = score.final(home()), rec = score.final(home({ record: { val: 60000
 assert.strictEqual(score.final(home()).tax, plain.tax, 'one home\'s record does not stay for the next');
 // Florida sets a new value after the sale, so the higher of the record and the average counts
 const fl = o => home(Object.assign({ city: 'Jacksonville', state: 'FL', zip: '32209', county: 'Duval', price: 150000 }, o)), flat = score.final(fl()).tax; assert.ok(score.final(fl({ record: { val: 20000 } })).tax === flat && score.final(fl({ record: { val: 400000 } })).tax > flat);
+// Georgia: the tax follows the price, so the list gives the tax at the offer, and the page finds the same offer and keeps the home
+const ga = score.final(home({ city: 'Conyers', state: 'GA', zip: '30013', county: 'Rockdale', beds: 6, sqft: 0, price: 329500, record: { none: 'no-source', at: { county: 'Rockdale', city: '', unit: 'Conyers CCD', schools: ['Rockdale County School District'] } } }));
+const gl = see({ t: ga.tax }, { City: 'Conyers', State: 'GA', ZIP: '30013', County: 'Rockdale', Beds: 6, SqFt: '', 'List Price': 329500 }); assert.ok(ga.taxed === 1 && ga.offer5 < 329500 && ga.offer5 >= .85 * 329500 && Math.abs(c.tkOf(gl).at[0].offer - ga.offer5) <= 500, 'same offer in Georgia');
 // Memphis: the state's rate for a duplex, once the place is known
 const mem = score.final(home({ city: 'Memphis', state: 'TN', zip: '38107', county: 'Shelby', record: { none: 'no-source', at: { county: 'Shelby', city: 'Memphis', schools: [] } } })); assert.ok(mem.taxed === 1 && Math.abs(mem.tax - 90000 * .4 * .0527081 / 12) < 1, mem.tax);
 // before the county was asked, a home stays when the lowest tax that is likely lets it pay; the record then decides, and where a bill is never that low there is no such room
