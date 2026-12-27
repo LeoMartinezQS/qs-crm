@@ -589,7 +589,18 @@
     return lookup(L).then(function (r) { MEM[k] = { t: Date.now(), r: r }; save(); return { rec: r }; }, function () { return { rec: MEM[k] && MEM[k].r || null, down: true }; });
   }
   function recOf(L) { var m = MEM[kid(L)]; return m && m.r && !m.r.none ? m.r : null; }
+  /* What was looked up for one home, so every device can use the same answers (calc-sync.js). `key` changes when any of them does. */
+  function pack(L) { var k = kid(L), m = MEM[k], b = billOf(L), q = QUOTE[k]; if (!m && !b && !q) return null; return { key: stamp(m, b, q), data: { m: m || null, b: b || null, q: q || null } }; }
+  function stamp(m, b, q) { return [m && m.t || 0, m && m.bad ? 1 : 0, b && b.t || 0, q && q.on || 0].join('-'); }
+  /* Takes only what is newer than what is here */
+  function unpack(L, d) {
+    var k = kid(L), any = false; if (!d) return '';
+    if (d.m && d.m.t > 0 && Date.now() - d.m.t < TTL && !(MEM[k] && MEM[k].t >= d.m.t)) { MEM[k] = d.m; save(); any = true; }
+    if (d.b && d.b.b > 0 && !(BILL[k] && BILL[k].t >= d.b.t)) { BILL[k] = d.b; try { root.localStorage.setItem(BKEY, JSON.stringify(BILL)); } catch (e) {} any = true; }
+    if (d.q && d.q.yr > 0 && !(QUOTE[k] && QUOTE[k].on >= d.q.on)) { putIns(L, d.q); any = true; }
+    return any ? stamp(MEM[k], BILL[k], QUOTE[k]) : '';
+  }
   function seat(L) { return up(L.State) + '|' + county(L); }
-  root.COSTS = { api: API, fresh: fresh, recOf: recOf, who: who, servicer: servicer, ahead: ahead, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, placed: placed, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  root.COSTS = { api: API, fresh: fresh, recOf: recOf, who: who, servicer: servicer, ahead: ahead, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, pack: pack, unpack: unpack, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, placed: placed, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
 })(typeof window !== 'undefined' ? window : globalThis);
