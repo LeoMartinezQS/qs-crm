@@ -373,6 +373,13 @@ static class Rules
         }
         var ok = await Ask(HttpMethod.Get, "calls");
         T.Eq(ok.StatusCode, HttpStatusCode.OK, "the CRM page can read the calls"); T.Eq(ok.Headers.GetValues("Access-Control-Allow-Origin").Single(), page, "and the browser lets it");
+        var screen = Console.Out;
+        var log = new StringWriter();
+        Console.SetOut(TextWriter.Synchronized(log));
+        for (var i = 0; i < 3; i++) await Ask(HttpMethod.Get, "calls/7/audio?t=private", token: "alsoprivate");
+        await Ask(HttpMethod.Post, "dial", origin: "https://www.zillow.com", body: "{}");
+        Console.SetOut(screen);
+        T.Is(log.ToString().Split("token is wrong (GET /calls/7/audio").Length == 2 && log.ToString().Contains("(POST /dial from https://www.zillow.com)") && !log.ToString().Contains("private"), "a refused page is in the log once, without the token");
         T.Eq((await Ask(HttpMethod.Get, "calls", token: "wrong")).StatusCode, HttpStatusCode.Unauthorized, "a wrong token is refused");
         T.Eq((await Ask(HttpMethod.Get, "calls", token: null)).StatusCode, HttpStatusCode.Unauthorized, "no token is refused");
         var hello = LocalServer.Proof("crm-key");

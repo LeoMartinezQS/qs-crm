@@ -23,15 +23,20 @@ sealed class Strip : Form
     readonly Engine engine;
     readonly System.Windows.Forms.Timer timer = new() { Interval = Quick };
     /* One mark for every small piece of the screen behind the strip. */
-    readonly bool[] light = new bool[Cols * Rows];
+    bool[] light = new bool[Cols * Rows];
+    /* Reading the screen can take long on some computers, so it happens beside the drawing. */
+    Task<(bool[] Light, double Took)>? looking;
+    double slowLook;
     readonly bool unseen;
     bool onLight;
     static readonly Color DarkShade = Color.FromArgb(160, 0x0E, 0x0E, 0x15), LightShade = Color.FromArgb(190, 0xFF, 0xFF, 0xFF);
     readonly Flow flow = new();
     static double Clock => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
     /* How much of the strip is there, 0 to 1. It comes and goes softly. */
-    double there, before, cost, since, longest;
+    double there, before, cost, since, longest, painting, pushing;
     int drawn;
+    double waited;
+    bool looked;
     bool heavy;
     float[] you = [], them = [];
     nint dc, dib, old;
@@ -44,7 +49,19 @@ sealed class Strip : Form
     const float Silence = 0.008f;
     DateTime hideAt;
 
-    public Strip(Engine engine)
+    /// <summary>Opens it on a thread of its own. The other window belongs to Quo's window, so Windows lets it wait whenever Quo is busy, and that must not stop the strip.</summary>
+    public static void Open(Engine engine)
+    {
+        var t = new Thread(() =>
+        {
+            Application.ThreadException += (_, e) => Log.Error("Something went wrong in the captions strip. Recording is not affected", e.Exception);
+            Application.Run(new Strip(engine));
+        }) { IsBackground = true, Name = "Strip", Priority = ThreadPriority.AboveNormal };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+    }
+
+    Strip(Engine engine)
     {
         this.engine = engine;
         AutoScaleMode = AutoScaleMode.None;
@@ -82,8 +99,8 @@ sealed class Strip : Form
         if (on) hideAt = DateTime.UtcNow.AddSeconds(5);
         var leave = !on && (!shown || !Config.S.Strip || DateTime.UtcNow > hideAt);
         if (leave && (!shown || there <= 0)) {
-            if (shown) { shown = false; Hide(); Log.Write($"The captions strip was drawn {drawn} times in {clock - since:0} seconds, {cost * 1000:0.0} ms each, longest wait {longest * 1000:0} ms"); }
-            there = 0; timer.Interval = Calm; return;
+            if (shown) { shown = false; Hide(); Log.Write($"The captions strip was drawn {drawn} times in {clock - since:0} seconds, {1000 * (painting + pushing) / Math.Max(1, drawn):0.0} ms each ({1000 * painting / Math.Max(1, drawn):0.0} painting, {1000 * pushing / Math.Max(1, drawn):0.0} handing over), longest wait {longest * 1000:0} ms, slowest look at the screen {slowLook * 1000:0} ms"); }
+            there = 0; looked = false; timer.Interval = Calm; return;
         }
         var fading = there;
         there = Math.Clamp(there + Math.Min(0.05, passed) * (leave ? -1 : 1) / 0.18, 0, 1);
@@ -93,11 +110,19 @@ sealed class Strip : Form
         var size = new Size(Math.Min(U(960), a.Width * 47 / 100), High);
         var at = new Rectangle(a.X + (a.Width - size.Width) / 2, a.Bottom - size.Height - U(6), size.Width, size.Height);
         if (picture == null || picture.Size != size) { Make(size); fresh = true; }
-        if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; flow.Clear(); fresh = true; heavy = false; cost = 0; (drawn, since, longest) = (0, clock, 0); }
+        if (v.Id != "" && v.Id != call) { call = v.Id; version = -1; flow.Clear(); fresh = true; heavy = false; cost = 0; (drawn, since, longest, painting, pushing, slowLook) = (0, clock, 0, 0, 0, 0); }
         else if (on) longest = Math.Max(longest, passed);
 
         var changed = fresh || flow.Moving(clock);
-        if (!shown || beat % 16 == 0) changed |= Look(at);
+        if (looking is { IsCompleted: true })
+        {
+            if (looking.IsCompletedSuccessfully) { slowLook = Math.Max(slowLook, looking.Result.Took); changed |= Seen(looking.Result.Light); }
+            (looking, looked) = (null, true);
+        }
+        if (looking == null && (!looked || beat % 16 == 0)) { var marks = light; looking = Task.Run(() => { var began = Clock; return (Behind(at, marks), Clock - began); }); }
+        /* It shows itself with the right colors, or after a moment without them. */
+        if (!shown && !looked && (waited += passed) < 0.15) return;
+        waited = 0;
         if (engine.Live is { } live && live.Version != version) { version = live.Version; flow.Set(Place(live.Lines()), clock); changed = true; }
         /* One more picture after the last move, so everything ends up in its place. */
         (changed, moving) = (changed || moving, flow.Moving(clock));
@@ -129,7 +154,10 @@ sealed class Strip : Form
             }
         }
         fresh = false;
+        var painted = Clock;
         Push(at);
+        painting += painted - clock;
+        pushing += Clock - painted;
         if (!shown) { shown = true; ShowWindow(Handle, 8); Top(at); }
         else if (beat % 50 == 0) Top(at);
         if (Config.Testing && beat % 50 == 0) Keep(at);
@@ -222,8 +250,8 @@ sealed class Strip : Form
         all.Dispose();
     }
 
-    /// <summary>Looks at the screen behind the strip, very small. True when the page went from light to dark or back.</summary>
-    bool Look(Rectangle at)
+    /// <summary>Looks at the screen behind the strip, very small: which pieces are light.</summary>
+    bool[] Behind(Rectangle at, bool[] before)
     {
         /* When Windows cannot leave the strip out of the picture, the line right above it is looked at. */
         var from = unseen ? at : new Rectangle(at.X, at.Y - U(8), at.Width, U(6));
@@ -241,7 +269,13 @@ sealed class Strip : Form
         var px = new int[Cols * Rows];
         Marshal.Copy(d.Scan0, px, 0, px.Length);
         b.UnlockBits(d);
-        for (var i = 0; i < px.Length; i++) light[i] = Contrast.Light(px[i] >> 16 & 255, px[i] >> 8 & 255, px[i] & 255, light[i]);
+        return px.Select((x, i) => Contrast.Light(x >> 16 & 255, x >> 8 & 255, x & 255, before[i])).ToArray();
+    }
+
+    /// <summary>True when the page went from light to dark or back.</summary>
+    bool Seen(bool[] marks)
+    {
+        light = marks;
         /* Most of the page decides. Close to half and half it stays as it is, so it does not flicker. */
         var part = light.Count(l => l) / (double)light.Length;
         var now = onLight ? part > 0.4 : part > 0.6;

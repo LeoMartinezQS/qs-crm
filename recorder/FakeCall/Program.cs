@@ -76,9 +76,13 @@ static void Window(string wav, double seconds, string link, bool now, string nam
     var bare = new Button { Text = "Call", Bounds = new Rectangle(20, 60, 300, 30), BackColor = Color.White };
     trap.Click += Wrong; bare.Click += Wrong;
     main.Controls.AddRange([trap, bare]);
+    /* The real one is often busy too. */
+    var busy = new System.Windows.Forms.Timer { Interval = 5000 };
+    busy.Tick += (_, _) => { busy.Interval = 700; Thread.Sleep(500); };
     void Run(Button end)
     {
         var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["helper", wav, seconds.ToString("0")]))!;
+        busy.Start();
         end.Click += (_, _) => { if (!p.HasExited) p.Kill(); };
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) => main.BeginInvoke(main.Close);
