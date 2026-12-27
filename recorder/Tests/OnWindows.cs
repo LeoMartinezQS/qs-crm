@@ -161,7 +161,8 @@ static class OnWindows
                 T.Is(InSight(big), "a pretend Quo is open");
                 var style = GetWindowLong(big, -20);
                 if (minimized) ShowWindow(big, 6);
-                using var front = Go(quo, "page", "30");
+                /* Under another name: a window of a program called Quo would count as Quo. */
+                using var front = Go(other, "page", "30");
                 await Task.Delay(1500);
                 var page = FindWindow(null, "Another program");
                 T.Eq(GetForegroundWindow(), page, "he is on another page");
@@ -178,6 +179,7 @@ static class OnWindows
                 Picture(minimized ? "behind-minimized" : "behind");
                 T.Is(await Until(s => s["phase"]!.ToString() == "recording", 10), "the call is recorded");
                 foreach (var x in Process.GetProcessesByName("Quo")) using (x) x.Kill(true);
+                front.Kill(true);
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "and ends");
                 await Task.Delay(4000);
             }
