@@ -34,12 +34,30 @@ assert.strictEqual(R.of(lead(house), 0, 900).use, 900); assert.strictEqual(R.of(
 // the order: best return at asking first, then the offers closest to it
 const rank = (e, p) => c.tkRank(see(e, { 'List Price': p })); assert.ok(rank({}, 80000) > rank({}, 90000) && rank({}, 90000) > rank({}, 100000) && rank({}, 100000) > rank({}, 165000) && c.tkRank(see(null)) === -1);
 
+// the county's own tax, which the bot sends with the home, counts until this device has looked the home up itself
+const mo = c.calcDefaults(lead({})).tax, at = e => c.tkOf(see(e)).at[0].coc; assert.ok(at({ t: mo + 60 }) < paid && at({ t: mo - 60 }) > paid && Math.abs(at({ t: mo }) - paid) < .01 && c.tkOf(see({ t: 900 })) === null);
+c.COSTS.put(lead({}), { val: 60000, src: 'Lucas County, OH auditor' }); const own = at({}); assert.ok(own !== paid && at({ t: 900 }) === own, 'its own lookup wins'); c.COSTS.forget(lead({}));
+
 // the row says the same as the bot's report, which comes from score.js
 const h = score.final({ zpid: '1', address: '1 Main St', city: 'Toledo', state: 'OH', zip: '43609', county: 'Lucas', beds: 4, baths: 2, sqft: 1800, type: 'multi_family', price: 165000, units: 2, hoa: 0, lease: 0 }); x = c.tkOf(see({}, { 'List Price': 165000 }));
 assert.ok(h.offer5 === x.at[0].offer && h.offer10 === x.at[1].offer && Math.abs(h.coc5 - x.at[0].coc) < .06, 'same math');
 c.esc = String; c.money = n => '$' + Number(n).toLocaleString('en-US');
 const line = c.tkLine(see({ r: 1 }, { 'List Price': 165000 })); assert.ok(line.includes('$5K fee: 5% at $') && line.includes('% under') && line.includes('Turnkey, listing read') && !/\u2014/.test(line));
 assert.ok(c.tkLine(see({ c: 'r' })).includes('% at asking') && c.tkLine(see({ c: 'r' })).includes('Rented now, not read yet'));
+
+// score.js with the county's record: the CRM's own tax, so the same return as on the page
+const home = o => Object.assign({ zpid: 'a', address: '1 Main St', city: 'Toledo', state: 'OH', zip: '43609', county: 'Lucas', beds: 4, baths: 2, sqft: 1800, type: 'multi_family', price: 90000, units: 2, hoa: 0, lease: 0 }, o);
+const plain = score.final(home()), rec = score.final(home({ record: { val: 60000, src: 'Lucas County, OH auditor' } })); assert.ok(!plain.taxed && rec.taxed === 1 && rec.tax !== plain.tax && Math.abs(rec.coc5 - own) < .06);
+assert.strictEqual(score.final(home()).tax, plain.tax, 'one home\'s record does not stay for the next');
+// Florida sets a new value after the sale, so the higher of the record and the average counts
+const fl = o => home(Object.assign({ city: 'Jacksonville', state: 'FL', zip: '32209', county: 'Duval', price: 150000 }, o)), flat = score.final(fl()).tax; assert.ok(score.final(fl({ record: { val: 20000 } })).tax === flat && score.final(fl({ record: { val: 400000 } })).tax > flat);
+// Memphis: the state's rate for a duplex, once the place is known
+const mem = score.final(home({ city: 'Memphis', state: 'TN', zip: '38107', county: 'Shelby', record: { none: 'no-source', at: { county: 'Shelby', city: 'Memphis', schools: [] } } })); assert.ok(mem.taxed === 1 && Math.abs(mem.tax - 90000 * .4 * .0527081 / 12) < 1, mem.tax);
+// before the county was asked, a home stays when the lowest tax that is likely lets it pay; the record then decides, and where a bill is never that low there is no such room
+const edge = (o, r) => { for (let p = 80000; p < 400000; p += 1000) if (!score.paper(home(Object.assign({ price: p, beds: 2 }, o, r)))) return p; };
+const cle = { city: 'Cleveland', zip: '44109', county: 'Cuyahoga' }, usual = { record: { none: 'no-match' } }; assert.ok(edge(cle) > edge(cle, usual) + 5000, 'room for a low bill');
+assert.strictEqual(edge(cle, { record: { val: 200000, bill: 9000, year: 2026 } }) < edge(cle, usual), true, 'a high bill takes it out'); assert.strictEqual(edge(fl()), edge(fl(), usual));
+assert.strictEqual(score.paper(home(Object.assign({ price: 100000 }, cle))).tax, score.final(home(Object.assign({ price: 100000 }, cle))).tax, 'the figures it shows stay on the usual tax');
 
 // they come without a value or a mortgage, so they stay out of Royall's box
 const big = { 'List Price': 250000, Beds: 8, SqFt: 3200, Description: '4 units.', 'Rent Est': 4000 };
@@ -48,7 +66,7 @@ assert.ok(c.fitsRoyall(lead(Object.assign({ Tier: 'R' }, big))) && !c.fitsRoyall
 // the file: ids, numbers and codes only, because this repository is public
 const j = JSON.parse(fs.readFileSync(__dirname + '/../turnkey-leads.json', 'utf8')), ids = Object.keys(j.leads);
 assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Date.parse(j.at) && ids.length);
-assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].d) && /^[tur]$/.test(j.leads[i].c) && Object.keys(j.leads[i]).every(k => 'dcuhlr'.includes(k)) && ['u', 'h', 'l', 'r'].every(k => j.leads[i][k] === undefined || Number.isInteger(j.leads[i][k]))));
+assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].d) && /^[tur]$/.test(j.leads[i].c) && Object.keys(j.leads[i]).every(k => 'dcuhlrt'.includes(k)) && ['u', 'h', 'l', 'r', 't'].every(k => j.leads[i][k] === undefined || Number.isInteger(j.leads[i][k]))));
 
 // the page's wiring
 for (const s of ["tk:''", "K:'Turnkey rental'", "if(f.tk&&!fitsTK(l,f.tk))return false;", "'coc','tk','newOnly']", "fetch('turnkey-leads.json?d='", "&&!S.f.tk&&S.f.tier!=='Y'", ".lt-K", "main .lt-K"]) assert.ok(html.includes(s), s);

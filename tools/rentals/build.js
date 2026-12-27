@@ -19,7 +19,7 @@ function page() {
     ['rent-rates.js', 'rents.js', 'cost-rates.js', 'tax-places.js', 'costs.js'].map(function (f) { return fs.readFileSync(Q + f, 'utf8'); }).join('\n') + '\n' +
     cut('function isFresh', '/* ---------- ') + cut('function ptGroup', 'S.f=(function') + cut('function isShortSale', 'try{S.showSS') + cut('var RY={', 'var RANKS=') +
     cut('var CPMT=', '/* one DSCR') + cut('function dscrRate', 'var DSR=') + cut('var RL=', 'function robFocus') + cut('function rentOf', 'function rentNow') + cut('var CBAL=', 'function cFlip');
-  var c = { console: console, require: require, module: undefined, setTimeout: setTimeout, fetch: function () { return Promise.reject(); } };
+  var c = { console: console, require: require, module: undefined, setTimeout: setTimeout, clearTimeout: clearTimeout, fetch: function () { return Promise.reject(); } };
   vm.createContext(c); vm.runInContext(code, c); return c;
 }
 

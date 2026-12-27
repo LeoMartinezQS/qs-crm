@@ -9,6 +9,10 @@ assert.ok(same('4001 E 177th St', '4001 E 177 ST')); assert.ok(same('1027 N 4th 
 assert.ok(same('471-473 Oxford Ave', '471& 473  OXFORD AVE')); assert.ok(same('1320 46th Street Ensley', '1320 46TH ST')); assert.ok(same('430 South Ave SE', '430 SOUTH AVE SE'));
 assert.ok(!same('12 Oak St', '12 Oak Ave')); assert.ok(!same('12 N Oak St', '12 S Oak St')); assert.ok(!same('12 Oak St', '14 Oak St')); assert.ok(!same('12 Oak St', '12 Oakland St'));
 
+// Steel and Lothrop are streets, not suites and lots, and a real unit still comes off.
+assert.ok(same('12824 Steel St', '12824 STEEL')); assert.ok(same('55 Lothrop Rd', '55 LOTHROP')); assert.ok(!same('12824 Steel St', '12824 STOEPEL'));
+['12 Oak St APT4', '12 Oak St Apt 4', '12 Oak St #4', '12 Oak St Unit B', '12 Oak St STE 4', '12 Oak St Lot 7'].forEach(function (x) { assert.ok(same(x, '12 Oak St'), x); });
+
 // Two different parcels at one address = no match, never a guess.
 var s = C.SRC.filter(function (x) { return x.id === 'jeffal'; })[0], al = lead({ Address: '8300 4th Ave', City: 'Birmingham', State: 'AL', County: 'Jefferson', ZIP: '35206' });
 var row = function (id, zip, v) { return { attributes: { ADDR_APR: '8300 4TH AVE', ZIP: zip, PrevParcelTotal: v, PARCELID: id } }; };
@@ -87,6 +91,17 @@ assert.ok(C.tax(lead({ State: 'MA' }), by('ma').read({ TOTAL_VAL: 100000, CITY: 
 near(C.tax(lead({ State: 'MD', County: 'Baltimore City', City: 'Baltimore' }), by('md').read({ NFMTTLVL: 150000, JURSCODE: 'BACI', DESCTOWN: null })).yr, 1500 * 2.36, 1);
 near(C.tax(lead({ State: 'MD', County: 'Wicomico', City: 'Fruitland' }), by('md').read({ NFMTTLVL: 388000, JURSCODE: 'WICO', DESCTOWN: 'WICO Fruitland' })).yr, 3880 * (.7799 + .92 + .112), 1);
 near(C.tax(lead({ State: 'MD', County: "Prince George's", City: 'Bowie' }), by('md').read({ NFMTTLVL: 100000, JURSCODE: 'PRIN', DESCTOWN: null })).yr, 1486, 1);
+
+// Tennessee: the state's own rate where the home stands. Two or more rentals in one building are taxed on 40% of the value and not 25%, as in Chattanooga's file: 4310 6th Ave is worth 167,400 there and pays on 66,960.
+var tnL = function (o) { return lead(Object.assign({ State: 'TN', County: 'Shelby', City: 'Memphis', 'List Price': 100000, 'Value Est': 100000, Type: 'multi_family' }, o)); }, tn = function (o, r) { return C.tax(tnL(o), r); };
+var inTown = function (co, city, val) { return Object.assign(val ? { val: val } : { none: 'no-source' }, { at: { county: co, city: city, schools: [] } }); }, sixth = tnL({ Address: '4310 6th Ave', City: 'Chattanooga', County: 'Hamilton', ZIP: '37407' });
+near(tn({}, inTown('Shelby', 'Memphis')).yr, 40000 * .0527081, 1); near(tn({ Type: 'single_family' }, inTown('Shelby', 'Memphis')).yr, 25000 * .0527081, 1); near(tn({}, inTown('Shelby', '')).yr, 40000 * .02702382, 1);
+near(tn({ County: 'Madison', City: 'Jackson' }, inTown('Madison', 'Jackson')).yr, 75740 * .4 * .03485, 1); near(tn({ County: 'Knox', City: 'Knoxville' }, inTown('Knox', 'Farragut')).yr, 40000 * .010158, 1);
+near(tn({ County: 'Davidson', City: 'Nashville' }, inTown('Davidson', 'Nashville-Davidson metropolitan government (balance)', 343700)).yr, 343700 * .4 * .02814, 1); assert.ok(/2026 rate for Nashville\./.test(tn({ County: 'Davidson' }, inTown('Davidson', 'Nashville-Davidson metropolitan government (balance)', 1e5)).how));
+assert.strictEqual(C.source(sixth).id, 'chattanooga'); var six = C.choose(by('chattanooga'), [{ attributes: { ADDRESS: '4310 06TH AVE', APPVALUE: 167400, TAX_MAP_NO: '168I J 009' } }, { attributes: { ADDRESS: '4310 16TH AVE', APPVALUE: 1, TAX_MAP_NO: 'x' } }], P(sixth.Address), sixth);
+near(tn({ Address: '756 Garland St' }, inTown('Shelby', 'Memphis', 181800)).yr, 1956 + 1877, 1); /* a real 2026 bill, county and city, for a duplex that asks $165,000 */
+near(C.tax(sixth, Object.assign(six, inTown('Hamilton', 'Chattanooga', six.val))).yr, 66960 * .034457, 1); assert.ok(C.placed(tnL({})) && tn({}, inTown('Shelby', 'Memphis')).local && !C.tax(sixth, six).local);
+assert.strictEqual(tn({}, null).kind, 'area'); near(tn({}, null).yr / tn({ Type: 'single_family' }, null).yr, 1.6, .01); near(tn({ State: 'KY', County: 'Fayette' }, null).yr / tn({ State: 'KY', County: 'Fayette', Type: 'single_family' }, null).yr, 1, .001);
 
 // Fort Wayne: 2% cap plus the Fort Wayne school levy. A home outside the city pays the plain local rate.
 var alL = lead({ State: 'IN', County: 'Allen', City: 'Fort Wayne', 'List Price': 100000, 'Value Est': 100000 }), alr = function (u) { return by('allen').read({ TaxingUnit: u, TotalAV: 100000, ParcelNumber: 'p' }); };
