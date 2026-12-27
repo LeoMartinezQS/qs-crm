@@ -7,7 +7,7 @@
               pays     it does with the careful rent
               need     it does with this many units (never more than it has beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
-     final  the homes that are left, with units, hoa and lease when they are known */
+     final  the homes that are left, with units, hoa, lease and record (taxes.js) when they are known */
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000];
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
 
@@ -16,9 +16,13 @@ function lead(h, units) {
   return { 'Lead ID': h.zpid, Tier: 'K', Address: h.address, City: h.city, State: h.state, ZIP: h.zip, County: h.county || '', Beds: h.beds || '', Baths: h.baths || '', SqFt: h.sqft || '', Type: multi(h) ? 'multi_family' : h.half ? 'townhomes' : h.type,
     'Listing Status': 'Active', 'List Price': h.price, 'Rent Source': 'Safe rent', Description: units ? units + ' units.' : '' };
 }
-/* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do. */
+/* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do.
+   h.record = what the county says about it (taxes.js), so the tax is the one the CRM shows. Florida sets a new value the January after a sale, so there a
+   county value far under the price is no reason to count on a low tax. */
 function numbers(h, units) {
-  var L = lead(h, units), v = c.calcDefaults(L), ro = c.rentOf(L), likely = ro ? ro.likely : v.rent;
+  var L = lead(h, units), ro = c.rentOf(L), v, usual; c.COSTS.forget(L); v = c.calcDefaults(L); usual = v.tax;
+  if (h.record) { c.COSTS.put(L, h.record); v = c.calcDefaults(L); if (h.state === 'FL') v.tax = Math.max(v.tax, usual); }
+  var likely = ro ? ro.likely : v.rent;
   v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = likely;
   if (+h.lease > 0) v.rent = Math.min(+h.lease, likely);
   return v;
@@ -37,21 +41,28 @@ function money(h, v) {
     coc5: Math.round(coc(v, v.asking, FEES[0]) * 1000) / 10, coc10: Math.round(coc(v, v.asking, FEES[1]) * 1000) / 10, offer5: offer(v, FEES[0]), offer10: offer(v, FEES[1]) });
 }
 
+/* Before anyone has asked the county, a home passes on paper with the lowest tax that is likely: 1 bill in 20 is under half of the average that
+   calcDefaults starts from, and in Georgia, where only the rate is looked up, under 70% of it. */
+function lowest(v, h, L) {
+  var k = h.record || h.state === 'FL' || h.state === 'MI' ? 1 : c.COSTS.source(L) ? .5 : c.COSTS.placed(L) ? .7 : 1;
+  return k === 1 ? v : Object.assign({}, v, { tax: v.tax * k, tb: v.tb && { per: v.tb.per * k, cap: v.tb.cap, add: v.tb.add * k } });
+}
 function paper(h) {
   if (!h.zip || /undisclosed|^(0+|tbd|lot)\b|\blot \d+$/i.test(h.address)) return null; /* no address, or a piece of land */
-  var v = numbers(h, multi(h) ? 2 : 0), low;
+  var n = multi(h) ? 2 : 0, all = numbers(h, n), v = lowest(all, h, lead(h, n)), low;
   if (!(v.asking > 0) || !(v.rent > 0)) return null;
   low = (1 - CUT) * v.asking;
   h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
   h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL;
-  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8); u++) if (coc(numbers(h, u), low, FEES[0]) >= GOAL) { h.need = u; break; }
+  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8); u++) if (coc(lowest(numbers(h, u), h, lead(h, u)), low, FEES[0]) >= GOAL) { h.need = u; break; }
   if (!h.pays && !h.byLease && !h.need) return null;
   if (h.byLease) { var a = v.rent, b = v.likely; for (var k = 0; k < 16; k++) { var m = (a + b) / 2; if (coc(v, low, FEES[0], m) >= GOAL) b = m; else a = m; } h.needRent = Math.ceil(b); }
-  return money(h, v);
+  return money(h, all);
 }
-function final(h) { return money(h, numbers(h, multi(h) ? h.units || 2 : 0)); }
+/* taxed = 1 when the tax is the county's own: its record of the home, or the official rate where it stands */
+function final(h) { var n = multi(h) ? h.units || 2 : 0, v = numbers(h, n), t = c.COSTS.of(lead(h, n)).tax; h.taxed = +(t.kind === 'record' || !!t.local); return money(h, v); }
 
-module.exports = { paper: paper, final: final, numbers: numbers, coc: coc, offer: offer };
+module.exports = { paper: paper, final: final, numbers: numbers, coc: coc, offer: offer, lead: lead };
 if (require.main === module) {
   var mode = process.argv[2] === 'final' ? final : paper, homes = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
   fs.writeFileSync(process.argv[4], JSON.stringify(homes.map(mode).filter(Boolean)));

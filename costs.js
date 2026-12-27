@@ -21,7 +21,7 @@
   var DIR = { NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', N: 'N', S: 'S', E: 'E', W: 'W', NE: 'NE', NW: 'NW', SE: 'SE', SW: 'SW' };
   var ORD = { FIRST: '1ST', SECOND: '2ND', THIRD: '3RD', FOURTH: '4TH', FIFTH: '5TH', SIXTH: '6TH', SEVENTH: '7TH', EIGHTH: '8TH', NINTH: '9TH', TENTH: '10TH' };
   function parseAddr(s) {
-    s = up(s).replace(/\s+(?:APT|UNIT|STE|SUITE|LOT|#)\s*\S+$/, '').replace(/\s*#\s*\S+$/, '');
+    s = up(s).replace(/\s+(?:(?:APT|UNIT|STE|SUITE|LOT)(?:\s+|(?=\d))|#\s*)\S+$/, '').replace(/\s*#\s*\S+$/, ''); /* not Steel or Lothrop, which some counties write without the St */
     s = s.replace(/\bJUNIOR\b/g, 'JR'); s = s.replace(/^(\d+)\s*(?:&|AND|-)\s*(\d+)\s/, '$1-$2 ').replace(/\b(ST|STREET|AVE|AVENUE|PL|PLACE)\s+ENSLEY$/, '$1');
     var t = s.split(' '), rng = /^(\d+)-(\d+)$/.exec(t[0]), alt = rng ? String(+rng[2]) : null, no = rng ? (t.shift(), rng[1]) : /^\d+$/.test(t[0]) ? t.shift() : null, dir = '', suf = '';
     if (!no) return null;
@@ -152,7 +152,8 @@
       where: function (a, L) { return 'PHY_ZIPCD=' + (+String(L.ZIP || '').slice(0, 5) || 0) + ' AND ' + like('PHY_ADDR1', a.no + ' ', a); }, text: function (r) { return r.PHY_ADDR1; },
       out: 'PHY_ADDR1,PHY_ZIPCD,PARCELNO', read: function (r) { return { id: r.PARCELNO }; },
       then: { url: 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0', where: function (x) { return "PARCELNO='" + String(x.id).replace(/'/g, "''") + "'"; }, out: 'PARCELNO,JV,ASMNT_YR', read: function (r) { return { val: num(r.JV), year: r.ASMNT_YR }; } } },
-    { id: 'detroit', st: 'MI', county: 'Wayne', city: 'Detroit', name: 'City of Detroit assessor', url: 'https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/parcel_file_current/FeatureServer/0',
+    /* Detroit's map takes most of a minute to look for an address and a few seconds to look at a place, so the home is put on the map first */
+    { id: 'detroit', st: 'MI', county: 'Wayne', city: 'Detroit', name: 'City of Detroit assessor', near: 0.0014, url: 'https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/parcel_file_current/FeatureServer/0',
       addr: 'address', out: 'address,zip_code,amt_assessed_value,amt_taxable_value,parcel_id,taxpayer_1,sale_date,amt_sale_price', zip: 'zip_code', deed: function (r) { return Object.assign(who(r.taxpayer_1), { sold: iso(r.sale_date), paid: num(r.amt_sale_price) }); }, read: function (r) { return { sev: num(r.amt_assessed_value), taxable: num(r.amt_taxable_value), mills: R.mi.Detroit, id: r.parcel_id }; } },
     { id: 'fulton', st: 'GA', county: 'Fulton', name: 'Fulton County, GA tax assessor', url: 'https://services1.arcgis.com/AQDHTHDrZzfsFsB5/arcgis/rest/services/Tax_Parcels_2026/FeatureServer/1',
       where: function (a) { return "AddrNumber='" + a.no + "' AND " + like('Address', '', a); }, text: function (r) { return r.Address; }, out: 'Address,TotAppr,TaxDist,TaxYear,ExCode,ParcelID,Owner',
@@ -178,6 +179,13 @@
       read: function (r) { var old = num(r.FCV_PREV), now = num(r.FCV_CUR), n = !old || now > old * 1.5; return { val: n ? now : old, lpv: num(n ? r.LPV_CUR : r.LPV_PREV), town: up(r.JURISDICTION), sub: up(r.SUBNAME), year: +r.TAX_YR_PREV + (n ? 1 : 0), id: r.APN, lat: num(r.LATITUDE), lon: num(r.LONGITUDE) }; },
       then: { geo: function (g) { return { schools: g.schools || [] }; } } },
     /* Las Vegas: the city's copy of the county roll. LY = the values behind this year's bills */
+    /* The city's map has the county's values for Chattanooga and writes "4310 06TH AVE" */
+    { id: 'chattanooga', st: 'TN', county: 'Hamilton', name: 'Hamilton County, TN assessor', url: 'https://pwgis.chattanooga.gov/arcgis/rest/services/Misc/Parcels/FeatureServer/0', page: 'https://assessor.hamiltontn.gov/',
+      where: function (a) { return like('ADDRESS', a.no + ' ', a); }, text: function (r) { return String(r.ADDRESS || '').replace(/\b0(\d(ST|ND|RD|TH))\b/, '$1'); }, out: 'ADDRESS,APPVALUE,TAX_MAP_NO,OWNERNAME1,OWNERNAME2,SALE1DATE,SALE1CONSD',
+      deed: function (r) { return Object.assign(who(r.OWNERNAME1, r.OWNERNAME2), { sold: iso(r.SALE1DATE), paid: num(r.SALE1CONSD) }); }, read: function (r) { return { val: num(r.APPVALUE), id: r.TAX_MAP_NO }; }, then: { geo: function (g) { return { at: spotOf(g) }; }, skip: true } },
+    { id: 'davidson', st: 'TN', county: 'Davidson', name: 'Davidson County, TN assessor', url: 'https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Parcels_view/FeatureServer/0', page: 'https://www.padctn.org/',
+      addr: 'PropAddr', out: 'PropAddr,PropZip,TotlAppr,ParID,Owner,OwnDate,SalePrice', zip: 'PropZip', deed: function (r) { return Object.assign(who(r.Owner), { sold: iso(r.OwnDate), paid: num(r.SalePrice) }); }, read: function (r) { return { val: num(r.TotlAppr), id: r.ParID }; },
+      then: { geo: function (g) { return { at: spotOf(g) }; }, skip: true } },
     { id: 'clark', st: 'NV', county: 'Clark', name: 'Clark County, NV tax roll', url: 'https://services1.arcgis.com/F1v0ufATbBQScMtY/ArcGIS/rest/services/CC_PARCELS_SHP/FeatureServer/1', page: 'https://trweb.co.clark.nv.us/',
       where: function (a) { return 'STRNO=' + a.no + ' AND ' + like('STRNAME', '', a); }, text: function (r) { return [r.STRNO, r.STRDIR, r.STRNAME, r.STRTYPE].join(' '); }, out: 'PARCEL,TAXDIST,STRNO,STRDIR,STRNAME,STRTYPE,CONSTYR,LANDVAL1,LANDVAL2,IMPVAL,LYLNDVAL,LYIMPVAL',
       read: function (r) { var now = (num(r.LANDVAL1) || 0) + (num(r.LANDVAL2) || 0) + (num(r.IMPVAL) || 0), old = (num(r.LYLNDVAL) || 0) + (num(r.LYIMPVAL) || 0), av = !old || now > old * 1.5 ? now : old; return { av: av, val: Math.round(av / 0.35), per: nvRate(r.TAXDIST), built: num(r.CONSTYR), id: r.PARCEL }; } },
@@ -248,7 +256,14 @@
     var g = at && pick(P.ga, at.county || c); if (!g) return null; if (g[2] === 'all') return { mills: Math.round((g[0] + g[1]) * 1e3) / 1e3, where: (at.county || c) + ' County' };
     var x = at.city ? pick(g[2], at.city) : g[1]; return x === null ? null : { mills: Math.round((g[0] + x) * 1e3) / 1e3, where: at.city || (at.county || c) + ' County, outside the cities' };
   }
-  function placed(L) { var st = up(L.State), c = county(L); return st === 'TX' ? pick(list(P.txCounty), c) !== null || !c : st === 'MI' ? !!pick(P.mi, c) : st === 'GA' ? !!pick(P.ga, c) : false; }
+  /* Tennessee: the state lists the whole rate of every town; a town that is not on the list has no tax of its own. The law taxes a building with two or
+     more rental units as a business, on 40% of its value and not 25% (T.C.A. 67-5-501), and Memphis has its duplexes in the class for that */
+  function tnRate(c, at) {
+    var t = at && pick(P.tn, at.county || c); if (!t) return null; var town = String(at.city || '').replace(/-[a-z]+ metropolitan.*$|[\/,].*$/i, ''), x = town ? pick(t[2], town) : null;
+    return { per: x || t[0], share: t[1], where: town || (at.county || c) + ' County, outside the cities' };
+  }
+  function many(L) { return /multi|duplex|triplex|quad|apartment|five_plus/i.test(L.Type || ''); }
+  function placed(L) { var st = up(L.State), c = county(L); return st === 'TX' ? pick(list(P.txCounty), c) !== null || !c : st === 'MI' ? !!pick(P.mi, c) : st === 'GA' ? !!pick(P.ga, c) : st === 'TN' ? !!pick(P.tn, c) : false; }
   /* Maryland: county rate (lower inside some towns) + county-wide special levies + town rate + state rate, per $100 */
   function mdRate(juris, town) { var m = pick(R.md, juris); if (!m) return {}; var t = town && pick(m[2], town), odd = !!town && !t;
     return { per: Math.round(((t ? t[0] + t[1] : m[0]) + m[1] + R.mdState) * 1e4) / 1e3, town: t ? town : '', acc: odd ? 80 : juris === 'MONT' && t ? 85 : m[1] ? 88 : 90 }; }
@@ -371,12 +386,14 @@
     if (st === 'MD' && v && rec.per) return out(v * rec.per / 1000, 'record', 'state assessed value ' + money(v) + ' x $' + (rec.per / 10).toFixed(4).replace(/0+$/, '') + ' per $100 (state, county' + (rec.town ? ' and ' + rec.town : '') + '). A rise in value is phased in over 3 years, so the first bills can be lower. Trash and stormwater fees are extra in some counties');
     var az = st === 'AZ' && v && rec.lpv ? azRate(rec) : null;
     if (az) return out(rec.lpv * 0.1 * az.r / 100 + az.fee, 'record', 'the limited value of ' + money(rec.lpv) + ' x 10% x ' + az.r + '%, the local rates for a rental' + (az.fee ? ', plus about ' + money(az.fee) + ' of groundwater and lighting charges' : '') + (az.cfd ? ', with the neighborhood bond district' : '') + (az.un ? '. Outside city limits a fire district can add to it' : '') + '. A sale does not reset it, and the value can rise only 5% a year', az.acc);
+    var tn = st === 'TN' ? tnRate(c, at) : null, tv = tn && (v || mid * tn.share);
+    if (tn) { var tt = out(tv * (many(L) ? 0.4 : 0.25) * tn.per / 100, kind, (v ? 'county value ' : 'likely county value ') + money(tv) + ' x ' + (many(L) ? '40% (two or more rentals in one building are taxed as a business)' : '25%') + ' x ' + tn.per + '%, the 2026 rate for ' + tn.where + '. A sale does not reset it', v ? 95 : 75); tt.local = !v; return tt; }
     if (st === 'NV' && v && rec.per) return out(rec.av * rec.per / 100, 'record', 'the assessed value of ' + money(rec.av) + ' x ' + rec.per + '%, the full local rate. A sale does not reset it' + (rec.built >= 2021 ? '' : '. The bill can be lower for now, because the state lets it rise only so much a year (up to 8% for a rental) until it reaches this'), rec.built >= 2021 ? 90 : 78);
     if (st === 'PA' && v && c === 'Philadelphia') return out((v - (rec.off || 0)) * R.philly / 100, 'record', who + (rec.off ? ' less a tax break on ' + money(rec.off) + ' of it' : '') + ' x ' + R.philly + '%' + (rec.off ? '. A new-building tax break stays with the home but ends 10 years after it was built' : '. The owner discount comes off after a sale'), rec.off ? 85 : 97);
     if (st === 'DC' && v) { var empty = /^[34]/.test(rec.cls || ''); return out(v * R.dc / 100 + Math.max(0, v - R.dcTop[0]) * R.dcTop[1] / 100, 'record', who + ' x ' + R.dc + '%, the rate once someone lives in it' + (empty ? '. The city taxes it as ' + (rec.cls.charAt(0) === '4' ? 'blighted at 10%' : 'vacant at 5%') + ' right now, and that stays until you show it is lived in or being fixed with a permit' : '. The owner discounts come off after a sale'), empty ? 85 : 97); }
     if (st === 'IL' && c === 'Lake' && v && rec.per) return out(rec.av * rec.per / 100, 'record', 'the 2025 assessment of ' + money(rec.av) + ' x ' + (Math.round(rec.per * 1000) / 1000) + '%, the most common rate in ' + titled(rec.town) + ', without the owner discounts a landlord does not get. A sale does not reset it', 90);
     if (st === 'CA' && price) { var ca = pick(R.ca, c); if (ca) return by(out(buy * ca / 100, 'rate', paid + money(buy) + ' x ' + ca + '%, the county average with voter-approved debt. Newer neighborhoods can add a Mello-Roos charge', 87), ca / 100); }
-    var fit = R.acsFit[st] || 1, inv = R.investor[st] || 1, cc = pick(R.acsCity[st], city), cr = cc || pick(pick(R.acs, st), c);
+    var fit = R.acsFit[st] || 1, inv = (R.investor[st] || 1) * (st === 'TN' && many(L) ? 1.6 : 1), cc = pick(R.acsCity[st], city), cr = cc || pick(pick(R.acs, st), c);
     if (cr) { eff = cr * inv * fit; return out(mid * eff, 'area', 'the average in ' + (cc ? city : c + ' County') + ' for a rental, ' + pct(eff) + ' of ' + money(mid)); }
     eff = (R.state[st] || 0.012) * fit; return out(mid * eff, 'area', 'the state average for a rental, ' + pct(eff) + ' of ' + money(mid));
   }
@@ -601,6 +618,6 @@
     return any ? stamp(MEM[k], BILL[k], QUOTE[k]) : '';
   }
   function seat(L) { return up(L.State) + '|' + county(L); }
-  root.COSTS = { api: API, fresh: fresh, recOf: recOf, who: who, servicer: servicer, ahead: ahead, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, pack: pack, unpack: unpack, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, placed: placed, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
+  root.COSTS = { api: API, fresh: fresh, recOf: recOf, who: who, servicer: servicer, ahead: ahead, recheck: recheck, compare: compare, putBill: putBill, billOf: billOf, putIns: putIns, pack: pack, unpack: unpack, insOf: insOf, of: of, fetchFor: fetchFor, tax: tax, ins: ins, lookup: lookup, source: source, placed: placed, spotOf: spotOf, parseAddr: parseAddr, sameAddr: sameAddr, choose: choose, SRC: SRC, put: function (L, r) { MEM[kid(L)] = { t: Date.now(), r: r }; }, forget: function (L) { delete MEM[kid(L)]; save(); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.COSTS;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -11,7 +11,8 @@ Zillow's own search connector, which is free and needs no account; it never open
              Zillow's own total. TOP is where a state stops: above it no home there reaches 5%, even at 15% under asking with a $5,000 fee
              (worked out with score.js for every ZIP code).
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
-             a lease in the listing that is above the careful rent.
+             a lease in the listing that is above the careful rent. Where the bot can ask the county for the home's own tax (taxes.js), a home
+             is kept when the lowest tax that is likely would do; the bot leaves it out again when the real one is higher.
   3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, one that
              needs a lease when it says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and
              Kansas: one_side() marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes
@@ -22,7 +23,8 @@ Zillow's own search connector, which is free and needs no account; it never open
 What the listings said is kept in memo.json.gz for MEMO_DAYS, so the next days only ask about new homes.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
 THE SANDBOX ONLY RUNS WHILE A CALL TO IT IS OPEN. Between two calls everything stands still and the searches that were on their way are lost.
-So keep one open until status.json says done: `sleep 50; cat /tmp/tk/status.json`, again and again. That is about 350 searches a call.
+So keep one open until status.json says done: `sleep 30; cat /tmp/tk/status.json`, again and again. When a call dies or "mb" stands still for minutes,
+other work is using up the sandbox's 1 GB: start this file again with TK_RESUME = True, and it goes on from the last step that was saved.
 Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
@@ -59,7 +61,7 @@ OURS = "turnkey"                                    # what the names of our thre
 LOW = 75_000
 TOP = {  # the highest price worth asking for: houses, townhouses and condos (multi-family has no ceiling)
     "MI": ("Michigan", 280_000), "FL": ("Florida", 640_000), "AL": ("Alabama", 255_000), "TN": ("Tennessee", 340_000), "OH": ("Ohio", 300_000),
-    "KS": ("Kansas", 240_000), "MO": ("Missouri", 260_000), "DE": ("Delaware", 285_000), "GA": ("Georgia", 325_000), "NV": ("Nevada", 400_000)}
+    "KS": ("Kansas", 240_000), "MO": ("Missouri", 260_000), "DE": ("Delaware", 285_000), "GA": ("Georgia", 325_000), "NV": ("Nevada", 460_000)}
 NO_TOP = 60_000_000
 STATE_NUMBER = {"MI": "26", "FL": "12", "AL": "01", "TN": "47", "OH": "39", "KS": "20", "MO": "29", "DE": "10", "GA": "13", "NV": "32"}
 OUTLINES = ("https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query?where=STATE%3D%27{}%27"
@@ -266,17 +268,27 @@ def pulled():
 
 
 # ---------- 2. score ----------
-def fetch(path):
-    os.makedirs(os.path.dirname(f"{LOCAL}/crm/{path}"), exist_ok=True)
-    with urllib.request.urlopen(REPO + BRANCH + "/" + path, timeout=60) as r, open(f"{LOCAL}/crm/{path}", "wb") as f:
-        f.write(r.read())
+def fetch(url, path):
+    """Downloads a file, whole or not at all: between two calls to the sandbox a download can stop halfway and never go on."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    for tries in range(4, 0, -1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r, open(path + ".part", "wb") as f:
+                shutil.copyfileobj(r, f)
+                if r.length:
+                    raise OSError(f"{url} stopped {r.length} bytes early")
+            return os.replace(path + ".part", path)
+        except OSError:
+            if tries == 1:
+                raise
+            time.sleep(3)
 
 
 def counties():
     """ZIP code -> county, the one that covers most of its land (Census file). The homes that are kept get their exact county later."""
     path, best = f"{LOCAL}/zcta.txt", {}
     if not os.path.exists(path):
-        urllib.request.urlretrieve("https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt", path)
+        fetch("https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt", path)
     with open(path, encoding="utf-8-sig") as f:
         next(f)
         for line in f:
@@ -290,12 +302,13 @@ def score(homes):
     """The homes that can reach 5% cash on cash, by the CRM's own calculator (score.js). Takes them one by one: the sandbox is short of memory."""
     for p in ("index.html", "rent-rates.js", "rents.js", "cost-rates.js", "tax-places.js", "costs.js", "tools/rentals/build.js", "tools/turnkey/score.js"):
         if not os.path.exists(f"{LOCAL}/crm/{p}"):
-            fetch(p)
+            fetch(REPO + BRANCH + "/" + p, f"{LOCAL}/crm/{p}")
     out, homes = [], iter(homes)
     while part := list(itertools.islice(homes, 10_000)):
         with open(f"{LOCAL}/in.json", "w") as f:
             json.dump(part, f, separators=(",", ":"))
-        subprocess.run(["node", "--max-old-space-size=200", f"{LOCAL}/crm/tools/turnkey/score.js", "paper", f"{LOCAL}/in.json", f"{LOCAL}/out.json"], check=True, capture_output=True, text=True)
+        subprocess.run(["node", "--max-old-space-size=200", f"{LOCAL}/crm/tools/turnkey/score.js", "paper", f"{LOCAL}/in.json", f"{LOCAL}/out.json"], check=True, capture_output=True,
+                       text=True, start_new_session=True)  # on its own, because the workbench stops everything it started when a call runs out of time
         with open(f"{LOCAL}/out.json") as f:
             out += json.load(f)
     return out

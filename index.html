@@ -667,8 +667,8 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <div class="toast" id="toast"></div>
 
 <script src="cost-rates.js?v=32"></script>
-<script src="tax-places.js?v=32"></script>
-<script src="costs.js?v=36"></script>
+<script src="tax-places.js?v=33"></script>
+<script src="costs.js?v=37"></script>
 <script src="equity.js?v=88"></script>
 <script src="offmarket.js?v=97"></script>
 <script src="stars.js?v=1"></script>
@@ -774,13 +774,14 @@ function fitsCoc(l,min){var c=cocAsk(l);return c!=null&&c>=min-1e-9}
 /* Turnkey rentals by days listed (Leo, Dec 26 2026: Zillow homes 30 to 60, 61 to 90 and over 90 days, 5% cash on cash or better, turnkey, close
    to turnkey or rent ready, every day). turnkey-leads.json (bot: `python turnkey.py publish`) has every home whose listing says so, also the ones
    another scan had first: d = day listed, c = t turnkey, u close to turnkey, r rented now, r = 1 when its listing was read (else its words were
-   only searched), u = units, h = HOA a month, l = the lease on it. The return is worked out here: DSCR cash tab, repairs $0, with a $5,000 and
-   a $10,000 fee. A home shows while 5% works with the $5,000 fee at an offer up to 15% under asking. */
+   only searched), u = units, h = HOA a month, l = the lease on it, t = the tax a month by the county's own record, which counts
+   until this device has looked it up itself. The return is worked out here: DSCR cash tab, repairs $0, with a $5,000 and a $10,000 fee. A home shows
+   while 5% works with the $5,000 fee at an offer up to 15% under asking. */
 var TK={},TK_GOAL=.05,TK_FEES=[5000,10000],TK_DAYS=[[30,60],[61,90],[91,1e9]],TK_NAMES={1:'30 to 60 days',2:'61 to 90 days',3:'over 90 days'},TKC=new WeakMap(),TKGOT=null;
 try{TKGOT=fetch('turnkey-leads.json?d='+new Date().toISOString().slice(0,10)).then(function(r){return r.ok?r.json():{}}).then(function(j){TK=j.leads||{};TKC=new WeakMap();feedAt(j);
   if(typeof S!=='undefined'&&S.view==='leads'&&$('#ftk1'))render()}).catch(function(){})}catch(e){}
 function tkOf(l){var e=TK[l['Lead ID']];if(!e)return null;var c=TKC.get(l);if(c!==undefined)return c;c=null;
-  if((l['Listing Status']||'Active')==='Active'&&+l['List Price']>=COC_MIN_PRICE){var v=calcDefaults(l);v.repairs=0;v.hoa=+e.h||0;
+  if((l['Listing Status']||'Active')==='Active'&&+l['List Price']>=COC_MIN_PRICE){var v=calcDefaults(l);v.repairs=0;v.hoa=+e.h||0;if(e.t&&!(costOf(l)||{}).looked){v.tax=e.t;v.tb=null}
     c={e:e,ask:v.asking,days:Math.floor((Date.now()-Date.parse(e.d))/864e5),at:TK_FEES.map(function(fee){v.fee=fee;return {fee:fee,coc:cCashAt(v,v.asking).coc*100,offer:offerFor(v,TK_GOAL)}})};
     if(!(c.at[0].offer>=(1-COC_OFFER_CUT)*v.asking))c=null}
   TKC.set(l,c);return c}
