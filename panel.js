@@ -161,7 +161,7 @@
   /* The call starts at once. Adding the home and saving the number happen while it rings. */
   function ring(m) {
     var who = function () { var l = L && !L.draft ? L : null; return { phone: m.n, leadId: l ? String(l['Lead ID']) : '', address: H.street || '', city: H.city || '', state: H.state || '', name: m.name || '' }; };
-    out({ got: m.id }); CALLS.now(who()).then(function (how) {
+    out({ got: m.id }); CALLS.now(who(), function () { out({ call: 'start', id: m.id }); }).then(function (how) {
       out({ call: how, id: m.id }); if (how === 'no' || !KEY) return; var had = who().leadId;
       return lead().then(function () { if (!had && how === 'quo') CALLS.expect(who()).catch(function () {}); return saved(L).indexOf(digits(m.n)) < 0 ? keep(m.n, m.name, m.role) : null; }).then(emit);
     }).catch(function (e) { toast('The call is not affected, but the home was not saved in the CRM: ' + (e && e.message || e), 8000); });

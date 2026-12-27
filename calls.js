@@ -77,7 +77,7 @@
   function pcLoad() {
     if (!rec()) return Promise.resolve();
     return pc('status').then(function (s) {
-      C.st = s; C.err = '';
+      note(s); C.err = '';
       if (!s.linked && KEY) pc('pair', { api: API, key: KEY }).then(function (x) { C.st = x; toast('The call recorder is connected'); mix(); }, function () {});
       return pc('calls').then(function (r) {
         var was = C.pc; C.pc = r;
@@ -278,29 +278,52 @@
   /* ---------- in Settings ---------- */
   function settings() {
     var el = $('#recSet'); if (!el) return; var s = C.st;
-    el.innerHTML = '<h3>Call recorder</h3><p class="city" style="font-size:13px;line-height:1.5">' + (s ? 'Connected on this computer. ' + (s.transcripts ? 'Transcripts are ready. ' : 'The transcript model is still being downloaded. ') + (s.setup ? esc(s.setup) + '.' : s.summaries === 'ready' ? 'Summaries are ready.' : 'Summaries still have to be set up.') : rec() ? 'The recorder is installed but not open. Open it from the Start menu.' : 'Not connected on this computer. Install the recorder, open it and press <b>Open CRM</b> in its settings.') +
+    el.innerHTML = '<h3>Call recorder</h3><p class="city" style="font-size:13px;line-height:1.5">' + (s ? 'Connected on this computer. ' + (s.transcripts ? 'Transcripts are ready. ' : 'The transcript model is still being downloaded. ') + (s.setup ? esc(s.setup) + '.' : s.summaries === 'ready' ? 'Summaries are ready.' : 'Summaries still have to be set up.') : rec() ? 'The recorder is installed but not open. ' + (startable() ? 'It starts by itself when you press a phone number on a lead.' : 'Open it from the Start menu.') : 'Not connected on this computer. Install the recorder, open it and press <b>Open CRM</b> in its settings.') +
       '</p><p class="city" style="font-size:13px;line-height:1.5">Recordings and transcripts stay on that computer. Only the summary comes here. It goes on the lead by itself when it is sure which house the call was about. If not, it waits until you pick the lead.</p>' + (s && s.summaries !== 'ready' && !s.setup ? '<p><button class="btn pri" id="recSum">Set up summaries</button></p>' : '') + (s && s.update ? '<p>' + (s.updating ? esc(s.updating) + '.' : '<button class="btn pri" id="recUp">Update the recorder to ' + esc(s.update) + '</button> It also updates by itself when you have not been on a call for a few minutes.') + '</p>' : '');
     if ($('#recUp')) $('#recUp').onclick = function () { this.disabled = true; pc('update', {}).then(function (x) { C.st = x; C.seen = ''; mix(); }, function (e) { toast(e.message, 5000); }); };
     if ($('#recSum')) $('#recSum').onclick = setUp;
   }
-  /* A phone number was pressed on a lead. With the recorder open Quo calls right away, with one click. Without it the number opens in Quo as before. */
-  var dialing = 0;
+  /* A phone number was pressed on a lead. Quo calls right away, with one click. When the recorder is closed it is started first.
+     Only when it can't be reached at all does the number open in Quo as before. */
+  var dialing = 0, waking = false, START = 'quicksell-recorder:start';
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="tel:"]'); if (!a || !rec() || !S.cur) return; var L = S.cur, link = a.getAttribute('href');
     var agent = a.dataset.log === 'Call', num = link.replace('tel:', '') || L['Agent Phone'], who = { phone: num, leadId: String(L['Lead ID']), address: L.Address || '', city: L.City || '', state: L.State || '', name: agent ? L['Agent Name'] || '' : '' };
-    if (!C.st || !C.st.canDial) { if (agent) pc('expect', who).catch(function () {}); return; }
-    e.preventDefault(); if (Date.now() - dialing < 4000) return; dialing = Date.now();
-    dial(who).then(function (how) { if (how === 'link') location.href = link; });
+    e.preventDefault(); callNow(who).then(function (how) { if (how === 'link') location.href = link; });
   }, true);
-  /* 'quo' = the recorder is pressing Quo's call button, 'link' = the recorder is closed, so the number has to be opened in Quo, 'no' = it said why not. */
+  /* 'quo' = the recorder is pressing Quo's call button, 'link' = the recorder can't be reached, so the number has to be opened in Quo, 'no' = it said why not. */
   function dial(who) {
     toast('Calling ' + (who.name ? who.name + ', ' : '') + phone(who.phone));
     return pc('dial', who).then(function () { watch(who.phone, 0); return 'quo'; }, function (x) { if (/not open/.test(x.message)) return 'link'; toast(x.message, 6000); return 'no'; });
   }
-  /* A call from the Zillow panel (panel.js), where the recorder is asked for nothing until a call is wanted. */
-  function callNow(who) {
-    if (!rec()) return Promise.resolve('link'); if (Date.now() - dialing < 4000) return Promise.resolve('no'); dialing = Date.now();
-    return pc('status').then(function (s) { C.st = s; if (s.canDial) return dial(who); pc('expect', who).catch(function () {}); return 'link'; }, function () { return 'link'; });
+  /* open: how the panel on Zillow opens the link that starts the recorder. In the CRM itself this page opens it. */
+  function callNow(who, open) {
+    if (!rec()) return Promise.resolve('link'); if (waking || Date.now() - dialing < 4000) return Promise.resolve('no'); dialing = Date.now();
+    return pc('status').then(function (s) { return ready(s, who); }, function () {
+      return barred().then(function (no) {
+        if (no) { toast('This browser is not allowed to reach the call recorder. Click the icon left of the address, allow apps on this device, then call again.', 12000); return 'link'; }
+        return startable() ? wake(who, open) : 'link';
+      });
+    });
+  }
+  function ready(s, who) { note(s); if (s.canDial) return dial(who); pc('expect', who).catch(function () {}); return 'link'; }
+  /* The recorder said once that Windows knows its link. The link only starts the program: no number and no token are in it. */
+  function note(s) { C.st = s; try { if (s.starts) localStorage.setItem('qs_rec_start', '1'); } catch (e) {} }
+  function startable() { try { return localStorage.getItem('qs_rec_start') === '1'; } catch (e) { return false; } }
+  function barred() {
+    if (!navigator.permissions) return Promise.resolve(false);
+    return Promise.all(['loopback-network', 'local-network-access'].map(function (n) { return navigator.permissions.query({ name: n }).then(function (p) { return p.state === 'denied'; }, function () { return false; }); })).then(function (x) { return x[0] || x[1]; });
+  }
+  /* Gives up after 30 seconds, so a call never starts long after the press. */
+  function wake(who, open) {
+    waking = true; toast('Starting the call recorder. It calls by itself in a few seconds.', 8000);
+    if (open) open(); else location.href = START;
+    var end = Date.now() + 30000;
+    return new Promise(function (done) {
+      (function again() {
+        setTimeout(function () { pc('status').then(function (s) { done(ready(s, who)); }, function () { if (Date.now() < end) again(); else { toast('The call recorder did not start. The number is opened in Quo instead.', 8000); done('link'); } }); }, 500);
+      })();
+    }).then(function (how) { waking = false; dialing = Date.now(); return how; }, function (e) { waking = false; throw e; });
   }
   function watch(num, i) {
     if (i > 20) return;

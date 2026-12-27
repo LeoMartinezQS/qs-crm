@@ -47,6 +47,25 @@ jobs:
         with: { name: installer, path: out/*.exe }
       - uses: actions/cache@v4
         with: { path: model, key: parakeet-v2-int8-fix }
+      - name: A link starts the closed recorder
+        shell: pwsh
+        run: |
+          $env:QS_RECORDER_HOME = "$env:TEMP\qs-link-test"; New-Item -ItemType Directory -Force $env:QS_RECORDER_HOME | Out-Null
+          $on = { @(Get-Process QuickSellRecorder -ErrorAction SilentlyContinue) }
+          if ((& $on).Count) { throw 'It is already open' }
+          $t = [Diagnostics.Stopwatch]::StartNew(); Start-Process 'quicksell-recorder:start'
+          $s = $null
+          while (!$s -and $t.Elapsed.TotalSeconds -lt 60) {
+            Start-Sleep -Milliseconds 300
+            try { $c = Get-Content "$env:QS_RECORDER_HOME\settings.json" -Raw | ConvertFrom-Json; $s = Invoke-RestMethod "http://127.0.0.1:$($c.port)/status" -Headers @{ 'X-Token' = $c.token } } catch { }
+          }
+          if (!$s) { Get-Content "$env:QS_RECORDER_HOME\log.txt" -ErrorAction SilentlyContinue; throw 'The link did not start it' }
+          "Answered after $([int]$t.ElapsedMilliseconds) ms"
+          if (!$s.starts -or !$s.canDial) { throw 'The status does not say that the link works' }
+          Start-Sleep 2; $id = (& $on).Id; Start-Process 'quicksell-recorder:start'; Start-Sleep 4
+          if ((& $on).Count -ne 1 -or (& $on).Id -ne $id) { throw 'A second press opened it twice' }
+          if ((& $on)[0].MainWindowHandle -ne 0) { throw 'A second press opened a window' }
+          & $on | Stop-Process -Force
       - name: Pretend sound card
         uses: LABSN/sound-ci-helpers@v1
       - name: Real program, pretend Quo calls
