@@ -8,7 +8,7 @@ var code = 'var window={};var S={meta:{dscrRate:7.78}},localStorage={getItem:fun
   cut('function isFresh', '/* ---------- ') + cut('function ptGroup', 'S.f=(function') + cut('function isShortSale', 'try{S.showSS') +
   cut('var RY={', 'var RANKS=') + cut('var CPMT=', '/* one DSCR') + cut('function dscrRate', 'var DSR=') + cut('function rentOf', 'function rentNow') + cut('var CBAL=', 'var CTABS=') +
   cut('function pc(x,d)', 'function tone') + 'var CK={tab:"ry",v:null,id:null};function calcMount(L){CK.id=String(L["Lead ID"]);CK.v=calcDefaults(L)}\n' + cut('var BUY_DEF=', 'function sigHtml') + cut('var OF=', 'function autoBold');
-var c = { STATES: function () { return states; } }; vm.createContext(c); vm.runInContext(code, c);
+var c = { STATES: function () { return states; }, offM: function (l) { return l.Tier === "O"; }, OFFM: { first: function () { return "Pat"; } } }; vm.createContext(c); vm.runInContext(code, c);
 function lead(o) { return Object.assign({ 'Lead ID': 1, Address: '12 Oak St', State: 'OH', 'Agent Name': 'Ann Lee', 'Listing Status': 'Active', Tier: 'Y', Type: 'multi_family', Beds: 7, SqFt: 3752,
   'List Price': 349900, 'Value Est': 349900, 'Rent Est': 4065, 'Repair Est': 37520, Math: JSON.stringify({ tax_mo: 211, ins_mo: 233, hoa_mo: 0 }) }, o || {}); }
 function text(h) { return h.replace(/<\/(li|p|ul|ol)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'"); }
@@ -45,3 +45,9 @@ c.OF.opts = { cash: 1 }; assert.ok(!/forward it/.test(c.offerBody(lead()).html))
 // The signature's list of states is checked against the home.
 assert.strictEqual(c.sigMiss(lead()), 'Ohio'); assert.strictEqual(c.sigMiss(lead({ State: 'PA' })), ''); states = 'Pennsylvania and Ohio'; assert.strictEqual(c.sigMiss(lead()), '');
 console.log('Stack offer: all checks passed');
+
+/* An offer to the owner speaks to the owner (homes sold by the owner and off-market homes, Leo, Dec 27 2026) */
+c.calcMount(lead({ 'Est Loan Balance': 100000, 'Est Existing Payment': 900 })); c.OF.opts = { cash: 1, sf: 1, st: 1, hy: 1, ry: 1 };
+var own = text(c.offerBody(Object.assign(lead(), { owner: true })).html); if (process.env.SHOW) console.log(own);
+assert.ok(!/\b(your|the) seller\b|they pick|forward it/i.test(own), 'the owner is not called "your seller"'); assert.ok(/You pick, I close/.test(own)); assert.ok(/^\s*Hi Pat,/.test(text(c.offerBody(lead({ Tier: 'O' })).html)));
+assert.ok(/They pick, I close/.test(text(c.offerBody(lead()).html)), 'an agent still gets the agent wording');

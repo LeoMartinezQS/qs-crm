@@ -416,7 +416,10 @@ html[data-theme=dark] .gA,html[data-theme=dark] .gB,html[data-theme=dark] .gC,ht
 .em-s{flex:1;min-width:0}.em-s b{display:block;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.em-s small{display:block;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.em-w{flex:none;color:var(--muted);font-size:12px}
 .rm-if{width:100%;border:0;border-radius:10px;background:#fff;min-height:160px;display:block}.tl-v{font-size:12.5px;color:var(--blue);white-space:nowrap}.rm-n .spin{display:inline-block;vertical-align:middle;margin:0 6px 0 0}
 /* the calculator in the Zillow Deal Assistant (panel.js) */
-.side{background:var(--card);overflow:hidden;min-height:0}.side>:not(#app){display:none!important}.side main{max-width:none;margin:0;padding:0}
+.side{background:var(--card);overflow:hidden;min-height:0}.side>:not(#app):not(#ofr):not(.sk-ov){display:none!important}
+.side #ofr,.side .sk-ov{padding:0;background:var(--card)}.side .obox{width:100%!important;max-width:none;height:100%;max-height:none;border-radius:0;box-shadow:none}.side .obox .sk-ob,.side .obox .ob{flex:1}.side .oed{min-height:240px}.side .dispo{left:auto;right:0}
+.sdf{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--muted)}.sdf b{color:var(--ink);font-size:16px}.sdf p{margin:0;max-width:44ch}
+.side main{max-width:none;margin:0;padding:0}
 #sd{padding:14px 24px 6px}#sdTop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:18px;color:var(--muted);font-size:13.5px}#sdTop .btn:not(#sdAsk){margin-left:auto}#sdTop p{flex:1 0 100%;margin:0}#sdTop .tag{margin-left:0}
 @media(max-width:700px){#sd .ctabs{gap:12px}#sd .ctab{font-size:12.5px}.side .cin label{font-size:12px;letter-spacing:-.1px}}
 .side .cin{grid-template-columns:repeat(4,minmax(0,1fr))}.side .cin label{justify-content:flex-start}.side .cres{grid-template-columns:repeat(4,minmax(0,1fr))}.side .ctabs{gap:18px;scrollbar-width:none}.side .sec h4{flex-wrap:wrap;gap:8px}
@@ -882,7 +885,7 @@ function isFresh(l){return ['New','Lead Checked','Lead Calculated'].indexOf(l.St
 function call(fn){var args=[].slice.call(arguments,1);return callA(fn,args,false)}
 function callQ(fn){var args=[].slice.call(arguments,1);return callA(fn,args,true)}
 function callA(fn,args,quiet){
-  if(SIDE&&/^(contractsAll|callSummaries|scheduledTexts|getNotes)$/.test(fn))return new Promise(function(){}); /* the Zillow side panel shows only the calculator */
+  if(SIDE&&/^(contractsAll|callSummaries|getNotes)$/.test(fn))return new Promise(function(){}); /* the Zillow side panel does not show these */
   if(TEAM&&!/^(contract|(save|start|email|cancel|delete)(Contract|Signing))/.test(fn))return Promise.reject(new Error('Not part of your access'));
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:KEY,fn:fn,args:args})})
    .then(function(r){if(!r.ok)throw new Error('Server error '+r.status);return r.json()})
@@ -1966,8 +1969,8 @@ function dispoBar(L){var fu=L['Follow Up']?', follow up '+esc(L['Follow Up']):''
 document.addEventListener('click',function(e){var w=$('#dpw');if(w&&w.classList.contains('on')&&!w.contains(e.target))w.classList.remove('on')});
 function wireDispo(L){var id=L['Lead ID'];
   var dw=$('#dpw');if(dw)$('#dpBtn').onclick=function(e){e.stopPropagation();dw.classList.toggle('on');if(dw.classList.contains('on'))setTimeout(function(){var n=$('#dNote');if(n)n.focus({preventScroll:true})},30)};
-  $$('#drawer [data-d]').forEach(function(b){b.onclick=function(){var d=b.dataset.d,note=$('#dNote').value.trim(),p;
-    $$('#drawer [data-d]').forEach(function(x){x.disabled=true});b.classList.add('busy');
+  $$('#dpw [data-d]').forEach(function(b){b.onclick=function(){var d=b.dataset.d,note=$('#dNote').value.trim(),p;
+    $$('#dpw [data-d]').forEach(function(x){x.disabled=true});b.classList.add('busy');
     if(d==='na')p=call('addActivity',id,'Call','No answer'+(note?'. '+note:''),addDays(1));
     else{var ch={};if(d[0]==='f'){ch.Status='Follow Up';ch['Follow Up']=addDays(+d.slice(1))}
       else ch.Status={ct:'Contacted Agent',of:'Offer Sent',ng:'Negotiating',uc:'Under Contract',dd:'Dead'}[d];
@@ -1975,7 +1978,7 @@ function wireDispo(L){var id=L['Lead ID'];
       if(d==='dd'||d==='uc')ch['Follow Up']='';
       p=call('updateLead',id,ch);if(note)p=p.then(function(){return call('addActivity',id,'Note',note,'')})}
     p.then(function(n){syncLocal(n);S.lc[String(id)]=Promise.resolve(n);cset('L'+id,n);drawLead(n);snd('ok');
-      toast(n.Status+(n['Follow Up']?', follow up '+n['Follow Up']:''))}).catch(function(){$$('#drawer [data-d]').forEach(function(x){x.disabled=false});b.classList.remove('busy')})}})}
+      toast(n.Status+(n['Follow Up']?', follow up '+n['Follow Up']:''))}).catch(function(){$$('#dpw [data-d]').forEach(function(x){x.disabled=false});b.classList.remove('busy')})}})}
 
 /* ---------- calculator quick buttons (from QS Deals) ---------- */
 var CHIPS=[];
@@ -2082,11 +2085,16 @@ function offerParts(L){if(!CK.v||CK.id!==String(L['Lead ID']))calcMount(L);var v
     parts.push(['HYBRID OFFER (TAKEOVER + SELLER FINANCE)','<li><b>Purchase Price: '+cm(P3)+'</b></li><li><b>Down Payment: '+cm(rnd(y.down,100))+'</b></li><li><b>Existing Loan: I take over the current mortgage</b> (about '+cm(y.bal)+')</li><li><b>Seller Carries: '+cm(rnd(y.carry,100))+'</b> at <b>'+cm(rnd(y.pay,25))+'/mo</b>'+(y.rate>0?', '+(+(y.rate*100).toFixed(2))+'% interest':', 0% interest')+'</li><li><b>Balloon Payment: due at '+y.yrs+' years</b></li>'+emd+cc])}}
   if(o.ry){var k=ryOffer(v);if(k){first=first||k.P;sum.push('Royall (stack) '+cm(k.P));parts.push(ryPart(k))}}
   return {parts:parts,first:first,sum:sum.join('; ')}}
+/* An offer that goes to the owner instead of an agent: homes sold by the owner and off-market homes (Leo, Dec 27 2026) */
+function toOwner(L){return !!L.owner||offM(L)}
+function ownerWords(h){return [[/ It is written so you can forward it to your seller\./g,''],[/I'm giving your seller (<b>[^<]*<\/b>)\. They pick, I close\./g,"I'm giving you $1. You pick, I close."],[/Your seller gets (<b>)?more than they asked for/g,'You get $1more than you asked for'],
+  [/\bto (?:the|your) seller\b/g,'to you'],[/\bYour seller is\b/g,'You are'],[/\b(?:your|the) seller's\b/g,'your'],[/\bCash to Seller\b/g,'Cash to You'],[/\bPayment to Seller\b/g,'Payment to You'],[/\bSeller Finances:/g,'You Finance:'],[/\bSeller Carries:/g,'You Carry:'],
+  [/\bHow your seller gets paid\b/g,'How you get paid'],[/\bWhat your seller should know\b/g,'What you should know'],[/\byour seller gets\b/g,'you get'],[/\byour seller finances\b/g,'you finance']].reduce(function(s,r){return s.replace(r[0],r[1])},h)}
 function offerBody(L){var x=offerParts(L),n=x.parts.length,W=['','one','two','three','four','five'][n];
-  var h='<p>Hi '+esc(firstName(L['Agent Name']))+',</p>'+(n>1?'<p>I\'m giving your seller <b>'+W+' options</b>. They pick, I close.</p>':'<p>Here is my offer on <b>'+esc(L.Address)+'</b>.'+(x.parts[0]&&x.parts[0][2]?' It is written so you can forward it to your seller.':'')+'</p>');
+  var h='<p>Hi '+esc(offM(L)?OFFM.first(L)||'there':firstName(L['Agent Name']))+',</p>'+(n>1?'<p>I\'m giving your seller <b>'+W+' options</b>. They pick, I close.</p>':'<p>Here is my offer on <b>'+esc(L.Address)+'</b>.'+(x.parts[0]&&x.parts[0][2]?' It is written so you can forward it to your seller.':'')+'</p>');
   x.parts.forEach(function(p,i){h+='<p><b>'+(n>1?'OPTION '+(i+1)+': ':'')+p[0]+'</b></p><ul style="margin-top:0">'+p[1]+'</ul>'+(p[2]||'')});
   var sf=OF.opts.sf&&cSF(CK.v).P>CK.v.asking;if(sf)h+='<p>Your seller gets <b>more than they asked for</b> and a monthly check in the mail.</p>';
-  h+='<p>You may counter if you wish.</p><p>Thanks,<br>Leo</p>';return {html:h,n:n,first:x.first,sum:x.sum}}
+  h+='<p>You may counter if you wish.</p><p>Thanks,<br>Leo</p>';if(toOwner(L))h=ownerWords(h);return {html:h,n:n,first:x.first,sum:x.sum}}
 function offerSubject(L,n){return L.Address+' | '+(n>1?['','','Two','Three','Four','Five'][n]+' Offers':'Offer')}
 function autoBold(root){var keep=/^(B|STRONG)$/;var re=/(\$\d[\d,]*(?:\.\d+)?(?:\s?(?:\/mo|per month|k\b))?|\d+(?:\.\d+)?%(?:\s(?:above|below)\sasking)?|\b\d+\s(?:business\s)?(?:days?|years?|months?)\b|\b(?:all closing costs|as-is|no contingencies|proof of funds|two options|three options|four options)\b)/gi;
   var walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),nodes=[],n;while(n=walk.nextNode()){var p=n.parentNode,inB=false;while(p&&p!==root){if(keep.test(p.nodeName)){inB=true;break}p=p.parentNode}if(!inB&&re.test(n.nodeValue))nodes.push(n);re.lastIndex=0}
@@ -2103,7 +2111,7 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
    '<div class="ob"><div class="oopt"><span>Include:</span>'+[['cash','Cash'],['sf','Seller finance'],['st','Takeover'],['hy','Hybrid'],['ry','Royall (stack)']].map(function(o){return '<label class="chk"><input type="checkbox" data-o="'+o[0]+'" '+(OF.opts[o[0]]?'checked':'')+'> '+o[1]+'</label>'}).join('')+
    '<button class="btn sm" id="oRe" title="Rebuild the email from the calculator numbers">Refresh numbers</button></div>'+
    ((!okST&&!okHY)?'<div class="ohint">Takeover and hybrid need the loan balance and seller payment in the calculator.</div>':'')+'<div id="oWarn"></div>'+
-   '<div class="ofld"><label>To<input id="oTo" list="oEm" value="'+esc(to)+'" placeholder="agent@email.com"><datalist id="oEm">'+em.map(function(e){return '<option value="'+esc(e)+'">'}).join('')+'</datalist></label><label>Cc<input id="oCc" placeholder="optional"></label></div>'+
+   '<div class="ofld"><label>To<input id="oTo" list="oEm" value="'+esc(to)+'" placeholder="'+(toOwner(L)?'owner':'agent')+'@email.com"><datalist id="oEm">'+em.map(function(e){return '<option value="'+esc(e)+'">'}).join('')+'</datalist></label><label>Cc<input id="oCc" placeholder="optional"></label></div>'+
    '<div class="ofld"><label style="flex:1">Subject<input id="oSub"></label></div>'+
    '<div class="otb"><button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="insertUnorderedList">List</button><button id="oAB" class="pri">Auto-bold key items</button><label class="chk"><input type="checkbox" id="oABs" checked> Auto-bold when sending</label></div>'+
    '<div class="oed" id="oEd" contenteditable="true" spellcheck="true"></div>'+
@@ -2114,6 +2122,7 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
   ov.classList.add('on');
   var build=function(){var b=offerBody(L);$('#oEd').innerHTML=b.html;$('#oSub').value=offerSubject(L,b.n);OF.first=b.first;OF.sum=b.sum;
     var w=OF.opts.ry?ryWarn(L,CK.v):[],sm=sigMiss(L);if(sm)w.push('Your signature says QS Capital only buys in '+buyText()+'. This home is in '+sm+'. Add it in Settings, under "Email signature: where we buy".');
+    if(SIDE&&L.State==='OH')w.push('Ohio: if you plan to assign this contract, the owner has to sign Ohio\'s separate written notice before the contract. Without it they can cancel any time before closing (Ohio Revised Code 5301.95).');
     $('#oWarn').innerHTML=w.length?'<div class="ohint owarn"><b>Check before you send</b><ul>'+w.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>':'';$('#oSum').textContent=b.sum||'Turn on at least one option'};build();
   $$('#ofr [data-o]').forEach(function(c){c.onchange=function(){OF.opts[c.dataset.o]=c.checked?1:0;build()}});
   $('#oRe').onclick=build;
@@ -2121,7 +2130,7 @@ function openOffer(L){var ov=$('#ofr');if(!ov){ov=document.createElement('div');
   $('#oAB').onclick=function(){autoBold($('#oEd'));toast('Key items are bold')};
   OF.files=[];OF.reading=0;ofDraw();ofWire(ov);
   var close=function(){ov.classList.remove('on');ov.innerHTML=''};$('#oX').onclick=close;$('#oCan').onclick=close;
-  var armed=0;$('#oSend').onclick=function(){var b=this,to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the agent email first');$('#oTo').focus();return}
+  var armed=0;$('#oSend').onclick=function(){var b=this,to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the '+(toOwner(L)?'owner':'agent')+' email first');$('#oTo').focus();return}
     if(!armed){armed=1;b.textContent='Click again to send';b.classList.add('warn');setTimeout(function(){armed=0;if(b.isConnected){b.textContent='Send offer';b.classList.remove('warn')}},4000);return}
     if(OF.reading){toast('Still reading the attached files, one moment');return}
     var html=offerHtml(),files=ofPayload(),o={to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:html,amount:OF.first,summary:OF.sum};
@@ -2192,7 +2201,7 @@ function osPicker(L){var box=$('#oSchBox');if(box.style.display!=='none'){box.st
   var chips=[['Tomorrow 9 AM',osPick(tz,1,9)],['Tomorrow 1 PM',osPick(tz,1,13)],['Monday 9 AM',osPick(tz,0,9,1)]];
   box.innerHTML='<div class="row"><b>Send on</b><input type="date" id="osD"><input type="time" id="osT" step="300"><span>'+esc(zn)+' (agent\'s time)</span>'+
    chips.map(function(c,i){return '<button class="btn sm" data-osc="'+i+'">'+c[0]+'</button>'}).join('')+'</div>'+
-   '<div class="when" id="osWhen"></div><div class="row" style="margin-top:8px"><button class="btn pri" id="osGo">Schedule offer</button><span class="city">It goes out from the CRM at that time. Change or cancel it from the clock button at the top.</span></div>';
+   '<div class="when" id="osWhen"></div><div class="row" style="margin-top:8px"><button class="btn pri" id="osGo">Schedule offer</button><span class="city">It goes out from the CRM at that time. Change or cancel it from the clock button at the top'+(SIDE?' of the CRM':'')+'.</span></div>';
   var upd=function(){var ms=getMs(),el=$('#osWhen');if(!ms){el.className='when';el.textContent='Pick a day and time.';return}
     var w=tzWall(ms,tz),warn=[],past=ms<Date.now()+60000;if(past)warn.push('That time has already passed.');
     if(w.wd==='Sat'||w.wd==='Sun')warn.push('That is a weekend for the agent.');if(w.h<8||w.h>=19)warn.push('That is outside 8 AM to 7 PM for the agent.');
@@ -2201,7 +2210,7 @@ function osPicker(L){var box=$('#oSchBox');if(box.style.display!=='none'){box.st
   var getMs=function(){var d=$('#osD').value.split('-'),t=$('#osT').value.split(':');if(d.length<3||t.length<2)return 0;return wallToMs(+d[0],+d[1],+d[2],+t[0],+t[1],tz)};
   $$('[data-osc]',box).forEach(function(b){b.onclick=function(){setMs(chips[+b.dataset.osc][1])}});
   $('#osD').oninput=upd;$('#osT').oninput=upd;setMs(chips[0][1]);
-  $('#osGo').onclick=function(){var b=this,ms=getMs(),to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the agent email first');$('#oTo').focus();return}
+  $('#osGo').onclick=function(){var b=this,ms=getMs(),to=$('#oTo').value.trim();if(!/@/.test(to)){toast('Add the '+(toOwner(L)?'owner':'agent')+' email first');$('#oTo').focus();return}
     if(!ms||ms<Date.now()+60000){toast('Pick a time at least 1 minute from now');return}
     if(OF.reading){toast('Still reading the attached files, one moment');return}
     var files=ofPayload(),so={lead_id:String(L['Lead ID']),address:L.Address+', '+L.City+', '+L.State,to:to,cc:$('#oCc').value.trim(),subject:$('#oSub').value.trim(),html:offerHtml(),amount:OF.first,summary:OF.sum,send_at:ms};
