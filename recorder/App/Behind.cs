@@ -63,10 +63,14 @@ sealed class Behind : IDisposable
 
     static void Show(nint w, int was)
     {
-        if ((was & Topmost) == 0) SetWindowPos(w, -2, 0, 0, 0, 0, 0x4013);
         SetLayeredWindowAttributes(w, 0, 255, 2);
         SetWindowLong(w, More, GetWindowLong(w, More) & ~(Layered | Through) | was & (Layered | Through));
+        /* After the style, not before: Quo does this one in its own time, and the style above is read and written back whole. */
+        if ((was & Topmost) == 0) SetWindowPos(w, -2, 0, 0, 0, 0, 0x4013);
     }
+
+    /// <summary>Quo's window is as it was before the call.</summary>
+    static bool Same(nint w, int was) => !IsWindow(w) || ((GetWindowLong(w, More) ^ was) & (Layered | Through | Topmost)) == 0;
 
     bool Ours(nint w) { GetWindowThreadProcessId(w, out var id); return id == Environment.ProcessId || IsQuo(w); }
 
@@ -105,6 +109,13 @@ sealed class Behind : IDisposable
         if (thread == null) return;
         /* The call card comes to the front once more when it opens. */
         for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 0.8; Thread.Sleep(20)) if (GetForegroundWindow() is var front && (front == 0 || Ours(front))) Front(back);
+        /* Left on top of everything it would be in his way the next time he opens it, so this one is checked. */
+        for (var n = 0; n < 10 && hidden.Any(h => !Same(h.Key, h.Value)); n++)
+        {
+            foreach (var (w, was) in hidden) if (!Same(w, was)) Show(w, was);
+            Thread.Sleep(200);
+        }
+        if (hidden.Any(h => !Same(h.Key, h.Value))) Log.Write("Quo's window is not as it was before the call");
         if (GetForegroundWindow() is var last && (last == 0 || Ours(last))) Log.Write("The page he was on did not get the keyboard back");
     }
 
