@@ -196,7 +196,7 @@ static class OnWindows
             {
                 await Task.Delay(1500);
                 T.Is((await Dial("(330) 555-0149")).IsSuccessStatusCode, "the call button is accepted");
-                T.Is(await Until(s => s["dial"]!.ToString().StartsWith("Quo did not start the call"), 25), "he is told when Quo takes the press and does not call");
+                T.Is(await Until(s => s["dial"]!.ToString().Contains("or call from there"), 25), "he is told when Quo takes the press and does not call");
                 foreach (var x in Process.GetProcessesByName("Quo")) using (x) x.Kill(true);
                 await Task.Delay(1500);
             }
