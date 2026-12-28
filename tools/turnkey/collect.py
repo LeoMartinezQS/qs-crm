@@ -13,12 +13,13 @@ Zillow's own search connector, which is free and needs no account; it never open
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
              a lease in the listing that is above the careful rent. Where the bot can ask the county for the home's own tax (taxes.js), a home
              is kept when the lowest tax that is likely would do; the bot leaves it out again when the real one is higher.
-  3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, one that
-             needs a lease when it says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and
-             Kansas: one_side() marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes
-             that are left it asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only
-             words that proved right on 600 listings that were read are in the list (many others match nearly everything: "currently
-             rented", "fully renovated", "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
+  3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, or when
+             it does not say how many and has the baths for them (the bot has those opened first). One that needs a lease is kept when it
+             says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and Kansas: one_side()
+             marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes that are left it
+             asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only words that proved
+             right on 600 listings that were read are in the list (many others match nearly everything: "currently rented", "fully renovated",
+             "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
   4. finish  the day each home was listed and its exact county.
 What the searches found is kept from one day to the next in asked.json, next to this file, because every new sandbox starts empty and asking about all homes
 again takes 50 minutes. A search misses about 1 word in 20 for no reason, so a home's words add up: each run asks about the new homes and about a seventh of the
@@ -77,7 +78,10 @@ FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "
 WORDS = {  # changing a list here, or its order, makes the next run ask about every home again, for that list only
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units",
-              "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units"],  # the search does not read a number as a word
+              "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units",    # the search does not read a number as a word,
+              "5 unit", "6 unit", "9 units", "10 units", "12 units", "14 units", "16 units", "five-unit", "six-unit", "6-unit", "7-unit", "8-unit", "12-unit",
+              "fiveplex", "5-plex", "sixplex", "six-plex", "6-plex", "eightplex", "8-plex",   # and "nine units", "ten units" and "ten-unit" find nearly every home
+              "apartment building"],
     "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "both sides", "each side",
               "rental income", "twin home", "villa", "attached villa", "patio home"],
     "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
@@ -101,7 +105,9 @@ WORDS = {  # changing a list here, or its order, makes the next run ask about ev
 ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt", "repairs")   # the groups that every home is asked about
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12, "3 units": 3, "4 units": 4, "4-unit": 4, "4 unit": 4, "4-plex": 4,
-         "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8}
+         "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8, "5 unit": 5, "6 unit": 6, "9 units": 9, "10 units": 10, "12 units": 12, "14 units": 14, "16 units": 16,
+         "five-unit": 5, "six-unit": 6, "6-unit": 6, "7-unit": 7, "8-unit": 8, "12-unit": 12, "fiveplex": 5, "5-plex": 5, "sixplex": 6, "six-plex": 6, "6-plex": 6,
+         "eightplex": 8, "8-plex": 8, "apartment building": 5}  # an "apartment building" is a guess: the bot lists it as one to open
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
 TWIN_HOMES = ("KS", "FL")                           # where one side is often sold on its own, and its text talks about "each side" too
 MEMO_DAYS, TURNS = 14, 7
@@ -519,6 +525,13 @@ def by_lease(h):
     return h["byLease"] or h["leaseUnits"] and h["units"] >= h["leaseUnits"]
 
 
+def by_baths(h):
+    """Could it have the units it needs, when its listing does not say that it has so many? Every unit has a bath, and with five baths or more it is worth
+    opening. A fourplex with two baths in each unit is not."""
+    said = h["units"] * (2 if h["units"] < 5 else 1)
+    return h["need"] and h["baths"] > max(4, said) and min(h["baths"], h["beds"] or h["baths"]) >= h["need"]
+
+
 # ---------- the whole run ----------
 def run():
     start, today = time.time(), dt.datetime.now(dt.timezone.utc).date()
@@ -558,10 +571,11 @@ def run():
         return [w for i, w in enumerate(WORDS[what]) if str(i) in answer] if what in WORDS else answer
 
     def ready(some):
-        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the leases on them."""
+        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the leases on them, or with
+        as many units as they have baths: those are on the bot's list of listings to open and in no box before that."""
         for h in some:
             h["units"] = max([UNITS[w] for w in said(h, "units")], default=0)
-        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or by_lease(h) and said(h, "rented")]
+        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or by_lease(h) and said(h, "rented") or by_baths(h)]
     words([h for h in homes if KIND[h["type"]] in MULTI], "units")
     homes = [h for h in homes if ready([h]) or by_lease(h)]
     words([h for h in homes if by_lease(h)], "rented")

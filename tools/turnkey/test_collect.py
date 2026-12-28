@@ -57,8 +57,14 @@ homes = [home("1", 41.5, -82.5, "turnkey", "fourplex", "4 units"), home("2", 30.
          home("4", 41.6, -82.4, "three units", "tenant occupied", **lots), home("5", 41.6, -82.4, "tenant occupied", **lots), home("6", 41.6, -82.4, "three units", **lots),
          home("7", 41.6, -82.4, pays=False, byLease=True)]
 
+# A building that does not say how many units it has is kept when it has the baths for as many as it needs: five or more, and over two for each unit it does say.
+missed, lost = set(), set()
+some = [home("1", 41.6, -82.4, beds=6, baths=6), home("2", 41.6, -82.4, beds=3, baths=6), home("3", 41.6, -82.4, beds=0, baths=6), home("4", 41.6, -82.4, beds=8, baths=4),
+        home("5", 41.6, -82.4, "4 units", beds=8, baths=8), home("6", 41.6, -82.4, "4 units", beds=9, baths=9), home("7", 41.6, -82.4, beds=0, baths=0)]
+assert sorted(day(0, [{**h, "pays": False, "need": 5 if h["zpid"] != "4" else 4} for h in some], None)[1]) == ["1", "3", "6"]
+
 # The first day everything is asked. A building that needs leases on three units is kept when its listing says it has three and that they are rented.
-missed, lost = {("turnkey", "1")}, set()
+missed = {("turnkey", "1")}
 summary, got, asked, calls, c = day(0, homes, None)
 assert sorted(got) == ["1", "2", "3", "4"] and got["1"]["words"] == ["fourplex", "4 units"] and got["1"]["units"] == 4 and got["4"]["units"] == 3, got
 assert got["2"]["days"] == 31 and got["2"]["county"] == "Lucas" and summary["knew"] == 0 and summary["can_pay"] == 7 and set(asked) == {h["zpid"] for h in homes} | {"lists"}, summary
