@@ -60,6 +60,14 @@ assert.strictEqual(C.tax(lead(), { val: 700, mills: 62 }).kind, 'rate'); assert.
   [lead({ State: st, County: '', City: '' }), lead({ State: st, County: 'Nowhere', City: 'X', SqFt: '', 'Value Est': '' })].forEach(function (L) { var o = C.of(L);
     assert.ok(o.tax.yr >= 150 && o.tax.yr <= 4500, st + ' tax ' + o.tax.yr); assert.ok(o.ins.yr >= 840 && o.ins.lo >= 840 && o.ins.yr <= 6000 && o.ins.lo <= o.ins.yr && o.ins.yr <= o.ins.hi, st + ' ins ' + o.ins.yr); }); });
 assert.ok(C.ins(lead({ SqFt: 2400 })).yr > C.ins(lead({ SqFt: 1200 })).yr, 'a bigger home costs more to insure');
+// A building without a size, or with the size of one unit, is insured for all of its units and not as one 1,400 sqft home. The units are the ones its rent counts.
+var RENTS = globalThis.RENTS; globalThis.RENTS = require('../rents.js'); globalThis.TK = { big: { u: 6 } }; globalThis.RL = { units: { rl: 3 } };
+var flat = function (o) { return C.ins(lead(Object.assign({ Type: 'multi_family', 'List Price': 400000 }, o))); }, as = function (sq, o) { return flat(Object.assign({}, o, { SqFt: sq })); };
+[[{ Beds: 4, Description: 'A fourplex.' }, 2640], [{ 'Lead ID': 'big', Beds: 12 }, 5520], [{ 'Lead ID': 'big', Beds: '' }, 5520], [{ 'Lead ID': 'rl', Beds: 9 }, 3540], [{ Beds: '' }, 1840]].forEach(function (x) {
+  var none = flat(Object.assign({}, x[0], { SqFt: '' })), one = as(800, x[0]); assert.strictEqual(none.size, x[1]); assert.strictEqual(none.sqft, false); assert.strictEqual(none.yr, as(x[1], x[0]).yr);
+  if (x[1] > 2000) { assert.strictEqual(one.size, x[1], 'the size of one unit is not the size of the building'); assert.strictEqual(one.sqft, false); } });
+assert.strictEqual(as(3000, { 'Lead ID': 'big' }).size, 3000); assert.strictEqual(as(3000, { 'Lead ID': 'big' }).sqft, true); assert.strictEqual(C.ins(lead({ SqFt: '' })).size, 1400); assert.strictEqual(C.ins(lead({ SqFt: 640 })).size, 640);
+globalThis.RENTS = RENTS; delete globalThis.TK; delete globalThis.RL;
 // Leo's minimum: never under $70 a month, in the figure or its range. Higher figures are left alone, also Steadily's.
 var tiny = C.of(lead({ 'Lead ID': 'tiny', State: 'HI', County: 'Honolulu', City: 'Honolulu', SqFt: 500 })); assert.strictEqual(tiny.insMo, 70); assert.strictEqual(tiny.ins.yr, 840); assert.ok(tiny.ins.min && tiny.ins.lo === 840 && tiny.ins.hi >= 840);
 var usual = C.ins(lead()); assert.ok(!usual.min && usual.yr > 840 && usual.lo >= 840);

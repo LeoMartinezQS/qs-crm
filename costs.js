@@ -429,11 +429,19 @@
      straight line with size, so both are scaled with NerdWallet's own price-by-coverage table.
      Leo's rule (Dec 23 2026): no house is insured for under $70 a month, so nothing here goes below R.ins.min a year. */
   function curve(d) { return 470 + 5.05 * d / 1000; }
+  /* A building whose listing gives no size, or only the size of one unit: 660 sqft for each 1 bed unit and 260 more for every further bed, the middle
+     of the 600 buildings of the turnkey list that do say it. Its units and their beds are the ones its rent counts (rents.js; TK and RL are the page's).
+     One home without a size counts as 1,400 sqft. */
+  function sizeOf(L) {
+    var sq = num(L.SqFt), id = L['Lead ID'], o = many(L) && root.RENTS ? root.RENTS.of(L, ((root.TK || {})[id] || {}).u || ((root.RL || {}).units || {})[id]) : null;
+    if (o && o.units && !(sq >= 300 * o.units)) return { sq: o.units * (400 + 260 * o.unitBeds), known: false };
+    return sq > 300 ? { sq: sq, known: true } : { sq: 1400, known: false };
+  }
   function ins(L) {
-    var st = up(L.State), sq = num(L.SqFt), known = sq > 300; if (!known) sq = 1400;
+    var st = up(L.State), size = sizeOf(L), sq = size.sq;
     var cover = Math.max(100000, sq * R.rebuild), I = R.ins, hv = pick(I.city[st], L.City) || I.home[st] || I.homeUS, bc = st === 'FL' && pick(I.city.FL, L.City) ? 500000 : 400000;
     var hi = hv * curve(cover) / curve(bc) * 1.25, lo = (I.landlord[st] || I.landlordUS) * curve(cover) / curve(I.landlordCover);
-    var a = Math.min(lo, hi), b = Math.max(lo, hi); var m = I.min || 0, y = Math.round((a + b) / 2); return { yr: Math.max(m, y), min: y < m, acc: Math.max(50, Math.round(100 - (b - a) / (a + b) * 100)), lo: Math.max(m, Math.round(a)), hi: Math.max(m, Math.round(b)), cover: Math.round(cover), sqft: known };
+    var a = Math.min(lo, hi), b = Math.max(lo, hi); var m = I.min || 0, y = Math.round((a + b) / 2); return { yr: Math.max(m, y), min: y < m, acc: Math.max(50, Math.round(100 - (b - a) / (a + b) * 100)), lo: Math.max(m, Math.round(a)), hi: Math.max(m, Math.round(b)), cover: Math.round(cover), sqft: size.known, size: sq };
   }
 
   /* ---------- double check ---------- */
