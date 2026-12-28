@@ -10,6 +10,7 @@
     { name: 'Condition, not pre-approved yet', text: "I noticed it's been on the market for {days} days. Is there anything unexpected that's been keeping buyers away? Any major repairs or anything I should be aware of?",
       under60: 'Is there anything unexpected I should know about before I walk the property?' },
     { name: 'Mortgage', text: 'Before I send my offer, is there a mortgage or any liens on it? About how much is left?' },
+    { name: 'Rent roll', text: 'Could you send me the rent roll, and what the owner pays every year for taxes, insurance and utilities? Do the tenants pay any of the utilities? Are the leases monthly or yearly?' },
     { name: 'Best email', text: 'What is the best email to send an offer to?' },
     { name: 'Offer sent', text: 'I sent my offer for {address}. Let me know what the seller says.' },
     /* A text with {owner} in it is for the owner of a home, and shows only when the owner is texted. */
