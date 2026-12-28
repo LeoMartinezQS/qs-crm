@@ -13,19 +13,24 @@ Zillow's own search connector, which is free and needs no account; it never open
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
              a lease in the listing that is above the careful rent. Where the bot can ask the county for the home's own tax (taxes.js), a home
              is kept when the lowest tax that is likely would do; the bot leaves it out again when the real one is higher.
-  3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, one that
-             needs a lease when it says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and
-             Kansas: one_side() marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes
-             that are left it asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only
-             words that proved right on 600 listings that were read are in the list (many others match nearly everything: "currently
-             rented", "fully renovated", "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
-  4. finish  the day each home was listed and its exact county.
-What the listings said is kept in memo.json.gz for MEMO_DAYS, so the next days only ask about new homes.
+  3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, or when
+             it does not say how many and has the baths for them (the bot has those opened first). One that needs a lease is kept when it
+             says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and Kansas: one_side()
+             marks those, because two rents would make a bad deal look good. The HOA fee takes out some more. For the homes that are left it
+             asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only words that proved
+             right on 600 listings that were read are in the list (many others match nearly everything: "currently rented", "fully renovated",
+             "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
+  4. finish  the day each home was listed and its exact county, also for the other buildings that would pay with more units or a better lease than their words
+             say ("rest"): a page that shows the rents of a whole city brings those in the list, without a search for each.
+What the searches found is kept from one day to the next in asked.json, next to this file, because every new sandbox starts empty and asking about all homes
+again takes 50 minutes. A search misses about 1 word in 20 for no reason, so a home's words add up: each run asks about the new homes and about a seventh of the
+map (TURNS), and a word that no search has found again for MEMO_DAYS is forgotten. This repository is public, so the file holds ids, days and the numbers of the
+words in WORDS. It comes back inside homes.json.gz, and the bot's turnkey.py writes it here.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
 THE SANDBOX ONLY RUNS WHILE A CALL TO IT IS OPEN. Between two calls everything stands still and the searches that were on their way are lost.
 So keep one open until status.json says done: `sleep 30; cat /tmp/tk/status.json`, again and again. When a call dies or "mb" stands still for minutes,
 other work is using up the sandbox's 1 GB: start this file again with TK_RESUME = True, and it goes on from the last step that was saved.
-Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
+Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}], "rest": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
 import ctypes
@@ -71,10 +76,13 @@ MULTI = ("multiFamily", "apartment")
 GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three boxes
 FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "lat", "lng", "url", "new")
 
-WORDS = {  # changing a list here makes the next run ask about every home again, for that list only
+WORDS = {  # changing a list here, or its order, makes the next run ask about every home again, for that list only
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units",
-              "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units"],  # the search does not read a number as a word
+              "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units",    # the search does not read a number as a word,
+              "5 unit", "6 unit", "9 units", "10 units", "12 units", "14 units", "16 units", "five-unit", "six-unit", "6-unit", "7-unit", "8-unit", "12-unit"],
+    # and "nine units", "ten units" and "ten-unit" find nearly every home. "sixplex", "5-plex" and the like find triplexes and fourplexes (22 of the 23 that were
+    # read), and "apartment building" finds a third of all buildings, mostly duplexes.
     "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "both sides", "each side",
               "rental income", "twin home", "villa", "attached villa", "patio home"],
     "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
@@ -98,10 +106,11 @@ WORDS = {  # changing a list here makes the next run ask about every home again,
 ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt", "repairs")   # the groups that every home is asked about
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12, "3 units": 3, "4 units": 4, "4-unit": 4, "4 unit": 4, "4-plex": 4,
-         "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8}
+         "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8, "5 unit": 5, "6 unit": 6, "9 units": 9, "10 units": 10, "12 units": 12, "14 units": 14, "16 units": 16,
+         "five-unit": 5, "six-unit": 6, "6-unit": 6, "7-unit": 7, "8-unit": 8, "12-unit": 12}
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
 TWIN_HOMES = ("KS", "FL")                           # where one side is often sold on its own, and its text talks about "each side" too
-MEMO_DAYS = 14
+MEMO_DAYS, TURNS = 14, 7
 HOA = [1, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000]
 BOX = .00003                                        # half the side of the little square drawn round each home, in degrees (about 3 meters)
 CHUNK, WIDE = 45, 1.0                               # homes in one search, and how far apart they may be: wider and Zillow blurs the squares
@@ -165,11 +174,12 @@ class Quiet:
 
 @contextlib.contextmanager
 def time_limit():
-    """Every request that names no time limit gets CALL_SECONDS while the run lasts."""
-    plain = requests.sessions.Session.request
+    """Every request that names no time limit gets CALL_SECONDS while the run lasts. A run that is started over leaves this in place with its names emptied,
+    so it keeps the number itself."""
+    plain, seconds = requests.sessions.Session.request, CALL_SECONDS
 
     def request(self, method, url, **kw):
-        return plain(self, method, url, **{**kw, "timeout": kw.get("timeout") or CALL_SECONDS})
+        return plain(self, method, url, **{**kw, "timeout": kw.get("timeout") or seconds})
     requests.sessions.Session.request = request
     try:
         yield
@@ -481,6 +491,48 @@ def county_of(homes):
     return out
 
 
+# ---------- what earlier runs found ----------
+LISTS = {group: zlib.crc32("|".join(some).encode()) for group, some in WORDS.items()}
+
+
+def remembered():
+    """{zpid: {what: [the day it was asked, the answer]}}, days as numbers. A list of words that has changed since is asked from the start."""
+    path = f"{DIR}/memo.json.gz"
+    try:
+        if os.path.exists(path):
+            with gzip.open(path, "rt") as f:
+                memo = json.load(f)
+        else:
+            fetch(REPO + BRANCH + "/tools/turnkey/asked.json", f"{LOCAL}/asked.json")
+            with open(f"{LOCAL}/asked.json") as f:
+                memo = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    lists = memo.pop("lists")
+    old = [group for group in WORDS if lists.get(group) != LISTS[group]]
+    for answers in memo.values():
+        for group in old:
+            answers.pop(group, None)
+    return memo
+
+
+def turn(h):
+    """The day, 0 to 6, on which this part of the map is asked again. Whole parts, because homes far apart take a search each."""
+    return (3 * math.floor(h["lat"]) + math.floor(h["lng"])) % TURNS
+
+
+def by_lease(h):
+    """Could it pay with the leases that are on it? A building with three or more units needs its listing to say it has them."""
+    return h["byLease"] or h["leaseUnits"] and h["units"] >= h["leaseUnits"]
+
+
+def by_baths(h):
+    """Could it have the units it needs, when its listing does not say that it has so many? Every unit has a bath, and with five baths or more it is worth
+    opening. A fourplex with two baths in each unit is not."""
+    said = h["units"] * (2 if h["units"] < 5 else 1)
+    return h["need"] and h["baths"] > max(4, said) and min(h["baths"], h["beds"] or h["baths"]) >= h["need"]
+
+
 # ---------- the whole run ----------
 def run():
     start, today = time.time(), dt.datetime.now(dt.timezone.utc).date()
@@ -492,41 +544,43 @@ def run():
         homes = score({**h, "county": where.get(h["zip"], "")} for h in pulled())
         save("paper", homes)
         give_back()
-    can_pay, memo, path = len(homes), {}, f"{DIR}/memo.json.gz"
-    if os.path.exists(path):
-        with gzip.open(path, "rt") as f:
-            memo = json.load(f)
-    old, failed = (today - dt.timedelta(days=MEMO_DAYS)).isoformat(), []
+    on_paper, memo, now, failed = {h["zpid"] for h in homes}, remembered(), today.toordinal(), []
+    knew = len(on_paper & memo.keys())
 
-    def know(some, what, find, version=0):
-        """memo[zpid][what] = [the day it was asked, the answer, version] for every home in `some`; find(homes) -> {zpid: answer}"""
-        def fresh(h):
-            m = memo.get(h["zpid"], {}).get(what)
-            return m and m[0] >= old and m[2] == version
-        todo = [h for h in some if not fresh(h)]
+    def know(some, what, find, stale=lambda h, day: day <= now - MEMO_DAYS):
+        """memo[zpid][what] = [the day it was asked, the answer] for every home in `some` that has no answer yet or a stale one; find(homes) -> {zpid: answer}"""
+        todo = [h for h in some if what not in memo.get(h["zpid"], {}) or stale(h, memo[h["zpid"]][what][0])]
         note(step=what, homes=len(todo), of=len(some), seconds=round(time.time() - start))
         for z, answer in find(todo).items():
-            memo.setdefault(z, {})[what] = [today.isoformat(), answer, version]
-        save("memo", memo)
+            memo.setdefault(z, {})[what] = [now, answer]
+        save("memo", {"lists": LISTS, **memo})
 
     def words(some, group):
+        """The answer is {the number of the word in its list: the last day it was found}."""
         def find(todo):
             got, lost = look(todo, WORDS[group], group)
             failed.extend(lost)
-            again, has = {z for _, zs in lost for z in zs}, {w: set(zs) for w, zs in got.items()}
-            return {h["zpid"]: [w for w in WORDS[group] if h["zpid"] in has[w]] for h in todo if h["zpid"] not in again}  # the lost ones are asked tomorrow
-        know(some, group, find, zlib.crc32("|".join(WORDS[group]).encode()))
+            again, has, out = {z for _, zs in lost for z in zs}, {str(i): set(got[w]) for i, w in enumerate(WORDS[group])}, {}
+            for z in {h["zpid"] for h in todo} - again:  # the lost ones are asked tomorrow
+                before = memo.get(z, {}).get(group, [0, {}])[1]
+                out[z] = {**{i: day for i, day in before.items() if day > now - MEMO_DAYS}, **{i: now for i, zs in has.items() if z in zs}}
+            return out
+        know(some, group, find, lambda h, day: day < now and (turn(h) == now % TURNS or day <= now - TURNS))
 
     def said(h, what, nothing=()):
-        return memo.get(h["zpid"], {}).get(what, [0, nothing])[1]
+        answer = memo.get(h["zpid"], {}).get(what, [0, nothing])[1]
+        return [w for i, w in enumerate(WORDS[what]) if str(i) in answer] if what in WORDS else answer
 
     def ready(some):
-        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the lease on them."""
+        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the leases on them, or with
+        as many units as they have baths: those are on the bot's list of listings to open and in no box before that."""
         for h in some:
             h["units"] = max([UNITS[w] for w in said(h, "units")], default=0)
-        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or h["byLease"] and said(h, "rented")]
-    words([h for h in homes if KIND[h["type"]] in MULTI], "units")
-    words([h for h in homes if h["byLease"]], "rented")
+        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or by_lease(h) and said(h, "rented") or by_baths(h)]
+    buildings = [h for h in homes if KIND[h["type"]] in MULTI]
+    words(buildings, "units")
+    homes = [h for h in homes if ready([h]) or by_lease(h)]
+    words([h for h in homes if by_lease(h)], "rented")
     homes = ready(homes)
     words([h for h in homes if KIND[h["type"]] in MULTI and may_be_one_side(h)], "sides")
     half = {h["zpid"] for h in homes if KIND[h["type"]] in MULTI and one_side(h, said(h, "sides"), h["units"])}
@@ -539,22 +593,24 @@ def run():
     words([h for h in homes if KIND[h["type"]] not in MULTI], "park")
 
     def day(todo):
-        return {z: (today - dt.timedelta(days=n)).isoformat() for z, n in listed(todo).items()}
+        return {z: now - n for z, n in listed(todo).items()}
 
     def since(h):
-        return (today - dt.date.fromisoformat(said(h, "listed"))).days
-    for h in homes:  # a home that was taken off and listed again starts over
+        return now - said(h, "listed")
+    kept = {h["zpid"] for h in homes}
+    rest = [h for h in buildings if h["zpid"] not in kept]  # they pay with more units or a better lease than their words say: only a page with their whole text can tell
+    for h in homes + rest:  # a home that was taken off and listed again starts over
         if said(h, "listed") and max(g[0] for g in GROUPS if g[0] <= max(GROUPS[0][0], since(h))) != h["days"]:
             del memo[h["zpid"]]["listed"]
-    know(homes, "listed", day)
-    know(homes, "county", county_of)
-    for h in homes:
-        h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
+    know(homes + rest, "listed", day)
+    know(homes + rest, "county", county_of)
+    for h in homes + rest:
+        h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)] if h["zpid"] in kept else said(h, "units"), hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": can_pay, "kept": len(homes),
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": len(on_paper), "knew": knew, "kept": len(homes), "rest": len(rest),
                "failed_searches": len(failed), "seconds": round(time.time() - start)}
-    save("homes", {"summary": summary, "homes": homes})
+    save("homes", {"summary": summary, "homes": homes, "rest": rest, "asked": {"lists": LISTS, **{z: m for z, m in memo.items() if z in on_paper}}})
     return summary
 
 

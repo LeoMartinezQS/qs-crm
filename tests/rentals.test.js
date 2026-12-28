@@ -20,6 +20,8 @@ assert.strictEqual(two.safe, one.safe * 2); assert.strictEqual(two.use, two.safe
 assert.strictEqual(R.of(home({ Description: 'duplex' }), 4).units, 4);
 assert.strictEqual(R.of(home({ Beds: 8, Description: 'Four unit building' })).units, 4);
 assert.strictEqual(R.of(home({}), 40).units, 2);
+// a big building counts every unit, when its price can be one of a big building
+assert.strictEqual(R.of(home({ Beds: '', 'List Price': 1275000 }), 40).units, 40);
 // single-family homes are untouched
 assert.strictEqual(R.of({ ZIP: zip, State: 'OH', Beds: 3, Type: 'single_family', 'List Price': 90000 }, 4).units, undefined);
 
