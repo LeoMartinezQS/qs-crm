@@ -684,7 +684,7 @@ var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_
 var TEAM = (function(){var m=location.hash.match(/t=(t[a-f0-9]{64})/),v='';try{if(m){sessionStorage.setItem('qs_team',m[1]);if(!localStorage.getItem('qs_key'))localStorage.setItem('qs_team',m[1])}v=sessionStorage.getItem('qs_team')||(/k=[a-f0-9]{20,}/.test(location.hash)||localStorage.getItem('qs_key')?'':localStorage.getItem('qs_team'))||''}catch(e){v=m?m[1]:''}if(m)history.replaceState(null,'',location.pathname);return v})();
 /* Inside the Zillow Deal Assistant's panel: #side= holds the listing that is open, and panel.js shows this page's calculator for it. */
 var SIDE = (function(){var m=window.top!==window&&location.hash.match(/^#side=(.+)$/);if(!m)return null;try{return JSON.parse(decodeURIComponent(m[1]))}catch(e){return null}})();
-/* The lead list in the browser's side panel beside Zillow (zlist.js), opened by the Zillow Deal Assistant with #list=. */
+/* The lead list in the panel on Zillow (zlist.js), opened by the Zillow Deal Assistant with #list=. */
 var ZL = window.top!==window&&/^#list=/.test(location.hash);
 var KEY = TEAM||(function(){var m=location.hash.match(/k=([a-f0-9]{20,})/);if(m){try{localStorage.setItem('qs_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname);return m[1]}try{return localStorage.getItem('qs_key')||''}catch(e){return ''}})();
 /* The call recorder on this computer opens the CRM with #rec=port-token (calls.js). */
@@ -2484,7 +2484,7 @@ if(SIDE||ZL);else if(!KEY)askKey();else if(!TEAM)boot();
 <script src="contracts.js?v=104"></script>
 <script src="skiptrace.js?v=102"></script>
 <script>if(TEAM)bootTeam()</script>
-<script src="panel.js?v=3"></script>
-<script src="zlist.js?v=3"></script>
+<script src="panel.js?v=4"></script>
+<script src="zlist.js?v=4"></script>
 </body>
 </html>

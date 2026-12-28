@@ -1,12 +1,14 @@
 /* The lead list beside Zillow (Leo, Dec 28 2026: "star the property ... search button to be able to select all the filters ... when I scroll to a
    lead it just automatically go to that zillow page ... a list on the right side with the tags showing what I have done to that lead").
-   The Zillow Deal Assistant opens this page in the browser's side panel with #list=. The leads, the filters, the scores and the stars are the CRM's
+   The Zillow Deal Assistant shows this page as the tab My leads of its panel, with #list= (Dec 28: "open like the Zillow Rent and those things").
+   Every lead he presses is a new Zillow page, so this page starts again each time: it is quick, asks the CRM at most every ten minutes, and comes
+   back at the same place. The leads, the filters, the scores and the stars are the CRM's
    own (index.html, stars.js). This file draws them as a list, adds what was done with each lead, and says which Zillow page to open.
-   His picks: always on the right, only the CRM's leads, best score first, passed leads left out until he asks for them. */
+   His picks: only the CRM's leads, best score first, passed leads left out until he asks for them. */
 (function () {
   'use strict';
   if (!ZL) return;
-  var HOST = String(location.ancestorOrigins && location.ancestorOrigins[0] || ''); if (!/^chrome-extension:\/\/[a-p]{32}$/.test(HOST) || location.ancestorOrigins.length !== 1) return;
+  var HOST = String(location.ancestorOrigins && location.ancestorOrigins[0] || ''); if (HOST !== 'https://www.zillow.com' && !/^chrome-extension:\/\/[a-p]{32}$/.test(HOST) || location.ancestorOrigins.length !== 1) return;
   function tell(o) { o.qsList = 1; try { parent.postMessage(o, HOST); } catch (e) {} }
 
   /* ---- what was done with a lead ---- */
@@ -55,7 +57,8 @@
 
   /* ---- the list: only the rows in sight are in the page, however many leads there are ---- */
   var rows = [], tops = [0], high = [], tg = [], saved = read('qs_zl'), cur = saved.cur || '', auto = saved.auto !== false, near = -1, moved = false, timer = 0, sheet = null, want = '', going = '', drawn = {}, ix = {}, last = 0, S0 = null, C0 = null;
-  function keep() { save('qs_zl', { cur: cur, auto: auto }); }
+  /* top: the lead at the top of the list and how far it is out of sight (as last drawn: a page that is closing says 0), so the next page starts exactly here */
+  function keep() { var y = draw.y || 0, i = rows.length ? first(y) : -1; if (i >= 0) saved.top = [idOf(rows[i]), Math.round(y - tops[i])]; save('qs_zl', { cur: cur, auto: auto, top: saved.top }); }
   function at(id) { return ix[id] === undefined ? -1 : ix[id]; }
   function first(y) { var a = 0, b = rows.length; while (a < b) { var m = (a + b) >> 1; if (tops[m + 1] <= y) a = m + 1; else b = m; } return Math.min(a, rows.length - 1); }
   function setRows(r) {
@@ -119,9 +122,11 @@
     var id = idOf(l), z = ZP[id] || (/^88\d{10}$/.test(id) ? String(+id.slice(2)) : ''); if (z) return 'https://www.zillow.com/homedetails/' + [l.Address, l.City, l.State, l.ZIP].join(' ').replace(/[^A-Za-z0-9 -]/g, '').trim().replace(/\s+/g, '-') + '/' + z + '_zpid/';
     return 'https://www.zillow.com/homes/' + encodeURIComponent([l.Address, l.City, (l.State + ' ' + l.ZIP).trim()].filter(Boolean).join(', ').replace(/#\s*/g, 'APT ').replace(/\b(apt|unit) APT /gi, '$1 ').replace(/[^A-Za-z0-9 ,-]/g, '').replace(/\s+/g, '-')).replace(/%2C/g, ',') + '_rb/';
   }
-  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = going = cur; clearTimeout(open.g); open.g = setTimeout(function () { going = ''; draw(); }, 12000); open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how, id: cur } }); look(); }
+  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = going = cur; clearTimeout(open.g); open.g = setTimeout(function () { going = ''; draw(); }, 12000); open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how, id: cur, l: { street: l.Address, city: l.City, state: l.State, zip: l.ZIP, asking: l['List Price'] } } }); }
   /* The page has been open for a few seconds: looked at, the same as opening it in the CRM */
-  function look() { clearTimeout(look.t); var id = cur; look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (l && cur === id && document.visibilityState === 'visible') stAuto(l, 'Lead Checked'); }, 4000); }
+  function look() { var id = cur; if (look.id === id) return; look.id = id; clearTimeout(look.t); look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (!l || cur !== id || document.visibilityState !== 'visible') return; stAuto(l, 'Lead Checked'); if (!ST.run[id]) return;
+    /* kept at once, because the next lead may be pressed before the CRM has answered */
+    if ((l.Status || 'New') === 'New') patch(id, { Status: 'Lead Checked' }); ST.run[id].then(function () { patch(id, { Status: l.Status || 'New' }); }); }, 4000); }
   function toRow(i, smooth) { S0.scrollTo({ top: tops[i], behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
   function step(by) { var i = at(cur); i = i < 0 ? Math.max(0, near) : Math.max(0, Math.min(rows.length - 1, i + by)); if (!rows[i]) return; stop(); cur = idOf(rows[i]); if (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight) toRow(i, false); draw(); clearTimeout(step.t); step.t = setTimeout(function () { open(i, 'key'); }, 450); }
   /* Only his own scrolling opens pages, never the list moving by itself. */
@@ -131,10 +136,10 @@
 
   /* The page that is open on Zillow, also when he got there without this list */
   function home(h) {
-    var k = homeKey(h.street, h.zip); if (!k) return; var hit = rows.concat(S.allLeads || []).find(function (l) { return homeKey(l.Address, l.ZIP) === k; }), id = hit ? idOf(hit) : '';
+    var k = homeKey(h.street, h.zip); if (!k) return; var sure = h.lead && S.allLeads.find(function (l) { return idOf(l) === String(h.lead); }), hit = sure || rows.concat(S.allLeads || []).find(function (l) { return homeKey(l.Address, l.ZIP) === k; }), id = hit ? idOf(hit) : '';
     if (id && /^\d+$/.test(h.zpid) && ZP[id] !== String(h.zpid)) { ZP[id] = String(h.zpid); save('qs_zl_zp', ZP); }
     /* the page he is leaving may still say its own name */
-    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (going) { going = ''; draw(); } if (id === cur) return; cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); if (id) look();
+    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (going) { going = ''; draw(); } if (id === cur) { if (id) look(); return; } cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); if (id) look();
   }
 
   /* ---- Search: the CRM's own filters, in one sheet ---- */
@@ -161,27 +166,52 @@
   function say(h) { C0.style.height = 'auto'; C0.innerHTML = '<div class="zl-e">' + h + '</div>'; rows = []; high = []; ix = {}; drawn = {}; heads.k = ''; }
   function start() {
     try { KEY = localStorage.getItem('qs_key') || ''; } catch (e) { KEY = ''; } if (!KEY) { askKey(); return; } if (start.on) return; start.on = true; say('<div class="spin"></div>Opening your leads...');
-    cget('marks').then(function (m) { if (m && !HAVE) { MK = m; soon(); } });
-    load().then(function () { first1(); marks(); }).catch(function (e) { start.on = false; if (!KEY || S.allLeads && S.allLeads.length) return; say('<b>The CRM did not answer.</b>Check the internet connection, then try again.<br><button class="btn pri" id="zlTry">Try again</button>'); $('#zlTry').onclick = start; });
+    Promise.all([cget('boot'), cget('marks'), cget('zlmore'), styled]).then(function (x) {
+      if (x[1]) { MK = x[1]; HAVE = true; } var m = x[2] || {}; NT.list = m.nt || []; OS.list = m.os || []; if (window.TEXTS && TEXTS.sched) TEXTS.sched.list = m.tx || [];
+      if (x[0] && x[0].rows) { applyBoot(x[0]); first1(); setTimeout(again, 4000); return; }
+      return pull().then(function () { first1(); marks(); });
+    }).catch(function (e) { start.on = false; if (/Access denied/.test(String(e && e.message || e))) { askKey(); return; } if (!KEY || S.allLeads && S.allLeads.length) return; say('<b>The CRM did not answer.</b>Check the internet connection, then try again.<br><button class="btn pri" id="zlTry">Try again</button>'); $('#zlTry').onclick = start; });
   }
-  /* Back where he was before the list was folded */
-  function first1() { refresh(); clearTimeout(soonT); var i = at(cur); if (i >= 0) toRow(i, false); draw(); tell({ ready: 1 }); }
+  /* Back where he was on the last page */
+  function first1() {
+    refresh(); clearTimeout(soonT); var t = saved.top || [], i = at(t[0]), c = at(cur);
+    if (i >= 0) S0.scrollTop = tops[i] + t[1]; else if (c >= 0) toRow(c, false);
+    near = first(S0.scrollTop + 30); draw(); drain(); tell({ ready: 1 });
+  }
+  /* What changed on this computer since the CRM's list was read: on top of the list until the CRM's own has it */
+  var PATCH = read('qs_zl_patch');
+  function patch(id, set) { PATCH[id] = Object.assign(PATCH[id] || {}, set, { _at: Date.now() }); save('qs_zl_patch', PATCH); }
+  function patched() { S.allLeads.forEach(function (l) { var p = PATCH[idOf(l)]; if (p) for (var c in p) if (c !== '_at') l[c] = p[c]; }); }
+  /* Calls, texts, offers and new homes from the calculator's page (panel.js), which is another page of the same panel */
+  function drain() { var q = read('qs_zl_did').q; if (!q || !q.length || !S.allLeads) return; save('qs_zl_did', {}); q.forEach(did); }
+  addEventListener('storage', function (e) { if (e.key === 'qs_zl_did' && e.newValue) drain(); });
+  var AGE = 6e5;
+  function old() { return !(Date.now() - (read('qs_zl_t').at || 0) < AGE); }
+  /* The CRM's list over the internet. What was changed here before it was read is in it by then. */
+  function pull() {
+    var t0 = Date.now(); return callQ('getBootstrap').then(function (b) {
+      cset('boot', b); save('qs_zl_t', { at: t0 }); Object.keys(PATCH).forEach(function (id) { if (PATCH[id]._at < t0 - 30000) delete PATCH[id]; }); save('qs_zl_patch', PATCH); applyBoot(b); soon(); });
+  }
+  var plainBoot = applyBoot; applyBoot = function (b) { plainBoot(b); patched(); };
+  /* Every ten minutes at most, and only when he stays on a home: going through the leads never waits for this. */
+  function again() { if (!KEY || document.visibilityState !== 'visible' || Date.now() - last < 3000 || document.body.classList.contains('zl-find')) return; if (old()) pull().catch(function () {}); if (!(Date.now() - (read('qs_zl_m').at || 0) < AGE)) marks(); }
   function marks() {
-    callQ('leadMarks').then(function (m) { MK = m || {}; HAVE = true; cset('marks', MK); Object.keys(KEEP).forEach(function (id) { var a = KEEP[id], b = MK[id] || {}; if (['call', 'text', 'offer'].every(function (k) { return !a[k] || b[k] >= a[k]; })) delete KEEP[id]; }); save('qs_zl_marks', KEEP); soon(); }, function () {});
-    callQ('getNotes').then(function (r) { NT.list = r || []; soon(); }, function () {}); osTick(); if (window.TEXTS && TEXTS.sched) TEXTS.sched.load().catch(function () {}); STARS.load();
+    callQ('leadMarks').then(function (m) { MK = m || {}; HAVE = true; cset('marks', MK); save('qs_zl_m', { at: Date.now() }); Object.keys(KEEP).forEach(function (id) { var a = KEEP[id], b = MK[id] || {}; if (['call', 'text', 'offer'].every(function (k) { return !a[k] || b[k] >= a[k]; })) delete KEEP[id]; }); save('qs_zl_marks', KEEP); soon(); }, function () {});
+    callQ('getNotes').then(function (r) { NT.list = r || []; more(); soon(); }, function () {}); osTick(); if (window.TEXTS && TEXTS.sched) TEXTS.sched.load().then(more, function () {}); STARS.load();
   }
-  var badge = osBadge, osHad = ''; osBadge = function () { badge(); var k = JSON.stringify([OS.list, txQ()]); if (k !== osHad) { osHad = k; soon(); } };
+  var badge = osBadge, osHad = ''; osBadge = function () { badge(); var k = JSON.stringify([OS.list, txQ()]); if (k !== osHad) { osHad = k; more(); soon(); } };
+  function more() { cset('zlmore', { nt: NT.list, os: OS.list, tx: txQ() }); }
   /* What was done on the listing just now shows here at once. */
   function did(m) {
     var l = S.allLeads.find(function (x) { return idOf(x) === String(m.id); });
     if (!l && m.lead) { l = {}; S.cols.forEach(function (c) { l[c] = m.lead[c] == null ? '' : m.lead[c]; }); l.ZIP = fixZip(l.ZIP); S.allLeads.push(l); want = ''; if (!cur) cur = idOf(l); cget('boot').then(function (b) { if (b && b.rows) { b.rows.push(b.cols.map(function (c) { return l[c]; })); cset('boot', b); } }); }
-    if (l && m.set) for (var c in m.set) l[c] = m.set[c];
+    if (l && m.set) { for (var c in m.set) l[c] = m.set[c]; patch(String(m.id), m.set); }
     if (m.mark) { var k = KEEP[m.id] = KEEP[m.id] || {}; ['call', 'text', 'offer'].forEach(function (x) { if (m.mark[x]) k[x] = late(k[x], m.mark[x]); }); if (m.mark.letter) k.letter = 1; save('qs_zl_marks', KEEP); }
     soon();
   }
 
   /* ---- the screen ---- */
-  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'zlist.css?v=2'; document.head.appendChild(css);
+  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'zlist.css?v=3'; var styled = new Promise(function (ok) { css.onload = css.onerror = ok; }); document.head.appendChild(css);
   document.documentElement.classList.add('zl'); document.body.classList.add('zl');
   $('#app').innerHTML = '<div id="zl"><div class="zl-h"><div class="zl-t"><b id="zlN">Leads</b><span id="zlP"></span></div><div class="zl-a"><button class="btn pri" id="zlFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.500 4.500"/></svg>Search</button><button class="btn" id="zlStar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.200 2.700 5.600 6.100.8-4.500 4.300 1.100 6.100-5.400-3-5.400 3 1.100-6.100L3.200 9.600l6.100-.8z"/></svg>Starred</button></div><div class="zl-on" id="zlOn"></div></div>' +
     '<div id="zlS" tabindex="0" aria-label="Leads"><div id="zlC"></div></div><div class="zl-f"><label class="chk"><input type="checkbox" id="zlAuto"> Open the page when I stop scrolling</label></div></div><section class="view" id="v-leads"></section>';
@@ -206,6 +236,6 @@
     if (m.theme === 'dark' || m.theme === 'light') applyTheme(m.theme); if (m.home && S.allLeads) home(m.home); if (m.did && S.allLeads) did(m.did); if (m.stars) STARS.load(); if (m.say) toast(String(m.say), 5000); if (m.missed) { cur = want = going = ''; draw(); }
   });
   /* Homes that came in, and what was done elsewhere */
-  setInterval(function () { if (KEY && document.visibilityState === 'visible' && Date.now() - last > 5000 && !document.body.classList.contains('zl-find')) load().then(marks, function () {}); }, 600000);
+  setInterval(again, 60000); addEventListener('pagehide', function () { if (rows.length) keep(); });
   tell({ hello: 1 }); start();
 })();
