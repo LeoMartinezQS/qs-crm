@@ -29,7 +29,14 @@ Object.assign(G, { col_: function (n) { return n === 'Tier' ? 28 : cols.indexOf(
     return { getResponseCode: function () { return 200; }, getContentText: function () { return '/*O_o*/\ngoogle.visualization.Query.setResponse(' + JSON.stringify({ table: { cols: [{ type: 'string' }], rows: [{ c: [{ v: id ? id[1] : '11' }, { v: 'Follow Up' }, { v: 'Date(2026,0,5,9,0,0)' }, null, { v: 'Akron' }] }] } }) + ');'; } }; } } });
 var got = plain(vm.runInNewContext("noteLeads_({ getId: function () { return 'S'; } }, ['11', '12'])", G));
 assert.deepStrictEqual(got.map(function (l) { return [l['Lead ID'], l.Status, l['Follow Up'], l.Address, l.City]; }), [['11', 'Follow Up', '2026-01-05', '', 'Akron'], ['12', 'Follow Up', '2026-01-05', '', 'Akron']]);
-assert.ok(/^select A,B,D,E,F,G,H,I,J,AB where /.test(asked[0]) && asked.length === 2, asked[0]);
+assert.ok(/^select A,B,D,E,F,G,H,AB where /.test(asked[0]) && asked.length === 2, asked[0]);
 G.LS = got; G.AC = [[new Date(now - 6e4), 11, '', 'Status', 'Follow Up to Dead'], [new Date(now - 36e5), 12, '', 'Status', 'Follow Up to Dead'], [new Date(now - 6e4), 12, '', 'Follow up', 'Next date: 2026-12-31']]; G.NOW = now; G.Date = Date;
 assert.deepStrictEqual(plain(vm.runInNewContext('noteNew_(LS, AC, NOW)', G)).map(function (l) { return [l.Status, l['Follow Up']]; }), [['Dead', '2026-01-05'], ['Follow Up', '2026-12-31']]);
+
+// phones: read once, kept, and read again after an edit
+var kept = {}, ranges = 0; G.CacheService = { getScriptCache: function () { return { get: function (k) { return kept[k] || null; }, put: function (k, v) { kept[k] = v; } }; } }; G.findRow_ = function (sh, id) { return +id; };
+G.SS = { getSheetByName: function () { return { getLastRow: function () { return 9; }, getRange: function (r, c, n) { ranges++; return n ? { getValues: function () { return [1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return [c === 1 ? i : c === 9 ? 3305550100 + i : '']; }); } } : { getValue: function () { return c === 9 ? '3305550999' : ''; } }; } }; } };
+var P = function (acts) { G.L6 = [1, 2, 3, 4, 5, 6].map(function (i) { return { 'Lead ID': String(i), Status: 'Contacted Agent' }; }); G.AC = acts; vm.runInNewContext('notePhones_(SS, L6, AC, NOW)', G); return G.L6[5]['Agent Phone']; };
+assert.strictEqual(P([]), '3305550106'); assert.strictEqual(ranges, 3); assert.strictEqual(P([]), '3305550106'); assert.strictEqual(ranges, 3, 'the second time nothing is read');
+assert.strictEqual(P([[new Date(now + 5), 6, '', 'Contact', 'Agent Phone: x to y']]), '3305550999');
 console.log('notes: ok');

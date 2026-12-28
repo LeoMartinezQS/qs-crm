@@ -24,10 +24,11 @@ function notes(k, have) {
   Object.keys(talk).forEach(function (id) { ids[id] = 1; });
   var ts = ss.getSheetByName('Scheduled Texts'); if (ts) tsRows_(ts).forEach(function (r) { if (r.status === 'scheduled') queued[r.lead_id] = 1; });
   var leads = noteNew_(noteLeads_(ss, Object.keys(ids)), acts, now.getTime());
+  notePhones_(ss, leads, acts, now.getTime());
   var days = {}, day = function (ms) { var h = Math.floor(ms / 36e5); return days[h] || (days[h] = Utilities.formatDate(new Date(ms), 'Africa/Cairo', 'yyyy-MM-dd')); };
   var out = NOTES_.list(leads, talk, star, queued, day, now.getTime()); out.mark = mark; return out;
 }
-var NOTE_LEAD_COLS = ['Lead ID', 'Status', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Tier'];
+var NOTE_LEAD_COLS = ['Lead ID', 'Status', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Tier'];
 /** The leads he worked, plus these ids. */
 function noteLeads_(ss, ids) {
   var abc = function (n) { var s = ''; for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }, A = {};
@@ -51,6 +52,20 @@ function noteLead_(r) {
     l[c] = d ? d[1] + '-' + ('0' + (+d[2] + 1)).slice(-2) + '-' + ('0' + d[3]).slice(-2) : String(v);
   });
   l['Lead ID'] = normId_(l['Lead ID']); return l;
+}
+/** Fills in the phones. The query leaves out numbers in a column that is mostly words, so these are read from the tab and kept for 6 hours. A phone that was edited is read again. */
+function notePhones_(ss, leads, acts, now) {
+  var cache = CacheService.getScriptCache(), have = JSON.parse(cache.get('NOTE_PHONES') || '{}'), edited = {}, sh = ss.getSheetByName('Leads'), A = col_('Agent Phone'), X = col_('Extra Phones');
+  acts.forEach(function (r) { if (r[3] === 'Contact' && r[0] instanceof Date) edited[normId_(r[1])] = r[0].getTime(); });
+  leads = leads.filter(function (l) { return ['Dead', 'Closed'].indexOf(l.Status) < 0; });
+  var miss = leads.map(function (l) { return l['Lead ID']; }).filter(function (id) { return !have[id] || edited[id] >= have[id][2]; });
+  if (miss.length > 5) {
+    var n = sh.getLastRow() - 1, want = {}, col = function (c) { return sh.getRange(2, c, n, 1).getValues(); }, ids = col(1), a = col(A), x = col(X);
+    have = {}; leads.forEach(function (l) { want[l['Lead ID']] = 1; });
+    ids.forEach(function (r, i) { var id = normId_(r[0]); if (want[id]) have[id] = [String(a[i][0]), String(x[i][0]), now]; });
+  } else miss.forEach(function (id) { var r = findRow_(sh, id); if (r > 0) have[id] = [String(sh.getRange(r, A).getValue()), String(sh.getRange(r, X).getValue()), now]; });
+  if (miss.length) try { cache.put('NOTE_PHONES', JSON.stringify(have), 21600); } catch (e) {}
+  leads.forEach(function (l) { var p = have[l['Lead ID']]; if (p) { l['Agent Phone'] = p[0]; l['Extra Phones'] = p[1]; } });
 }
 /** The query can be a few seconds behind. What was logged in the last 10 minutes is newer. */
 function noteNew_(leads, acts, now) {
