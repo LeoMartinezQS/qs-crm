@@ -204,6 +204,8 @@ var homeKey = (function () {
     });
     if (called) m.call = iso(new Date());
     if (added) { o.lead = {}; Object.keys(L).forEach(function (c) { if (/^[A-Z]/.test(c) && !/Description|Math/.test(c)) o.lead[c] = L[c]; }); }
+    /* for My leads, which is another page of the same panel and may not be there right now */
+    try { var w = JSON.parse(localStorage.getItem('qs_zl_did') || '{}').q || []; localStorage.setItem('qs_zl_did', JSON.stringify({ q: w.concat(o).slice(-40) })); } catch (e) {}
     out({ did: o });
   }
   /* A first name for the owner's text. Zillow often says only "Property Owner". */

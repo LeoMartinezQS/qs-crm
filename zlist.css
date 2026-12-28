@@ -1,4 +1,4 @@
-/* The lead list beside Zillow (zlist.js). It is as wide as the browser's side panel, 320 to 500 pixels. */
+/* The lead list beside Zillow (zlist.js). It is as wide as the panel, half the window, or 320 pixels and up. */
 .zl .top,.zl #drawer,.zl #rail,.zl #shade,.zl #mp{display:none!important}
 .zl,.zl body{height:100%;overflow:hidden}.zl main{max-width:none;height:100vh;margin:0;padding:0}
 #zl{display:flex;flex-direction:column;height:100%;background:var(--card);color:var(--ink)}
