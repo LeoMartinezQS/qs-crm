@@ -23,7 +23,8 @@
   }
   function late(a, b) { return !a ? b || '' : !b ? a : a > b ? a : b; }
   function iso(t) { return new Date(t).toLocaleDateString('en-CA'); }
-  function day(d) { return !d ? '' : d === S.today ? ' today' : ' ' + new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.slice(0, 4) === S.today.slice(0, 4) ? undefined : 'numeric' }); }
+  var DAYS = {}; function day(d) { return DAYS[d + S.today] || (DAYS[d + S.today] = day1(d)); } /* the browser is slow at writing dates */
+  function day1(d) { return !d ? '' : d === S.today ? ' today' : ' ' + new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.slice(0, 4) === S.today.slice(0, 4) ? undefined : 'numeric' }); }
   /* [[key, words, color], ...], the most important first */
   function tags(l) {
     var id = idOf(l), m = MK[id] || {}, k = KEEP[id] || {}, st = l.Status || 'New', o = [], call = late(m.call, k.call), text = late(m.text, k.text), offer = late(m.offer, k.offer), note = by.note[id], os = by.os[id] || [], amt = +String(l['Offer Amount'] || '').replace(/[^\d.]/g, '');
@@ -53,22 +54,31 @@
   window.ZLIST = { DONE: DONE, ok: ok, tags: tags };
 
   /* ---- the list: only the rows in sight are in the page, however many leads there are ---- */
-  var rows = [], tops = [0], high = [], tg = [], saved = read('qs_zl'), cur = saved.cur || '', auto = saved.auto !== false, near = -1, moved = false, timer = 0, sheet = null, want = '', drawn = {}, S0 = null, C0 = null;
+  var rows = [], tops = [0], high = [], tg = [], saved = read('qs_zl'), cur = saved.cur || '', auto = saved.auto !== false, near = -1, moved = false, timer = 0, sheet = null, want = '', drawn = {}, ix = {}, last = 0, S0 = null, C0 = null;
   function keep() { save('qs_zl', { cur: cur, auto: auto }); }
-  function at(id) { for (var i = 0; i < rows.length; i++) if (idOf(rows[i]) === id) return i; return -1; }
+  function at(id) { return ix[id] === undefined ? -1 : ix[id]; }
   function first(y) { var a = 0, b = rows.length; while (a < b) { var m = (a + b) >> 1; if (tops[m + 1] <= y) a = m + 1; else b = m; } return Math.min(a, rows.length - 1); }
   function setRows(r) {
-    rows = r; tops = [0]; high = []; tg = r.map(tags); drawn = {}; C0.textContent = '';
-    for (var i = 0; i < r.length; i++) { high[i] = tg[i].length > 2 ? 119 : tg[i].length ? 91 : 64; tops[i + 1] = tops[i] + high[i]; }
+    var t = r.map(tags), same = r.length > 0 && r.length === rows.length, i, k, h = [], had = drawn;
+    for (i = 0; i < r.length; i++) { h[i] = t[i].length > 2 ? 119 : t[i].length ? 91 : 64; if (same && (h[i] !== high[i] || idOf(r[i]) !== idOf(rows[i]))) same = false; }
+    rows = r; tg = t;
+    /* The same leads at the same places: only the rows whose words changed are drawn again, and nothing moves. */
+    if (same) { for (k in had) { var d = row(+k); if (d.innerHTML !== had[k].innerHTML) { had[k].replaceWith(d); drawn[k] = d; } } return; }
+    high = h; tops = [0]; ix = {}; drawn = {}; C0.textContent = '';
+    for (i = 0; i < r.length; i++) { ix[idOf(r[i])] = i; tops[i + 1] = tops[i] + high[i]; }
     /* Room under the last lead, so it can come to the top too */
     C0.style.height = r.length ? tops[r.length] + Math.max(0, S0.clientHeight - high[r.length - 1]) + 'px' : 'auto';
     if (!r.length) { var on = activeFilters(S.f); C0.innerHTML = '<div class="zl-e">' + (S.allLeads && S.allLeads.length ? '<b>No leads match.</b>' + (on.length ? 'Take a filter off above, or open Search.' : '') : '<div class="spin"></div>') + '</div>'; }
   }
   function draw() {
     if (!rows.length) { near = -1; heads(); return; }
-    var y = S0.scrollTop, a = Math.max(0, first(y) - 4), b = Math.min(rows.length - 1, first(y + S0.clientHeight) + 4), i, k; near = first(y + high[first(y)] * .45);
-    for (k in drawn) if (+k < a || +k > b) { drawn[k].remove(); delete drawn[k]; }
-    for (i = a; i <= b; i++) { if (!drawn[i]) { drawn[i] = row(i); C0.appendChild(drawn[i]); } drawn[i].classList.toggle('now', idOf(rows[i]) === cur); drawn[i].classList.toggle('near', moved && auto && i === near); }
+    /* Two screens of rows wait in the direction he scrolls, one behind, so a fast scroll never shows an empty list. */
+    var y = S0.scrollTop, H = S0.clientHeight, down = y >= (draw.y || 0), i, k, c = at(cur); draw.y = y;
+    var a = first(Math.max(0, y - H * (down ? 1 : 2))), b = first(y + H * (down ? 3 : 2)), add = null; near = first(y + high[first(y)] * .45);
+    for (k in drawn) if (+k < a - 6 || +k > b + 6) { drawn[k].remove(); delete drawn[k]; }
+    for (i = a; i <= b; i++) if (!drawn[i]) { (add = add || document.createDocumentFragment()).appendChild(drawn[i] = row(i)); }
+    if (add) C0.appendChild(add);
+    for (k in drawn) { var n = 'zl-r' + (+k === c ? ' now' : '') + (moved && auto && +k === near ? ' near' : ''); if (drawn[k].className !== n) drawn[k].className = n; }
     heads();
   }
   function row(i) {
@@ -79,7 +89,8 @@
     return d;
   }
   function heads() {
-    var i = moved && auto ? near : at(cur); $('#zlN').textContent = rows.length.toLocaleString() + (rows.length === 1 ? ' lead' : ' leads'); $('#zlP').textContent = rows.length && i >= 0 ? (i + 1).toLocaleString() + ' of ' + rows.length.toLocaleString() : '';
+    var i = moved && auto ? near : at(cur), k = i + '|' + rows.length + '|' + !!S.f.star; if (heads.k === k) return; heads.k = k;
+    $('#zlN').textContent = rows.length.toLocaleString() + (rows.length === 1 ? ' lead' : ' leads'); $('#zlP').textContent = rows.length && i >= 0 ? (i + 1).toLocaleString() + ' of ' + rows.length.toLocaleString() : '';
     $('#zlStar').setAttribute('aria-pressed', !!S.f.star);
   }
   function chips() {
@@ -97,7 +108,8 @@
   }
   function stop() { moved = false; clearTimeout(timer); }
   function refresh() { if (!S.allLeads || !S0) return; group(); fill(filtered(), false); }
-  var soonT; function soon() { clearTimeout(soonT); soonT = setTimeout(refresh, 150); }
+  /* Never in the middle of a scroll: the list waits until he has stopped for half a second. */
+  var soonT; function soon() { clearTimeout(soonT); soonT = setTimeout(function () { if (Date.now() - last < 500) soon(); else refresh(); }, 250); }
   /* What the extension needs for the strip with up and down, while this list is folded */
   function send() { var i = at(cur), a = Math.max(0, i - 150); tell({ list: { n: rows.length, i: i, from: a, items: rows.slice(a, a + 300).map(function (l) { return [idOf(l), url(l)]; }) } }); }
 
@@ -113,7 +125,7 @@
   function step(by) { var i = at(cur); i = i < 0 ? Math.max(0, near) : Math.max(0, Math.min(rows.length - 1, i + by)); if (!rows[i]) return; stop(); cur = idOf(rows[i]); if (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight) toRow(i, false); draw(); clearTimeout(step.t); step.t = setTimeout(function () { open(i, 'key'); }, 450); }
   /* Only his own scrolling opens pages, never the list moving by itself. */
   function mine() { moved = true; clearTimeout(step.t); }
-  function scrolled() { if (!scrolled.f) scrolled.f = requestAnimationFrame(function () { scrolled.f = 0; draw(); }); if (!moved) return; clearTimeout(timer); if (auto) timer = setTimeout(function () { if (moved && !hand) { var i = near; open(i, 'scroll'); } }, 900); }
+  function scrolled() { last = Date.now(); if (!scrolled.f) scrolled.f = requestAnimationFrame(function () { scrolled.f = 0; draw(); }); if (!moved) return; clearTimeout(timer); if (auto) timer = setTimeout(function () { if (moved && !hand) { var i = near; open(i, 'scroll'); } }, 900); }
   var hand = false;
 
   /* The page that is open on Zillow, also when he got there without this list */
@@ -144,7 +156,7 @@
   S.view = 'leads'; S.per = 1e9; S.calcs = 1; renderShell = route = function () {}; openLead = function () {}; softRender = function () { soon(); };
   render = function () { soon(); };
   askKey = function () { say('<b>Open your CRM once in this browser.</b>The list is the CRM\'s own, so it needs to be signed in. It loads here by itself as soon as the CRM has opened.<br><a class="btn pri" href="https://leomartinezqs.github.io/qs-crm/" target="_blank" rel="noopener">Open the CRM</a>'); try { localStorage.removeItem('qs_key'); } catch (e) {} KEY = ''; };
-  function say(h) { C0.style.height = 'auto'; C0.innerHTML = '<div class="zl-e">' + h + '</div>'; rows = []; drawn = {}; }
+  function say(h) { C0.style.height = 'auto'; C0.innerHTML = '<div class="zl-e">' + h + '</div>'; rows = []; high = []; ix = {}; drawn = {}; heads.k = ''; }
   function start() {
     try { KEY = localStorage.getItem('qs_key') || ''; } catch (e) { KEY = ''; } if (!KEY) { askKey(); return; } if (start.on) return; start.on = true; say('<div class="spin"></div>Opening your leads...');
     cget('marks').then(function (m) { if (m && !HAVE) { MK = m; soon(); } });
@@ -156,7 +168,7 @@
     callQ('leadMarks').then(function (m) { MK = m || {}; HAVE = true; cset('marks', MK); Object.keys(KEEP).forEach(function (id) { var a = KEEP[id], b = MK[id] || {}; if (['call', 'text', 'offer'].every(function (k) { return !a[k] || b[k] >= a[k]; })) delete KEEP[id]; }); save('qs_zl_marks', KEEP); soon(); }, function () {});
     callQ('getNotes').then(function (r) { NT.list = r || []; soon(); }, function () {}); osTick(); if (window.TEXTS && TEXTS.sched) TEXTS.sched.load().catch(function () {}); STARS.load();
   }
-  var badge = osBadge; osBadge = function () { badge(); soon(); };
+  var badge = osBadge, osHad = ''; osBadge = function () { badge(); var k = JSON.stringify([OS.list, txQ()]); if (k !== osHad) { osHad = k; soon(); } };
   /* What was done on the listing just now shows here at once. */
   function did(m) {
     var l = S.allLeads.find(function (x) { return idOf(x) === String(m.id); });
@@ -167,7 +179,7 @@
   }
 
   /* ---- the screen ---- */
-  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'zlist.css?v=1'; document.head.appendChild(css);
+  var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'zlist.css?v=2'; document.head.appendChild(css);
   document.documentElement.classList.add('zl'); document.body.classList.add('zl');
   $('#app').innerHTML = '<div id="zl"><div class="zl-h"><div class="zl-t"><b id="zlN">Leads</b><span id="zlP"></span></div><div class="zl-a"><button class="btn pri" id="zlFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.500 4.500"/></svg>Search</button><button class="btn" id="zlStar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.200 2.700 5.600 6.100.8-4.500 4.300 1.100 6.100-5.400-3-5.400 3 1.100-6.100L3.200 9.600l6.100-.8z"/></svg>Starred</button></div><div class="zl-on" id="zlOn"></div></div>' +
     '<div id="zlS" tabindex="0" aria-label="Leads"><div id="zlC"></div></div><div class="zl-f"><label class="chk"><input type="checkbox" id="zlAuto"> Open the page when I stop scrolling</label></div></div><section class="view" id="v-leads"></section>';
@@ -192,6 +204,6 @@
     if (m.theme === 'dark' || m.theme === 'light') applyTheme(m.theme); if (m.home && S.allLeads) home(m.home); if (m.did && S.allLeads) did(m.did); if (m.stars) STARS.load(); if (m.say) toast(String(m.say), 5000); if (m.missed) { cur = want = ''; draw(); }
   });
   /* Homes that came in, and what was done elsewhere */
-  setInterval(function () { if (KEY && document.visibilityState === 'visible' && !document.body.classList.contains('zl-find')) load().then(marks, function () {}); }, 600000);
+  setInterval(function () { if (KEY && document.visibilityState === 'visible' && Date.now() - last > 5000 && !document.body.classList.contains('zl-find')) load().then(marks, function () {}); }, 600000);
   tell({ hello: 1 }); start();
 })();
