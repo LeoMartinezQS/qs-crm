@@ -1,0 +1,92 @@
+"""What collect.py remembers from one day to the next, with made-up homes and without the network. Run: python3 tools/turnkey/test_collect.py"""
+import datetime as dt
+import gzip
+import json
+import shutil
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+SOURCE, WORK = Path(__file__).with_name("collect.py").read_text(encoding="utf-8"), Path(tempfile.mkdtemp())
+DAY = dt.date(2026, 12, 29)
+
+
+def home(zpid, lat, lng, *text, **more):
+    return {"zpid": zpid, "address": f"{zpid} Main St", "city": "Toledo", "state": "OH", "zip": "43609", "price": 100_000, "beds": 4, "baths": 2, "sqft": 1000, "type": "multi_family", "days": 30,
+            "lat": lat, "lng": lng, "url": "", "new": 0, "pays": True, "need": 0, "byLease": False, "leaseUnits": 0, "text": text, **more}
+
+
+def day(n, homes, asked, goes_on=False):
+    """The run of day n: (summary, {zpid: home}, what goes in asked.json, how many homes each list was asked about, the script's names). `missed` are words that the
+    search leaves out for no reason, `lost` homes whose searches get no answer."""
+    n, calls = DAY + dt.timedelta(n), Counter()
+    if not goes_on:
+        shutil.rmtree(WORK)
+        (WORK / "files").mkdir(parents=True)
+    c = {"TK_START": False}
+    exec(compile(SOURCE, "collect.py", "exec"), c)
+    sys.stdout = sys.stdout.out
+
+    class Clock(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime.combine(n, dt.time(7), tz)
+
+    def look(some, words, what):
+        calls[what] += len(some)
+        return {w: [h["zpid"] for h in some if w in h["text"] and (w, h["zpid"]) not in missed] for w in words}, [[words[0], [h["zpid"] for h in some if h["zpid"] in lost]]]
+
+    def fetch(url, path):
+        assert url.endswith("/main/tools/turnkey/asked.json")
+        if asked is None:
+            raise OSError("not there yet")
+        Path(path).write_text(json.dumps(asked))
+    c["dt"] = type(sys)("dt")
+    vars(c["dt"]).update(date=dt.date, datetime=Clock, timezone=dt.timezone, timedelta=dt.timedelta)
+    c.update(DIR=str(WORK / "files"), LOCAL=str(WORK), look=look, fetch=fetch, pull=lambda: {"checked": n.isoformat(), "zillow": 9, "homes": 9, "short": {}}, pulled=lambda: [dict(h) for h in homes],
+             counties=dict, score=list, hoa=lambda some: {h["zpid"]: [0, 0] for h in some}, listed=lambda some: {h["zpid"]: h["days"] + 1 for h in some}, county_of=lambda some: {h["zpid"]: "Lucas" for h in some})
+    summary = c["run"]()
+    with gzip.open(WORK / "files" / "homes.json.gz", "rt") as f:
+        out = json.load(f)
+    return summary, {h["zpid"]: h for h in out["homes"]}, out["asked"], +calls, c
+
+
+lots = {"pays": False, "need": 6, "leaseUnits": 3}       # needs six units, or three that are let at the likely rent
+homes = [home("1", 41.5, -82.5, "turnkey", "fourplex", "4 units"), home("2", 30.2, -81.3, "tenant occupied"), home("3", 36.1, -115.2, "turnkey", type="single_family"),
+         home("4", 41.6, -82.4, "three units", "tenant occupied", **lots), home("5", 41.6, -82.4, "tenant occupied", **lots), home("6", 41.6, -82.4, "three units", **lots),
+         home("7", 41.6, -82.4, pays=False, byLease=True)]
+
+# The first day everything is asked. A building that needs leases on three units is kept when its listing says it has three and that they are rented.
+missed, lost = {("turnkey", "1")}, set()
+summary, got, asked, calls, c = day(0, homes, None)
+assert sorted(got) == ["1", "2", "3", "4"] and got["1"]["words"] == ["fourplex", "4 units"] and got["1"]["units"] == 4 and got["4"]["units"] == 3, got
+assert got["2"]["days"] == 31 and got["2"]["county"] == "Lucas" and summary["knew"] == 0 and summary["can_pay"] == 7 and set(asked) == {h["zpid"] for h in homes} | {"lists"}, summary
+
+# The next days only a new home is asked about, and the part of the map whose turn it is, all of it within a week. The word that was missed on the first day is found then.
+missed, turns = set(), {h["zpid"]: c["turn"](h) for h in homes}
+assert len(set(turns.values())) == 3 and turns["1"] == turns["4"]
+for n in range(1, 8):
+    summary, got, _, calls, _ = day(n, homes + [home("8", 41.1, -82.9, "turnkey")], asked)
+    now = {z for z in "1234" if turns[z] == (DAY.toordinal() + n) % 7 or n == 7}
+    assert calls["good"] == len(now) + 1 and summary["knew"] == 7 and got["8"]["words"] == ["turnkey"], (n, calls)
+    assert got["1"]["words"] == ["turnkey"] * ("1" in now) + ["fourplex", "4 units"], (n, got["1"])
+
+# A word that is not in the listing any more stays for two weeks, until the home is asked again.
+kept, words = asked, {}
+for n in range(1, 22):
+    _, got, kept, _, _ = day(n, [home("1", 41.5, -82.5, "fourplex")], kept)
+    words[n] = got["1"]["words"]
+assert words[13] == ["fourplex", "4 units"] and words[21] == ["fourplex"] and set(kept) == {"1", "lists"}, words
+
+# A search that gets no answer leaves the earlier answer as it is, and the home is asked again the next day.
+lost, n = {"2"}, next(n for n in range(1, 8) if (DAY.toordinal() + n) % 7 == turns["2"])
+summary, got, kept, _, _ = day(n, homes, asked)
+assert summary["failed_searches"] and got["2"]["words"] == ["tenant occupied"] and kept["2"]["rented"][0] == DAY.toordinal() and n < 7
+lost = set()
+
+# A run that was cut off goes on with what it had, and a list of words that was changed is asked from the start.
+day(0, homes, None)
+assert not day(0, homes, None, goes_on=True)[3]
+assert set(day(0, homes, {**asked, "lists": {**asked["lists"], "good": 1}})[3]) == {"good"}
+print("collect: ok")

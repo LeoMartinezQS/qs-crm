@@ -7,6 +7,7 @@
               pays     it does with the careful rent
               need     it does with this many units (never more than it has beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
+              leaseUnits  it does with this many units when each of them is let at the likely rent
      final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all) and record (taxes.js) when they are known */
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000];
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
@@ -54,9 +55,13 @@ function paper(h) {
   if (!(v.asking > 0) || !(v.rent > 0)) return null;
   low = (1 - CUT) * v.asking;
   h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
-  h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL;
-  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8); u++) if (coc(lowest(numbers(h, u), h, lead(h, u)), low, FEES[0]) >= GOAL) { h.need = u; break; }
-  if (!h.pays && !h.byLease && !h.need) return null;
+  h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL; h.leaseUnits = 0;
+  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8) && !h.need; u++) {
+    var w = lowest(numbers(h, u), h, lead(h, u));
+    if (coc(w, low, FEES[0]) >= GOAL) h.need = u;
+    else if (!h.byLease && !h.leaseUnits && coc(w, low, FEES[0], w.likely) >= GOAL) h.leaseUnits = u;
+  }
+  if (!h.pays && !h.byLease && !h.need && !h.leaseUnits) return null;
   if (h.byLease) { var a = v.rent, b = v.likely; for (var k = 0; k < 16; k++) { var m = (a + b) / 2; if (coc(v, low, FEES[0], m) >= GOAL) b = m; else a = m; } h.needRent = Math.ceil(b); }
   return money(h, all);
 }

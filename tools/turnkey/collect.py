@@ -20,7 +20,10 @@ Zillow's own search connector, which is free and needs no account; it never open
              words that proved right on 600 listings that were read are in the list (many others match nearly everything: "currently
              rented", "fully renovated", "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
   4. finish  the day each home was listed and its exact county.
-What the listings said is kept in memo.json.gz for MEMO_DAYS, so the next days only ask about new homes.
+What the searches found is kept from one day to the next in asked.json, next to this file, because every new sandbox starts empty and asking about all homes
+again takes 50 minutes. A search misses about 1 word in 20 for no reason, so a home's words add up: each run asks about the new homes and about a seventh of the
+map (TURNS), and a word that no search has found again for MEMO_DAYS is forgotten. This repository is public, so the file holds ids, days and the numbers of the
+words in WORDS. It comes back inside homes.json.gz, and the bot's turnkey.py writes it here.
 Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on where it stopped (RESUME = True).
 THE SANDBOX ONLY RUNS WHILE A CALL TO IT IS OPEN. Between two calls everything stands still and the searches that were on their way are lost.
 So keep one open until status.json says done: `sleep 30; cat /tmp/tk/status.json`, again and again. When a call dies or "mb" stands still for minutes,
@@ -71,7 +74,7 @@ MULTI = ("multiFamily", "apartment")
 GROUPS = ((30, 60), (61, 90), (91, None))           # days listed, Leo's three boxes
 FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "sqft", "type", "days", "lat", "lng", "url", "new")
 
-WORDS = {  # changing a list here makes the next run ask about every home again, for that list only
+WORDS = {  # changing a list here, or its order, makes the next run ask about every home again, for that list only
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units",
               "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units"],  # the search does not read a number as a word
@@ -101,7 +104,7 @@ UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quad
          "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8}
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
 TWIN_HOMES = ("KS", "FL")                           # where one side is often sold on its own, and its text talks about "each side" too
-MEMO_DAYS = 14
+MEMO_DAYS, TURNS = 14, 7
 HOA = [1, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000]
 BOX = .00003                                        # half the side of the little square drawn round each home, in degrees (about 3 meters)
 CHUNK, WIDE = 45, 1.0                               # homes in one search, and how far apart they may be: wider and Zillow blurs the squares
@@ -481,6 +484,41 @@ def county_of(homes):
     return out
 
 
+# ---------- what earlier runs found ----------
+LISTS = {group: zlib.crc32("|".join(some).encode()) for group, some in WORDS.items()}
+
+
+def remembered():
+    """{zpid: {what: [the day it was asked, the answer]}}, days as numbers. A list of words that has changed since is asked from the start."""
+    path = f"{DIR}/memo.json.gz"
+    try:
+        if os.path.exists(path):
+            with gzip.open(path, "rt") as f:
+                memo = json.load(f)
+        else:
+            fetch(REPO + BRANCH + "/tools/turnkey/asked.json", f"{LOCAL}/asked.json")
+            with open(f"{LOCAL}/asked.json") as f:
+                memo = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    lists = memo.pop("lists")
+    old = [group for group in WORDS if lists.get(group) != LISTS[group]]
+    for answers in memo.values():
+        for group in old:
+            answers.pop(group, None)
+    return memo
+
+
+def turn(h):
+    """The day, 0 to 6, on which this part of the map is asked again. Whole parts, because homes far apart take a search each."""
+    return (3 * math.floor(h["lat"]) + math.floor(h["lng"])) % TURNS
+
+
+def by_lease(h):
+    """Could it pay with the leases that are on it? A building with three or more units needs its listing to say it has them."""
+    return h["byLease"] or h["leaseUnits"] and h["units"] >= h["leaseUnits"]
+
+
 # ---------- the whole run ----------
 def run():
     start, today = time.time(), dt.datetime.now(dt.timezone.utc).date()
@@ -492,41 +530,41 @@ def run():
         homes = score({**h, "county": where.get(h["zip"], "")} for h in pulled())
         save("paper", homes)
         give_back()
-    can_pay, memo, path = len(homes), {}, f"{DIR}/memo.json.gz"
-    if os.path.exists(path):
-        with gzip.open(path, "rt") as f:
-            memo = json.load(f)
-    old, failed = (today - dt.timedelta(days=MEMO_DAYS)).isoformat(), []
+    on_paper, memo, now, failed = {h["zpid"] for h in homes}, remembered(), today.toordinal(), []
+    knew = len(on_paper & memo.keys())
 
-    def know(some, what, find, version=0):
-        """memo[zpid][what] = [the day it was asked, the answer, version] for every home in `some`; find(homes) -> {zpid: answer}"""
-        def fresh(h):
-            m = memo.get(h["zpid"], {}).get(what)
-            return m and m[0] >= old and m[2] == version
-        todo = [h for h in some if not fresh(h)]
+    def know(some, what, find, stale=lambda h, day: day <= now - MEMO_DAYS):
+        """memo[zpid][what] = [the day it was asked, the answer] for every home in `some` that has no answer yet or a stale one; find(homes) -> {zpid: answer}"""
+        todo = [h for h in some if what not in memo.get(h["zpid"], {}) or stale(h, memo[h["zpid"]][what][0])]
         note(step=what, homes=len(todo), of=len(some), seconds=round(time.time() - start))
         for z, answer in find(todo).items():
-            memo.setdefault(z, {})[what] = [today.isoformat(), answer, version]
-        save("memo", memo)
+            memo.setdefault(z, {})[what] = [now, answer]
+        save("memo", {"lists": LISTS, **memo})
 
     def words(some, group):
+        """The answer is {the number of the word in its list: the last day it was found}."""
         def find(todo):
             got, lost = look(todo, WORDS[group], group)
             failed.extend(lost)
-            again, has = {z for _, zs in lost for z in zs}, {w: set(zs) for w, zs in got.items()}
-            return {h["zpid"]: [w for w in WORDS[group] if h["zpid"] in has[w]] for h in todo if h["zpid"] not in again}  # the lost ones are asked tomorrow
-        know(some, group, find, zlib.crc32("|".join(WORDS[group]).encode()))
+            again, has, out = {z for _, zs in lost for z in zs}, {str(i): set(got[w]) for i, w in enumerate(WORDS[group])}, {}
+            for z in {h["zpid"] for h in todo} - again:  # the lost ones are asked tomorrow
+                before = memo.get(z, {}).get(group, [0, {}])[1]
+                out[z] = {**{i: day for i, day in before.items() if day > now - MEMO_DAYS}, **{i: now for i, zs in has.items() if z in zs}}
+            return out
+        know(some, group, find, lambda h, day: day < now and (turn(h) == now % TURNS or day <= now - TURNS))
 
     def said(h, what, nothing=()):
-        return memo.get(h["zpid"], {}).get(what, [0, nothing])[1]
+        answer = memo.get(h["zpid"], {}).get(what, [0, nothing])[1]
+        return [w for i, w in enumerate(WORDS[what]) if str(i) in answer] if what in WORDS else answer
 
     def ready(some):
-        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the lease on them."""
+        """The homes that still pay once their units and their HOA fee are counted (the low end of the fee), or could with the leases on them."""
         for h in some:
             h["units"] = max([UNITS[w] for w in said(h, "units")], default=0)
-        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or h["byLease"] and said(h, "rented")]
+        return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or by_lease(h) and said(h, "rented")]
     words([h for h in homes if KIND[h["type"]] in MULTI], "units")
-    words([h for h in homes if h["byLease"]], "rented")
+    homes = [h for h in homes if ready([h]) or by_lease(h)]
+    words([h for h in homes if by_lease(h)], "rented")
     homes = ready(homes)
     words([h for h in homes if KIND[h["type"]] in MULTI and may_be_one_side(h)], "sides")
     half = {h["zpid"] for h in homes if KIND[h["type"]] in MULTI and one_side(h, said(h, "sides"), h["units"])}
@@ -539,10 +577,10 @@ def run():
     words([h for h in homes if KIND[h["type"]] not in MULTI], "park")
 
     def day(todo):
-        return {z: (today - dt.timedelta(days=n)).isoformat() for z, n in listed(todo).items()}
+        return {z: now - n for z, n in listed(todo).items()}
 
     def since(h):
-        return (today - dt.date.fromisoformat(said(h, "listed"))).days
+        return now - said(h, "listed")
     for h in homes:  # a home that was taken off and listed again starts over
         if said(h, "listed") and max(g[0] for g in GROUPS if g[0] <= max(GROUPS[0][0], since(h))) != h["days"]:
             del memo[h["zpid"]]["listed"]
@@ -552,9 +590,9 @@ def run():
         h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": can_pay, "kept": len(homes),
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": len(on_paper), "knew": knew, "kept": len(homes),
                "failed_searches": len(failed), "seconds": round(time.time() - start)}
-    save("homes", {"summary": summary, "homes": homes})
+    save("homes", {"summary": summary, "homes": homes, "asked": {"lists": LISTS, **{z: m for z, m in memo.items() if z in on_paper}}})
     return summary
 
 
