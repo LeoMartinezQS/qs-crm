@@ -38,6 +38,18 @@ public sealed class Crm(Func<(string Api, string Key)> link)
     /// <summary>Quo's own list of calls since then.</summary>
     public async Task<List<QuoCall>> Log(DateTimeOffset since) => (await Call("callLog", since.ToUnixTimeMilliseconds()))?.Deserialize<List<QuoCall>>(Json.Options) ?? new();
 
+    /// <summary>The follow-up note. Null when nothing was written since the mark.</summary>
+    public async Task<NoteFeed?> Notes(string mark) => (await Ask(Slow, "notes", mark))?.Deserialize<NoteFeed>(Json.Options) is { Rows: not null } f ? f : null;
+
+    /// <summary>The Quo numbers that can text.</summary>
+    public async Task<string> TextLine() => (await Call("textSetup"))?["lines"]?.AsArray().FirstOrDefault()?["id"]?.ToString() ?? throw new InvalidOperationException("Quo has no number to text from");
+    /// <summary>One text to a number that is saved on the lead. The CRM never sends the same text to the same number twice in 10 minutes.</summary>
+    public Task Text(string lead, string to, string from, string text) => Call("sendText", lead, new { to, from, text });
+    public Task NextDate(string lead, string day) => Call("updateLead", lead, new Dictionary<string, string> { ["Follow Up"] = day });
+    public Task Pass(string lead) => Call("updateLead", lead, new Dictionary<string, string> { ["Status"] = "Dead", ["Follow Up"] = "" });
+    /// <summary>They wrote, but not about the question, so the lead goes back to No answer. The words are the ones flags.js looks for.</summary>
+    public Task Skipped(string lead) => Call("addActivity", lead, "Note", "They did not answer my question", "");
+
     public static CrmCall? Read(JsonNode? d)
     {
         if (d?["id"]?.ToString() is not { Length: > 0 } id) return null;

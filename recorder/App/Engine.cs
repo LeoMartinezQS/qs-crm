@@ -392,6 +392,8 @@ sealed class Engine : Api.IHost, IDisposable
     public string UpdateText { get; private set; } = "";
     /// <summary>The installer waits for this program to close.</summary>
     public event Action? CloseNow;
+    /// <summary>True while something has to be finished before an update may close the program.</summary>
+    public Func<bool> Hold = () => false;
 
     async Task WatchUpdates()
     {
@@ -444,7 +446,7 @@ sealed class Engine : Api.IHost, IDisposable
                     {
                         try
                         {
-                            var free = session.Phase == Phase.Idle && call == null && dialing == 0;
+                            var free = session.Phase == Phase.Idle && call == null && dialing == 0 && !Hold();
                             if (!free || Pipeline.Working) quiet.Restart();
                             free = free && (hurry || quiet.Elapsed > Config.UpdateQuiet);
                             if (free)

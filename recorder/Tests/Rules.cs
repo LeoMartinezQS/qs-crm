@@ -470,5 +470,50 @@ static class Rules
         T.Eq(Busy.Wait(() => File.ReadAllText(held)), "kept", "a file another program holds for a moment is read a little later");
         File.Delete(held);
         T.Is(Seller.Read(L("S: It is not vacant.", "S: I don't have to sell.")).All(x => x.Value is not ("Vacant" or "High")), "a no stays a no");
+        Note();
+    }
+
+    /// <summary>The follow-up note: what it says, and that a press can be taken back and goes out once.</summary>
+    static void Note()
+    {
+        var now = new DateTimeOffset(2026, 12, 28, 17, 0, 0, TimeSpan.Zero);
+        long Before(double hours) => now.AddHours(-hours).ToUnixTimeMilliseconds();
+        NoteRow Row(string id, string kind, string why, string say = "", double hours = 1, int days = 0) => new() { Id = id, Address = id + " Sample Ave", State = "OH", Name = "Pat Example", Phone = "3305550142", Kind = kind, Why = why, Say = say, At = Before(hours), Days = days, Asked = 1 };
+        var back = Row("1", "dispo", "back", "Yes, it is available.", 0.2);
+        var ask = Row("2", "ask", "text", "Is it still available?", 100, 4);
+        T.Eq(NoteWords.Line(back, "2026-12-28"), "Pat Example: Yes, it is available.", "note: a reply shows their words");
+        T.Eq(NoteWords.Tag(back, "2026-12-28", now), ("12 min", Tone.Red), "note: and how long ago");
+        T.Eq(NoteWords.Line(ask, "2026-12-28"), "You asked: Is it still available?", "note: no answer shows what he asked");
+        T.Eq(NoteWords.Tag(ask, "2026-12-28", now), ("4 days", Tone.Red), "note: and since when");
+        T.Eq(NoteWords.Suggest(ask), "Hi, following up on 2 Sample Ave. Is it still available?", "note: the question again stands ready");
+        T.Eq(NoteWords.Suggest(back), "", "note: no answer is written for him");
+        T.Is(NoteWords.HasPrice("I can do $95,000") && NoteWords.HasPrice("95k works") && !NoteWords.HasPrice("Is 1104 Sample Ave available?"), "note: a price in a text is noticed");
+        T.Eq(NoteWords.Clock("OH", now), ("12:00 PM", false), "note: the clock in Ohio");
+        T.Eq(NoteWords.Clock("CA", now.AddHours(-3)), ("6:00 AM", true), "note: too early in California");
+
+        var b = new NoteBook();
+        NoteFeed Feed(params NoteRow[] rows) => new() { Rows = [.. rows], Sent = [] };
+        T.Is(!b.Take(Feed(back, ask), now), "note: on the very first day nothing is news");
+        T.Is(!b.Take(Feed(back, ask), now), "note: a reply is news only once");
+        var late = Row("3", "dispo", "back", "Call me", 0);
+        T.Is(b.Take(Feed(late, back, ask), now) && b.Fresh.SetEquals(["3"]), "note: a new reply is news");
+        var d = b.Do(late, "text", now, "Will do");
+        T.Is(b.Turn.All(r => r.Id != "3") && b.Waiting, "note: a press takes the lead off the list at once");
+        T.Eq(b.Due(now.AddSeconds(7)).Count, 0, "note: nothing goes out for 8 seconds");
+        T.Is(b.Undo(d) && b.Turn.Any(r => r.Id == "3") && b.Drafts["3"] == "Will do" && b.Due(now.AddHours(1)).Count == 0, "note: Undo brings back the lead and the text, and nothing goes out");
+        d = b.Do(late, "text", now, "Will do");
+        T.Is(b.Due(now.AddSeconds(8)).Count == 1 && b.Due(now.AddSeconds(9)).Count == 0, "note: then it goes out once");
+        T.Is(!b.Undo(d), "note: and can not be taken back any more");
+        b.Take(Feed(late, back, ask), now.AddSeconds(8));
+        T.Is(b.Turn.All(r => r.Id != "3"), "note: a list asked for before does not bring it back");
+        b.Worked(d, now.AddSeconds(10));
+        b.Take(Feed(late, back, ask), now.AddSeconds(9));
+        T.Is(b.Turn.All(r => r.Id != "3") && !b.Waiting, "note: nor one that was on its way");
+        b.Take(Feed(late, back, ask), now.AddSeconds(11));
+        T.Is(b.Turn.Any(r => r.Id == "3"), "note: after that the CRM decides");
+        d = b.Do(ask, "text", now, "Hello?");
+        b.Due(now.AddSeconds(8));
+        b.Failed(d, "Quo said no");
+        T.Is(b.Asks.Count == 1 && b.Wrong["2"] == "Quo said no" && b.Drafts["2"] == "Hello?", "note: a text that failed comes back with the reason and its words");
     }
 }

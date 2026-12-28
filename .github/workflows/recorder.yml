@@ -68,6 +68,9 @@ jobs:
           if ((& $on).Count -ne 1 -or (& $on).Id -ne $id) { throw 'A second press opened it twice' }
           if ((& $on)[0].MainWindowHandle -ne 0) { throw 'A second press opened a window' }
           & $on | Stop-Process -Force
+      - name: Follow-up note, pretend CRM
+        shell: pwsh
+        run: dotnet run --project recorder/Tests -- note "$env:LOCALAPPDATA\Programs\QuickSell Call Recorder\QuickSellRecorder.exe" "$pwd\pictures"
       - name: Pretend sound card
         uses: LABSN/sound-ci-helpers@v1
       - name: Real program, pretend Quo calls
