@@ -87,22 +87,7 @@ function catchUpQuo() { catchUpQuo_(1, false); }
 
 /** Calls and texts of the last days that are on no lead yet, although their number is. */
 function catchUpQuo_(days, all, look) {
-  var ss = getSpreadsheet_(false), now = Date.now(), from = new Date(now - days * 864e5).toISOString(), mine = quoLines_().map(function (l) { return CATCH_.ten(l.number); }), items = [];
-  var ms = function (t) { return t ? Date.parse(t) || 0 : 0; }, other = function (p) { return p && mine.indexOf(CATCH_.ten(p)) < 0; };
-  var pages = function (path, take) {
-    for (var i = 0, after = ''; i < 20; i++) { var r = quoApi_('get', path + (after ? '&after=' + encodeURIComponent(after) : '')); (r.data || []).forEach(take); after = r.nextCursor; if (!after) return; }
-  };
-  pages('/messages?limit=50&createdAt%5Bgt%5D=' + encodeURIComponent(from), function (m) {
-    var phone = m.direction === 'incoming' ? m.from : [].concat(m.to || []).filter(other)[0];
-    if (!other(phone) || ['failed', 'undelivered', 'queued'].indexOf(m.status) >= 0) return;
-    items.push({ type: 'Text', id: String(m.id), dir: String(m.direction), phone: String(phone), text: String(m.text || ''), at: ms(m.createdAt) });
-  });
-  pages('/calls?limit=50&createdAt%5Bgte%5D=' + encodeURIComponent(from), function (c) {
-    var phone = callOthers_(c, mine)[0], end = ms(c.completedAt); if (!phone || !end) return;
-    items.push({ type: 'Call', id: String(c.id), dir: String(c.direction), phone: phone, answered: !!ms(c.answeredAt), seconds: Number(c.duration) || 0, from: ms(c.createdAt), at: end });
-  });
-  /* Quo's own notice gets 3 minutes */
-  items = items.filter(function (x) { return CATCH_.ten(x.phone).length === 10 && x.at < now - 18e4; }).sort(function (a, b) { return a.at - b.at; });
+  var ss = getSpreadsheet_(false), items = quoItems_(days);
   var missing = function () { var ids = {}, texts = textRows_(ss); texts.forEach(function (r) { ids[String(r[3])] = 1; }); var is = CATCH_.seen(talkRows_(ss), ids); return { texts: texts, items: items.filter(function (x) { return !is(x); }) }; };
   var cache = CacheService.getScriptCache(), nobody = JSON.parse(all ? '{}' : cache.get('CATCH_NOBODY') || '{}');
   /* Numbers that are on no lead are looked up again once an hour, because reading the phones takes Google 15 seconds. */
@@ -132,6 +117,39 @@ function catchUpQuo_(days, all, look) {
   } finally { lock.releaseLock(); }
   try { cache.put('CATCH_NOBODY', JSON.stringify(nobody), 3600); } catch (e) {}
   return { added: added, nobody: none, unsure: unsure, more: more };
+}
+
+/** Every call and text of the last days with someone outside, oldest first. */
+function quoItems_(days) {
+  var now = Date.now(), from = new Date(now - days * 864e5).toISOString(), mine = quoLines_().map(function (l) { return CATCH_.ten(l.number); }), items = [];
+  var ms = function (t) { return t ? Date.parse(t) || 0 : 0; }, other = function (p) { return p && mine.indexOf(CATCH_.ten(p)) < 0; };
+  var pages = function (path, take) {
+    for (var i = 0, after = ''; i < 20; i++) { var r = quoApi_('get', path + (after ? '&after=' + encodeURIComponent(after) : '')); (r.data || []).forEach(take); after = r.nextCursor; if (!after) return; }
+  };
+  pages('/messages?limit=50&createdAt%5Bgt%5D=' + encodeURIComponent(from), function (m) {
+    var phone = m.direction === 'incoming' ? m.from : [].concat(m.to || []).filter(other)[0];
+    if (!other(phone) || ['failed', 'undelivered', 'queued'].indexOf(m.status) >= 0) return;
+    items.push({ type: 'Text', id: String(m.id), dir: String(m.direction), phone: String(phone), text: String(m.text || ''), at: ms(m.createdAt) });
+  });
+  pages('/calls?limit=50&createdAt%5Bgte%5D=' + encodeURIComponent(from), function (c) {
+    var phone = callOthers_(c, mine)[0], end = ms(c.completedAt); if (!phone || !end) return;
+    items.push({ type: 'Call', id: String(c.id), dir: String(c.direction), phone: phone, answered: !!ms(c.answeredAt), seconds: Number(c.duration) || 0, from: ms(c.createdAt), at: end });
+  });
+  /* Quo's own notice gets 3 minutes */
+  return items.filter(function (x) { return CATCH_.ten(x.phone).length === 10 && x.at < now - 18e4; }).sort(function (a, b) { return a.at - b.at; });
+}
+
+/** Numbers of the last days that are on no lead: their texts and calls. Only reads. */
+function quoStrangers(k, days) {
+  checkKey_(k);
+  var ss = getSpreadsheet_(false), sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, on = {}, out = {};
+  var a = sh.getRange(2, col_('Agent Phone'), n, 1).getValues(), b = sh.getRange(2, col_('Extra Phones'), n, 1).getValues();
+  for (var i = 0; i < n; i++) (a[i][0] + ',' + b[i][0]).split(/[,;\/]| or /).forEach(function (p) { on[CATCH_.ten(p)] = 1; });
+  quoItems_(Math.min(60, Math.max(1, Number(days) || 1))).forEach(function (x) {
+    var p = CATCH_.ten(x.phone); if (on[p]) return;
+    (out[p] = out[p] || []).push(x.type === 'Text' ? [x.at, x.dir === 'incoming' ? 'in' : 'out', x.text.slice(0, 400)] : [x.from, x.dir === 'incoming' ? 'call in' : 'call out', x.answered ? x.seconds : 0]);
+  });
+  return out;
 }
 
 /** His own answers in the email threads of his offers. */
