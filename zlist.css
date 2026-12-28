@@ -8,7 +8,8 @@
 .zl-a [aria-pressed=true],html[data-theme=dark] .zl-a [aria-pressed=true]{background:var(--ta);border-color:transparent;color:var(--ta-i)}.zl-a [aria-pressed=true] svg{fill:currentColor}
 .zl-on{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;margin-top:10px}.zl-on:empty{display:none}
 .zl-on button{border:0;background:none;padding:2px 0;color:var(--ink);font-size:13.5px;cursor:pointer}.zl-on button span{margin-left:5px;color:var(--muted)}.zl-on button:hover{color:var(--red)}.zl-on .all{color:var(--blue)}
-#zlS{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;outline:none}
+/* its own solid background lets the browser scroll it without redrawing it */
+#zlS{position:relative;background:var(--card);will-change:scroll-position;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;outline:none}
 #zlC{position:relative}
 .zl-r{position:absolute;left:0;right:0;display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-content:start;column-gap:4px;padding:12px 14px 0 12px;overflow:hidden;border-bottom:1px solid var(--line);cursor:pointer;contain:strict}
 .zl-r:hover{background:var(--soft)}.zl-r.near{background:var(--soft)}
@@ -37,3 +38,6 @@
 .zl .fp-e{position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:var(--card)}
 .zl :is(.zl-r,.zl-d button,.zl-on button):focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){.zl #v-leads{transition:none!important}}
+/* The page of this lead is on its way */
+.zl-r.going::after{content:"";position:absolute;left:0;bottom:0;width:35%;height:3px;border-radius:2px;background:var(--blue);animation:zlgo 1s ease-in-out infinite}@keyframes zlgo{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.zl-r.going::after{width:100%;animation:none}}

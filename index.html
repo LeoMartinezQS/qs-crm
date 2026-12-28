@@ -82,7 +82,7 @@ table{width:100%;border-collapse:collapse}
 .osig{margin-top:10px;padding:10px 14px;border-radius:10px;background:#fff;opacity:.9}
 .of{flex-wrap:wrap;display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}.of .city{flex:1;font-size:12px}.btn.warn{background:#B9503E!important;border-color:#B9503E!important;color:#fff!important}
 .bellw{position:relative}.bcnt{position:absolute;top:-6px;right:-6px;background:#B9503E;color:#fff;border-radius:999px;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:17px;padding:0 4px}
-.plet{margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}.plet .row,.lt-in .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.plet label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}.plet input{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--ink);background:var(--card)}.plet #ltA{width:110px}.plet #ltX{margin-left:auto}.plet #ltB{margin-top:10px;line-height:1.5}.plet .row>.city,.lt-in .row>.city{flex:1 1 220px}.lt-bad{color:#B42318}.lt-man{margin-top:10px;font-size:12.5px}.lt-man summary{cursor:pointer;color:var(--muted)}.lt-man div{display:flex;align-items:center;gap:8px;padding:3px 0}.lt-man div span{width:76px;color:var(--muted)}.lt-man div b{font-weight:600;flex:1;overflow-wrap:anywhere}.lt-row{margin:6px 0;font-size:12.5px}.lt-row>.btn,.lt-in{margin-top:6px}
+.plet{margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}.plet .row,.lt-in .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.plet label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}.plet input{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--ink);background:var(--card)}.plet #ltA{width:110px}.plet #ltX{margin-left:auto}.plet #ltB{margin-top:10px;line-height:1.5}.plet .row>.city,.lt-in .row>.city{flex:1 1 220px}.lt-bad{color:#B42318}.lt-in1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.lt-in1>.city{flex:1 1 200px}.lt-box{position:relative;flex:none;width:190px;height:42px;overflow:hidden;border-radius:8px;background:#0041D9}.lt-fr{display:block;width:100%;height:100%;border:0;color-scheme:light}.lt-cov{display:none}.lt-box.wait{background:var(--soft)}.lt-box.wait .lt-fr{opacity:0;pointer-events:none}.lt-box.wait .lt-cov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:13px;white-space:nowrap}.lt-box.full{width:100%;height:460px;background:#fff}.lt-wait{display:inline-block;flex:none;width:13px;height:13px;margin-right:6px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;vertical-align:-2px;animation:ltw .8s linear infinite}.lt-cov .lt-wait{margin:0}@keyframes ltw{to{transform:rotate(360deg)}}.lt-man{margin-top:10px;font-size:12.5px}.lt-man summary{cursor:pointer;color:var(--muted)}.lt-man div{display:flex;align-items:center;gap:8px;padding:3px 0}.lt-man div span{width:76px;color:var(--muted)}.lt-man div b{font-weight:600;flex:1;overflow-wrap:anywhere}.lt-row{margin:6px 0;font-size:12.5px}.lt-row>.btn,.lt-in{margin-top:6px}
 .osch{padding:12px 18px;border-top:1px solid var(--line);background:var(--bg,#F8FAFC);font-size:13px}.osch .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.osch input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;color:var(--ink);background:var(--card)}.osch .when{margin-top:8px;line-height:1.5}.osch .when.bad{color:#B42318}
 .osrow{padding:10px 14px;border-top:1px solid var(--line);font-size:13px}.osrow .bt{display:flex;justify-content:space-between;gap:8px}.osrow .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ost{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#EEF4FF;color:#3538CD}.ost-sent{background:#DCFAE6;color:#067647}.ost-failed,.ost-missed{background:#FEE4E2;color:#B42318}.ost-cancelled{background:#F2F4F7;color:#475467}
 .bpanel{display:none;position:absolute;right:0;top:42px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(16,24,40,.2);z-index:25}.bpanel.on{display:block}
@@ -677,7 +677,7 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 <script src="offmarket.js?v=97"></script>
 <script src="stars.js?v=2"></script>
 <script src="calc-sync.js?v=1"></script>
-<script src="letter.js?v=1"></script>
+<script src="letter.js?v=2"></script>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbyLiQMQ37qn7eR8nMDLAYPHvBzov_Wh6rY7MtLeNdhAWou9hW6WJOesjPCapwjnGJr3YQ/exec';
 /* A team link (#t=...) opens Contracts and nothing else. It never replaces the CRM's own key on this device. The backend refuses every other request from it. */
@@ -2251,12 +2251,12 @@ function osBadge(){var all=OS.list.concat(txQ()),n=all.filter(function(r){return
   if(c){c.textContent=n+(bad?'!':'');c.style.display=(n||bad)?'':'none';c.style.background=bad?'#B9503E':'#3F5FBF'}}
 function osTick(){if(!osUrl()||!osKey())return Promise.resolve();return osCall('listOffers').then(function(rows){OS.list=rows||[];osBadge();
     if($('#osPanel').classList.contains('on'))osDraw()}).catch(function(){})}
-function osDraw(){var p=$('#osPanel'),rk={failed:0,missed:0,sending:1,scheduled:2,sent:3,cancelled:4},L=OS.list.slice().sort(function(a,b){return (rk[a.status]-rk[b.status])||(a.status==='scheduled'?a.send_at-b.send_at:b.send_at-a.send_at)});
+function osDraw(){var p=$('#osPanel');if(LETTER.hold(p))return;var rk={failed:0,missed:0,sending:1,scheduled:2,sent:3,cancelled:4},L=OS.list.slice().sort(function(a,b){return (rk[a.status]-rk[b.status])||(a.status==='scheduled'?a.send_at-b.send_at:b.send_at-a.send_at)});
   var kp=LETTER.keep(p);p.innerHTML=(txQ().length?'<div class="bh"><b>Scheduled texts</b></div>'+TEXTS.sched.html():'')+'<div class="bh"><b>Scheduled offers</b></div>'+(!osUrl()?'<div class="bp" style="padding:16px">Set up schedule send in <b>Settings &gt; Offer schedule send</b>.</div>':
    L.length?L.slice(0,40).map(osRow).join(''):'<div class="bp" style="padding:16px">No scheduled offers. In <b>Send offer</b>, press <b>Schedule send</b>.</div>');
   osWire(p,function(){});LETTER.put(p,kp);if(txQ().length)TEXTS.sched.wire(p,osDraw)}
 function osLeadMount(L){var el=$('#osLead');if(!el||!osUrl())return;var id=String(L['Lead ID']);
-  var draw=function(){if(!S.cur||String(S.cur['Lead ID'])!==id)return;var mine=OS.list.filter(function(r){return String(r.lead_id)===id&&r.status!=='cancelled'&&r.status!=='sent'});
+  var draw=function(){if(!S.cur||String(S.cur['Lead ID'])!==id||LETTER.hold(el))return;var mine=OS.list.filter(function(r){return String(r.lead_id)===id&&r.status!=='cancelled'&&r.status!=='sent'});
     var kp=LETTER.keep(el);el.innerHTML=mine.length?'<div class="sec" style="padding:8px 14px"><div class="why" style="background:#EEF4FF;color:#3538CD"><b>Scheduled offer'+(mine.length>1?'s':'')+' for this lead</b></div>'+mine.map(osRow).join('')+'</div>':'';
     osWire(el,draw);LETTER.put(el,kp)};
   draw();osTick().then(draw)}
@@ -2485,6 +2485,6 @@ if(SIDE||ZL);else if(!KEY)askKey();else if(!TEAM)boot();
 <script src="skiptrace.js?v=102"></script>
 <script>if(TEAM)bootTeam()</script>
 <script src="panel.js?v=2"></script>
-<script src="zlist.js?v=1"></script>
+<script src="zlist.js?v=2"></script>
 </body>
 </html>

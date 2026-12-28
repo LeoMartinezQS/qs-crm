@@ -1,6 +1,7 @@
 /* Preapproval letters from DoubleClose.com in the Send offer window (Leo, Dec 28 2026). The same window opens in the Zillow tool.
    Leo asks for the letter himself, on DoubleClose's own free form: their form is checked to keep out automatic requests, so nothing here sends it.
-   The browser extension fills the form in (crm.js and letter.js there); without it, the values are here to copy.
+   With the browser extension (crm.js and dclose.js there) their page is open inside this window, filled in, and only their own button of it shows:
+   he presses that once and stays where he is ("I don't want to go to the website", Leo, Dec 28). Without it, the values are here to copy.
    DoubleClose dates every letter the day it is asked for, in US Central time. So: an offer that goes out today gets today's letter as a file, and an offer
    for a later day is scheduled with the letter, and waits on that day until the letter is there (apps-script/OfferScheduler.gs).
    The backend finds the letter in the mailbox and checks its date, company, amount and address (apps-script/CRM-backend-letter.gs). */
@@ -34,8 +35,8 @@
   }
   if (typeof module !== 'undefined') { module.exports = { day: day, spec: spec, bad: bad, fields: fields, stop: stop, say: say, ST: ST }; return; }
 
-  var ME = null, poll = 0, hasExt = false;
-  document.addEventListener('qs-letter-ok', function () { hasExt = true; });
+  var ME = null, poll = 0, hasExt = false, inside = false, FR = null, SENT = null; /* FR: their form in this window. SENT: asked for, and the email is on its way */
+  document.addEventListener('qs-letter-ok', function (e) { hasExt = true; if (e.detail === 'inside') inside = true; });
   var me = function () { return ME || (ME = callQ('letterMe').catch(function (e) { ME = null; throw /unknown function|not a function/i.test(String(e && e.message)) ? new Error('The CRM backend has not been updated for letters yet.') : e; })); };
   /** Hands the form's values to the browser extension. */
   function hand(f) { document.dispatchEvent(new CustomEvent('qs-letter', { detail: JSON.stringify(f) })); }
@@ -47,31 +48,57 @@
   /** The link that opens the form, then waits up to 6 minutes for the letter. el gets the words; done(letter) when it is right. */
   function ask(el, c, done) {
     var d = day(Date.now()), my = ++poll;
-    el.innerHTML = '<span class="city">One moment...</span>';
+    if (!$('.lt-fr', el)) el.innerHTML = '<span class="city">One moment...</span>';
     me().then(function (m) {
       if (my !== poll || !el.isConnected) return;
       var f = fields(c, m, d);
       hand({ ping: 1 });   // the extension answers at once when it is there
+      if (SENT && SENT.k === JSON.stringify([c, d]) && Date.now() - SENT.at < 360000) { el.innerHTML = '<span class="city" id="ltSay"></span>'; hunt(el, c, d, done, SENT.at); return; }
+      if (inside) { here(el, c, d, f, done); return; }
       el.innerHTML = '<div class="row"><a class="btn pri" id="ltGo" href="' + FORM + '" target="_blank" rel="noopener">Get the letter</a><span class="city" id="ltSay">Opens DoubleClose\'s form' + (hasExt ? ', filled in' : '') + '. Check it and press <b>Get My Letter</b> there, once.</span></div>' + byHand(f);
       wireCopy(el);
       $('#ltGo', el).onclick = function () {
-        hand(f); var t0 = Date.now(), say2 = $('#ltSay', el); say2.innerHTML = 'Press <b>Get My Letter</b> on their page. Waiting for their email...';
-        var look = function () {
-          if (my !== poll || !el.isConnected) return;
-          callQ('letterFind', Object.assign({ date: d }, c)).then(function (r) {
-            if (my !== poll || !el.isConnected) return;
-            if (r && r.ready) { poll++; done(r); return; }
-            if (r && r.near) say2.textContent = 'A letter came, but ' + r.near + '. Check the form and ask again.';
-            again();
-          }).catch(function (e) { if (el.isConnected) say2.textContent = 'Could not look for the letter: ' + (e.message || e); again(); });
-        }, again = function () { if (Date.now() - t0 < 360000) setTimeout(look, 7000); else if (el.isConnected) say2.textContent = 'No letter after 6 minutes. Press Get the letter to try again.'; };
-        poll = my; setTimeout(look, 9000);
+        hand(f); hunt(el, c, d, done, Date.now(), 'Press <b>Get My Letter</b> on their page. Waiting for their email...');
       };
     }).catch(function (e) { if (el.isConnected) el.innerHTML = '<span class="lt-bad">' + esc(e.message || e) + '</span>'; });
   }
+  /** Looks in the mailbox until the letter is there, 6 minutes at most. */
+  function hunt(el, c, d, done, t0, words) {
+    var my = ++poll, say2 = $('#ltSay', el); say2.innerHTML = words || '<span class="lt-wait"></span>Asked for. Their email takes about a minute, then the letter attaches itself.';
+    var look = function () {
+      if (my !== poll || !el.isConnected) return;
+      callQ('letterFind', Object.assign({ date: d }, c)).then(function (r) {
+        if (my !== poll || !el.isConnected) return;
+        if (r && r.ready) { poll++; SENT = null; done(r); return; }
+        if (r && r.near) say2.textContent = 'A letter came, but ' + r.near + '. Check the form and ask again.';
+        again();
+      }).catch(function (e) { if (my !== poll || !el.isConnected) return; say2.textContent = 'Could not look for the letter: ' + (e.message || e); again(); });
+    }, again = function () { if (Date.now() - t0 < 360000) setTimeout(look, 7000); else { SENT = null; say2.textContent = 'No letter after 6 minutes. Close this box, open it again and press once more.'; } };
+    setTimeout(look, Math.max(500, 9000 - (Date.now() - t0)));
+  }
+  /* Their form, inside this window. It says how it is doing through the extension (dclose.js): ready, pressed, sent or bad. */
+  function here(el, c, d, f, done) {
+    var fr = $('.lt-fr', el), id = Math.random().toString(36).slice(2, 12);
+    if (fr && FR && FR.fr === fr) { FR.c = c; FR.d = d; FR.f = f; FR.done = done; hand(Object.assign({ to: FR.id }, f)); return; }
+    el.innerHTML = '<div class="lt-in1"><div class="lt-box wait"><iframe class="lt-fr" title="DoubleClose, Get My Letter" src="' + FORM + '#qs=' + id + '"></iframe><span class="lt-cov"><span class="lt-wait"></span>Filling in the form...</span></div><span class="city" id="ltSay">Press it once. The letter comes by email and attaches itself.</span></div>';
+    fr = $('.lt-fr', el); FR = { fr: fr, id: id, el: el, c: c, d: d, f: f, done: done }; hand(Object.assign({ to: id }, f));
+    var me1 = FR; setTimeout(function () { if (FR === me1 && !me1.up && fr.isConnected) by2(me1, 'Their page is slow or down. You can wait, or <a href="' + FORM + '" target="_blank" rel="noopener">open it yourself</a>.'); }, 30000);
+  }
+  function by2(x, h) { var s = $('#ltSay', x.el); if (s) s.innerHTML = h; }
+  addEventListener('message', function (e) {
+    var x = FR, m = e.data && e.data.qsLetter; if (!m || !x || e.origin !== 'https://www.doubleclose.com' || !x.fr.isConnected || e.source !== x.fr.contentWindow) return;
+    var box = x.fr.parentNode;
+    if (m === 'ready' && !SENT) { x.up = true; box.classList.remove('wait'); by2(x, 'Press it once. The letter comes by email and attaches itself.'); }
+    if (m === 'start' && !SENT) box.classList.add('wait');
+    if (m === 'empty' && !SENT) hand(Object.assign({ to: x.id }, x.f)); /* the window was drawn again, so their page started over */
+    if (m === 'pressed') { SENT = { k: JSON.stringify([x.c, x.d]), at: Date.now() }; box.classList.remove('full'); box.classList.add('wait'); $('.lt-cov', box).lastChild.textContent = 'Asking for the letter...'; $$('#ltD,#ltA').forEach(function (i) { i.disabled = true; }); hunt(x.el, x.c, x.d, x.done, SENT.at); }
+    if (m === 'sent') box.remove();
+    /* Something is missing or they turned it down: their whole form shows, with their own words */
+    if (m === 'bad') { poll++; SENT = null; x.up = true; box.classList.remove('wait'); box.classList.add('full'); $$('#ltD,#ltA').forEach(function (i) { i.disabled = false; }); by2(x, 'Their form needs something. Put it right here, then press <b>Get My Letter</b>.'); }
+  });
 
   /* ---- Send offer window ---- */
-  function reset() { poll++; OF.letter = null; OF.letOpen = 0; }
+  function reset() { poll++; SENT = null; OF.letter = null; OF.letOpen = 0; }
   function btn() { return '<button class="btn sm" id="oLetB" title="Add a DoubleClose preapproval letter to this offer">Add preapproval letter</button>'; }
   function has() { return (OF.files || []).filter(function (f) { return f.letter; })[0]; }
   function draw() {
@@ -79,11 +106,12 @@
     var b = $('#oLetB'); if (b) b.onclick = function () { OF.letOpen = !OF.letOpen; draw(); };
     if (!OF.letOpen) { poll++; el.innerHTML = OF.letter ? chip() : ''; wireChip(el); return; }
     var now = day(Date.now()), d = OF.letDay && OF.letDay >= now ? OF.letDay : now, amt = OF.letAmt || Math.round(OF.first || 0) || '';
-    el.innerHTML = '<div class="plet"><div class="row"><b>Preapproval letter</b><label>Date <input type="date" id="ltD" min="' + now + '" value="' + d + '"></label><label>Amount <input id="ltA" inputmode="numeric" value="' + (amt ? '$' + Number(amt).toLocaleString('en-US') : '') + '"></label><button class="btn sm" id="ltX">Close</button></div><div id="ltB"></div></div>';
+    el.innerHTML = '<div class="plet"><div class="row"><b>Preapproval letter</b><label>Date <input type="date" id="ltD" min="' + now + '" value="' + d + '"></label><label>Amount <input id="ltA" inputmode="numeric" value="' + (amt ? '$' + Number(amt).toLocaleString('en-US') : '') + '"></label><button class="btn sm" id="ltX">Close</button></div><div id="ltB"></div><div id="ltW"></div></div>';
     $('#ltX').onclick = function () { OF.letOpen = 0; draw(); };
     var body = function () {
       poll++; var box = $('#ltB'), c = spec(L, $('#ltA').value), v = $('#ltD').value, w = bad(c); OF.letDay = v; OF.letAmt = c.amount;
-      if (w) { box.innerHTML = '<span class="lt-bad">' + esc(w) + '</span>'; return; }
+      /* Their form stays loaded behind the words while an amount is being typed. */
+      $('#ltW').innerHTML = w ? '<span class="lt-bad">' + esc(w) + '</span>' : ''; box.style.display = w ? 'none' : ''; if (w) return;
       if (!v || v < now) { box.innerHTML = '<span class="lt-bad">Pick today (' + say(now) + ' in the US) or a later day.</span>'; return; }
       if (v === now) { if (has()) { box.innerHTML = '<span class="city">Today\'s letter is attached. Remove it below to get another one.</span>'; return; } ask(box, c, function (r) { add(r, c); }); return; }
       box.innerHTML = '<div class="row"><button class="btn pri" id="ltS">Schedule the offer with its letter</button><span class="city">DoubleClose dates a letter the day it is asked for. So on <b>' + esc(say(v)) + '</b> press <b>Get the letter</b> in the clock list, once. The offer waits for it.</span></div>';
@@ -127,6 +155,8 @@
   }
   /* The lists of scheduled offers are drawn again every now and then. A letter being waited for stays as it is. */
   function keep(rootEl) { return $$('.lt-row', rootEl).map(function (x) { return [x.dataset.ltr, $('.lt-in', x)]; }).filter(function (x) { return x[1].firstChild; }); }
+  /* Drawing it again now would stop their page while it is sending. */
+  function hold(rootEl) { return !!(SENT && $('.lt-box', rootEl)); }
   function put(rootEl, had) { had.forEach(function (h) { var x = $$('.lt-row', rootEl).filter(function (y) { return y.dataset.ltr === h[0]; })[0], b = x && $('[data-ltg]', x); if (b) { x.replaceChild(h[1], $('.lt-in', x)); b.style.display = 'none'; } }); }
   function wire(rootEl) {
     $$('[data-ltg]', rootEl).forEach(function (b) { b.onclick = function (e) {
@@ -136,5 +166,5 @@
     }; });
   }
   var GOT = {};
-  root.LETTER = { reset: reset, btn: btn, draw: draw, note: note, check: check, test: test, has: has, row: row, wire: wire, need: function (r) { return need(r) && GOT[r.id] !== day(Date.now()); }, keep: keep, put: put };
+  root.LETTER = { reset: reset, btn: btn, draw: draw, note: note, check: check, test: test, has: has, row: row, wire: wire, need: function (r) { return need(r) && GOT[r.id] !== day(Date.now()); }, keep: keep, put: put, hold: hold };
 })(typeof window !== 'undefined' ? window : this);
