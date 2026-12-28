@@ -96,7 +96,12 @@ var homeKey = (function () {
       try { if (H.typed && localStorage.getItem(L.key) == null) localStorage.setItem(L.key, JSON.stringify(H.typed)); } catch (e) {}
       calcMount(L); top(); costMount(L); quote(); if (!L.County) place(); }
     if (!S.calcs) { S.calcs = 1; CALCS.start(); STARS.load(); }
-    P.go(); emit();
+    P.go(); emit(); people();
+  }
+  /* How many people live there, on top of the panel, so it is in sight with the rent as well */
+  function people() {
+    if (!window.HOOD || !HOOD.people) return;
+    HOOD.people(L).then(function (x) { tell({ pop: x || {} }); }, function () { tell({ pop: {} }); });
   }
   /* A home that is not a lead yet, in the shape of one */
   function listed() {
