@@ -15,6 +15,7 @@ static class OnNote
     [DllImport("user32")] static extern nint GetForegroundWindow();
     [DllImport("user32")] static extern bool SetForegroundWindow(nint w);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern nint FindWindow(string? kind, string title);
+    [DllImport("user32", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)] static extern int GetWindowText(nint w, StringBuilder t, int max);
     [DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(nint w, int what);
 
     static void Picture(string file) => Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command",
@@ -32,7 +33,8 @@ static class OnNote
         var told = new List<(string Fn, string Args)>();
         var gone = new HashSet<string>();
         var (mark, news, refuse, down) = (1, false, false, false);
-        long Ago(double hours) => DateTimeOffset.UtcNow.AddHours(-hours).ToUnixTimeMilliseconds();
+        var born = DateTimeOffset.UtcNow;
+        long Ago(double hours) => born.AddHours(-hours).ToUnixTimeMilliseconds();
         object Row(string id, string address, string name, string kind, string why, string say, double hours, int days = 0, bool star = false, string mine = "", string phone = "3305550142", string due = "", string status = "Contacted", int asked = 1) =>
             new { id, address, city = "Test City", state = "OH", name, owner = false, phone, star, kind, why, days, say, mine, asked, at = Ago(hours), status, due, queued = false };
         object Sent(string id, string address, string name, double hours, string how, string say, string got) => new { id, address, city = "Test City", state = "OH", name, phone = "3305550142", star = false, at = Ago(hours), how, say, got };
@@ -110,21 +112,22 @@ static class OnNote
         SetForegroundWindow(work.MainWindowHandle);
         await Task.Delay(500);
         var mine = GetForegroundWindow();
+        nint Front() { var f = GetForegroundWindow(); if (f != mine) { var t = new StringBuilder(200); GetWindowText(f, t, 200); Console.WriteLine($"      in front: \"{t}\""); } return f; }
         var p = Open();
         try
         {
             Console.WriteLine("\nThe follow-up note");
             T.Is(await Until(() => Has("row-a"), 40), "it opens by itself and shows who waits for him");
-            T.Eq(GetForegroundWindow(), mine, "without taking the keyboard");
+            T.Eq(Front(), mine, "without taking the keyboard");
             T.Is((GetWindowLong(FindWindow(null, "Follow-ups"), -20) & 0x88) == 0x88, "on top of the other windows, not in the taskbar");
             await Shot("note-turn");
             T.Is(await Until(() => Has("folded"), 40), "nobody touched it, so it folds");
             await Shot("note-folded");
-            T.Eq(GetForegroundWindow(), mine, "he can go on typing");
+            T.Eq(Front(), mine, "he can go on typing");
 
             lock (told) { news = true; mark++; }
             T.Is(await Until(() => Has("row-n"), 8), "somebody wrote back: it opens");
-            T.Eq(GetForegroundWindow(), mine, "again without taking the keyboard");
+            T.Eq(Front(), mine, "again without taking the keyboard");
             await Shot("note-reply");
             await Press("row-n");
             T.Is(await Until(() => Has("box"), 5), "a press on it opens the lead with a box to write in");

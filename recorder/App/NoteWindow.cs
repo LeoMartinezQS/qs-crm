@@ -273,6 +273,7 @@ sealed class NoteWindow : Form
 
     /* ---------------------------------------------------------------- open, folded, where */
 
+    [DllImport("user32")] static extern bool SetWindowPos(nint w, nint after, int x, int y, int wide, int high, uint how);
     void Vanish() { Hide(); tab.Hide(); }
     void Fold()
     {
@@ -296,7 +297,8 @@ sealed class NoteWindow : Form
             var at = Config.S.NoteX == int.MinValue ? new Point(area.Right - w - U(16), area.Top + U(90)) : new Point(Config.S.NoteX, Config.S.NoteY);
             Bounds = new Rectangle(Math.Clamp(at.X, area.Left, area.Right - w), Math.Clamp(at.Y, area.Top, area.Bottom - h), w, h);
             Arrange();
-            Show();
+            /* Not Show(): that also looks for something to type in and takes the keyboard. */
+            SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x53);
             tab.Hide();
             foldAt = asked ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(seconds);
         }

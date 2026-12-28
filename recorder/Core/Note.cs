@@ -82,17 +82,18 @@ public static class NoteWords
     public static string Line(NoteRow r, string today)
     {
         var who = Who(r);
+        var them = r.Name != "" ? who : "the " + who.ToLowerInvariant();
         if (r is NoteSent s) return (s.How switch { "offer" => "Offer by email", "email" => "Email", _ => s.Say }) + "";
-        if (r.Kind == "ask") return r.Why == "offer" ? $"{who} did not answer your offer" : "You asked: " + r.Say;
+        if (r.Kind == "ask") return r.Why == "offer" ? $"{(r.Name != "" ? who : "The " + who.ToLowerInvariant())} did not answer your offer" : "You asked: " + r.Say;
         if (r.Kind == "open") return r.Why == "numbers" ? "You did the numbers and decided nothing" : "You looked at it and decided nothing";
-        if (r.Kind == "") return string.CompareOrdinal(r.Due, today) > 0 ? $"Comes back {Short(r.Due)}" : r.Queued ? "A text is scheduled" : $"Waiting for {who}";
+        if (r.Kind == "") return string.CompareOrdinal(r.Due, today) > 0 ? $"Comes back {Short(r.Due)}" : r.Queued ? "A text is scheduled" : $"Waiting for {them}";
         return r.Why switch
         {
             "back" => r.Say == "" ? $"{who} wrote back by email" : $"{who}: {r.Say}",
             "bounce" => "The offer email did not arrive",
-            "due" => r.Due == "" ? "Marked Follow Up without a date" : $"You wanted to follow up with {who}",
-            "talk" => $"You talked to {who} and wrote no dispo",
-            "call" => $"You called {who} and wrote no dispo",
+            "due" => r.Due == "" ? "Marked Follow Up without a date" : $"You wanted to follow up with {them}",
+            "talk" => $"You talked to {them} and wrote no dispo",
+            "call" => $"You called {them} and wrote no dispo",
             _ => (r.Status == "" ? "Worked on" : r.Status) + ", no next date",
         };
     }
