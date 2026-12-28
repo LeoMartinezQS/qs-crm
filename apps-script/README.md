@@ -156,6 +156,8 @@ The extension shows this page's own calculator in its side panel (`panel.js`, op
 
 `apps-script/CRM-backend-notes.gs` feeds the follow-up note on the laptop (part of the call recorder app). Paste it after the file above, add `notes: notes` to the doPost fns and deploy. It only reads. The rules in it are a word for word copy of `judge` in `flags.js`: change both together. Test: `node tests/notes.test.js`.
 
+`apps-script/CRM-backend-catchup.gs` finds the Quo calls and texts that the timeline missed (a lost notice, or a number that was added to the lead after the call) every 10 minutes, and puts his own email answers on offers on the timeline. The steps are at its top. After deploying, call `catchUp(key, 14, true)` to only see what it would add, then `catchUp(key, 14)` until `more` is 0. When an agent has several homes it goes by the home named in the texts, and leaves out what is not clear. Test: `node tests/catchup.test.js`.
+
 ---
 
 # History of opened leads: backend part (one backend update)
