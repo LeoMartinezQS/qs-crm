@@ -19,8 +19,10 @@ public class NoteRow
     public string Why { get; set; } = "";
     public int Days { get; set; }
     public string Say { get; set; } = "";
-    /// <summary>What he asked before they wrote back.</summary>
+    /// <summary>What he wrote last. Empty when that was an email or an offer: MineHow is then email or offer.</summary>
     public string Mine { get; set; } = "";
+    public string MineHow { get; set; } = "";
+    public long MineAt { get; set; }
     public int Asked { get; set; }
     public long At { get; set; }
     public string Status { get; set; } = "";
@@ -50,6 +52,14 @@ public enum Tone { None, Red, Amber, Green }
 /// <summary>What stands in the note, in words. No Windows code in here, so all of it can be tested.</summary>
 public static class NoteWords
 {
+    /// <summary>What he sent last, with when. Empty when he never wrote.</summary>
+    public static string Mine(NoteRow r, string when) => r.MineHow switch
+    {
+        "offer" => $"You emailed your offer, {when}",
+        "email" => $"You wrote them an email, {when}",
+        _ => r.Mine == "" ? "" : r.MineAt > 0 ? $"You wrote, {when}: {r.Mine}" : "You asked: " + r.Mine,
+    };
+
     static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
     static DateTime? Day(string d) => DateTime.TryParseExact(d, "yyyy-MM-dd", En, DateTimeStyles.None, out var x) ? x : null;
     public static string Short(string day) => Day(day)?.ToString("MMM d", En) ?? day;

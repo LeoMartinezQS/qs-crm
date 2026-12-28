@@ -13,6 +13,7 @@ var r = plain(ctx.module.exports.list([
 ], { 1: [inn(1, 'Yes it is'), out(30, 'Is it available?')], 2: [out(100, 'What is the rent?')], 5: [out(50, 'Still there?')], 8: [out(2, 'Is it available?')] }, { 2: 1, 5: 1, 6: 1, 7: 1 }, {}, day, now));
 assert.deepStrictEqual(r.rows.map(function (x) { return [x.id, x.kind, x.why, x.star]; }), [['1', 'dispo', 'back', false], ['2', 'ask', 'text', true], ['6', '', '', true], ['7', 'open', 'looked', true]], 'flagged and starred, never the passed or the untouched');
 assert.deepStrictEqual([r.rows[0].say, r.rows[0].mine, r.rows[0].phone], ['Yes it is', 'Is it available?', '3305550111'], 'answers go to the number they wrote from');
+assert.deepStrictEqual([r.rows[0].mineHow, r.rows[0].mineAt], ['text', ago(30)], 'what he wrote last, and when');
 assert.deepStrictEqual([r.rows[1].say, r.rows[1].days, r.rows[1].phone], ['What is the rent?', 4, '3305550100']);
 assert.deepStrictEqual(r.sent.map(function (x) { return [x.id, x.got]; }), [['8', ''], ['1', 'answer'], ['5', ''], ['2', '']], 'newest first, with who answered');
 assert.strictEqual(plain(ctx.module.exports.list([lead('9', 'Contacted Agent')], { 9: [out(100, 'Rent?', '2165550199')] }, {}, {}, day, now)).rows[0].phone, '3305550100', 'a number that is no longer on the lead is not used');

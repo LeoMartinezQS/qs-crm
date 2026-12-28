@@ -484,6 +484,9 @@ static class Rules
         T.Eq(NoteWords.Line(back, "2026-12-28"), "Pat Example: Yes, it is available.", "note: a reply shows their words");
         T.Eq(NoteWords.Tag(back, "2026-12-28", now), ("12 min", Tone.Red), "note: and how long ago");
         T.Eq(NoteWords.Line(ask, "2026-12-28"), "You asked: Is it still available?", "note: no answer shows what he asked");
+        T.Eq(NoteWords.Mine(new NoteRow { Mine = "Is it available?", MineHow = "text", MineAt = 5 }, "Dec 22"), "You wrote, Dec 22: Is it available?", "note: what he wrote last");
+        T.Eq(NoteWords.Mine(new NoteRow { MineHow = "offer", MineAt = 5 }, "Dec 22"), "You emailed your offer, Dec 22", "note: his last word was an offer");
+        T.Eq(NoteWords.Mine(new NoteRow(), "Dec 22"), "", "note: he never wrote");
         T.Eq(NoteWords.Tag(ask, "2026-12-28", now), ("4 days", Tone.Red), "note: and since when");
         T.Eq(NoteWords.Suggest(ask), "Hi, following up on 2 Sample Ave. Is it still available?", "note: the question again stands ready");
         T.Eq(NoteWords.Suggest(back), "", "note: no answer is written for him");
