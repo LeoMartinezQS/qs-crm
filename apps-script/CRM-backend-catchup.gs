@@ -45,7 +45,31 @@ var CATCH_ = (function () {
     texts.forEach(function (r) { var at = +new Date(r[0]); if (r[4] === 'outgoing' && ten(r[2]) === ten(x.phone) && at <= x.at && (!best || at >= best.at)) best = { at: at, id: String(r[1]) }; });
     return best ? best.id : '';
   }
-  return { ten: ten, seen: seen, words: words, about: about };
+  function street(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(function (w) { return w && !/^(n|s|e|w|ne|nw|se|sw|north|south|east|west)$/.test(w); }); }
+  /* The home a text is about: a lead's id, 'other' for a home that is on no lead, or '' when it names none. homes = the leads with this number */
+  function named(text, homes, all) {
+    var w = street(text), hit = '', other = false;
+    for (var i = 0; i < w.length && !hit; i++) {
+      if (!/^\d{2,6}$/.test(w[i])) continue;
+      var on = function (l) { var a = street(l.address); return a[0] === w[i] && a[1] === w[i + 1]; };
+      var l = homes.filter(on)[0] || homes.filter(function (l) { return w[i].length > 2 && street(l.address)[0] === w[i] && !/^\d*(k|sqft|a|month|per)$/.test(w[i + 1] || ''); })[0] || (w[i + 1] ? all.filter(on)[0] : null);
+      if (l) hit = l.id; else if (/^(st|street|ave|avenue|rd|road|dr|drive|ln|lane|ct|court|blvd|pl|place|ter|terrace|way|cir|circle|hwy|trl|trail)$/.test(w[i + 2] || w[i + 3] || '') && /^[a-z]/.test(w[i + 1] || '') || /^(st|street|ave|avenue|rd|dr|ln|ct|blvd|pl)$/.test(w[i + 2] || '')) other = true;
+    }
+    return hit || (other ? 'other' : '');
+  }
+  /* The lead this call or text belongs to. '' = no home fits for sure. said = what his texts to this number named: [{at, id}], oldest first */
+  function where(x, said, homes, last) {
+    var id = '', next = '';
+    said.forEach(function (s) { if (s.at <= x.at + 1000) id = s.id; else if (!next && s.at < x.at + 18e5) next = s.id; });
+    /* He calls about a home first and names it in the text right after. */
+    if (x.type === 'Call' && x.dir === 'outgoing' && next) id = next;
+    id = id || next || last;
+    if (id) return id === 'other' ? '' : id;
+    var by = {}; homes.forEach(function (h) { by[h.address.toLowerCase()] = by[h.address.toLowerCase()] || h; });
+    var one = Object.keys(by).map(function (k) { return by[k]; }); if (one.length === 1) return one[0].id;
+    one = one.filter(function (h) { return ['New', 'Lead Checked', 'Dead', ''].indexOf(h.status) < 0; }); return one.length === 1 ? one[0].id : '';
+  }
+  return { ten: ten, seen: seen, words: words, about: about, named: named, where: where };
 })();
 
 /** catchUp(key, days, look): once by hand after going live. With look = true it only says what it would add. */
@@ -82,24 +106,32 @@ function catchUpQuo_(days, all, look) {
   var missing = function () { var ids = {}, texts = textRows_(ss); texts.forEach(function (r) { ids[String(r[3])] = 1; }); var is = CATCH_.seen(talkRows_(ss), ids); return { texts: texts, items: items.filter(function (x) { return !is(x); }) }; };
   var cache = CacheService.getScriptCache(), nobody = JSON.parse(all ? '{}' : cache.get('CATCH_NOBODY') || '{}');
   /* Numbers that are on no lead are looked up again once an hour, because reading the phones takes Google 15 seconds. */
-  if (!missing().items.some(function (x) { return !nobody[x.id]; })) return { added: [], nobody: 0 };
-  var sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, a = sh.getRange(2, col_('Agent Phone'), n, 1).getValues(), b = sh.getRange(2, col_('Extra Phones'), n, 1).getValues(), row = {};
-  for (var i = n - 1; i >= 0; i--) (a[i][0] + ',' + b[i][0]).split(/[,;\/]| or /).forEach(function (p) { p = CATCH_.ten(p); if (p.length === 10) row[p] = i + 2; });
-  var lock = LockService.getScriptLock(), added = [], none = 0; if (!lock.tryLock(20000)) return { added: [], nobody: 0 };
+  if (!missing().items.some(function (x) { return !nobody[x.id]; })) return { added: [], nobody: 0, unsure: [], more: 0 };
+  var sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, col = function (c) { return sh.getRange(2, col_(c), n, 1).getValues(); };
+  var ids = sh.getRange(2, 1, n, 1).getValues(), a = col('Agent Phone'), b = col('Extra Phones'), ad = col('Address'), st = col('Status'), homes = {}, leads = [];
+  for (var i = 0; i < n; i++) {
+    var l = { id: normId_(ids[i][0]), address: String(ad[i][0] || ''), status: String(st[i][0] || '') }; leads.push(l);
+    (a[i][0] + ',' + b[i][0]).split(/[,;\/]| or /).forEach(function (p) { p = CATCH_.ten(p); if (p.length === 10 && (homes[p] = homes[p] || []).indexOf(l) < 0) homes[p].push(l); });
+  }
+  var said = {}; items.forEach(function (x) { var p = CATCH_.ten(x.phone); if (x.type !== 'Text' || x.dir !== 'outgoing' || !homes[p]) return; var id = CATCH_.named(x.text, homes[p], leads); if (id) (said[p] = said[p] || []).push({ at: x.at, id: id }); });
+  var lock = LockService.getScriptLock(), added = [], unsure = [], none = 0, more = 0; if (!lock.tryLock(20000)) return { added: [], nobody: 0, unsure: [], more: 1 };
   try {
     var left = missing();
     left.items.forEach(function (x) {
-      var id = CATCH_.about(left.texts, x), r = id ? findRow_(sh, id) : -1; if (r < 0) r = row[CATCH_.ten(x.phone)] || -1;
-      if (r < 0) { nobody[x.id] = 1; none++; return; }
-      id = sh.getRange(r, 1).getValue();
-      added.push([sh.getRange(r, col_('Address')).getValue(), x.type, x.dir, new Date(x.at).toISOString(), CATCH_.words(x).slice(0, 80)].join(' | ')); if (look) return;
-      activityAt_(ss, sh, r, id, x.type, CATCH_.words(x), x.at);
-      if (x.type === 'Text') textSave_(ss, id, x.phone, x.id, left.texts.some(function (t) { return t[4] === 'outgoing' && CATCH_.ten(t[2]) === CATCH_.ten(x.phone) && +new Date(t[0]) > x.at; }) ? x.dir + ' (late)' : x.dir, x.text, 'Quo');
+      var p = CATCH_.ten(x.phone); if (!homes[p]) { nobody[x.id] = 1; none++; return; }
+      var id = CATCH_.where(x, said[p] || [], homes[p], CATCH_.about(left.texts, x)), what = [x.type, x.dir, new Date(x.at).toISOString(), CATCH_.words(x).slice(0, 80)].join(' | ');
+      if (!id) { nobody[x.id] = 1; unsure.push(homes[p].map(function (h) { return h.address; }).join(' / ') + ' | ' + what); return; }
+      /* 40 at a time, so that the CRM and Quo's notices never wait long. The next check goes on. */
+      if (!look && added.length >= 40) { more++; return; }
+      var r = findRow_(sh, id); if (r < 0) { nobody[x.id] = 1; none++; return; }
+      added.push([sh.getRange(r, col_('Address')).getValue(), what].join(' | ')); if (look) return;
+      activityAt_(ss, sh, r, sh.getRange(r, 1).getValue(), x.type, CATCH_.words(x), x.at);
+      if (x.type === 'Text') textSave_(ss, id, x.phone, x.id, left.texts.some(function (t) { return t[4] === 'outgoing' && CATCH_.ten(t[2]) === p && +new Date(t[0]) > x.at; }) ? x.dir + ' (late)' : x.dir, x.text, 'Quo');
     });
     SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
   try { cache.put('CATCH_NOBODY', JSON.stringify(nobody), 3600); } catch (e) {}
-  return { added: added, nobody: none };
+  return { added: added, nobody: none, unsure: unsure, more: more };
 }
 
 /** His own answers in the email threads of his offers. */

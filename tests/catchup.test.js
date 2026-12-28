@@ -26,4 +26,19 @@ assert.strictEqual(C.words(text({ text: 'Hi' })), 'Quo text received from +13305
 var F = require('../flags.js');
 assert.strictEqual(C.about([[new Date(T), '7', '+13305550142', '', 'outgoing'], [new Date(T + 9 * min), '8', '+13305550142', '', 'outgoing']], text({ at: T + 5 * min })), '7', 'the home he had asked about at that time');
 assert.strictEqual(C.about([], text({})), '');
+/* One agent, several homes */
+var A = { id: '1', address: '3204 14th St SW', status: 'New' }, B = { id: '2', address: '1215 Dueber Ave SW', status: 'Offer Sent' }, D = { id: '3', address: '3271 W 32nd St', status: 'New' }, E = { id: '4', address: '99 Far Rd', status: 'New' };
+assert.strictEqual(C.named('Is 1215 Dueber Ave still available?', [A, B], [A, B, D, E]), '2');
+assert.strictEqual(C.named('Is 3271 W still available? I like to submit', [D, A], [A, B, D, E]), '3', 'half an address');
+assert.strictEqual(C.named('I am pretty much sold on 254 Sobul Ave', [A], [A, B, D, E]), 'other', 'a home on no lead');
+assert.strictEqual(C.named('Is 6716 3rd Ave S still available?', [A], [A, E]), 'other');
+assert.strictEqual(C.named('my number shows rent around 1600 is that right', [A], [A, B, D, E]), '');
+assert.strictEqual(C.named('Are you able to chat at 10 am today', [A], [A, B, D, E]), '');
+var S = [{ at: T, id: '2' }, { at: T + 60 * min, id: 'other' }];
+assert.strictEqual(C.where(call({ at: T - 5 * min }), S, [A, B], ''), '2', 'the call right before the text');
+assert.strictEqual(C.where(text({ at: T + 9 * min }), S, [A, B], ''), '2');
+assert.strictEqual(C.where(text({ at: T + 99 * min }), S, [A, B], ''), '', 'about a home on no lead');
+assert.strictEqual(C.where(call({}), [], [A, D], ''), '', 'two homes and no clue');
+assert.strictEqual(C.where(call({}), [], [A, B], ''), '2', 'the only one he is working on');
+assert.strictEqual(C.where(call({}), [], [A, Object.assign({}, A, { id: '9' })], ''), '1', 'the same home twice');
 console.log('catch-up: all passed');
