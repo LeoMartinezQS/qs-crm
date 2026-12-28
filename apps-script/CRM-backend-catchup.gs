@@ -8,7 +8,7 @@
  * 2. doPost fns: add  catchUp: catchUp
  * 3. Replace syncGmail_ with the one at the end of this file.
  * 4. readLead_: sort the activity rows by time before .reverse(), because a row that is added later can be older.
- * 5. Deploy a new version, then call catchUp once with 14 days. It also turns on the check every 10 minutes.
+ * 5. Deploy a new version, then call catchUp with 14 days until "more" is 0. It also turns on the check every 10 minutes.
  *
  * It only reads Quo and Gmail and only adds rows to the timeline. It never sends, changes or deletes anything there.
  */
