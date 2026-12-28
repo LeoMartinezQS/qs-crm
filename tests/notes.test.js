@@ -21,4 +21,15 @@ assert.strictEqual(plain(ctx.module.exports.list([lead('9', 'Contacted Agent')],
 var reads = 0, tab = function (rows) { return { getLastRow: function () { return rows; }, getRange: function () { reads++; return { getValues: function () { return []; } }; } }; };
 var G = { module: { exports: {} }, checkKey_: function (k) { assert.strictEqual(k, 'K'); }, props_: function () { return { getProperty: function () { return null; } }; }, Utilities: { formatDate: function () { return '2026-12-28 12'; } }, getSpreadsheet_: function () { return { getSheetByName: function (n) { return n === 'Activity' ? tab(5) : null; } }; } };
 vm.runInNewContext(gs, G); assert.deepStrictEqual(plain(vm.runInNewContext("notes('K', '5/0/0//2026-12-28 12')", G)), { mark: '5/0/0//2026-12-28 12' }); assert.strictEqual(reads, 0);
+
+// the query: the right columns, the ids that were missing, dates, and newer lines of the log win
+var asked = [], cols = ['Lead ID', 'Status', 'x', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Tier'];
+Object.assign(G, { col_: function (n) { return n === 'Tier' ? 28 : cols.indexOf(n) + 1; }, normId_: function (x) { return String(x).replace(/\D/g, ''); }, ScriptApp: { getOAuthToken: function () { return 't'; } }, encodeURIComponent: encodeURIComponent,
+  UrlFetchApp: { fetch: function (u) { var q = decodeURIComponent(u.split('tq=')[1]); asked.push(q); var id = /A = '(\d+)'/.exec(q);
+    return { getResponseCode: function () { return 200; }, getContentText: function () { return '/*O_o*/\ngoogle.visualization.Query.setResponse(' + JSON.stringify({ table: { cols: [{ type: 'string' }], rows: [{ c: [{ v: id ? id[1] : '11' }, { v: 'Follow Up' }, { v: 'Date(2026,0,5,9,0,0)' }, null, { v: 'Akron' }] }] } }) + ');'; } }; } } });
+var got = plain(vm.runInNewContext("noteLeads_({ getId: function () { return 'S'; } }, ['11', '12'])", G));
+assert.deepStrictEqual(got.map(function (l) { return [l['Lead ID'], l.Status, l['Follow Up'], l.Address, l.City]; }), [['11', 'Follow Up', '2026-01-05', '', 'Akron'], ['12', 'Follow Up', '2026-01-05', '', 'Akron']]);
+assert.ok(/^select A,B,D,E,F,G,H,I,J,AB where /.test(asked[0]) && asked.length === 2, asked[0]);
+G.LS = got; G.AC = [[new Date(now - 6e4), 11, '', 'Status', 'Follow Up to Dead'], [new Date(now - 36e5), 12, '', 'Status', 'Follow Up to Dead'], [new Date(now - 6e4), 12, '', 'Follow up', 'Next date: 2026-12-31']]; G.NOW = now; G.Date = Date;
+assert.deepStrictEqual(plain(vm.runInNewContext('noteNew_(LS, AC, NOW)', G)).map(function (l) { return [l.Status, l['Follow Up']]; }), [['Dead', '2026-01-05'], ['Follow Up', '2026-12-31']]);
 console.log('notes: ok');

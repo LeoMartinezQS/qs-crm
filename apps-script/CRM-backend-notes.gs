@@ -7,7 +7,9 @@
  * 3. Deploy > Manage deployments > edit the current web app > Version: New version > Deploy (same /exec link).
  *
  * notes only reads. The note asks every 15 seconds and sends the mark it has. When nothing was written since, the answer is only that mark,
- * so the big Leads tab is read just when something changed, and once an hour because a day can pass without anything being written.
+ * so the leads are read just when something changed, and once an hour because a day can pass without anything being written.
+ * Reading columns of the Leads tab takes Google 6 to 8 seconds each (15,000 leads), so noteLeads_ asks for the few leads that matter with a
+ * query, about 2 seconds for all of them.
  * Offers waiting in the separate Offer Scheduler script are not known here, so such a lead can still stand in the note.
  */
 
@@ -17,20 +19,50 @@ function notes(k, have) {
   var ss = getSpreadsheet_(false), now = new Date(), last = function (n) { var s = ss.getSheetByName(n); return s ? s.getLastRow() : 0; };
   var mark = [last('Activity'), last('Starred'), last('Scheduled Texts'), props_().getProperty('TEXT_NEXT') || '', Utilities.formatDate(now, 'Africa/Cairo', 'yyyy-MM-dd HH')].join('/');
   if (String(have || '') === mark) return { mark: mark };
-  var talk = leadTalk(k), star = {}, queued = {}, sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, c = {};
-  starRows_(ss.getSheetByName('Starred')).forEach(function (r) { star[r[0]] = 1; });
+  var acts = talkRows_(ss), talk = talkOf_(acts), star = {}, queued = {}, ids = {};
+  starRows_(ss.getSheetByName('Starred')).forEach(function (r) { star[r[0]] = ids[r[0]] = 1; });
+  Object.keys(talk).forEach(function (id) { ids[id] = 1; });
   var ts = ss.getSheetByName('Scheduled Texts'); if (ts) tsRows_(ts).forEach(function (r) { if (r.status === 'scheduled') queued[r.lead_id] = 1; });
-  if (n < 1) return { mark: mark, rows: [], sent: [] };
-  ['Status', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Tier'].forEach(function (x) { c[x] = sh.getRange(2, col_(x), n, 1).getValues(); });
-  var ids = sh.getRange(2, 1, n, 1).getValues(), leads = [];
-  for (var i = 0; i < n; i++) {
-    var l = { 'Lead ID': normId_(ids[i][0]) }; for (var x in c) l[x] = c[x][i][0];
-    if (l['Follow Up'] instanceof Date) l['Follow Up'] = Utilities.formatDate(l['Follow Up'], TZ, 'yyyy-MM-dd');
-    leads.push(l);
-  }
+  var leads = noteNew_(noteLeads_(ss, Object.keys(ids)), acts, now.getTime());
   var days = {}, day = function (ms) { var h = Math.floor(ms / 36e5); return days[h] || (days[h] = Utilities.formatDate(new Date(ms), 'Africa/Cairo', 'yyyy-MM-dd')); };
   var out = NOTES_.list(leads, talk, star, queued, day, now.getTime()); out.mark = mark; return out;
 }
+var NOTE_COLS = ['Lead ID', 'Status', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Tier'];
+/** The leads he worked, plus these ids. */
+function noteLeads_(ss, ids) {
+  var abc = function (n) { var s = ''; for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }, A = {};
+  NOTE_COLS.forEach(function (c) { A[c] = abc(col_(c)); });
+  var ask = function (where) {
+    var r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/gviz/tq?headers=1&tqx=out:json&sheet=Leads&tq=' + encodeURIComponent('select ' + NOTE_COLS.map(function (c) { return A[c]; }).join(',') + ' where ' + where), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    var t = r.getContentText(), j = r.getResponseCode() === 200 && t.indexOf('{') >= 0 ? JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) : null;
+    if (!j || !j.table) throw new Error('The leads could not be read (' + r.getResponseCode() + ')');
+    return j.table;
+  };
+  var t = ask(A.Status + " <> 'New' and " + A.Status + " <> 'Lead Checked' and " + A.Status + " <> 'Lead Calculated' or " + A['Follow Up'] + ' is not null'), out = t.rows.map(noteLead_), have = {};
+  out.forEach(function (l) { have[l['Lead ID']] = 1; });
+  var q = t.cols[0].type === 'number' ? '' : "'", miss = ids.filter(function (id) { return !have[id] && /^\d+$/.test(id); });
+  for (var i = 0; i < miss.length; i += 80) out = out.concat(ask(miss.slice(i, i + 80).map(function (id) { return A['Lead ID'] + ' = ' + q + id + q; }).join(' or ')).rows.map(noteLead_));
+  return out;
+}
+function noteLead_(r) {
+  var l = {};
+  NOTE_COLS.forEach(function (c, i) {
+    var x = r.c[i], v = x && x.v != null ? x.v : '', d = /^Date\((\d+),(\d+),(\d+)/.exec(v);
+    l[c] = d ? d[1] + '-' + ('0' + (+d[2] + 1)).slice(-2) + '-' + ('0' + d[3]).slice(-2) : String(v);
+  });
+  l['Lead ID'] = normId_(l['Lead ID']); return l;
+}
+/** The query can be a few seconds behind. What was logged in the last 10 minutes is newer. */
+function noteNew_(leads, acts, now) {
+  var last = {};
+  acts.forEach(function (r) {
+    var at = r[0] instanceof Date ? r[0].getTime() : 0, id = normId_(r[1]), s = String(r[4] || ''), m; if (now - at > 6e5) return;
+    if (r[3] === 'Status' && (m = / to (.+)$/.exec(s))) (last[id] = last[id] || {}).Status = m[1];
+    if (r[3] === 'Follow up' && (m = /^Next date: (\d{4}-\d\d-\d\d)/.exec(s))) (last[id] = last[id] || {})['Follow Up'] = m[1];
+  });
+  return leads.map(function (l) { return last[l['Lead ID']] ? Object.assign(l, last[l['Lead ID']]) : l; });
+}
+
 var NOTES_ = (function () {
   /* From here to the end mark: word for word the rules in flags.js. tests/notes.test.js fails when they differ. */
   var SKIPPED = 'They did not answer my question';

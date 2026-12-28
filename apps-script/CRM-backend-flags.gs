@@ -18,9 +18,12 @@ var TALK_MAX = 15;
 /** {lead id: [[time in ms, type, words], ...]}, newest first, at most TALK_MAX lines a lead. */
 function leadTalk(k) {
   checkKey_(k);
-  var sh = getSpreadsheet_(false).getSheetByName('Activity'), n = sh ? sh.getLastRow() - 1 : 0, out = {};
-  if (n < 1) return out;
-  sh.getRange(2, 1, n, 5).getValues().forEach(function (r) {
+  return talkOf_(talkRows_(getSpreadsheet_(false)));
+}
+function talkRows_(ss) { var sh = ss.getSheetByName('Activity'), n = sh ? sh.getLastRow() - 1 : 0; return n < 1 ? [] : sh.getRange(2, 1, n, 5).getValues(); }
+function talkOf_(rows) {
+  var out = {};
+  rows.forEach(function (r) {
     var type = String(r[3] || ''), id = normId_(r[1]), at = r[0] instanceof Date ? r[0].getTime() : NaN;
     if (isNaN(at) || !/\d/.test(id) || ['Call', 'Text', 'Email', 'Offer', 'Note', 'Follow up'].indexOf(type) < 0) return;
     (out[id] = out[id] || []).push([at, type, String(r[4] || '').slice(0, 400)]);
