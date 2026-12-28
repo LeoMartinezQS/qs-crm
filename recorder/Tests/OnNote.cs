@@ -60,6 +60,8 @@ static class OnNote
             while (true)
             {
                 var x = await crm.GetContextAsync();
+                /* The program also looks for updates here. There are none. */
+                if (x.Request.HttpMethod != "POST") { x.Response.StatusCode = 404; x.Response.Close(); continue; }
                 var ask = JsonNode.Parse(await new StreamReader(x.Request.InputStream, Encoding.UTF8).ReadToEndAsync())!;
                 var fn = ask["fn"]!.ToString();
                 object answer = new { ok = true, data = new { } };
@@ -82,6 +84,7 @@ static class OnNote
         static byte[] JsonSerializerBytes(object o) => System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(o);
         List<(string Fn, string Args)> Told() { lock (told) return [.. told]; }
 
+        (string Fn, string Args) Last() => Told().LastOrDefault();
         Process Open() => Process.Start(new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_CRM"] = at, ["QS_RECORDER_UPDATES"] = at + "none/", ["QS_RECORDER_BOOK"] = "{}", ["QS_RECORDER_NAMES"] = "{}" } })!;
         JsonNode? Seen() { try { return JsonNode.Parse(Busy.Wait(() => File.ReadAllText(Path.Combine(home, "note.json")))); } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; } }
         bool Has(string name) => Seen()?["at"]?[name] != null;
@@ -102,7 +105,10 @@ static class OnNote
         SetCursorPos(5, 5);
         /* A plain window he is working in. */
         using var work = Process.Start(new ProcessStartInfo("notepad") { UseShellExecute = false })!;
-        await Task.Delay(2500);
+        await Task.Delay(5000);
+        work.Refresh();
+        SetForegroundWindow(work.MainWindowHandle);
+        await Task.Delay(500);
         var mine = GetForegroundWindow();
         var p = Open();
         try
@@ -156,16 +162,16 @@ static class OnNote
             await Press("row-f");
             await Press("tomorrow");
             T.Is(await Until(() => Told().Count == 2, 15), "a next date is saved");
-            T.Eq(Told()[^1], ("updateLead", $$"""["f",{"Follow Up":"{{DateTime.Today.AddDays(1):yyyy-MM-dd}}"}]"""), "the right one");
+            T.Eq(Last(), ("updateLead", $$"""["f",{"Follow Up":"{{DateTime.Today.AddDays(1):yyyy-MM-dd}}"}]"""), "the right one");
             await Press("tab-turn");
             await Press("row-a");
             await Shot("note-turn-open");
             await Press("skip");
-            T.Is(await Until(() => Told().Count == 3, 15) && Told()[^1].Fn == "addActivity", "a reply that skipped the question is marked");
+            T.Is(await Until(() => Told().Count == 3, 15) && Last().Fn == "addActivity", "a reply that skipped the question is marked");
             await Press("row-d");
             T.Is(!Has("send") && !Has("call") && Has("tomorrow"), "no number: no text and no call");
             await Press("pass");
-            T.Is(await Until(() => Told().Count == 4, 15) && Told()[^1].Args.Contains("Dead"), "Pass is saved");
+            T.Is(await Until(() => Told().Count == 4, 15) && Last().Args.Contains("Dead"), "Pass is saved");
 
             refuse = true;
             await Press("row-c");

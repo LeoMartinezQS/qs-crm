@@ -34,7 +34,7 @@ sealed class NoteWindow : Form
     CallRecord? call;
     (string Text, NoteDo? Undo, DateTime Until)? toast;
     DateTime foldAt = DateTime.MaxValue, askAt, goodAt;
-    bool asking, again, ready, leaving, sizing;
+    bool asking, again, ready, shown, leaving, sizing;
     int failed;
     string line = "";
     Font small = null!, normal = null!, bold = null!, title = null!, count = null!;
@@ -100,7 +100,7 @@ sealed class NoteWindow : Form
         _ = Handle;
         Fonts();
         Restyle();
-        if (Config.Kept<NoteFeed>("note") is { Rows: not null } kept) { book.Seen = Config.S.NoteSeen; book.Take(kept, DateTimeOffset.MinValue); book.Fresh.Clear(); }
+        if (Config.Kept<NoteFeed>("note") is { Rows: not null } kept) { book.Seen = Config.S.NoteSeen; book.Take(kept, DateTimeOffset.MinValue); book.Fresh.Clear(); ready = true; }
         book.Seen = Config.S.NoteSeen;
         foreach (var (id, words) in Config.Kept<Dictionary<string, string>>("drafts") ?? []) book.Drafts[id] = words;
         engine.Saved += (id, seconds) => { if (engine.Store.Get(id) is { LeadId: not "" } c && seconds >= 20) BeginInvoke(() => AfterCall(c)); };
@@ -141,7 +141,7 @@ sealed class NoteWindow : Form
         if (leaving) return;
         var now = DateTime.UtcNow;
         if (!Config.S.Note || !crm.Linked) { if (Visible || tab.Visible) Vanish(); }
-        else if (!Visible && !tab.Visible && ready) Fold();
+        else if (!Visible && !tab.Visible && (ready || failed > 0)) Fold();
         if (toast is { } t && now > t.Until) { toast = null; Arrange(); }
         if (Visible && !Config.S.NotePin && now > foldAt)
         {
@@ -168,8 +168,8 @@ sealed class NoteWindow : Form
 
     void New(NoteFeed feed, DateTimeOffset asked)
     {
-        var first = !ready;
-        ready = true;
+        var first = !shown;
+        ready = shown = true;
         var news = book.Take(feed, asked);
         Config.Keep("note", feed);
         if (Config.S.NoteSeen != book.Seen) { Config.S.NoteSeen = book.Seen; Config.Save(); }
@@ -352,6 +352,8 @@ sealed class NoteWindow : Form
 
     const TextFormatFlags One = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding, Many = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
 
+    static int Wide(Graphics g, string s, Font f) => TextRenderer.MeasureText(g, s, f, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+
     void Fill(Graphics g, Rectangle r, Color c, int round)
     {
         using var b = new SolidBrush(c);
@@ -375,7 +377,7 @@ sealed class NoteWindow : Form
         int left = x, h = U(29);
         foreach (var (text, name, go, main) in all)
         {
-            var w = TextRenderer.MeasureText(g, text, normal, Size.Empty, One).Width + U(20);
+            var w = Wide(g, text, normal) + U(20);
             if (x > left && x + w > right) { x = left; y += h + U(6); }
             var r = new Rectangle(x, y, w, h);
             Fill(g, r, main ? Press : on.Over(r) ? C.Line : C.Over, U(5));
@@ -395,7 +397,7 @@ sealed class NoteWindow : Form
         var x = s.Width - U(6);
         foreach (var (text, name, go) in new (string, string, Action)[] { ("Fold", "fold", Fold), (Config.S.NotePin ? "Unpin" : "Pin", "pin", Pin) })
         {
-            var w = TextRenderer.MeasureText(g, text, bold, Size.Empty, One).Width + U(18);
+            var w = Wide(g, text, bold) + U(18);
             var r = new Rectangle(x -= w, U(5), w, y - U(10));
             if (top.Over(r) || name == "pin" && Config.S.NotePin) Fill(g, r, Rgb(0xE0B32F), U(5));
             TextRenderer.DrawText(g, text, bold, r, OnYellow, One | TextFormatFlags.HorizontalCenter);
@@ -413,7 +415,7 @@ sealed class NoteWindow : Form
         }
 
         var tabs = new (string Key, string Text, int N)[] { ("turn", "Your turn", book.Turn.Count), ("ask", "No answer", book.Asks.Count), ("star", "Starred", book.Stars.Count), ("sent", "Sent", book.Sent.Count) };
-        var wide = tabs.Select(t => (W: TextRenderer.MeasureText(g, t.Text, t.Key == view ? bold : normal, Size.Empty, One).Width, N: TextRenderer.MeasureText(g, t.N.ToString(), bold, Size.Empty, One).Width)).ToArray();
+        var wide = tabs.Select(t => (W: Wide(g, t.Text, t.Key == view ? bold : normal), N: Wide(g, t.N.ToString(), bold))).ToArray();
         var gap = Math.Max(U(4), (s.Width - wide.Sum(t => t.W + t.N + U(4))) / 4);
         x = 0;
         for (var i = 0; i < 4; i++)
@@ -484,7 +486,7 @@ sealed class NoteWindow : Form
             else if (list.Over(head)) using (var b = new SolidBrush(C.Over)) g.FillRectangle(b, head);
             var (tag, tone) = NoteWords.Tag(r, day, now);
             if (wrong != null) (tag, tone) = ("Did not work", Tone.Red);
-            var tw = TextRenderer.MeasureText(g, tag, small, Size.Empty, One).Width + (tone == Tone.None ? 0 : U(12));
+            var tw = Wide(g, tag, small) + (tone == Tone.None ? 0 : U(12));
             var box1 = new Rectangle(s.Width - m - tw, y + U(9), tw, U(19));
             var (ink, back) = tone switch { Tone.Red => (C.Red, C.RedBack), Tone.Amber => (C.Amber, C.AmberBack), Tone.Green => (C.Green, C.GreenBack), _ => (C.Soft, C.Back) };
             if (tone != Tone.None) Fill(g, box1, back, U(4));
@@ -665,7 +667,7 @@ sealed class NoteWindow : Form
             g.Clear(over ? Rgb(0xFFD65C) : Yellow);
             if (note.count == null) return;
             var turn = note.book.Turn.Count;
-            var n = TextRenderer.MeasureText(g, turn.ToString(), note.count, Size.Empty, One).Width;
+            var n = Wide(g, turn.ToString(), note.count);
             int m = note.U(9), mid = Height / 2;
             TextRenderer.DrawText(g, turn.ToString(), note.count, new Rectangle(m, note.U(3), n + 2, mid - note.U(1)), OnYellow, One);
             TextRenderer.DrawText(g, "your turn", note.small, new Rectangle(m + n + note.U(4), note.U(4), Width, mid), OnYellow, One);
