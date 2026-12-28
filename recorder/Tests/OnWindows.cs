@@ -162,17 +162,19 @@ static class OnWindows
                 Console.WriteLine("     in front instead: " + string.Join(", ", who));
                 return (sight, taken);
             }
+            /* A program that starts for the first time on a busy test machine can need longer than a fixed pause. */
+            async Task Shown(string title) { for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 20 && !InSight(FindWindow(null, title)); await Task.Delay(50)) { } await Task.Delay(1000); }
             foreach (var minimized in new[] { false, true })
             {
                 using var open = Go(quo, "app", "40");
-                await Task.Delay(1500);
+                await Shown("Quo");
                 var big = FindWindow(null, "Quo");
                 T.Is(InSight(big), "a pretend Quo is open");
                 var style = GetWindowLong(big, -20);
                 if (minimized) ShowWindow(big, 6);
                 /* Under another name: a window of a program called Quo would count as Quo. */
                 using var front = Go(other, "page", "30");
-                await Task.Delay(1500);
+                await Shown("Another program");
                 var page = FindWindow(null, "Another program");
                 T.Eq(GetForegroundWindow(), page, "he is on another page");
                 var press = Stopwatch.StartNew();
@@ -191,6 +193,14 @@ static class OnWindows
                 front.Kill(true);
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 60), "and ends");
                 await Task.Delay(4000);
+            }
+            using (var open = Go(quo, "app", "60"))
+            {
+                await Shown("Quo");
+                T.Is((await Dial("(330) 555-0149")).IsSuccessStatusCode, "the call button is accepted");
+                T.Is(await Until(s => s["dial"]!.ToString().Contains("or call from there"), 25), "he is told when Quo takes the press and does not call");
+                foreach (var x in Process.GetProcessesByName("Quo")) using (x) x.Kill(true);
+                await Task.Delay(1500);
             }
             var clicked = Stopwatch.StartNew();
             T.Is((await Dial("(330) 555-0142")).IsSuccessStatusCode, "the call button is accepted");

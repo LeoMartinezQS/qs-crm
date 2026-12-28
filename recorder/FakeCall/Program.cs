@@ -112,6 +112,17 @@ static void Window(string wav, double seconds, string link, bool now, string nam
         b.Click += (_, _) =>
         {
             b.Enabled = false;
+            /* Quo takes the press, shows the call and opens the microphone for a moment, and then does not call. */
+            if (pretty.EndsWith("0149"))
+            {
+                Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["mic", "0.2"]))!.Dispose();
+                var gone = new Button { Text = "End call", Bounds = new Rectangle(480, 60, 100, 32), BackColor = Color.FromArgb(0xFA, 0x32, 0x0A), ForeColor = Color.White };
+                main.Controls.Add(gone);
+                var drop = new System.Windows.Forms.Timer { Interval = 1000 };
+                drop.Tick += (_, _) => { drop.Stop(); gone.Dispose(); };
+                drop.Start();
+                return;
+            }
             if (inside)
             {
                 /* The call on top of the open chat in the big window, no card. Other people's names are in the list next to it. */

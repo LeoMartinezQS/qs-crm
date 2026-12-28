@@ -52,7 +52,7 @@
   var COV = { recording: 'Recording now', full: 'Full recording', partial: 'Partial recording', consent: 'Consent required', failure: 'Technical failure', none: 'Not recorded', noanswer: 'No answer', deleted: 'Deleted by you' };
   function cover(c) {
     var k = c.coverage || (c.status === 'recording' ? 'recording' : ''); if (!COV[k]) return null;
-    var why = k === 'consent' ? 'Only your side was saved. Their side needs a yes.' : k === 'partial' ? c.note || 'Their side is only there for part of the call.' : k === 'failure' || k === 'none' ? c.error || '' : k === 'full' ? (c.checked ? 'Both sides, the whole call. Checked with Quo\'s call list.' : 'Both sides. Not checked with Quo\'s call list yet.') : '';
+    var why = k === 'consent' ? 'Only your side was saved. Their side needs a yes.' : k === 'partial' ? c.note || 'Their side is only there for part of the call.' : k === 'failure' || k === 'none' ? c.error || '' : k === 'full' ? c.note || (c.checked ? 'Both sides, the whole call. Checked with Quo\'s call list.' : 'Both sides. Not checked with Quo\'s call list yet.') : '';
     return { k: k, name: COV[k], why: why, bad: ['partial', 'consent', 'failure', 'none'].indexOf(k) >= 0, sound: ['full', 'partial', 'consent'].indexOf(k) >= 0 };
   }
   var X = { cover: cover, parts: parts, match: match, clock: clock, phone: phone, join: join };
@@ -343,8 +343,8 @@
     }).then(function (how) { waking = false; dialing = Date.now(); return how; }, function (e) { waking = false; throw e; });
   }
   function watch(num, i) {
-    if (i > 55) return;
-    setTimeout(function () { pc('status').then(function (s) { C.st = s; if (s.dial === 'dialing') watch(num, i + 1); else if (s.dial === 'calling') toast('Quo is calling ' + phone(num)); else if (s.dial) toast(s.dial, 8000); }, function () {}); }, 800);
+    if (i > 55 && i < 60) return; // 60 on: Quo took the press, but it may still not call
+    setTimeout(function () { pc('status').then(function (s) { C.st = s; if (s.dial === 'dialing') watch(num, i + 1); else if (s.dial === 'calling') { if (i < 60) toast('Quo is calling ' + phone(num)); if (i < 72) watch(num, Math.max(i, 59) + 1); } else if (s.dial) toast(s.dial, 8000); }, function () {}); }, 800);
   }
   var n = 0; if (!root.SIDE) setInterval(function () { if (document.hidden) return; n++; if (rec() && (S.view === 'calls' && !S.cur ? n % 3 === 0 : n % 12 === 0)) pcLoad(); if (KEY && n % 90 === 0) crmLoad(); }, 1000);
   if (!root.SIDE) setTimeout(function () { if (KEY) { crmLoad(); pcLoad(); } }, 1500);

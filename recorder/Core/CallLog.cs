@@ -24,6 +24,20 @@ public static class CallLog
         return late > fine ? $"The first {late:0} seconds are missing." : early > fine ? $"The last {early:0} seconds are missing." : them > fine ? $"Their side starts {them:0} seconds into the call." : "";
     }
 
+    public const string Never = "Quo has no such call in its own list. It probably never went out.";
+
+    /// <summary>Marks recorded calls that Quo itself does not know: Quo opened the microphone and no call was made.</summary>
+    /// <returns>How many, new ones only.</returns>
+    public static int NeverPlaced(Store store, IReadOnlyCollection<QuoCall> quo, DateTimeOffset now)
+    {
+        /* Quo needs a while to write a call down, and its list only goes back so far. */
+        var them = store.All().Where(c => c.App == "Quo" && c.QuoId == "" && c.Note == "" && c.Status is not ("recording" or "deleted")
+            && now - c.StartedAt.AddSeconds(c.Seconds) is var ago && ago > TimeSpan.FromMinutes(30) && ago < TimeSpan.FromDays(2)
+            && !quo.Any(q => Math.Abs(q.At - c.StartedAt.ToUnixTimeMilliseconds()) < 120_000)).ToList();
+        foreach (var c in them) store.Update(c.Id, x => x.Note = Never);
+        return them.Count;
+    }
+
     /// <param name="running">Since when the recorder is open now.</param>
     /// <returns>The calls that were answered and have no recording, new ones only.</returns>
     public static List<CallRecord> Match(Store store, IEnumerable<QuoCall> quo, DateTimeOffset running, DateTimeOffset now)
@@ -37,7 +51,7 @@ public static class CallLog
             var mine = store.All().Where(c => c.QuoId == q.Id || c.QuoId == "" && (c.Phone == "" || Consent.Digits(c.Phone) == Consent.Digits(q.Phone))
                 && c.StartedAt > at.AddMinutes(-1) && c.StartedAt < ended.AddSeconds(5)).ToList();
             foreach (var c in mine.Where(c => c.QuoId == "" || c.Mine == "" || c.Direction == ""))
-                store.Update(c.Id, x => { (x.QuoId, x.Mine, x.Direction) = (q.Id, q.Mine, q.Direction); if (x.Phone == "") x.Phone = q.Phone; });
+                store.Update(c.Id, x => { (x.QuoId, x.Mine, x.Direction) = (q.Id, q.Mine, q.Direction); if (x.Phone == "") x.Phone = q.Phone; if (x.Note == Never) x.Note = ""; });
             foreach (var c in mine.Where(c => !c.Checked && c.Status is not ("recording" or "failed" or "missing" or "noanswer" or "deleted")))
                 store.Update(c.Id, x => { x.Checked = true; x.NoAnswer = q.Answered <= 0; if (q.Answered > 0 && x.Note == "") x.Note = Gap(x, q); });
             if (mine.Count > 0) continue;
