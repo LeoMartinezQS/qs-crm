@@ -60,15 +60,15 @@
   }
 
   /* A multi-family home is rented by the unit: the safe rent of one unit (its share of the beds and of the price) times the units.
-     n = the number of units when the caller knows it (rental-leads.json), else it is read from the listing text.
+     n = the number of units when the caller knows it (rental-leads.json, turnkey-leads.json), else it is read from the listing text, which can say up to 12.
      paid = what the home is rented for today, when someone read that in its listing (turnkey-leads.json). It counts like any lease.
      rented = how many of the units pay that together, when it is not all of them. The other units count the safe rent. */
   function of(L, n, paid, rented) {
     var o = one(L); if (!o) return o; paid = num(paid); rented = Math.round(num(rented));
     function leased() { if (paid > 0 && !o.lease) { o.lease = { v: paid, s: '' }; o.use = Math.min(paid, o.likely); o.from = 'lease'; } return o; }
     if (!o.multi) return leased();
-    n = Math.round(num(n)) || units(L.Description); if (!(n >= 2 && n <= 12)) n = 2;
     var beds = Math.round(num(L.Beds)), price = num(L['List Price']) || num(L['Value Est']);
+    n = Math.round(num(n)) || units(L.Description); if (!(n >= 2 && (n <= 12 || n <= 99 && price >= 10000 * n))) n = 2; /* over 12 units only at a price that can be one of a building */
     var u = one({ ZIP: L.ZIP, State: L.State, Type: 'single_family', Beds: Math.max(1, Math.round((beds || n * 2) / n)), 'List Price': price / n });
     if (!u) return o;
     o.units = n; o.unitBeds = u.beds; o.unitSafe = u.safe; o.likely = u.likely * n; o.safe = u.safe * n; o.cut = u.cut; o.cheap = u.cheap; o.use = o.safe; o.from = 'safe';

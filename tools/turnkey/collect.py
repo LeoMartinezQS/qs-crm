@@ -20,7 +20,8 @@ Zillow's own search connector, which is free and needs no account; it never open
              asks every word in WORDS: condition, tenants, court sales, packages, age rules. It is a loose search, so only words that proved
              right on 600 listings that were read are in the list (many others match nearly everything: "currently rented", "fully renovated",
              "half duplex", and "no wholesalers", while "wholesalers" finds only the listings that refuse them).
-  4. finish  the day each home was listed and its exact county.
+  4. finish  the day each home was listed and its exact county, also for the other buildings that would pay with more units or a better lease than their words
+             say ("rest"): a page that shows the rents of a whole city brings those in the list, without a search for each.
 What the searches found is kept from one day to the next in asked.json, next to this file, because every new sandbox starts empty and asking about all homes
 again takes 50 minutes. A search misses about 1 word in 20 for no reason, so a home's words add up: each run asks about the new homes and about a seventh of the
 map (TURNS), and a word that no search has found again for MEMO_DAYS is forgotten. This repository is public, so the file holds ids, days and the numbers of the
@@ -29,7 +30,7 @@ Every step saves its answer in /mnt/files/tk, so a run that was cut off goes on 
 THE SANDBOX ONLY RUNS WHILE A CALL TO IT IS OPEN. Between two calls everything stands still and the searches that were on their way are lost.
 So keep one open until status.json says done: `sleep 30; cat /tmp/tk/status.json`, again and again. When a call dies or "mb" stands still for minutes,
 other work is using up the sandbox's 1 GB: start this file again with TK_RESUME = True, and it goes on from the last step that was saved.
-Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
+Writes /mnt/files/tk/homes.json.gz: {"summary": {...}, "homes": [{...}], "rest": [{...}]}. The bot's turnkey.py puts them in the CRM feed.
 """
 import contextlib
 import ctypes
@@ -576,7 +577,8 @@ def run():
         for h in some:
             h["units"] = max([UNITS[w] for w in said(h, "units")], default=0)
         return [h for h in some if h["pays"] or h["need"] and h["units"] >= h["need"] or by_lease(h) and said(h, "rented") or by_baths(h)]
-    words([h for h in homes if KIND[h["type"]] in MULTI], "units")
+    buildings = [h for h in homes if KIND[h["type"]] in MULTI]
+    words(buildings, "units")
     homes = [h for h in homes if ready([h]) or by_lease(h)]
     words([h for h in homes if by_lease(h)], "rented")
     homes = ready(homes)
@@ -595,18 +597,20 @@ def run():
 
     def since(h):
         return now - said(h, "listed")
-    for h in homes:  # a home that was taken off and listed again starts over
+    kept = {h["zpid"] for h in homes}
+    rest = [h for h in buildings if h["zpid"] not in kept]  # they pay with more units or a better lease than their words say: only a page with their whole text can tell
+    for h in homes + rest:  # a home that was taken off and listed again starts over
         if said(h, "listed") and max(g[0] for g in GROUPS if g[0] <= max(GROUPS[0][0], since(h))) != h["days"]:
             del memo[h["zpid"]]["listed"]
-    know(homes, "listed", day)
-    know(homes, "county", county_of)
-    for h in homes:
-        h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)], hoa=said(h, "hoa", None),
+    know(homes + rest, "listed", day)
+    know(homes + rest, "county", county_of)
+    for h in homes + rest:
+        h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)] if h["zpid"] in kept else said(h, "units"), hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": len(on_paper), "knew": knew, "kept": len(homes),
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": len(on_paper), "knew": knew, "kept": len(homes), "rest": len(rest),
                "failed_searches": len(failed), "seconds": round(time.time() - start)}
-    save("homes", {"summary": summary, "homes": homes, "asked": {"lists": LISTS, **{z: m for z, m in memo.items() if z in on_paper}}})
+    save("homes", {"summary": summary, "homes": homes, "rest": rest, "asked": {"lists": LISTS, **{z: m for z, m in memo.items() if z in on_paper}}})
     return summary
 
 

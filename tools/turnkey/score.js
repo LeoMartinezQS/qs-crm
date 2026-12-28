@@ -5,11 +5,11 @@
      paper  every home from Zillow, nothing read yet. A multi-family counts as two units, one side of a duplex (half) as a townhouse.
               Comes back: only the homes that can reach 5%
               pays     it does with the careful rent
-              need     it does with this many units (never more than it has beds)
+              need     it does with this many units (never more than it has beds, and up to MOST when the listing does not show its beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
               leaseUnits  it does with this many units when each of them is let at the likely rent
      final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all) and record (taxes.js) when they are known */
-var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000];
+var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000], MOST = 60;
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
 
 function multi(h) { return !h.half && (h.type === 'multi_family' || h.type === 'apartment'); }
@@ -21,7 +21,7 @@ function lead(h, units) {
    h.record = what the county says about it (taxes.js), so the tax is the one the CRM shows. Florida sets a new value the January after a sale, so there a
    county value far under the price is no reason to count on a low tax. */
 function numbers(h, units) {
-  c.TK = {}; c.TK[h.zpid] = { l: +h.lease || 0, n: +h.rented || 0 };
+  c.TK = {}; c.TK[h.zpid] = { l: +h.lease || 0, n: +h.rented || 0, u: units };
   var L = lead(h, units), ro = c.rentOf(L), v, usual; c.COSTS.forget(L); v = c.calcDefaults(L); usual = v.tax;
   if (h.record) { c.COSTS.put(L, h.record); v = c.calcDefaults(L); if (h.state === 'FL') v.tax = Math.max(v.tax, usual); }
   v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = ro ? ro.likely : v.rent;
@@ -56,7 +56,7 @@ function paper(h) {
   low = (1 - CUT) * v.asking;
   h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
   h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL; h.leaseUnits = 0;
-  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(30, h.beds || 8) && !h.need; u++) {
+  if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(MOST, h.beds || MOST) && !h.need; u++) {
     var w = lowest(numbers(h, u), h, lead(h, u));
     if (coc(w, low, FEES[0]) >= GOAL) h.need = u;
     else if (!h.byLease && !h.leaseUnits && coc(w, low, FEES[0], w.likely) >= GOAL) h.leaseUnits = u;

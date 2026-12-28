@@ -18,8 +18,8 @@ def home(zpid, lat, lng, *text, **more):
 
 
 def day(n, homes, asked, goes_on=False):
-    """The run of day n: (summary, {zpid: home}, what goes in asked.json, how many homes each list was asked about, the script's names). `missed` are words that the
-    search leaves out for no reason, `lost` homes whose searches get no answer."""
+    """The run of day n: (summary, with the buildings that need more than their words say under "rest", {zpid: home}, what goes in asked.json, how many homes each list
+    was asked about, the script's names). `missed` are words that the search leaves out for no reason, `lost` homes whose searches get no answer."""
     n, calls = DAY + dt.timedelta(n), Counter()
     if not goes_on:
         shutil.rmtree(WORK)
@@ -49,7 +49,7 @@ def day(n, homes, asked, goes_on=False):
     summary = c["run"]()
     with gzip.open(WORK / "files" / "homes.json.gz", "rt") as f:
         out = json.load(f)
-    return summary, {h["zpid"]: h for h in out["homes"]}, out["asked"], +calls, c
+    return {**summary, "rest": {h["zpid"]: h for h in out["rest"]}}, {h["zpid"]: h for h in out["homes"]}, out["asked"], +calls, c
 
 
 lots = {"pays": False, "need": 6, "leaseUnits": 3}       # needs six units, or three that are let at the likely rent
@@ -67,6 +67,8 @@ assert sorted(day(0, [{**h, "pays": False, "need": 5 if h["zpid"] != "4" else 4}
 missed = {("turnkey", "1")}
 summary, got, asked, calls, c = day(0, homes, None)
 assert sorted(got) == ["1", "2", "3", "4"] and got["1"]["words"] == ["fourplex", "4 units"] and got["1"]["units"] == 4 and got["4"]["units"] == 3, got
+assert {z: h["words"] for z, h in summary["rest"].items()} == {"5": [], "6": ["three units"], "7": []} and calls["good"] == 4, summary  # these wait for somebody to read them
+assert all(h["days"] == 31 and h["county"] == "Lucas" for h in summary["rest"].values()), summary
 assert got["2"]["days"] == 31 and got["2"]["county"] == "Lucas" and summary["knew"] == 0 and summary["can_pay"] == 7 and set(asked) == {h["zpid"] for h in homes} | {"lists"}, summary
 
 # The next days only a new home is asked about, and the part of the map whose turn it is, all of it within a week. The word that was missed on the first day is found then.
