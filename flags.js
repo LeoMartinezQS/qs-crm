@@ -81,12 +81,13 @@
     if (memo) return memo;
     var q = queued(), o = { star: [], ask: [], dispo: [], open: [], all: [] }, seen = {}, F = {};
     var rank = { back: 0, bounce: 1, due: 2, offer: 3 };
-    function add(l) {
-      var id = idOf(l); if (seen[id]) return; seen[id] = 1; var f = of(l, q), s = STARS.is(l); if (f) F[id] = f;
+    /* out: the normal lead list hides it (an old short sale). It still counts once he has contacted them, or starred it. */
+    function add(l, out) {
+      var id = idOf(l); if (seen[id]) return; seen[id] = 1; var f = of(l, q), s = STARS.is(l); if (out && !s && (!f || f.k === 'open')) return; if (f) F[id] = f;
       if (s && OVER.indexOf(l.Status) < 0) o.star.push(l);
       if (f) o[f.k].push(l); if (f && f.k !== 'open' || s && f) o.all.push(l);
     }
-    S.leads.forEach(add); S.allLeads.forEach(function (l) { if (STARS.is(l)) add(l); });
+    S.leads.forEach(function (l) { add(l); }); S.allLeads.forEach(function (l) { add(l, true); });
     function sort(a, b) {
       var x = F[idOf(a)], y = F[idOf(b)]; if (!x || !y) return (y ? 1 : 0) - (x ? 1 : 0); if ((x.k === 'open') !== (y.k === 'open')) return x.k === 'open' ? 1 : -1;
       var i = x.why in rank ? rank[x.why] : 4, j = y.why in rank ? rank[y.why] : 4; return i - j || STARS.is(b) - STARS.is(a) || y.days - x.days;
@@ -100,7 +101,7 @@
     if (!f) return l['Follow Up'] > S.today ? 'Next date ' + dayName(l['Follow Up']) : OVER.indexOf(l.Status) >= 0 ? l.Status : 'Waiting for them';
     var who = offM(l) ? 'owner' : 'agent', n = f.days, wait = n === 1 ? '1 day' : n + ' days';
     if (f.k === 'ask') return (f.why === 'offer' ? 'No answer to your offer' : 'No answer') + (n > 0 ? ', ' + wait : '');
-    if (f.why === 'due') return f.due && f.due < S.today ? 'Follow-up was due ' + dayName(f.due) : 'Follow-up is due today';
+    if (f.why === 'due') return !f.due ? 'Marked Follow Up, no date' : f.due < S.today ? 'Follow-up was due ' + dayName(f.due) : 'Follow-up is due today';
     return { back: 'The ' + who + ' wrote back ' + (f.e ? d0(f.e.at) : ''), bounce: 'The offer email did not arrive', talk: 'You talked ' + (f.e ? d0(f.e.at) : '') + ', no dispo', call: 'You called ' + (f.e ? d0(f.e.at) : '') + ', no dispo', none: l.Status + ', no next date', numbers: 'Numbers done, not decided', looked: 'Looked at, not decided' }[f.why];
   }
   function cut(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n).replace(/\s\S*$/, '') + '...' : s; }
