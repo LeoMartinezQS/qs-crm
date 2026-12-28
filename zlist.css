@@ -1,10 +1,14 @@
-/* The lead list beside Zillow (zlist.js). It is as wide as the panel, half the window, or 320 pixels and up. */
+/* The lead list beside Zillow (zlist.js). It is 280 to 400 pixels wide. */
 .zl .top,.zl #drawer,.zl #rail,.zl #shade,.zl #mp{display:none!important}
 .zl,.zl body{height:100%;overflow:hidden}.zl main{max-width:none;height:100vh;margin:0;padding:0}
 #zl{display:flex;flex-direction:column;height:100%;background:var(--card);color:var(--ink)}
-.zl-h{flex:none;padding:14px 14px 10px;border-bottom:1px solid var(--line)}
-.zl-t{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}.zl-t b{font-size:17px;font-weight:600}.zl-t span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-.zl-a{display:flex;gap:8px}.zl-a .btn{height:40px;justify-content:center;gap:8px;white-space:nowrap}.zl-a .pri{flex:1}.zl-a svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.zl-h{flex:none;padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+.zl-t{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px}.zl-t b{font-size:17px;font-weight:600}.zl-t span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.zl-t{min-height:28px;align-items:center}.zl-t[hidden]{display:none}#zlU span{overflow:hidden;color:var(--ink);font-size:14px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}#zlU .btn{flex:none;height:28px;padding:0 12px;border-color:var(--blue)}
+/* Previous, Pass, Next: with the line above them, the 99 pixels that the closed box on the listing shows */
+.zl-w{display:flex;gap:8px;margin-bottom:14px}.zl-w .btn{height:36px;padding:0 10px;justify-content:center;gap:6px;white-space:nowrap}.zl-w svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#zlPrev{flex:0 0 36px;padding:0}#zlPass,#zlNext{flex:1 1 0}.zl-w .btn:disabled{opacity:.45;cursor:default}#zlShow{display:none;flex:0 0 60px}.zl-box #zlShow{display:flex}
+.zl-a{display:flex;gap:8px}.zl-a .btn{height:40px;justify-content:center;gap:8px;white-space:nowrap}#zlFind{flex:1}.zl-a svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .zl-a [aria-pressed=true],html[data-theme=dark] .zl-a [aria-pressed=true]{background:var(--ta);border-color:transparent;color:var(--ta-i)}.zl-a [aria-pressed=true] svg{fill:currentColor}
 .zl-on{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;margin-top:10px}.zl-on:empty{display:none}
 .zl-on button{border:0;background:none;padding:2px 0;color:var(--ink);font-size:13.5px;cursor:pointer}.zl-on button span{margin-left:5px;color:var(--muted)}.zl-on button:hover{color:var(--red)}.zl-on .all{color:var(--blue)}
@@ -21,7 +25,7 @@
 .zl-g{grid-column:2/4;display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .zl-g i{padding:2px 8px;border-radius:6px;background:var(--tn);color:var(--tn-i);font-style:normal;font-size:12px;font-weight:550;line-height:18px;white-space:nowrap}
 .zl-g .g{background:var(--tg);color:var(--tg-i)}.zl-g .b{background:var(--tb);color:var(--tb-i)}.zl-g .p{background:var(--tp);color:var(--tp-i)}.zl-g .a{background:var(--ta);color:var(--ta-i)}.zl-g .r{background:var(--tr);color:var(--tr-i)}.zl-g .t{background:var(--tt);color:var(--tt-i)}
-.zl-f{flex:none;padding:11px 14px;border-top:1px solid var(--line)}
+.zl-f{flex:none;padding:11px 14px;font-size:13px;border-top:1px solid var(--line)}
 .zl-e{padding:28px 18px;color:var(--muted);line-height:1.55}.zl-e b{display:block;margin-bottom:4px;color:var(--ink);font-size:15px}.zl-e .btn{margin-top:14px}
 .zl .toast{left:14px;right:14px;bottom:60px;max-width:none;transform:none;text-align:center}
 /* Search: the CRM's own Leads filters in one sheet over the list */
