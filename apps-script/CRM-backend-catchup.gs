@@ -53,8 +53,10 @@ function catchUp(k, days, look) {
   checkKey_(k);
   days = Math.min(30, Math.max(1, Number(days) || 1));
   if (look) return { quo: catchUpQuo_(days, true, true), emails: catchUpEmails_(days, true) };
-  var on = {}; ScriptApp.getProjectTriggers().forEach(function (t) { on[t.getHandlerFunction()] = 1; });
+  var on = {}, old = {}; ScriptApp.getProjectTriggers().forEach(function (t) { on[t.getHandlerFunction()] = 1; if (t.getHandlerFunction() === 'syncGmail_') old[t.getUniqueId()] = 1; });
   if (!on.catchUpQuo) ScriptApp.newTrigger('catchUpQuo').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('syncGmail_').timeBased().everyMinutes(5).create();
+  ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'syncGmail_'; }).forEach(function (t) { if (t.getUniqueId() in old) ScriptApp.deleteTrigger(t); });
   return { quo: catchUpQuo_(days, true), emails: catchUpEmails_(days) };
 }
 function catchUpQuo() { catchUpQuo_(1, false); }
