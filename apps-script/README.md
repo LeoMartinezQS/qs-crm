@@ -147,3 +147,11 @@ The star next to an address marks a home, and **Starred** above the lead list sh
 What is typed in a lead's calculator, and the taxes and insurance looked up for it, are saved in the Sheet, so every device and the Zillow Deal Assistant (the browser extension) show the same figures. Add `apps-script/CRM-backend-calc.gs` to the CRM backend, add `calcNumbers: calcNumbers, saveCalcs: saveCalcs` to the functions in `doPost`, then deploy a new version (same /exec link). It adds one tab when first used: **Calculator Numbers**. Until then the calculator works as before, and what was typed is sent in by itself once the backend is updated.
 
 The extension shows this page's own calculator in its side panel (`panel.js`, opened with `#side=`). Test: `node tests/calc-sync.test.js`.
+
+---
+
+# Daily follow-up list: backend part (one backend update)
+
+**Follow-ups** lists every lead that needs a decision, again every day until it has one: Starred, Did not answer, No dispo yet, Looked at. The rules are in `flags.js` (`judge`). Add `apps-script/CRM-backend-flags.gs` to the CRM backend, make the small edits listed at its top, then deploy a new version (same /exec link). `leadTalk` only reads the Activity tab. Until then Follow-ups shows the dates only, as before. Test: `node tests/flags.test.js`.
+
+`apps-script/CRM-backend-notes.gs` feeds the follow-up note on the laptop (part of the call recorder app). Paste it after the file above, add `notes: notes` to the doPost fns and deploy. It only reads. The rules in it are a word for word copy of `judge` in `flags.js`: change both together. Test: `node tests/notes.test.js`.
