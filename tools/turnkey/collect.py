@@ -73,7 +73,8 @@ FIELDS = ("zpid", "address", "city", "state", "zip", "price", "beds", "baths", "
 
 WORDS = {  # changing a list here makes the next run ask about every home again, for that list only
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
-              "eight units", "eleven units", "twelve units"],
+              "eight units", "eleven units", "twelve units",
+              "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units"],  # the search does not read a number as a word
     "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "both sides", "each side",
               "rental income", "twin home", "villa", "attached villa", "patio home"],
     "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
@@ -96,7 +97,8 @@ WORDS = {  # changing a list here makes the next run ask about every home again,
 }
 ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt", "repairs")   # the groups that every home is asked about
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
-         "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12}
+         "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12, "3 units": 3, "4 units": 4, "4-unit": 4, "4 unit": 4, "4-plex": 4,
+         "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8}
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
 TWIN_HOMES = ("KS", "FL")                           # where one side is often sold on its own, and its text talks about "each side" too
 MEMO_DAYS = 14
