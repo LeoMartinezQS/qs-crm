@@ -151,7 +151,7 @@
   }
   function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = going = cur; clearTimeout(open.g); open.g = setTimeout(function () { going = ''; draw(); }, 12000); open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how, id: cur, l: { street: l.Address, city: l.City, state: l.State, zip: l.ZIP, asking: l['List Price'] } } }); }
   /* The page has been open for a few seconds: looked at, the same as opening it in the CRM */
-  function look() { var id = cur; if (look.id === id) return; look.id = id; clearTimeout(look.t); look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (!l || cur !== id || document.visibilityState !== 'visible') return; stAuto(l, 'Lead Checked'); if (!ST.run[id]) return;
+  function look() { var id = cur; if (look.id === id) return; look.id = id; clearTimeout(look.t); look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (!l || cur !== id || document.visibilityState !== 'visible') return; if (window.HIST) HIST.note(id, 'Zillow'); stAuto(l, 'Lead Checked'); if (!ST.run[id]) return;
     /* kept at once, because the next lead may be pressed before the CRM has answered */
     if ((l.Status || 'New') === 'New') patch(id, { Status: 'Lead Checked' }); ST.run[id].then(function () { if (OUT[id]) { Object.assign(l, DEAD); return; } patch(id, { Status: l.Status || 'New' }); }); }, 4000); }
   function toRow(i, smooth) { S0.scrollTo({ top: tops[i], behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
@@ -203,7 +203,7 @@
   function first1() {
     refresh(); clearTimeout(soonT); var t = saved.top || [], i = at(t[0]), c = at(cur);
     if (i >= 0) S0.scrollTop = tops[i] + t[1]; else if (c >= 0) toRow(c, false);
-    near = first(S0.scrollTop + 30); draw(); drain(); undoable(); flush(); tell({ ready: 1 });
+    near = first(S0.scrollTop + 30); draw(); drain(); undoable(); flush(); if (window.HIST) HIST.send(); tell({ ready: 1 });
   }
   /* What changed on this computer since the CRM's list was read: on top of the list until the CRM's own has it */
   var PATCH = read('qs_zl_patch');
@@ -251,7 +251,7 @@
   /* Dragging the scroll bar: wait until it is let go */
   S0.addEventListener('pointerdown', function (e) { if (e.target === S0) { mine(); hand = true; } }); addEventListener('pointerup', function () { if (hand) { hand = false; scrolled(); } });
   C0.addEventListener('pointerdown', function () { held = true; }); ['pointerup', 'pointercancel', 'blur'].forEach(function (k) { addEventListener(k, function () { held = false; }); });
-  C0.addEventListener('click', function (e) { var r = e.target.closest('.zl-r'); if (r) open(+r.dataset.i, 'click'); });
+  C0.addEventListener('click', function (e) { var r = e.target.closest('.zl-r'); if (!r) return; if (rows[+r.dataset.i] && window.HIST) HIST.note(idOf(rows[+r.dataset.i]), 'Zillow'); open(+r.dataset.i, 'click'); });
   document.addEventListener('keydown', function (e) {
     if (document.body.classList.contains('zl-find')) { if (e.key === 'Escape') shut(); return; } if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); } else if (/^(PageDown|PageUp|Home|End| )$/.test(e.key) && e.target === S0) mine(); else if (e.key === '/') { e.preventDefault(); find(); }

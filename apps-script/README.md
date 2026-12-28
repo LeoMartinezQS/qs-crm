@@ -155,3 +155,9 @@ The extension shows this page's own calculator in its side panel (`panel.js`, op
 **Follow-ups** lists every lead that needs a decision, again every day until it has one: Starred, Did not answer, No dispo yet, Looked at. The rules are in `flags.js` (`judge`). Add `apps-script/CRM-backend-flags.gs` to the CRM backend, make the small edits listed at its top, then deploy a new version (same /exec link). `leadTalk` only reads the Activity tab. Until then Follow-ups shows the dates only, as before. Test: `node tests/flags.test.js`.
 
 `apps-script/CRM-backend-notes.gs` feeds the follow-up note on the laptop (part of the call recorder app). Paste it after the file above, add `notes: notes` to the doPost fns and deploy. It only reads. The rules in it are a word for word copy of `judge` in `flags.js`: change both together. Test: `node tests/notes.test.js`.
+
+---
+
+# History of opened leads: backend part (one backend update)
+
+**History** (top bar, and above the lead list) shows the leads that were opened, newest first, one line per lead per day. My leads on Zillow writes to the same list. Add `apps-script/CRM-backend-history.gs` to the CRM backend, add `leadHistory: leadHistory, saveHistory: saveHistory` to the functions in `doPost`, then deploy a new version (same /exec link). It adds one tab when first used: **Lead History**, started with the first openings the Activity tab already knows. Until then the history works, but stays on the device and is sent in by itself once the backend is updated. Test: `node tests/history.test.js`.
