@@ -81,7 +81,6 @@ sealed class NoteWindow : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Text = "Follow-ups";
-        TopMost = true;
         KeyPreview = true;
         tab = new Tab(this);
         top = new Pane(PaintTop) { Dock = DockStyle.Fill };
@@ -109,8 +108,8 @@ sealed class NoteWindow : Form
     }
 
     protected override bool ShowWithoutActivation => true;
-    /* No button in the taskbar and not in Alt+Tab, with a shadow. */
-    protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; p.ClassStyle |= 0x20000; return p; } }
+    /* On top, no button in the taskbar and not in Alt+Tab, with a shadow. Not TopMost: with that, Show() takes the keyboard. */
+    protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x88; p.ClassStyle |= 0x20000; return p; } }
     protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); Fonts(); Arrange(); }
 
     int U(int x) => LogicalToDeviceUnits(x);
@@ -273,7 +272,6 @@ sealed class NoteWindow : Form
 
     /* ---------------------------------------------------------------- open, folded, where */
 
-    [DllImport("user32")] static extern bool SetWindowPos(nint w, nint after, int x, int y, int wide, int high, uint how);
     void Vanish() { Hide(); tab.Hide(); }
     void Fold()
     {
@@ -297,8 +295,7 @@ sealed class NoteWindow : Form
             var at = Config.S.NoteX == int.MinValue ? new Point(area.Right - w - U(16), area.Top + U(90)) : new Point(Config.S.NoteX, Config.S.NoteY);
             Bounds = new Rectangle(Math.Clamp(at.X, area.Left, area.Right - w), Math.Clamp(at.Y, area.Top, area.Bottom - h), w, h);
             Arrange();
-            /* Not Show(): that also looks for something to type in and takes the keyboard. */
-            SetWindowPos(Handle, -1, 0, 0, 0, 0, 0x53);
+            Show();
             tab.Hide();
             foldAt = asked ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(seconds);
         }
@@ -635,7 +632,6 @@ sealed class NoteWindow : Form
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            TopMost = true;
             DoubleBuffered = true;
             Text = "Follow-ups, folded";
             Cursor = Cursors.Hand;
@@ -655,7 +651,7 @@ sealed class NoteWindow : Form
         }
         /* It never takes the keyboard away from what he is doing. */
         protected override bool ShowWithoutActivation => true;
-        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x8000000; p.ClassStyle |= 0x20000; return p; } }
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x88 | 0x8000000; p.ClassStyle |= 0x20000; return p; } }
         public void Place()
         {
             var a = Screen.PrimaryScreen!.WorkingArea;
