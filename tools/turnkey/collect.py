@@ -80,9 +80,9 @@ WORDS = {  # changing a list here, or its order, makes the next run ask about ev
     "units": ["triplex", "three units", "three family", "fourplex", "quadplex", "four units", "four family", "five units", "six units", "seven units",
               "eight units", "eleven units", "twelve units",
               "3 units", "4 units", "4-unit", "4 unit", "4-plex", "5 units", "6 units", "7 units", "8 units",    # the search does not read a number as a word,
-              "5 unit", "6 unit", "9 units", "10 units", "12 units", "14 units", "16 units", "five-unit", "six-unit", "6-unit", "7-unit", "8-unit", "12-unit",
-              "fiveplex", "5-plex", "sixplex", "six-plex", "6-plex", "eightplex", "8-plex",   # and "nine units", "ten units" and "ten-unit" find nearly every home
-              "apartment building"],
+              "5 unit", "6 unit", "9 units", "10 units", "12 units", "14 units", "16 units", "five-unit", "six-unit", "6-unit", "7-unit", "8-unit", "12-unit"],
+    # and "nine units", "ten units" and "ten-unit" find nearly every home. "sixplex", "5-plex" and the like find triplexes and fourplexes (22 of the 23 that were
+    # read), and "apartment building" finds a third of all buildings, mostly duplexes.
     "sides": ["both units", "each unit", "two units", "second unit", "upper unit", "upstairs unit", "two separate units", "both sides", "each side",
               "rental income", "twin home", "villa", "attached villa", "patio home"],
     "rented": ["tenant occupied", "fully occupied", "section 8", "tenant in place", "tenants in place", "long term tenant", "performing rental"],
@@ -107,8 +107,7 @@ ASKED = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt"
 UNITS = {"triplex": 3, "three units": 3, "three family": 3, "fourplex": 4, "quadplex": 4, "four units": 4, "four family": 4, "five units": 5, "six units": 6,
          "seven units": 7, "eight units": 8, "eleven units": 11, "twelve units": 12, "3 units": 3, "4 units": 4, "4-unit": 4, "4 unit": 4, "4-plex": 4,
          "5 units": 5, "6 units": 6, "7 units": 7, "8 units": 8, "5 unit": 5, "6 unit": 6, "9 units": 9, "10 units": 10, "12 units": 12, "14 units": 14, "16 units": 16,
-         "five-unit": 5, "six-unit": 6, "6-unit": 6, "7-unit": 7, "8-unit": 8, "12-unit": 12, "fiveplex": 5, "5-plex": 5, "sixplex": 6, "six-plex": 6, "6-plex": 6,
-         "eightplex": 8, "8-plex": 8, "apartment building": 5}  # an "apartment building" is a guess: the bot lists it as one to open
+         "five-unit": 5, "six-unit": 6, "6-unit": 6, "7-unit": 7, "8-unit": 8, "12-unit": 12}
 OLD_DUPLEXES = ("OH", "MI")                         # where a small duplex is an old house with two floors, sold as a whole
 TWIN_HOMES = ("KS", "FL")                           # where one side is often sold on its own, and its text talks about "each side" too
 MEMO_DAYS, TURNS = 14, 7
@@ -175,11 +174,12 @@ class Quiet:
 
 @contextlib.contextmanager
 def time_limit():
-    """Every request that names no time limit gets CALL_SECONDS while the run lasts."""
-    plain = requests.sessions.Session.request
+    """Every request that names no time limit gets CALL_SECONDS while the run lasts. A run that is started over leaves this in place with its names emptied,
+    so it keeps the number itself."""
+    plain, seconds = requests.sessions.Session.request, CALL_SECONDS
 
     def request(self, method, url, **kw):
-        return plain(self, method, url, **{**kw, "timeout": kw.get("timeout") or CALL_SECONDS})
+        return plain(self, method, url, **{**kw, "timeout": kw.get("timeout") or seconds})
     requests.sessions.Session.request = request
     try:
         yield
