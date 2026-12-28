@@ -50,6 +50,8 @@ static class OnWindows
             {
                 var x = await releases.GetContextAsync();
                 var latest = x.Request.Url!.AbsolutePath == "/latest";
+                /* A pretend CRM with nothing in it, so the follow-up note is there during everything below. */
+                if (x.Request.Url.AbsolutePath == "/crm") { var none = """{"ok":true,"data":{"mark":"1","day":"2026-12-28","rows":[],"sent":[]}}"""u8.ToArray(); try { x.Response.OutputStream.Write(none); x.Response.Close(); } catch (System.Net.HttpListenerException) { } continue; }
                 var bytes = !latest ? served : System.Text.Encoding.UTF8.GetBytes(offer != "" ? Json.To(new { tag_name = "recorder-" + offer, assets = new[] { new { name = "QuickSellCallRecorderSetup.exe", browser_download_url = shop + "recorder-" + offer + "/QuickSellCallRecorderSetup.exe", digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(served)) } } }) : "{}");
                 try { x.Response.ContentLength64 = bytes.Length; await x.Response.OutputStream.WriteAsync(bytes); x.Response.Close(); } catch (System.Net.HttpListenerException) { }
             }
@@ -59,7 +61,7 @@ static class OnWindows
 
         async Task Open(bool lists = true)
         {
-            var start = new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_BREAK"] = app } };
+            var start = new ProcessStartInfo(app, "--started-by-windows") { UseShellExecute = false, Environment = { ["QS_RECORDER_HOME"] = home, ["QS_RECORDER_UPDATES"] = shop, ["QS_RECORDER_CRM"] = shop + "crm", ["QS_BREAK"] = app } };
             /* Without them it has to go by what it kept, as when there is no internet. */
             if (lists) (start.Environment["QS_RECORDER_BOOK"], start.Environment["QS_RECORDER_NAMES"]) = ("""{"3305550177":[{"id":"8","address":"9 Test Rd","city":"Test City","state":"PA","name":"Sam Example"}]}""", """{"🔵 QS 12 Sample Ave":["3305550144"],"⭐ QS 9 Test Rd / 10 Test Rd":["3305550177"]}""");
             p = Process.Start(start)!;
@@ -122,6 +124,9 @@ static class OnWindows
                 var ended = Stopwatch.StartNew();
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "it stops by itself");
                 T.Is(ended.Elapsed.TotalSeconds is > 3 and < 9, $"about 5 seconds after the call ({ended.Elapsed.TotalSeconds:0.0})");
+                string Note() { try { return File.ReadAllText(Path.Combine(home, "note.json")); } catch (IOException) { return ""; } }
+                for (var t0 = Stopwatch.StartNew(); t0.Elapsed.TotalSeconds < 5 && !Note().Contains("call-tomorrow"); await Task.Delay(200)) { }
+                T.Is(Note().Contains("call-tomorrow"), "the follow-up note asks what happened");
                 Picture("saved");
                 var c = await Finished(id, 120);
                 string t = Side(c, "them"), y = Side(c, "you");

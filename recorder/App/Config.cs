@@ -38,6 +38,19 @@ public sealed class Settings
     /// <summary>The panel at Quo's call card is open, with the conversation and the seller facts. Else it is one small line.</summary>
     public bool Details { get; set; }
     public bool Welcomed { get; set; }
+    /// <summary>The follow-up note: on or off, its colors, pinned open, and where it was put (from the upper left of the screens).</summary>
+    public bool Note { get; set; } = true;
+    public bool NoteDark { get; set; } = true;
+    public bool NotePin { get; set; }
+    public int NoteX { get; set; } = int.MinValue;
+    public int NoteY { get; set; }
+    public int NoteHigh { get; set; } = 540;
+    public int NoteTab { get; set; } = int.MinValue;
+    /// <summary>The newest reply the note has shown.</summary>
+    public long NoteSeen { get; set; }
+    /// <summary>What was finished in the note on this day.</summary>
+    public string NoteDay { get; set; } = "";
+    public int NoteDone { get; set; }
 }
 
 public static class Config
@@ -68,6 +81,9 @@ public static class Config
     public static Settings S { get; private set; } = new();
     static string key = "";
     public static string Key { get { lock (gate) return key; } }
+
+    /// <summary>The CRM for the follow-up note. A test has a pretend one, and without it no note.</summary>
+    public static (string Api, string Key) NoteLink => Testing ? Environment.GetEnvironmentVariable("QS_RECORDER_CRM") is { Length: > 0 } t ? (t, "test") : ("", "") : (S.Api, Key);
 
     public static void Load()
     {

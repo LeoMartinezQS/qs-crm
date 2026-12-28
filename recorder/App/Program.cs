@@ -55,13 +55,17 @@ sealed class Tray : ApplicationContext
     {
         window = new CallWindow(engine, OpenCrm);
         Strip.Open(engine);
+        NoteWindow.Open(engine);
+        engine.Hold = () => NoteWindow.Working;
         record = new ToolStripMenuItem("Record now", null, (_, _) => { if (engine.IsRecording) engine.StopNow(); else engine.RecordNow(); });
         var update = new ToolStripMenuItem("Update", null, (_, _) => engine.Update()) { Visible = false };
         var over = new ToolStripMenuItem("Captions above the taskbar", null, (_, _) => { Config.S.Strip = !Config.S.Strip; Config.Save(); });
+        var note = new ToolStripMenuItem("Follow-up note", null, (_, _) => NoteWindow.Switch());
+        var dark = new ToolStripMenuItem("Dark follow-up note", null, (_, _) => NoteWindow.Recolor());
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange([record, over, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()), update,
+        menu.Items.AddRange([record, over, note, dark, new ToolStripMenuItem("Open CRM", null, (_, _) => OpenCrm()), new ToolStripMenuItem("Settings", null, (_, _) => Settings()), update,
             new ToolStripMenuItem("Open log", null, (_, _) => Process.Start(new ProcessStartInfo(Config.LogFile) { UseShellExecute = true })), new ToolStripSeparator(), new ToolStripMenuItem("Quit", null, (_, _) => Quit())]);
-        menu.Opening += (_, _) => { over.Checked = Config.S.Strip; update.Visible = engine.Newer != null; update.Enabled = engine.UpdateText == ""; update.Text = engine.UpdateText != "" ? engine.UpdateText : $"Update to {engine.Newer?.Version}"; };
+        menu.Opening += (_, _) => { (over.Checked, note.Checked, dark.Checked, dark.Enabled) = (Config.S.Strip, Config.S.Note, Config.S.NoteDark, Config.S.Note); update.Visible = engine.Newer != null; update.Enabled = engine.UpdateText == ""; update.Text = engine.UpdateText != "" ? engine.UpdateText : $"Update to {engine.Newer?.Version}"; };
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Settings(); };
         icon.Icon = idle;
@@ -134,6 +138,7 @@ sealed class Tray : ApplicationContext
     void Leave()
     {
         icon.Visible = false;
+        NoteWindow.Finish();
         engine.Dispose();
         ExitThread();
     }
