@@ -112,6 +112,8 @@ static void Window(string wav, double seconds, string link, bool now, string nam
         b.Click += (_, _) =>
         {
             b.Enabled = false;
+            /* Quo takes the press, opens the microphone for a moment and does not call. */
+            if (pretty.EndsWith("0149")) { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["mic", "0.2"]))!.Dispose(); return; }
             if (inside)
             {
                 /* The call on top of the open chat in the big window, no card. Other people's names are in the list next to it. */

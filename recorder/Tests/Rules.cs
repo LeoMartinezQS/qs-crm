@@ -126,6 +126,11 @@ static class Rules
         T.Eq(string.Join("|", lost.Select(c => c.QuoId + c.Coverage + c.Error.Contains("not open"))), "HnoneTrue|InoneFalse", "calls without a recording are found, with the reason");
         T.Eq(CallLog.Match(store, quo, t0.AddSeconds(5000), DateTimeOffset.Now).Count, 0, "and told once");
         T.Eq(store.All().Count(c => c.QuoId == "J" && c.Coverage == "noanswer"), 1, "a call nobody answered is not a missing one");
+        var ghost = Rec(4000, 8, "3305550142"); var fresh = store.New("Quo", DateTimeOffset.Now.AddMinutes(-5));
+        store.Update(fresh.Id, x => x.Status = "done");
+        T.Eq((CallLog.NeverPlaced(store, quo, DateTimeOffset.Now), store.Get(ghost.Id)!.Note, store.Get(fresh.Id)!.Note), (1, CallLog.Never, ""), "a recorded call that Quo does not know is marked, a fresh one waits");
+        T.Eq(CallLog.NeverPlaced(store, quo, DateTimeOffset.Now), 0, "and told once");
+        CallLog.Match(store, [Q("Z", 3999, 8, "+13305550142")], t0, DateTimeOffset.Now); T.Eq((store.Get(ghost.Id)!.QuoId, store.Get(ghost.Id)!.Note), ("Z", ""), "when Quo writes it down late, the mark goes");
         store.Delete(full.Id); CallLog.Match(store, quo, t0, DateTimeOffset.Now); T.Eq(store.All().Count(c => c.QuoId == "A"), 1, "a deleted one does not come back as missing");
         T.Eq(store.Update(store.New("Quo").Id, x => (x.Status, x.Error) = ("failed", "x"))!.Coverage, "failure", "a failed one stays in the log");
     }

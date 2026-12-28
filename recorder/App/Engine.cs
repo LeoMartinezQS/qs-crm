@@ -237,6 +237,7 @@ sealed class Engine : Api.IHost, IDisposable
         if (Now.Phase == Phase.Recording) return "You are already on a call.";
         if (Interlocked.Exchange(ref dialing, 1) == 1) return "Quo is already calling.";
         dial = "dialing";
+        var press = DateTimeOffset.Now;
         Expect(phone, lead);
         _ = Task.Run(async () =>
         {
@@ -245,11 +246,25 @@ sealed class Engine : Api.IHost, IDisposable
                 var wrong = QuoWindow.Dial(phone);
                 dial = wrong == "" ? "calling" : wrong;
                 Log.Write(wrong == "" ? "Called from the CRM" : "Call from the CRM: " + wrong);
+                if (wrong == "") _ = Task.Run(() => Started(press));
             }
             catch (Exception e) { dial = "Quo could not be opened. Call from Quo itself."; Log.Error("Quo could not be told to call", e); }
             finally { await Task.Delay(3000); dialing = 0; }
         });
         return "";
+    }
+
+    public const string NotStarted = "Quo did not start the call. Look at Quo, or call from there.";
+    /// <summary>Quo can take the press and still not call: it lets go of the microphone at once and says nothing outside its own window.</summary>
+    async Task Started(DateTimeOffset press)
+    {
+        for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < 8; await Task.Delay(200, quit.Token))
+            if (session.Phase != Phase.Idle || session.StartedAt > press) return;
+        /* He pressed Call again. */
+        if (dial != "calling") return;
+        dial = NotStarted;
+        Log.Write("Quo did not start the call that was pressed in the CRM");
+        Tell?.Invoke(NotStarted);
     }
 
     /// <summary>While a call is open, asks the CRM who it is with.</summary>
@@ -372,7 +387,10 @@ sealed class Engine : Api.IHost, IDisposable
                 if (DateTime.UtcNow < next || session.Phase != Phase.Idle || !crm.Linked) continue;
                 next = DateTime.UtcNow.AddMinutes(10);
                 var week = DateTimeOffset.Now.AddDays(-7);
-                var lost = CallLog.Match(Store, await crm.Log(Config.S.LogSince > week ? Config.S.LogSince : week), running, DateTimeOffset.Now);
+                var quo = await crm.Log(Config.S.LogSince > week ? Config.S.LogSince : week);
+                var lost = CallLog.Match(Store, quo, running, DateTimeOffset.Now);
+                var never = CallLog.NeverPlaced(Store, quo, DateTimeOffset.Now);
+                if (never > 0) { Log.Write($"Quo's own list of {quo.Count} calls does not have {never} of the recorded ones"); Tell?.Invoke(CallLog.Never); }
                 if (lost.Count > 0) Tell?.Invoke(lost.Count == 1 ? "One Quo call has no recording. See Calls in the CRM." : $"{lost.Count} Quo calls have no recording. See Calls in the CRM.");
                 told = false;
             }
