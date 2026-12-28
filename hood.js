@@ -407,6 +407,26 @@ function dealNotes(H, L) {
 }
 
 /* ---------- 8. Gather everything ---------- */
+function cityPop(g, H) {
+  return dataFile('place/' + g.state + '.json').then(function (d) {
+    var p = g.place && d[g.place.geoid];
+    if (p && p[1]) H.pop = { name: placeName(g.place.name), pop: p[1], base: p[2], src: p[3], kind: g.place.kind };
+    else if (g.place) H.pop = { name: placeName(g.place.name), pop: null, kind: g.place.kind };
+  });
+}
+function countyPop(g, H) { return dataFile('county.json').then(function (d) { var c = g.county && d[g.county]; if (c) H.county = { name: c[0], pop: c[1], base: c[2] }; }); }
+/* Only the population, for the panel on Zillow (panel.js): the same figure as in the Neighborhood box, without the other lookups. The county's
+   where there is no count for the city, as in the box. Answers null when the address could not be placed. */
+function people(L) {
+  var k = 'pop_' + key(L), H = {};
+  return cacheGet(k, 30 * 864e5).then(function (c) {
+    return c || cacheGet(key(L), TTL_MS).then(function (h) { return h && h.v === HOOD_VER && h.meta ? h : geocode(L).then(function (g) { return Promise.all([cityPop(g, H), countyPop(g, H), dataFile('meta.json').then(function (m) { H.meta = m.sources; })]); }).then(function () { return H; }); }).then(function (h) {
+      var city = h.pop && h.pop.pop ? h.pop : null, x = city || (h.county && h.county.pop ? h.county : null), M = h.meta || {}; if (!x) return null;
+      var pep = !city || city.src === 'pep', o = { pop: x.pop, name: x.name, county: !city, since: pep && x.base ? sgn(100 * (x.pop / x.base - 1)) : '', from: pep ? 'Census estimate, July 1, ' + (M.pep && M.pep.year) : M.acs ? M.acs.label : 'Census ACS' };
+      cacheSet(k, o); return o;
+    });
+  });
+}
 function gather(L) {
   var H = { v: HOOD_VER, at: Date.now(), errors: {} };
   return geocode(L).then(function (g) {
@@ -415,12 +435,8 @@ function gather(L) {
     var jobs = [
       dataFile('meta.json').then(function (m) { H.meta = m.sources; H.us = m.us; H.stateRow = m.states[st] || null; }),
       dataFile('tract/' + st + '.json').then(function (d) { H.tract = g.tract ? d[g.tract] || null : null; }),
-      dataFile('place/' + st + '.json').then(function (d) {
-        var p = g.place && d[g.place.geoid];
-        if (p && p[1]) H.pop = { name: placeName(g.place.name), pop: p[1], base: p[2], src: p[3], kind: g.place.kind };
-        else if (g.place) H.pop = { name: placeName(g.place.name), pop: null, kind: g.place.kind };
-      }),
-      dataFile('county.json').then(function (d) { var c = g.county && d[g.county]; if (c) H.county = { name: c[0], pop: c[1], base: c[2] }; }),
+      cityPop(g, H),
+      countyPop(g, H),
       z3.length === 5 ? dataFile('zip/' + z3.slice(0, 3) + '.json').then(function (d) { H.zip = d[z3] || null; }).catch(function () { H.zip = null; }) : Promise.resolve(),
       shootings(g).then(function (s) { H.shoot = s; }, function (er) { H.shoot = { status: 'error', why: er.message }; }),
       fbiCrime(g).then(function (s) { H.fbi = s; }, function (er) { H.fbi = { status: 'error', why: er.code === 429 || er.code === 403 ? 'FBI free daily limit reached. Add your own free key in Settings' : 'FBI site did not answer (' + er.message + ')' }; }),
@@ -594,7 +610,7 @@ function floodOf(L) {
   var tidy = function (f) { return f && f.status === 'ok' ? { known: true, zone: f.zone || '', sfha: !!f.sfha } : { known: false }; };
   return cacheGet(key(L), TTL_MS).then(function (H) { return H && H.flood ? H : gather(L); }).then(function (H) { return tidy(H.flood); }).catch(function () { return { known: false }; });
 }
-var API = { geocode: geocode, floodOf: floodOf, mount: mount, refresh: refresh, gather: gather, gradeOf: gradeOf, dealNotes: dealNotes, shootSummarize: shootSummarize, shootSource: shootSource, fbiSummarize: fbiSummarize, pickAgency: pickAgency, miles: miles, letter: letter, SHOOT: SHOOT };
+var API = { people: people, geocode: geocode, floodOf: floodOf, mount: mount, refresh: refresh, gather: gather, gradeOf: gradeOf, dealNotes: dealNotes, shootSummarize: shootSummarize, shootSource: shootSource, fbiSummarize: fbiSummarize, pickAgency: pickAgency, miles: miles, letter: letter, SHOOT: SHOOT };
 root.HOOD = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
