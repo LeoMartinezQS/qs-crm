@@ -38,3 +38,6 @@
 .zl .fp-e{position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:var(--card)}
 .zl :is(.zl-r,.zl-d button,.zl-on button):focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){.zl #v-leads{transition:none!important}}
+/* The page of this lead is on its way */
+.zl-r.going::after{content:"";position:absolute;left:0;bottom:0;width:35%;height:3px;border-radius:2px;background:var(--blue);animation:zlgo 1s ease-in-out infinite}@keyframes zlgo{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.zl-r.going::after{width:100%;animation:none}}

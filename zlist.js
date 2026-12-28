@@ -54,7 +54,7 @@
   window.ZLIST = { DONE: DONE, ok: ok, tags: tags };
 
   /* ---- the list: only the rows in sight are in the page, however many leads there are ---- */
-  var rows = [], tops = [0], high = [], tg = [], saved = read('qs_zl'), cur = saved.cur || '', auto = saved.auto !== false, near = -1, moved = false, timer = 0, sheet = null, want = '', drawn = {}, ix = {}, last = 0, S0 = null, C0 = null;
+  var rows = [], tops = [0], high = [], tg = [], saved = read('qs_zl'), cur = saved.cur || '', auto = saved.auto !== false, near = -1, moved = false, timer = 0, sheet = null, want = '', going = '', drawn = {}, ix = {}, last = 0, S0 = null, C0 = null;
   function keep() { save('qs_zl', { cur: cur, auto: auto }); }
   function at(id) { return ix[id] === undefined ? -1 : ix[id]; }
   function first(y) { var a = 0, b = rows.length; while (a < b) { var m = (a + b) >> 1; if (tops[m + 1] <= y) a = m + 1; else b = m; } return Math.min(a, rows.length - 1); }
@@ -78,7 +78,7 @@
     for (k in drawn) if (+k < a - 6 || +k > b + 6) { drawn[k].remove(); delete drawn[k]; }
     for (i = a; i <= b; i++) if (!drawn[i]) { (add = add || document.createDocumentFragment()).appendChild(drawn[i] = row(i)); }
     if (add) C0.appendChild(add);
-    for (k in drawn) { var n = 'zl-r' + (+k === c ? ' now' : '') + (moved && auto && +k === near ? ' near' : ''); if (drawn[k].className !== n) drawn[k].className = n; }
+    for (k in drawn) { var n = 'zl-r' + (+k === c ? going ? ' now going' : ' now' : '') + (moved && auto && +k === near ? ' near' : ''); if (drawn[k].className !== n) drawn[k].className = n; }
     heads();
   }
   function row(i) {
@@ -114,11 +114,15 @@
   function send() { var i = at(cur), a = Math.max(0, i - 150); tell({ list: { n: rows.length, i: i, from: a, items: rows.slice(a, a + 300).map(function (l) { return [idOf(l), url(l)]; }) } }); }
 
   /* ---- opening a lead on Zillow ---- */
+  /* Straight to the home's own page when its Zillow number is known: from the lead's number (Zillow's own homes: 88 and ten digits), or from an earlier
+     visit. Else Zillow looks the address up first, which takes it longer. */
+  var ZP = read('qs_zl_zp');
   function url(l) {
     var u = String(l['Listing URL'] || ''); if (/^https:\/\/www\.zillow\.com\/homedetails\//.test(u)) return u;
+    var id = idOf(l), z = ZP[id] || (/^88\d{10}$/.test(id) ? String(+id.slice(2)) : ''); if (z) return 'https://www.zillow.com/homedetails/' + [l.Address, l.City, l.State, l.ZIP].join(' ').replace(/[^A-Za-z0-9 -]/g, '').trim().replace(/\s+/g, '-') + '/' + z + '_zpid/';
     return 'https://www.zillow.com/homes/' + encodeURIComponent([l.Address, l.City, (l.State + ' ' + l.ZIP).trim()].filter(Boolean).join(', ').replace(/#\s*/g, 'APT ').replace(/\b(apt|unit) APT /gi, '$1 ').replace(/[^A-Za-z0-9 ,-]/g, '').replace(/\s+/g, '-')).replace(/%2C/g, ',') + '_rb/';
   }
-  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = cur; open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how } }); send(); look(); }
+  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = going = cur; clearTimeout(open.g); open.g = setTimeout(function () { going = ''; draw(); }, 12000); open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how } }); send(); look(); }
   /* The page has been open for a few seconds: looked at, the same as opening it in the CRM */
   function look() { clearTimeout(look.t); var id = cur; look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (l && cur === id && document.visibilityState === 'visible') stAuto(l, 'Lead Checked'); }, 4000); }
   function toRow(i, smooth) { S0.scrollTo({ top: tops[i], behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
@@ -131,8 +135,9 @@
   /* The page that is open on Zillow, also when he got there without this list */
   function home(h) {
     var k = homeKey(h.street, h.zip); if (!k) return; var hit = rows.concat(S.allLeads || []).find(function (l) { return homeKey(l.Address, l.ZIP) === k; }), id = hit ? idOf(hit) : '';
+    if (id && /^\d+$/.test(h.zpid) && ZP[id] !== String(h.zpid)) { ZP[id] = String(h.zpid); save('qs_zl_zp', ZP); }
     /* the page he is leaving may still say its own name */
-    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (id === cur) return; cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); send(); if (id) look();
+    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (going) { going = ''; draw(); } if (id === cur) return; cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); send(); if (id) look();
   }
 
   /* ---- Search: the CRM's own filters, in one sheet ---- */
@@ -201,7 +206,7 @@
   document.addEventListener('qs-key', function () { if (!KEY) start(); });
   addEventListener('message', function (e) {
     var m = e.data; if (e.source !== parent || e.origin !== HOST || !m || !m.qsList) return;
-    if (m.theme === 'dark' || m.theme === 'light') applyTheme(m.theme); if (m.home && S.allLeads) home(m.home); if (m.did && S.allLeads) did(m.did); if (m.stars) STARS.load(); if (m.say) toast(String(m.say), 5000); if (m.missed) { cur = want = ''; draw(); }
+    if (m.theme === 'dark' || m.theme === 'light') applyTheme(m.theme); if (m.home && S.allLeads) home(m.home); if (m.did && S.allLeads) did(m.did); if (m.stars) STARS.load(); if (m.say) toast(String(m.say), 5000); if (m.missed) { cur = want = going = ''; draw(); }
   });
   /* Homes that came in, and what was done elsewhere */
   setInterval(function () { if (KEY && document.visibilityState === 'visible' && Date.now() - last > 5000 && !document.body.classList.contains('zl-find')) load().then(marks, function () {}); }, 600000);
