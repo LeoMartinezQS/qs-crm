@@ -27,13 +27,13 @@ function notes(k, have) {
   var days = {}, day = function (ms) { var h = Math.floor(ms / 36e5); return days[h] || (days[h] = Utilities.formatDate(new Date(ms), 'Africa/Cairo', 'yyyy-MM-dd')); };
   var out = NOTES_.list(leads, talk, star, queued, day, now.getTime()); out.mark = mark; return out;
 }
-var NOTE_COLS = ['Lead ID', 'Status', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Tier'];
+var NOTE_LEAD_COLS = ['Lead ID', 'Status', 'Follow Up', 'Address', 'City', 'State', 'Agent Name', 'Agent Phone', 'Extra Phones', 'Tier'];
 /** The leads he worked, plus these ids. */
 function noteLeads_(ss, ids) {
   var abc = function (n) { var s = ''; for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }, A = {};
-  NOTE_COLS.forEach(function (c) { A[c] = abc(col_(c)); });
+  NOTE_LEAD_COLS.forEach(function (c) { A[c] = abc(col_(c)); });
   var ask = function (where) {
-    var r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/gviz/tq?headers=1&tqx=out:json&sheet=Leads&tq=' + encodeURIComponent('select ' + NOTE_COLS.map(function (c) { return A[c]; }).join(',') + ' where ' + where), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    var r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/gviz/tq?headers=1&tqx=out:json&sheet=Leads&tq=' + encodeURIComponent('select ' + NOTE_LEAD_COLS.map(function (c) { return A[c]; }).join(',') + ' where ' + where), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
     var t = r.getContentText(), j = r.getResponseCode() === 200 && t.indexOf('{') >= 0 ? JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) : null;
     if (!j || !j.table) throw new Error('The leads could not be read (' + r.getResponseCode() + ')');
     return j.table;
@@ -46,7 +46,7 @@ function noteLeads_(ss, ids) {
 }
 function noteLead_(r) {
   var l = {};
-  NOTE_COLS.forEach(function (c, i) {
+  NOTE_LEAD_COLS.forEach(function (c, i) {
     var x = r.c[i], v = x && x.v != null ? x.v : '', d = /^Date\((\d+),(\d+),(\d+)/.exec(v);
     l[c] = d ? d[1] + '-' + ('0' + (+d[2] + 1)).slice(-2) + '-' + ('0' + d[3]).slice(-2) : String(v);
   });
