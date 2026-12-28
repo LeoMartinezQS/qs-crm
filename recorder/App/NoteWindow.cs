@@ -532,7 +532,7 @@ sealed class NoteWindow : Form
             Fill(g, field, C.Field, U(5));
             using (var pen = new Pen(box.Focused ? Press : C.Line)) using (var p = Round(field, U(5))) { g.SmoothingMode = SmoothingMode.AntiAlias; g.DrawPath(pen, p); g.SmoothingMode = SmoothingMode.None; }
             var at = Rectangle.Inflate(field, -U(8), -U(6));
-            if (box.Bounds != at || !box.Visible || box.PlaceholderText == "") BeginInvoke(() => { if (opened != KeyOf(r)) return; box.PlaceholderText = "Write your answer"; box.Bounds = at; box.Visible = true; });
+            if (box.Bounds != at || !box.Visible || box.PlaceholderText == "") BeginInvoke(() => { if (opened != KeyOf(r)) return; box.PlaceholderText = "Write your answer"; box.Bounds = at; box.Visible = true; Told(); });
             y += field.Height + U(6);
             var (clock, late) = NoteWords.Clock(r.State, DateTimeOffset.Now);
             if (NoteWords.HasPrice(box.Text)) Say("This text has a price in it. You send offers by email only.", C.Amber);
