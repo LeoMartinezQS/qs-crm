@@ -161,7 +161,7 @@ sealed class NoteWindow : Form
         }
         catch (Exception e) { if (failed++ == 0) Log.Write("The follow-up note could not read the CRM: " + e.Message); }
         asking = false;
-        askAt = again ? DateTime.MinValue : DateTime.UtcNow.AddSeconds(failed > 0 ? Math.Min(300, 15 << Math.Min(failed, 5)) : Away ? 60 : Config.Testing ? 1 : 15);
+        askAt = again ? DateTime.MinValue : DateTime.UtcNow.AddSeconds(failed > 0 ? Math.Min(300, 15 << Math.Min(failed, 5)) : Config.Testing ? 1 : Away ? 60 : 15);
     }
     void AskSoon() { if (asking) again = true; askAt = DateTime.MinValue; }
 
