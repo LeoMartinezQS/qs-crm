@@ -2300,7 +2300,7 @@ function drawBell(){var p=$('#bpanel'),un=NT.list.filter(function(r){return !r.r
   $('#bTabC').onclick=function(e){e.stopPropagation();NT.tab='c';drawBell()};
   $('#bTabR').onclick=function(e){e.stopPropagation();NT.tab='r';drawBell()};
   $('#bTabS').onclick=function(e){e.stopPropagation();NT.tab='s';drawBell();callQ('getSentOffers').then(function(r){NT.sent=r||[];if(NT.tab==='s'&&p.classList.contains('on'))drawBell()}).catch(function(){NT.sent=NT.sent||[];drawBell()})};
-  $$('.bi[data-i]',p).forEach(function(el){el.onclick=function(){var r=NT.list[+el.dataset.i];p.classList.remove('on');if(!r.read){r.read=true;callQ('readNotes',[r.row]).catch(function(){});notesBadge()}openLead(r.id);showReply(r)}});
+  $$('.bi[data-i]',p).forEach(function(el){el.onclick=function(){var r=NT.list[+el.dataset.i];p.classList.remove('on');if(!r.read){r.read=true;callQ('readNotes',[r.row]).catch(function(){});notesBadge()}if(r.subject==='Who is this?')return whoIs(r);openLead(r.id);showReply(r)}});
   $$('.bi[data-s]',p).forEach(function(el){el.onclick=function(){var r=NT.sent[+el.dataset.s],a=leadAddr(r.id);p.classList.remove('on');openLead(r.id);
     showMail({kind:'out',address:a,subject:r.subject,who:r.to,when:r.when,preview:'',key:'s'+r.at,q:{addr:r.to,dir:'out',at:r.at,subject:r.subject,hint:a}})}});
   if($('#bAll'))$('#bAll').onclick=function(e){e.stopPropagation();var rows=NT.list.filter(function(r){return !r.read}).map(function(r){r.read=true;return r.row});callQ('readNotes',rows).catch(function(){});notesBadge();drawBell()};
@@ -2320,6 +2320,20 @@ function rmBody(t){t=String(t||'').replace(/\r/g,'').trim();
 function rmFrame(fr,html){fr.srcdoc='<!DOCTYPE html><html><head><base target="_blank"><style>body{margin:0;padding:4px 2px;font:15px/1.55 Arial,sans-serif;color:#1d2433;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style></head><body>'+html+'</body></html>';
   var fit=function(){try{fr.style.height=(fr.contentDocument.documentElement.scrollHeight+8)+'px'}catch(e){fr.style.height='520px'}};fr.onload=function(){fit();setTimeout(fit,400);setTimeout(fit,1500);try{var d=fr.contentDocument;[].forEach.call(d.images,function(i){i.addEventListener('load',fit)});if(window.ResizeObserver)new ResizeObserver(fit).observe(d.body)}catch(e){}}}
 function rmDate(ms){try{return new Date(+ms).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}}
+/* A number that is on no lead: he picks the home, and its calls and texts go on that lead */
+function whoIs(n){var ov=$('#rmail');if(!ov){ov=document.createElement('div');ov.id='rmail';document.body.appendChild(ov)}
+  ov.innerHTML='<div class="rm" role="dialog" aria-label="Who is this?"><div class="rm-h"><div><small>Text from a number that is on no lead</small><b>'+esc(n.from)+'</b></div><button class="rm-x" id="rmX" title="Close (Esc)">&times;</button></div><div class="rm-b" id="whB">'+esc(n.preview)+'</div><div class="rm-n" id="whN"><span class="spin sm"></span> Looking for the home...</div><div class="rm-a" id="whA"></div></div>';
+  ov.classList.add('on');var key=function(e){if(e.key==='Escape'){e.stopPropagation();e.preventDefault();close()}},close=function(){ov.classList.remove('on');document.removeEventListener('keydown',key,true)};
+  document.addEventListener('keydown',key,true);$('#rmX').onclick=close;ov.onclick=function(e){if(e.target===ov)close()};var mine=$('#whB'),open=function(){return $('#whB')===mine&&ov.classList.contains('on')};
+  callQ('whoIs',n.from).then(function(d){if(!open())return;
+    if(d.chat.length)mine.innerHTML=d.chat.map(function(c){return '<div style="margin:0 0 8px"><small>'+(c.dir==='incoming'?'They':'You')+', '+esc(rmDate(c.at))+'</small><br>'+esc(c.text)+'</div>'}).join('');
+    if(d.on){$('#whN').textContent='This number is on '+d.on+' now.';return}
+    $('#whN').textContent=d.homes.length?'Which home is it about? Your pick adds the number and these messages to that lead.':'No home fits. When you know who it is, add the number to the lead yourself.';
+    $('#whA').innerHTML=d.homes.map(function(h,i){return '<button class="btn sm" data-h="'+i+'" title="'+esc(h.why)+'">'+esc(h.address)+(h.name?', '+esc(h.name):'')+'</button>'}).join('')+(d.homes.length?'<button class="btn sm" id="whNo">None of these</button>':'');
+    if($('#whNo'))$('#whNo').onclick=close;
+    $$('[data-h]',ov).forEach(function(b){b.onclick=function(){var h=d.homes[+b.dataset.h];$$('button',$('#whA')).forEach(function(x){x.disabled=true});$('#whN').innerHTML='<span class="spin sm"></span> Adding it to '+esc(h.address)+', about half a minute...';
+      callQ('linkNumber',h.id,n.from).then(function(){delete S.lc[h.id];if(S.lcDone)delete S.lcDone[h.id];if(open()){close();openLead(h.id,true)}toast('Added to '+h.address)},function(e){if(!open())return;$('#whN').textContent=String(e&&e.message||e);$$('button',$('#whA')).forEach(function(x){x.disabled=false})})}})
+  },function(e){if(open())$('#whN').textContent=String(e&&e.message||e)})}
 function showReply(r){showMail({kind:'in',address:r.address,subject:r.subject,who:r.from,when:r.when,preview:r.preview,key:'n'+r.row+'|'+r.at,
   q:{addr:r.from,dir:'in',at:r.at,subject:r.subject,hint:r.address}})}
 function showMail(r){var ov=$('#rmail');if(!ov){ov=document.createElement('div');ov.id='rmail';document.body.appendChild(ov)}

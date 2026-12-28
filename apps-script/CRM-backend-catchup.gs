@@ -4,8 +4,8 @@
  * What was wrong: Quo tells the CRM about each call and text once. When that one notice got lost, or the number was put on the lead only
  * after the call, the lead never heard of it. And an answer he wrote by email on an offer was left out on purpose, as if it was the offer.
  *
- * 1. Paste everything in this file into the backend. Needs CRM-backend-texting.gs and CRM-backend-calls.gs.
- * 2. doPost fns: add  catchUp: catchUp
+ * 1. Paste everything in this file into the backend. Needs CRM-backend-texting.gs, CRM-backend-calls.gs and QuoLabels.gs.
+ * 2. doPost fns: add  catchUp: catchUp, whoIs: whoIs, linkNumber: linkNumber
  * 3. Replace syncGmail_ with the one at the end of this file.
  * 4. readLead_: sort the activity rows by time before .reverse(), because a row that is added later can be older.
  * 5. Deploy a new version, then call catchUp with 14 days until "more" is 0. It also turns on the check every 10 minutes.
@@ -46,13 +46,14 @@ var CATCH_ = (function () {
     return best ? best.id : '';
   }
   function street(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(function (w) { return w && !/^(n|s|e|w|ne|nw|se|sw|north|south|east|west)$/.test(w); }); }
+  function key(l) { return l.key = l.key || street(l.address); }
   /* The home a text is about: a lead's id, 'other' for a home that is on no lead, or '' when it names none. homes = the leads with this number */
   function named(text, homes, all) {
     var w = street(text), hit = '', other = false;
     for (var i = 0; i < w.length && !hit; i++) {
       if (!/^\d{2,6}$/.test(w[i])) continue;
-      var on = function (l) { var a = street(l.address); return a[0] === w[i] && a[1] === w[i + 1]; };
-      var l = homes.filter(on)[0] || homes.filter(function (l) { return w[i].length > 2 && street(l.address)[0] === w[i] && !/^\d*(k|sqft|a|month|per)$/.test(w[i + 1] || ''); })[0] || (w[i + 1] ? all.filter(on)[0] : null);
+      var on = function (l) { var a = key(l); return a[0] === w[i] && a[1] === w[i + 1]; };
+      var l = homes.filter(on)[0] || homes.filter(function (l) { return w[i].length > 2 && key(l)[0] === w[i] && !/^\d*(k|sqft|a|month|per)$/.test(w[i + 1] || ''); })[0] || (w[i + 1] ? all.filter(on)[0] : null);
       if (l) hit = l.id; else if (/^(st|street|ave|avenue|rd|road|dr|drive|ln|lane|ct|court|blvd|pl|place|ter|terrace|way|cir|circle|hwy|trl|trail)$/.test(w[i + 2] || w[i + 3] || '') && /^[a-z]/.test(w[i + 1] || '') || /^(st|street|ave|avenue|rd|dr|ln|ct|blvd|pl)$/.test(w[i + 2] || '')) other = true;
     }
     return hit || (other ? 'other' : '');
@@ -69,7 +70,56 @@ var CATCH_ = (function () {
     var one = Object.keys(by).map(function (k) { return by[k]; }); if (one.length === 1) return one[0].id;
     one = one.filter(function (h) { return ['New', 'Lead Checked', 'Dead', ''].indexOf(h.status) < 0; }); return one.length === 1 ? one[0].id : '';
   }
-  return { ten: ten, seen: seen, words: words, about: about, named: named, where: where };
+  function mails(s) { return (String(s || '').toLowerCase().match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).map(function (e) { return e.replace(/\.$/, ''); }); }
+  /* Whose number is this? For a number that is on no lead. chat = its calls and texts, all = everybody's, both oldest first.
+     x = { leads: [{id, address, city, status, name, mails: []}], homes: {number: its leads}, offers: [{at, id, to}] }
+     Gives { sure: [ids], why } or { maybe: [{id, why}] }, or null when there is nothing to go by (or it is no agent). */
+  function who(p, chat, all, x) {
+    var texts = chat.filter(function (c) { return c.type === 'Text'; }), got = texts.filter(function (c) { return c.dir === 'incoming'; }), words = texts.map(function (c) { return c.text; }).join('\n');
+    if (!texts.length || /equity\s*(&|and|n)\s*exits|county records|surplus|verification code|wrong number/i.test(words)) return null;
+    var live = function (l) { return ['New', 'Lead Checked', 'Lead Calculated', 'Dead', 'Closed', ''].indexOf(l.status) < 0; };
+    /* The same home can be on the CRM twice, and a street can be in two cities */
+    var pick = function (list) {
+      var by = {}; list.forEach(function (l) { var k = (l.address + '|' + l.city).toLowerCase(); if (!by[k] || live(l) && !live(by[k])) by[k] = l; });
+      list = Object.keys(by).map(function (k) { return by[k]; }); var on = list.filter(live); return list.length > 1 && on.length === 1 ? on : list;
+    };
+    var tell = function (list, why) { list = pick(list); return !list.length ? null : list.length === 1 ? { sure: [list[0].id], why: why } : { maybe: list.slice(0, 4).map(function (l) { return { id: l.id, why: why }; }) }; };
+    /* 1. The home is named in the texts */
+    var ids = [], other = false;
+    texts.forEach(function (c) {
+      var id = named(c.text, [], x.leads); if (id === 'other') other = true; if (!id || id === 'other') return;
+      var home = x.leads.filter(function (l) { return l.id === id; })[0], a = key(home), same = pick(x.leads.filter(function (l) { var b = key(l); return b[0] === a[0] && b[1] === a[1]; }));
+      same.forEach(function (l) { if (ids.indexOf(l.id) < 0) ids.push(l.id); if (same.length > 1) other = 'two'; });
+    });
+    if (ids.length && other !== 'two') return { sure: ids.slice(-3), why: 'the texts name this home' };
+    if (ids.length) return { maybe: ids.slice(-4).map(function (id) { return { id: id, why: 'the texts name this street' }; }) };
+    if (other) return null; /* about a home that is not in the CRM */
+    /* 2. Their email is the agent's, or the one an offer went to, or one that a lead's agent texted */
+    var es = []; got.forEach(function (c) { es = es.concat(mails(c.text)); });
+    if (es.length) {
+      var hit = {}, has = function (list) { return list.some(function (e) { return es.indexOf(e) >= 0; }); };
+      x.offers.forEach(function (o) { if (has(mails(o.to))) hit[o.id] = 1; });
+      if (!Object.keys(hit).length) all.forEach(function (c) { var h = x.homes[ten(c.phone)]; if (h && c.type === 'Text' && c.dir === 'incoming' && has(mails(c.text)) && pick(h).length === 1) hit[pick(h)[0].id] = 1; });
+      var t = tell(x.leads.filter(function (l) { return hit[l.id]; }), 'the same email') || tell(x.leads.filter(function (l) { return has(l.mails); }), 'the same email'); if (t) return t;
+    }
+    /* 3. An agent on a lead gave this number */
+    var gave = all.filter(function (c) { return c.type === 'Text' && c.dir === 'incoming' && x.homes[ten(c.phone)] && c.text.replace(/\D/g, '').indexOf(p) >= 0; }).pop();
+    if (gave) return tell(x.homes[ten(gave.phone)], 'the agent gave you this number');
+    /* 4. The offer he had just sent, and the full name */
+    var plain = ' ' + words.toLowerCase().replace(/[^a-z]+/g, ' ') + ' ', first = function (l) { return String(l.name || '').toLowerCase().split(/[^a-z]+/)[0]; }, just = {};
+    texts.forEach(function (c) { if (c.dir === 'outgoing' && /\b(sent|submitted) (you )?(it|my|the|an|our)\b/i.test(c.text)) x.offers.forEach(function (o) { if (c.at - o.at > -6e4 && c.at - o.at < 12e5) just[o.id] = 1; }); });
+    var off = x.leads.filter(function (l) { return just[l.id]; }), hi = off.filter(function (l) { return first(l).length > 2 && plain.indexOf(' ' + first(l) + ' ') >= 0; });
+    if (hi.length) return tell(hi, 'the offer you had just sent, and the name');
+    if (off.length) return { maybe: pick(off).slice(0, 4).map(function (l) { return { id: l.id, why: 'you had just sent an offer' }; }) };
+    var full = x.leads.filter(function (l) { var n = String(l.name || '').toLowerCase().split(/[^a-z]+/).filter(function (w) { return w.length > 1; }); return n.length > 1 && n[0].length > 2 && n[n.length - 1].length > 2 && plain.indexOf(' ' + n[0] + ' ' + n[n.length - 1] + ' ') >= 0; });
+    if (full.length) return tell(full, 'the same name');
+    /* 5. No clue in the words: the homes he was in touch with in the day before */
+    if (!got.length) return null;
+    var at = chat[0].at, near = [];
+    all.forEach(function (c) { var h = x.homes[ten(c.phone)]; if (!h || c.at > at || c.at < at - 864e5) return; pick(h).slice(0, 1).forEach(function (l) { near = near.filter(function (n) { return n.id !== l.id; }); near.unshift({ id: l.id, why: 'you were in touch ' + (at - c.at < 6e6 ? Math.max(1, Math.round((at - c.at) / 6e4)) + ' minutes' : Math.round((at - c.at) / 36e5) + ' hours') + ' before' }); }); });
+    return { maybe: near.slice(0, 4) };
+  }
+  return { ten: ten, seen: seen, words: words, about: about, named: named, where: where, who: who };
 })();
 
 /** catchUp(key, days, look): once by hand after going live. With look = true it only says what it would add. */
@@ -91,15 +141,10 @@ function catchUpQuo_(days, all, look) {
   var missing = function () { var ids = {}, texts = textRows_(ss); texts.forEach(function (r) { ids[String(r[3])] = 1; }); var is = CATCH_.seen(talkRows_(ss), ids); return { texts: texts, items: items.filter(function (x) { return !is(x); }) }; };
   var cache = CacheService.getScriptCache(), nobody = JSON.parse(all ? '{}' : cache.get('CATCH_NOBODY') || '{}');
   /* Numbers that are on no lead are looked up again once an hour, because reading the phones takes Google 15 seconds. */
-  if (!missing().items.some(function (x) { return !nobody[x.id]; })) return { added: [], nobody: 0, unsure: [], more: 0 };
-  var sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, col = function (c) { return sh.getRange(2, col_(c), n, 1).getValues(); };
-  var ids = sh.getRange(2, 1, n, 1).getValues(), a = col('Agent Phone'), b = col('Extra Phones'), ad = col('Address'), st = col('Status'), homes = {}, leads = [];
-  for (var i = 0; i < n; i++) {
-    var l = { id: normId_(ids[i][0]), address: String(ad[i][0] || ''), status: String(st[i][0] || '') }; leads.push(l);
-    (a[i][0] + ',' + b[i][0]).split(/[,;\/]| or /).forEach(function (p) { p = CATCH_.ten(p); if (p.length === 10 && (homes[p] = homes[p] || []).indexOf(l) < 0) homes[p].push(l); });
-  }
+  if (!missing().items.some(function (x) { return !nobody[x.id]; })) return { added: [], nobody: 0, unsure: [], more: 0, linked: { sure: [], ask: [] } };
+  var sh = ss.getSheetByName('Leads'), book = catchBook_(ss), homes = book.homes, leads = book.leads, linked = catchStrangers_(ss, sh, items, book, days, look);
   var said = {}; items.forEach(function (x) { var p = CATCH_.ten(x.phone); if (x.type !== 'Text' || x.dir !== 'outgoing' || !homes[p]) return; var id = CATCH_.named(x.text, homes[p], leads); if (id) (said[p] = said[p] || []).push({ at: x.at, id: id }); });
-  var lock = LockService.getScriptLock(), added = [], unsure = [], none = 0, more = 0; if (!lock.tryLock(20000)) return { added: [], nobody: 0, unsure: [], more: 1 };
+  var lock = LockService.getScriptLock(), added = [], unsure = [], none = 0, more = 0; if (!lock.tryLock(20000)) return { added: [], nobody: 0, unsure: [], more: 1, linked: linked };
   try {
     var left = missing();
     left.items.forEach(function (x) {
@@ -116,7 +161,7 @@ function catchUpQuo_(days, all, look) {
     SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
   try { cache.put('CATCH_NOBODY', JSON.stringify(nobody), 3600); } catch (e) {}
-  return { added: added, nobody: none, unsure: unsure, more: more };
+  return { added: added, nobody: none, unsure: unsure, more: more, linked: linked };
 }
 
 /** Every call and text of the last days with someone outside, oldest first. */
@@ -139,17 +184,60 @@ function quoItems_(days) {
   return items.filter(function (x) { return CATCH_.ten(x.phone).length === 10 && x.at < now - 18e4; }).sort(function (a, b) { return a.at - b.at; });
 }
 
-/** Numbers of the last days that are on no lead: their texts and calls. Only reads. */
-function quoStrangers(k, days) {
-  checkKey_(k);
-  var ss = getSpreadsheet_(false), sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, on = {}, out = {};
-  var a = sh.getRange(2, col_('Agent Phone'), n, 1).getValues(), b = sh.getRange(2, col_('Extra Phones'), n, 1).getValues();
-  for (var i = 0; i < n; i++) (a[i][0] + ',' + b[i][0]).split(/[,;\/]| or /).forEach(function (p) { on[CATCH_.ten(p)] = 1; });
-  quoItems_(Math.min(60, Math.max(1, Number(days) || 1))).forEach(function (x) {
-    var p = CATCH_.ten(x.phone); if (on[p]) return;
-    (out[p] = out[p] || []).push(x.type === 'Text' ? [x.at, x.dir === 'incoming' ? 'in' : 'out', x.text.slice(0, 400)] : [x.from, x.dir === 'incoming' ? 'call in' : 'call out', x.answered ? x.seconds : 0]);
+/** The leads by phone number, and the offers that went out. */
+function catchBook_(ss) {
+  var sh = ss.getSheetByName('Leads'), n = sh.getLastRow() - 1, v = {}, homes = {}, leads = [], osh = ss.getSheetByName('Offers'), on = osh ? osh.getLastRow() - 1 : 0;
+  ['Lead ID', 'Agent Phone', 'Extra Phones', 'Address', 'City', 'Status', 'Agent Name', 'Agent Email', 'Extra Emails'].forEach(function (c) { v[c] = sh.getRange(2, c === 'Lead ID' ? 1 : col_(c), n, 1).getValues(); });
+  for (var i = 0; i < n; i++) {
+    var t = function (c) { return String(v[c][i][0] || ''); }, l = { id: normId_(t('Lead ID')), address: t('Address'), city: t('City'), status: t('Status'), name: t('Agent Name'), mails: (t('Agent Email') + ',' + t('Extra Emails')).toLowerCase().split(/[,;\s]+/).filter(String) }; leads.push(l);
+    (t('Agent Phone') + ',' + t('Extra Phones')).split(/[,;\/]| or /).forEach(function (p) { p = CATCH_.ten(p); if (p.length === 10 && (homes[p] = homes[p] || []).indexOf(l) < 0) homes[p].push(l); });
+  }
+  return { homes: homes, leads: leads, offers: on < 1 ? [] : osh.getRange(2, 1, on, 4).getValues().map(function (o) { return { at: +new Date(o[0]), id: normId_(o[1]), to: String(o[3]) }; }) };
+}
+
+/** Agents who text from another number (Leo, Dec 28 2026). A sure match goes on the lead as an extra phone, and then its calls and texts follow.
+    An unsure one goes in the bell as "Who is this?", once, and he picks the home. */
+function catchStrangers_(ss, sh, items, book, days, look) {
+  var chats = {}, out = { sure: [], ask: [] }, now = Date.now(); items.forEach(function (x) { var p = CATCH_.ten(x.phone); if (!book.homes[p]) (chats[p] = chats[p] || []).push(x); });
+  var ps = Object.keys(chats).filter(function (p) { return chats[p].some(function (x) { return x.type === 'Text'; }); }); if (!ps.length) return out;
+  if (days < 14) items = quoItems_(14);
+  var asked = String(props_().getProperty('CATCH_ASKED') || ''), t1804 = null;
+  ps.forEach(function (p) {
+    var chat = items.filter(function (x) { return CATCH_.ten(x.phone) === p; }), w = CATCH_.who(p, chat, items, book); if (!w) return;
+    var home = function (id) { return book.leads.filter(function (l) { return l.id === id; })[0]; };
+    if (w.sure) { w.sure.forEach(function (id) { out.sure.push(p + ' | ' + home(id).address + ' | ' + w.why); if (!look) linkPhone_(ss, sh, id, p, w.why); (book.homes[p] = book.homes[p] || []).push(home(id)); }); return; }
+    var last = chat.filter(function (x) { return x.type === 'Text' && x.dir === 'incoming'; }).pop(); if (!last || last.at < now - 3 * 864e5 || asked.indexOf(p) >= 0) return;
+    t1804 = t1804 || qlTracker_(); if (t1804[p]) return;
+    out.ask.push(p + ' | ' + last.text.slice(0, 60) + ' | ' + w.maybe.map(function (m) { return home(m.id).address + ' (' + m.why + ')'; }).join(', ')); if (look) return;
+    asked = (p + ',' + asked).slice(0, 4000); props_().setProperty('CATCH_ASKED', asked);
+    addNote_(ss, w.maybe[0] ? w.maybe[0].id : '', 'Unknown number', '(' + p.slice(0, 3) + ') ' + p.slice(3, 6) + '-' + p.slice(6), 'Who is this?', last.text);
   });
   return out;
+}
+function linkPhone_(ss, sh, id, p, why) {
+  var r = findRow_(sh, id); if (r < 0) return false;
+  var c = sh.getRange(r, col_('Extra Phones')), cur = String(c.getValue() || ''), all = cur + ',' + sh.getRange(r, col_('Agent Phone')).getValue(), show = p.slice(0, 3) + '-' + p.slice(3, 6) + '-' + p.slice(6);
+  if (all.split(/[,;\/]| or /).some(function (x) { return CATCH_.ten(x) === p; })) return true;
+  c.setValue("'" + (cur ? cur + ', ' : '') + show); bumpVer_();
+  logActivity_(ss, id, sh.getRange(r, col_('Address')).getValue(), 'Contact', 'Extra phone added: ' + show + ' (' + why + ')');
+  return true;
+}
+/** For the "Who is this?" window: what they wrote, and the homes it can be. */
+function whoIs(k, phone) {
+  checkKey_(k);
+  var p = CATCH_.ten(phone), ss = getSpreadsheet_(false), items = quoItems_(14), book = catchBook_(ss), chat = items.filter(function (x) { return CATCH_.ten(x.phone) === p; }), on = book.homes[p], w = on ? null : CATCH_.who(p, chat, items, book);
+  var ids = on ? [] : !w ? [] : w.sure ? w.sure.map(function (id) { return { id: id, why: w.why }; }) : w.maybe;
+  return { on: on ? on[0].address : '', chat: chat.slice(-6).map(function (x) { return { at: x.at, dir: x.dir, text: x.type === 'Text' ? x.text.slice(0, 300) : 'Call' + (x.seconds ? ', ' + Math.max(1, Math.round(x.seconds / 60)) + ' min' : '') }; }),
+    homes: ids.map(function (m) { var l = book.leads.filter(function (l) { return l.id === m.id; })[0]; return { id: l.id, address: l.address, city: l.city, name: l.name, why: m.why }; }) };
+}
+/** He picked the home for a number. */
+function linkNumber(k, id, phone) {
+  checkKey_(k);
+  var p = CATCH_.ten(phone), ss = getSpreadsheet_(false), lock = LockService.getScriptLock(); if (!/^[2-9]\d{9}$/.test(p)) throw new Error('That is not a phone number');
+  if (!lock.tryLock(20000)) throw new Error('The CRM is busy, try again in a moment');
+  try { if (!linkPhone_(ss, ss.getSheetByName('Leads'), normId_(id), p, 'you picked this home')) throw new Error('This lead is not in the CRM any more'); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  CacheService.getScriptCache().remove('CATCH_NOBODY');
+  return catchUpQuo_(14, true).added.length;
 }
 
 /** His own answers in the email threads of his offers. */

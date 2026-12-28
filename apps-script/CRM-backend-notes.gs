@@ -162,7 +162,7 @@ var NOTES_ = (function () {
       if (f && f.k === 'open' && !on) f = null;
       var base = { id: id, address: String(l.Address || ''), city: String(l.City || ''), state: String(l.State || ''), name: String(l['Agent Name'] || ''), owner: l.Tier === 'O', phone: phone(l, t) };
       if (f || on && !over) {
-        var o = Object.assign({}, base, { star: on, kind: f ? f.k : '', why: f ? f.why : '', days: f ? f.days : 0, say: cut(f && f.say), mine: cut(f && f.mine || (f && f.why === 'back' && r.last ? r.last.say : '')), asked: f && f.asked || 0,
+        var o = Object.assign({}, base, { star: on, kind: f ? f.k : '', why: f ? f.why : '', days: f ? f.days : 0, say: cut(f && f.say), mine: cut(r.out && r.out.say), mineAt: r.out ? r.out.at : 0, mineHow: r.out ? r.out.how : '', asked: f && f.asked || 0,
           at: f && (f.since || f.e) ? (f.since || f.e).at : 0, status: st, due: String(l['Follow Up'] || ''), queued: !!queued[id] });
         rows.push(o);
       }

@@ -41,4 +41,23 @@ assert.strictEqual(C.where(text({ at: T + 99 * min }), S, [A, B], ''), '', 'abou
 assert.strictEqual(C.where(call({}), [], [A, D], ''), '', 'two homes and no clue');
 assert.strictEqual(C.where(call({}), [], [A, B], ''), '2', 'the only one he is working on');
 assert.strictEqual(C.where(call({}), [], [A, Object.assign({}, A, { id: '9' })], ''), '1', 'the same home twice');
+/* An agent who writes from another number */
+var L = function (id, address, status, name, mail, city) { return { id: id, address: address, city: city || 'Akron', status: status, name: name || '', mails: mail ? [mail] : [] }; };
+var X = { leads: [L('1', '813 Sample St', 'Contacted Agent', 'Dana Example', 'dana@example.com'), L('2', '813 Sample St', 'New', 'Dana Example', 'dana@example.com'), L('3', '45 Maple Dr', 'Offer Sent', 'Julie Test'), L('4', '45 Maple Dr', 'New', 'Pat Other', '', 'Toledo'), L('5', '7 Lake Rd', 'New', 'Duane Kinsley'), L('6', '9 Hill Ct', 'New', 'Rob Twice'), L('7', '11 Hill Ct', 'New', 'Rob Twice')], offers: [{ at: T, id: '3', to: 'Julie.T@example.com' }] };
+X.homes = { '3305550142': [X.leads[0], X.leads[1]], '3305550143': [X.leads[2]] };
+var from = function (dir, words, m) { return { type: 'Text', id: 'z' + m, dir: dir, phone: '+13305550199', text: words, at: T + m * min }; };
+var who = function (chat, more) { var w = C.who('3305550199', chat, (more || []).concat(chat).sort(function (a, b) { return a.at - b.at; }), X); return w && JSON.parse(JSON.stringify(w.sure || { maybe: w.maybe.map(function (m) { return m.id; }) })); };
+assert.deepStrictEqual(who([from('outgoing', 'Is 813 Sample Street still available?', 0)]), ['1'], 'the home is named; of two copies the one he works on');
+assert.deepStrictEqual(who([from('outgoing', 'Is 45 Maple still available?', 0)]), ['3'], 'the same street in two cities: the one he works on');
+assert.deepStrictEqual(who([from('incoming', 'Send it to JULIE.T@example.com.', 90)]), ['3'], 'the email the offer went to');
+assert.deepStrictEqual(who([from('incoming', 'dana@example.com', 90)]), ['1'], 'the email on the lead');
+assert.deepStrictEqual(who([from('incoming', 'Good talking to you. Duane Kinsley, Sample Realty', 90)]), ['5'], 'the full name');
+assert.deepStrictEqual(who([from('incoming', 'It is Rob Twice', 90)]), { maybe: ['6', '7'] }, 'two homes of one agent: he picks');
+assert.deepStrictEqual(who([from('outgoing', 'Hey Julie, I sent my offer.', 2)]), ['3'], 'the offer of two minutes ago, and the name');
+assert.deepStrictEqual(who([from('outgoing', 'I sent my offer.', 2)]), { maybe: ['3'] }, 'without a name it stays a question');
+assert.deepStrictEqual(who([from('incoming', 'Hi, how can I help?', 90)], [text({ text: 'Rachel can help you, +1 (330) 555-0199', at: T + 9 * min })]), ['1'], 'the agent gave this number');
+assert.deepStrictEqual(who([from('incoming', 'hey', 90)], [call({}), text({ at: T + 60 * min })]), { maybe: ['1', '3'] }, 'no clue: who he was in touch with, the last one first');
+assert.strictEqual(who([from('outgoing', 'Is 254 Nowhere Ave still available?', 0), from('incoming', 'Yes', 5)]), null, 'a home that is not in the CRM');
+assert.strictEqual(who([from('outgoing', 'Leo with Equity & Exits, about 7 Lake Rd', 0), from('incoming', 'No', 5)]), null, 'another business');
+assert.strictEqual(who([call({ phone: '+13305550199' })]), null, 'only a call');
 console.log('catch-up: all passed');

@@ -522,7 +522,9 @@ sealed class NoteWindow : Form
         }
         var sent = r is NoteSent;
         if (wrong != null) Say(wrong + ".", C.Red);
-        if (r.Mine != "") Say("You asked: " + r.Mine, C.Soft);
+        var wrote = sent ? "" : NoteWords.Mine(r, Time(r.MineAt));
+        /* In "No answer" the line above is that text already */
+        if (wrote != "" && !(r.Kind == "ask" && r.Mine != "" && r.Mine == r.Say)) Say(wrote, C.Soft);
         if (r.Kind == "ask" && r.Asked > 1) Say($"Asked {r.Asked} times since {Time(r.At)}", C.Soft);
         if (sent) Say($"To {NoteWords.Who(r)}, {Time(r.At)}", C.Soft);
         var text = !sent && r.Phone != "";
