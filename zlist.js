@@ -104,15 +104,12 @@
   function fill(r, fresh) {
     var i = near, hold = rows[i] && idOf(rows[i]), off = i >= 0 ? S0.scrollTop - tops[i] : 0; setRows(r);
     if (fresh) { stop(); S0.scrollTop = 0; } else if (hold) { var n = at(hold); if (n >= 0) S0.scrollTop = tops[n] + off; }
-    draw(); chips(); send();
+    draw(); chips();
   }
   function stop() { moved = false; clearTimeout(timer); }
   function refresh() { if (!S.allLeads || !S0) return; group(); fill(filtered(), false); }
   /* Never in the middle of a scroll: the list waits until he has stopped for half a second. */
   var soonT; function soon() { clearTimeout(soonT); soonT = setTimeout(function () { if (Date.now() - last < 500) soon(); else refresh(); }, 250); }
-  /* What the extension needs for the strip with up and down, while this list is folded */
-  function send() { var i = at(cur), a = Math.max(0, i - 150); tell({ list: { n: rows.length, i: i, from: a, items: rows.slice(a, a + 300).map(function (l) { return [idOf(l), url(l)]; }) } }); }
-
   /* ---- opening a lead on Zillow ---- */
   /* Straight to the home's own page when its Zillow number is known: from the lead's number (Zillow's own homes: 88 and ten digits), or from an earlier
      visit. Else Zillow looks the address up first, which takes it longer. */
@@ -122,7 +119,7 @@
     var id = idOf(l), z = ZP[id] || (/^88\d{10}$/.test(id) ? String(+id.slice(2)) : ''); if (z) return 'https://www.zillow.com/homedetails/' + [l.Address, l.City, l.State, l.ZIP].join(' ').replace(/[^A-Za-z0-9 -]/g, '').trim().replace(/\s+/g, '-') + '/' + z + '_zpid/';
     return 'https://www.zillow.com/homes/' + encodeURIComponent([l.Address, l.City, (l.State + ' ' + l.ZIP).trim()].filter(Boolean).join(', ').replace(/#\s*/g, 'APT ').replace(/\b(apt|unit) APT /gi, '$1 ').replace(/[^A-Za-z0-9 ,-]/g, '').replace(/\s+/g, '-')).replace(/%2C/g, ',') + '_rb/';
   }
-  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = going = cur; clearTimeout(open.g); open.g = setTimeout(function () { going = ''; draw(); }, 12000); open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how } }); send(); look(); }
+  function open(i, how) { var l = rows[i]; if (!l) return; stop(); if (idOf(l) === cur && how === 'scroll') { draw(); return; } cur = idOf(l); want = going = cur; clearTimeout(open.g); open.g = setTimeout(function () { going = ''; draw(); }, 12000); open.t = Date.now(); keep(); draw(); tell({ open: { url: url(l), how: how, id: cur } }); look(); }
   /* The page has been open for a few seconds: looked at, the same as opening it in the CRM */
   function look() { clearTimeout(look.t); var id = cur; look.t = setTimeout(function () { var l = S.allLeads.find(function (x) { return idOf(x) === id; }); if (l && cur === id && document.visibilityState === 'visible') stAuto(l, 'Lead Checked'); }, 4000); }
   function toRow(i, smooth) { S0.scrollTo({ top: tops[i], behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
@@ -137,7 +134,7 @@
     var k = homeKey(h.street, h.zip); if (!k) return; var hit = rows.concat(S.allLeads || []).find(function (l) { return homeKey(l.Address, l.ZIP) === k; }), id = hit ? idOf(hit) : '';
     if (id && /^\d+$/.test(h.zpid) && ZP[id] !== String(h.zpid)) { ZP[id] = String(h.zpid); save('qs_zl_zp', ZP); }
     /* the page he is leaving may still say its own name */
-    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (going) { going = ''; draw(); } if (id === cur) return; cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); send(); if (id) look();
+    if (want && id !== want && Date.now() - open.t < 1500) return; want = ''; if (going) { going = ''; draw(); } if (id === cur) return; cur = id; keep(); if (!moved && id) { var i = at(id); if (i >= 0 && (tops[i] < S0.scrollTop || tops[i + 1] > S0.scrollTop + S0.clientHeight)) toRow(i, true); } draw(); if (id) look();
   }
 
   /* ---- Search: the CRM's own filters, in one sheet ---- */

@@ -41,19 +41,38 @@ var homeKey = (function () {
     try { KEY = localStorage.getItem('qs_key') || ''; } catch (e) { KEY = ''; }
     if (!KEY) { wait('<b>Open your CRM once in this browser.</b><p>This calculator is the CRM\'s own, so it needs to be signed in. It loads here by itself as soon as the CRM has opened.</p>', '<a class="btn pri" href="https://leomartinezqs.github.io/qs-crm/" target="_blank" rel="noopener">Open the CRM</a>'); return; }
     var mine = P.run = (P.run || 0) + 1; spin('Opening the calculator...');
-    cget('boot').then(function (b) { return b && b.rows ? b : fresh(); }).then(function (b) {
-      if (P.run !== mine) return; S.meta = { dscrRate: b.dscrRate }; S.statuses = b.statuses || []; S.today = new Date().toLocaleDateString('en-CA'); S.allLeads = []; S.leads = [];
-      var id = find(b), had = id && cget('L' + id); /* a lead opened here before is there at once, and what changed since is filled in */
-      return Promise.resolve(had).then(function (c) {
-        if (c) ready(c, mine);
-        return Promise.all([id ? callA('getLead', [id], true) : null, CALCS.pull(), lists()]).then(function (r) { if (r[0]) cset('L' + id, r[0]); ready(r[0], mine); });
-      }).then(function () { if (Date.now() - (b.got || 0) > 60000) return fresh().then(function (n) { var now = find(n); if (P.run === mine && now && L && L.draft && !P.adding) start(); }, function () {}); });
-    }).catch(function (e) {
+    quick(mine).then(function (done) { return done || P.run !== mine ? null : full(mine); }).catch(function (e) {
       if (P.run !== mine) return;
       if (/Lead not found/.test(String(e && e.message))) { cset('boot', null).then(start); return; } /* deleted since the list was read */
       if (L) return;
       if (/Access denied/.test(String(e && e.message || e))) { try { localStorage.removeItem('qs_key'); } catch (x) {} start(); return; }
       wait('<b>The CRM did not answer.</b><p>Check the internet connection, then try again.</p>', '<button class="btn pri" id="sdTry">Try again</button>'); $('#sdTry').onclick = start; });
+  }
+  function meta(b) { S.meta = { dscrRate: b.dscrRate }; S.statuses = b.statuses || []; S.today = new Date().toLocaleDateString('en-CA'); S.allLeads = []; S.leads = []; }
+  function same(n) { return !!n && homeKey(n.Address, n.ZIP) === homeKey(H.street, H.zip); }
+  /* The lead is known already: he pressed it in the lead list, or this home was open here in the last day. Reading the whole list of 15,000 leads for each home made
+     everything beside it stutter, so that is left out. Answers false when the long way is needed. */
+  function quick(mine) {
+    var k = 'I' + homeKey(H.street, H.zip), day = Date.now() - 864e5;
+    return Promise.all([cget(k), cget('meta')]).then(function (x) {
+      var id = String(H.lead || '') || (x[0] && x[0].at > day ? x[0].id : ''), m = x[1]; if (P.run !== mine || !id || !m || !(m.at > day)) return false;
+      meta(m);
+      return cget('L' + id).then(function (c) {
+        if (same(c)) ready(c, mine);
+        return Promise.all([callA('getLead', [id], true).catch(function (e) { if (/Lead not found/.test(String(e && e.message))) return null; throw e; }), CALCS.pull(), lists()]);
+      }).then(function (r) { if (!same(r[0])) { cset(k, null); if (P.run === mine) L = null; return false; } cset('L' + id, r[0]); cset(k, { id: id, at: Date.now() }); ready(r[0], mine); return true; });
+    });
+  }
+  function full(mine) {
+    return cget('boot').then(function (b) { return b && b.rows ? b : fresh(); }).then(function (b) {
+      if (P.run !== mine) return; meta(b); cset('meta', { at: Date.now(), dscrRate: b.dscrRate, statuses: b.statuses });
+      var id = find(b); if (id) cset('I' + homeKey(H.street, H.zip), { id: id, at: Date.now() }); var had = id && cget('L' + id); /* a lead opened here before is there at once, and what changed since is filled in */
+      return Promise.resolve(had).then(function (c) {
+        if (c) ready(c, mine);
+        return Promise.all([id ? callA('getLead', [id], true) : null, CALCS.pull(), lists()]).then(function (r) { if (r[0]) cset('L' + id, r[0]); ready(r[0], mine); });
+      }).then(function () { /* a home that is not in it may have been added since, the others only need the list to be of today */
+        if (Date.now() - (b.got || 0) > (id ? 216e5 : 60000)) return fresh().then(function (n) { var now = find(n); if (P.run === mine && now && L && L.draft && !P.adding) start(); }, function () {}); });
+    });
   }
   askKey = function () {};
   /* The CRM's list of leads. It is kept in this panel, so only the first listing waits for it. */
