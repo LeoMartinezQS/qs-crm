@@ -636,6 +636,13 @@ main .ct-m td,main .ct-m th{font-variant-numeric:tabular-nums}main .ct-m tbody t
 .sk-pop .obox{width:min(620px,100%)}.sk-pop .sk-num:first-child{padding-top:0}.sk-num .sk-ch>b{font-size:20px;font-variant-numeric:tabular-nums}.sk-pop .card{margin:0}.sk-num .sk-b .sk-mk{width:auto;max-width:124px;margin:0;padding:5px 8px;font-size:13px}.sk-num details{margin-top:10px}.sk-num+.sk-d{border-top:0;margin-top:0}.sk-wait{display:flex;gap:10px;align-items:center}.sk-wait i{flex:none;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:skw 1s linear infinite}@keyframes skw{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.sk-wait i{animation:none}}
 /* the menu has eight pages now: closer together where the window is narrow */
 @media(min-width:1201px) and (max-width:1500px){.top .tabs{gap:16px}}@media(min-width:1071px) and (max-width:1200px){.top .in{flex-wrap:wrap;height:auto;padding:10px 20px 0 56px}.top .tabs{order:3;width:100%;height:38px;margin:0;gap:20px}}
+/* The daily follow-up list (flags.js) */
+.fl-t{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 14px;border-bottom:1px solid var(--line)}.fl-t button{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 0;margin-bottom:-1px;color:var(--muted);font-weight:600;font-size:14.5px;border-bottom:2px solid transparent}.fl-t button b{margin-left:7px;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums}
+.fl-t button:hover{color:var(--ink)}.fl-t button[aria-selected=true]{color:var(--ink);border-color:var(--blue)}.fl-t button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.fu-list .row.fl,html[data-theme=dark] .fu-list .row.fl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:6px 24px;align-items:start;padding:14px 0}.fl .city{margin-top:3px}.fl-in{margin-top:4px;font-size:13.5px;overflow-wrap:anywhere}
+.fl-b{display:grid;gap:8px;justify-items:start;width:326px}.fl-b>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fl-b .city{margin:0 2px 0 0}.fl-go{opacity:.45}.fl-n{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
+.fl-u{all:unset;cursor:pointer;margin-left:16px;text-decoration:underline;text-underline-offset:3px;font-weight:600}.fl-u:focus-visible{outline:2px solid currentColor;outline-offset:3px}.toast:not(.on){pointer-events:none}
+@media(max-width:900px){.fu-list .row.fl,html[data-theme=dark] .fu-list .row.fl{grid-template-columns:minmax(0,1fr)}.fl .td-w{grid-area:auto}.fl-b{width:auto}.fl-b .btn{padding:8px 12px}.fl-t{flex-wrap:nowrap;overflow-x:auto}.fl-t button{white-space:nowrap}}
 </style>
 </head>
 <body>
@@ -927,10 +934,13 @@ function load(){
 }
 function softRender(){var a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){S.dirty=1;return}var y=scrollY;render();scrollTo(0,y)}
 document.addEventListener('focusout',function(){if(S.dirty){setTimeout(function(){var a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){S.dirty=0;softRender()}},50)}});
+/* How many leads need him today (flags.js). Until the timelines are here: the follow-up dates only. */
+function flagged(){return window.FLAGS&&FLAGS.ready()?FLAGS.count():S.leads.filter(isDue).length}
+function fuBadge(){var n=flagged(),c=$('#fuCnt');if(c){c.textContent=n;c.style.display=n?'':'none'}}
 function renderShell(){
   var m=S.meta;
   var si=$('#syncInfo');si.textContent=m.lastSync?'Updated '+new Date(m.lastSync).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Not synced yet';si.title=m.lastSyncResult||'';
-  var due=S.leads.filter(isDue).length;var c=$('#fuCnt');c.textContent=due;c.style.display=due?'':'none';
+  fuBadge();
   var cp=$('#v-calc'),sk=$('#v-skip'),af=document.activeElement; /* the calculator page keeps what is being typed when fresh leads arrive */
   $('#app').innerHTML=
    '<section class="view" id="v-dash"></section><section class="view" id="v-leads"></section><section class="view" id="v-calc"></section>'+
@@ -977,6 +987,7 @@ function nextStep(L,step){var s=L.Status||'New',own=offM(L),ph=leadPhone(L),em=/
   if(s==='Under Contract')return {t:'Under contract. Mark it closed once the sale goes through.',b:[['Mark closed','closed']].concat(call)};
   var cs=window.CALLS&&CALLS.next(L);if(cs)return cs;
   if(own)return OFFM.next(L,step,call,days);
+  var fl=window.FLAGS&&FLAGS.next(L,call,days);if(fl)return fl;
   var em0=mailActs(L)[0],told=em0&&em0.dir==='in'&&!(L.activity||[]).slice(0,em0.i).some(function(a){return a.type==='Call'||a.type==='Text'});
   if(told&&!(L['Follow Up']>S.today)){if(bounced(em0.addr))return {t:'The offer email did not arrive. Fix the agent email, then send it again.',b:[['Fix the email','fix'],['Send offer','offer']].concat(call)};
     return {t:'The agent replied '+String(em0.a.when).split(',')[0]+'. Read it and answer, then set the next date.',b:[['Read the reply','read']].concat(call,days,[['Pass','dead']])}}
@@ -1030,7 +1041,7 @@ function renderDash(el){
   var k=[
     ['Active listings',active.length,'on the market now, plus '+S.leads.filter(function(l){return l['Listing Status']==='Expired'}).length.toLocaleString()+' expired',function(){goLeads({ls:'Active'})}],
     ['New today',S.leads.filter(function(l){return l['First Seen']===S.today&&l.Tier!=='O'}).length,'added by this morning\'s scan',function(){goLeads({newOnly:true})}],
-    ['Follow-ups due',S.leads.filter(isDue).length,'today or overdue',function(){show('fu')}],
+    [window.FLAGS&&FLAGS.ready()?'Need you today':'Follow-ups due',flagged(),window.FLAGS&&FLAGS.ready()?'no answer, no dispo yet or follow-up due':'today or overdue',function(){show('fu')}],
     ['Offers out',S.leads.filter(function(l){return ['Offer Sent','Negotiating'].indexOf(l.Status)>=0}).length,'sent or negotiating',function(){goLeads({status:'Offer Sent',ls:''})}],
     ['Under contract',S.leads.filter(function(l){return l.Status==='Under Contract'}).length,'deals in progress',function(){goLeads({status:'Under Contract',ls:''})}]
   ];
@@ -1051,7 +1062,7 @@ function renderDash(el){
   var sums=[[W.reply.length-nb,'reply to read','replies to read'],[nb,'offer that did not arrive','offers that did not arrive'],[W.due.length,'follow-up due','follow-ups due'],[W.nodate.length,'offer with no follow-up date','offers with no follow-up date'],[W.started.length,'started with no offer','started with no offer']].filter(function(x){return x[0]}).map(function(x){return x[0].toLocaleString()+' '+(x[0]===1?x[1]:x[2])});
   el.innerHTML='<h2>Good '+(new Date().getHours()<12?'morning':'afternoon')+', Leo</h2>'+
    '<div class="kpis">'+k.map(function(x,i){return '<button class="kpi'+(x[1]&&i===1?' fresh':x[1]&&i===2?' hot':'')+'" data-i="'+i+'" title="'+esc(x[2])+'"><b class="v">'+x[1].toLocaleString()+'</b><span class="l">'+x[0]+'</span></button>'}).join('')+'</div>'+
-   '<div id="ctDash"></div><div class="card"><h3>Finish these first</h3>'+(q.length?'<p class="note">'+sums.join(', ')+'.</p><div class="fu-list">'+q.slice(0,qn).map(todoRow).join('')+'</div>'+(q.length>6?'<button class="btn sm qall" id="qAll">'+(S.qAll?'Show fewer':'Show all '+q.length)+'</button>':''):'<div class="empty">Nothing is waiting on you. Start a new lead below.</div>')+'</div>'+
+   '<div id="ctDash"></div>'+(window.FLAGS&&FLAGS.dash()||'<div class="card"><h3>Finish these first</h3>'+(q.length?'<p class="note">'+sums.join(', ')+'.</p><div class="fu-list">'+q.slice(0,qn).map(todoRow).join('')+'</div>'+(q.length>6?'<button class="btn sm qall" id="qAll">'+(S.qAll?'Show fewer':'Show all '+q.length)+'</button>':''):'<div class="empty">Nothing is waiting on you. Start a new lead below.</div>')+'</div>')+
    '<div class="card"><h3>Then start a new lead</h3><p class="note">The highest scores nobody has contacted yet. <a href="#" id="hotAll">See all in Leads</a></p>'+(hot.length?table(hot,true):'<div class="empty">No untouched leads. Nice work.</div>')+'</div>'+
    '<div class="grid3"><div class="card"><h3>Pipeline</h3><div class="bars" id="pipe">'+S.statuses.map(function(s){return bar('data-s="'+esc(s)+'"',s,byStatus[s],maxS)}).join('')+'</div></div>'+
    '<div class="card"><h3>Lead types</h3><div class="bars">'+types.map(function(t){return bar('data-tier="'+t+'"',TIERS[t],tc[t]||0,maxY)}).join('')+'</div></div>'+
@@ -1059,7 +1070,7 @@ function renderDash(el){
    '<div class="card"><h3>Best deals by strategy</h3><div class="minis">'+minis+'</div><p class="note">Scores are 0 to 100 estimates to rank open leads, built from Realtor.com value estimates, Census and Zillow ZIP rents and Freddie Mac rates. Open a lead to see the math.</p></div>';
   if(window.CONTRACTS)CONTRACTS.dash($('#ctDash'));
   $$('.kpi',el).forEach(function(c){c.onclick=k[c.dataset.i][3]});
-  $$('.fu-list .row',el).forEach(function(r){r.onclick=function(){openLead(r.dataset.id)}});
+  $$('.fu-list .row:not(.fl)',el).forEach(function(r){r.onclick=function(){openLead(r.dataset.id)}});if(window.FLAGS&&FLAGS.ready())FLAGS.wireDash(el);
   if($('#qAll'))$('#qAll').onclick=function(){S.qAll=!S.qAll;renderDash(el)};
   $('#hotAll').onclick=function(e){e.preventDefault();goLeads({ls:'Active'})};
   $$('#pipe .b',el).forEach(function(b){b.onclick=function(){goLeads({status:b.dataset.s,ls:''})}});
@@ -1243,7 +1254,7 @@ function renderLeads(el){
   Object.keys(TK_NAMES).forEach(function(b){$('#ftk'+b).onchange=function(e){S.f.tk=e.target.checked?(S.f.tk+b).split('').sort().join(''):S.f.tk.replace(b,'');if(e.target.checked){onMarket();S.sort={k:'__score',asc:false}}apply()}});
   $('#fry').onchange=function(e){S.f.royall=e.target.checked?'fit':'';$('#fryc').checked=false;if(e.target.checked)onMarket();apply()};
   $('#fryc').onchange=function(e){S.f.royall=e.target.checked?'all':'fit';apply()};
-  $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();var c=$('#fuCnt');if(c){var due=S.leads.filter(isDue).length;c.textContent=due;c.style.display=due?'':'none'}saveF();S.page=0;renderLeads(el)};
+  $('#fss').onchange=function(e){S.showSS=e.target.checked;try{localStorage.setItem('qs_showss',S.showSS?'1':'')}catch(x){}if(!S.showSS&&S.f.tier==='B')S.f.tier='';applyLeads();fuBadge();saveF();S.page=0;renderLeads(el)};
   $('#fclr').onclick=clearAll;$('#fmore').onclick=function(){panel(!S.moreF)};$('#fpx').onclick=$('#fpok').onclick=function(){panel(false)};
   $('#fcsv').onclick=function(){exportCsv(rows)};
   if(S.moreF)panel(true);draw();
@@ -1256,6 +1267,7 @@ function exportCsv(rows){
 
 /* ---------- follow-ups ---------- */
 function renderFU(el){
+  if(window.FLAGS&&FLAGS.page(el))return; /* the daily list (flags.js), once the backend sends the timelines */
   var open=S.leads.filter(function(l){return (l['Follow Up']||l.Status==='Follow Up')&&['Closed','Dead'].indexOf(l.Status)<0}).sort(function(a,b){return (a['Follow Up']||'')<(b['Follow Up']||'')?-1:1});
   var wk=new Date(S.today);wk.setDate(wk.getDate()+7);var wks=wk.toISOString().slice(0,10);
   var due=open.filter(isDue),soon=open.filter(function(l){return l['Follow Up']>S.today&&l['Follow Up']<=wks}),later=open.filter(function(l){return l['Follow Up']>wks});
@@ -2462,7 +2474,7 @@ function analysis(L){
 }
 function dscrKv(L){var d=leadDscr(L);return d?kv('DSCR',d.dscr?d.dscr+' (at '+d.rate+'%, 75% LTV)':'')+kv('Monthly PITIA',money(d.pitia)):kv('DSCR',L.DSCR?L.DSCR+' (at '+L['DSCR Rate']+'%, 75% LTV)':'')+kv('Monthly PITIA',L.PITIA?money(L.PITIA):'')}
 function kv(k,v){return '<div>'+k+'<b>'+(v===''||v==null?'-':esc(v))+'</b></div>'}
-function syncLocal(n){var l=S.allLeads.find(function(x){return String(x['Lead ID'])===String(n['Lead ID'])});if(!l)return;S.cols.forEach(function(c){if(c in n)l[c]=n[c]});renderShell();render()}
+function syncLocal(n){if(window.FLAGS)FLAGS.take(n);var l=S.allLeads.find(function(x){return String(x['Lead ID'])===String(n['Lead ID'])});if(!l)return;S.cols.forEach(function(c){if(c in n)l[c]=n[c]});renderShell();render()}
 
 /* ---------- wire up ---------- */
 $$('.tab').forEach(function(t){t.onclick=function(){show(t.dataset.v)}});
@@ -2484,6 +2496,7 @@ if(SIDE||ZL);else if(!KEY)askKey();else if(!TEAM)boot();
 <script src="contracts.js?v=104"></script>
 <script src="skiptrace.js?v=102"></script>
 <script>if(TEAM)bootTeam()</script>
+<script src="flags.js?v=1"></script>
 <script src="panel.js?v=4"></script>
 <script src="zlist.js?v=4"></script>
 </body>
