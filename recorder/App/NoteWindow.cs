@@ -175,6 +175,8 @@ sealed partial class NoteWindow : Form
         var first = !shown;
         ready = shown = true;
         var news = book.Take(feed, asked);
+        /* At a start, what was already waiting is not news. Only what came in the last minutes is, so a restart loses nothing. */
+        if (first) news = book.News.RemoveAll(r => asked - DateTimeOffset.FromUnixTimeMilliseconds(r.At) > TimeSpan.FromMinutes(5)) >= 0 && book.News.Count > 0;
         Config.Keep("note", feed);
         if (Config.S.NoteSeen != book.Seen) { Config.S.NoteSeen = book.Seen; Config.Save(); }
         /* A lead that is open and gone from the list closes, unless he is writing there. */
@@ -184,10 +186,11 @@ sealed partial class NoteWindow : Form
         if (news)
         {
             if (!box.Focused) { view = "turn"; Shut(); scroll = 0; }
-            /* Open, the list shows it. Folded, a card tells him and the note stays folded. */
-            if (Visible || first) Unfold(false); else foreach (var r in book.News.Take(3)) Tell(r);
+            /* Open, the list shows it. Folded, a card tells him. The note never opens by itself. */
+            if (Visible) Unfold(false); else foreach (var r in book.News.Take(3)) Tell(r);
         }
-        else if (first && !Visible && book.Turn.Count + book.Asks.Count > 0) Unfold(false);
+        /* He pinned it open, so it is open again after a start. */
+        else if (first && !Visible && Config.S.NotePin) Unfold(false);
         Arrange();
         Redraw();
     }
@@ -221,6 +224,7 @@ sealed partial class NoteWindow : Form
             Log.Write($"The follow-up note could not save a {d.Kind}: {e.Message}");
             book.Failed(d, why);
             toast = ((d.Kind == "text" ? "Text not sent: " : "Not saved: ") + d.Row.Address, null, DateTime.UtcNow.AddSeconds(15));
+            /* The one time it opens by itself: his own press did not work, and he has to know. */
             Unfold(false);
         }
         AskSoon();
@@ -294,9 +298,9 @@ sealed partial class NoteWindow : Form
     void AfterCall(CallRecord c)
     {
         if (!Config.S.Note || !crm.Linked) return;
+        /* The question waits in the note until he opens it. */
         call = c;
         Arrange();
-        Unfold(false, 60);
         Redraw();
     }
     void Decide(string kind, int days)

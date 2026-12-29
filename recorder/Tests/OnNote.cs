@@ -62,7 +62,7 @@ static class OnNote
         /* The pretend CRM: a list that can change, and everything it was told. */
         var told = new List<(string Fn, string Args)>();
         var gone = new HashSet<string>();
-        var (mark, news, more, refuse, down) = (1, false, false, false, false);
+        var (mark, news, more, refuse, down, liked) = (1, false, false, false, false, false);
         var born = DateTimeOffset.UtcNow;
         long Ago(double hours) => born.AddHours(-hours).ToUnixTimeMilliseconds();
         object Row(string id, string address, string name, string kind, string why, string say, double hours, int days = 0, bool star = false, string mine = "", string phone = "3305550142", string due = "", string status = "Contacted", int asked = 1) =>
@@ -73,6 +73,7 @@ static class OnNote
             var rows = new List<object>();
             if (news) rows.Add(Row("n", "77 Fresh Reply Rd", "Dana Sample", "dispo", "back", "Yes, still available. What are you thinking?", 0.01, mine: "Is 77 Fresh Reply Rd still available?"));
             if (more) rows.Add(Row("n2", "8 Second Reply St", "Max Sample", "dispo", "back", "Seller wants to know when you can close", 0.005, mine: "Is 8 Second Reply St still available?"));
+            if (liked) rows.Add(Row("r", "5 Thumbs Up Way", "Ray Sample", "dispo", "back", "Liked \u201CI just sent it\u201D", 0.02));
             rows.AddRange([
                 Row("a", "318 Sample Ave", "Pat Example", "dispo", "back", "Yes it is, price is firm, upper unit occupied. 950 a month until next July", 3, star: true, mine: "Is 318 Sample Ave still available?"),
                 Row("b", "2566 Example Dr NW", "Sam Tester", "dispo", "due", "", 60, due: DateTime.Today.ToString("yyyy-MM-dd")),
@@ -204,11 +205,16 @@ static class OnNote
         try
         {
             Console.WriteLine("\nThe follow-up note");
-            T.Is(await Until(() => Has("row-a"), 40), "it opens by itself and shows who waits for him");
-            T.Eq(Front(), mine, "without taking the keyboard");
+            T.Is(await Until(() => Has("folded"), 40), "it starts as a folded tab");
+            await Task.Delay(3000);
+            T.Is(Has("folded") && !Has("note"), "and does not open by itself");
+            T.Eq(Front(), mine, "nor take the keyboard");
+            await Press("folded");
+            T.Is(await Until(() => Has("row-a"), 10), "a press opens it and shows who waits for him");
             T.Is((GetWindowLong(FindWindow(null, "Follow-ups"), -20) & 0x88) == 0x88, "on top of the other windows, not in the taskbar");
             await Shot("note-turn");
-            T.Is(await Until(() => Has("folded"), 40), "nobody touched it, so it folds");
+            SetForegroundWindow(mine);
+            T.Is(await Until(() => Has("folded"), 40), "he goes on somewhere else, so it folds");
             await Shot("note-folded");
             var tab = Seen()!["at"]!["folded"]!.AsArray().Select(v => (int)v!).ToArray();
             int Pixel(int x, int y) { var c = GetDC(0); var v = GetPixel(c, x, y); ReleaseDC(0, c); return (v & 255) << 16 | v & 0xFF00 | v >> 16; }
@@ -218,7 +224,10 @@ static class OnNote
             T.Is(Seen()!["bell"]?.GetValue<bool>() == false, "no bell when nobody wrote back");
             T.Eq(Front(), mine, "he can go on typing");
 
-            lock (told) { news = true; mark++; }
+            lock (told) { liked = true; mark++; }
+            await Task.Delay(4000);
+            T.Is(!Has("card-reply") && Has("folded") && Seen()!["bell"]?.GetValue<bool>() == false, "a reaction: no card, no bell, and it stays folded");
+            lock (told) { liked = false; news = true; mark++; }
             T.Is(await Until(() => Has("card-reply"), 8), "somebody wrote back: a card comes in");
             T.Eq(Front(), mine, "without taking the keyboard");
             await Shot("note-card");
