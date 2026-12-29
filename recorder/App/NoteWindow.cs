@@ -706,7 +706,7 @@ sealed class NoteWindow : Form
             DoubleBuffered = true;
             Text = "Follow-ups, folded";
             Cursor = Cursors.Hand;
-            swing.Tick += (_, _) => { if (!note.bell || !Visible || (DateTime.UtcNow - rung).TotalSeconds > 1.8) swing.Stop(); Invalidate(); };
+            swing.Tick += (_, _) => { if (!note.bell || !Visible) swing.Stop(); Invalidate(new Rectangle(0, 0, note.U(37), Height)); };
             MouseEnter += (_, _) => { over = true; Invalidate(); };
             MouseLeave += (_, _) => { over = false; Invalidate(); };
             MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) (from, start, moved) = (Cursor.Position, e.Location, false); };
@@ -733,7 +733,7 @@ sealed class NoteWindow : Form
             Bounds = at;
             Invalidate();
         }
-        /// <summary>The bell swings for under 2 seconds and then hangs still until he looks.</summary>
+        /// <summary>The bell rings hard for 1.8 seconds and goes on swinging until he clicks the note.</summary>
         public void Swing() { rung = DateTime.UtcNow; swing.Start(); Invalidate(); }
 
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern uint PrivateExtractIcons(string file, int first, int w, int h, nint[] icons, uint[]? ids, uint n, uint flags);
@@ -788,7 +788,7 @@ sealed class NoteWindow : Form
         /* The Slack note's bell. */
         static void Bell(Graphics g, float x, float top, float r, double t)
         {
-            var angle = t < 1.8 ? (float)(34 * Math.Exp(-1.5 * t) * Math.Sin(t * 22)) : 0;
+            var angle = t < 1.8 ? (float)(34 * Math.Exp(-1.5 * t) * Math.Sin(t * 22)) : (float)(18 * Math.Sin((t - 1.8) * 8));
             var was = g.Save();
             g.TranslateTransform(x, top);
             g.RotateTransform(angle);
