@@ -49,10 +49,10 @@
     return Object.keys(by).map(function (k) { return by[k]; }).slice().sort(function (a, b) { return b.at - a.at; });
   }
   /* What there is of a call. Only "full" means both sides of the whole call. */
-  var COV = { recording: 'Recording now', full: 'Full recording', partial: 'Partial recording', consent: 'Consent required', failure: 'Technical failure', none: 'Not recorded', noanswer: 'No answer', deleted: 'Deleted by you' };
+  var COV = { recording: 'Recording now', full: 'Full recording', partial: 'Partial recording', consent: 'Consent required', failure: 'Technical failure', none: 'Not recorded', inside: 'In the call before it', noanswer: 'No answer', deleted: 'Deleted by you' };
   function cover(c) {
     var k = c.coverage || (c.status === 'recording' ? 'recording' : ''); if (!COV[k]) return null;
-    var why = k === 'consent' ? 'Only your side was saved. Their side needs a yes.' : k === 'partial' ? c.note || 'Their side is only there for part of the call.' : k === 'failure' || k === 'none' ? c.error || '' : k === 'full' ? c.note || (c.checked ? 'Both sides, the whole call. Checked with Quo\'s call list.' : 'Both sides. Not checked with Quo\'s call list yet.') : '';
+    var why = k === 'consent' ? 'Only your side was saved. Their side needs a yes.' : k === 'partial' ? c.note || 'Their side is only there for part of the call.' : k === 'failure' || k === 'none' || k === 'inside' ? c.error || '' : k === 'full' ? c.note || (c.checked ? 'Both sides, the whole call. Checked with Quo\'s call list.' : 'Both sides. Not checked with Quo\'s call list yet.') : '';
     return { k: k, name: COV[k], why: why, bad: ['partial', 'consent', 'failure', 'none'].indexOf(k) >= 0, sound: ['full', 'partial', 'consent'].indexOf(k) >= 0 };
   }
   var X = { cover: cover, parts: parts, match: match, clock: clock, phone: phone, join: join };
@@ -109,7 +109,7 @@
   function day(t) { var d = new Date(t), n = new Date(), a = new Date(d).setHours(0, 0, 0, 0), b = new Date(n).setHours(0, 0, 0, 0), k = Math.round((b - a) / 864e5); return k === 0 ? 'Today' : k === 1 ? 'Yesterday' : k < 7 ? d.toLocaleDateString([], { weekday: 'long' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); }
   function time(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function title(c) { return c.address ? c.address.split(',')[0] : c.phone ? phone(c.phone) : c.name || 'Unknown caller'; }
-  function working(c) { return { recording: 'Recording now', waiting: 'Waiting for the transcript model', transcript: 'Writing the transcript' + (c.progress ? ', ' + c.progress + '%' : ''), nospeech: 'Nobody spoke', error: 'Needs a look', failed: 'Technical failure', missing: 'Not recorded', noanswer: 'No answer', deleted: 'Deleted by you' }[c.status] || (c.status === 'summary' ? (c.error ? 'Transcript ready, no summary yet' : 'Writing the summary') : ''); }
+  function working(c) { return { recording: 'Recording now', waiting: 'Waiting for the transcript model', transcript: 'Writing the transcript' + (c.progress ? ', ' + c.progress + '%' : ''), nospeech: 'Nobody spoke', error: 'Needs a look', failed: 'Technical failure', missing: 'Not recorded', inside: 'In the call before it', noanswer: 'No answer', deleted: 'Deleted by you' }[c.status] || (c.status === 'summary' ? (c.error ? 'Transcript ready, no summary yet' : 'Writing the summary') : ''); }
   function label(c) { return c.label === 'hot' ? 'Hot. ' : c.label === 'followup' ? 'Follow up. ' : ''; }
   function shown() {
     var q = C.q.toLowerCase().trim(), d = q.replace(/\D/g, '');
@@ -180,7 +180,7 @@
   }
   function acts(c, g) {
     if (C.edit) return '';
-    var v = cover(c); if (v && (v.k === 'none' || v.k === 'failure' || v.k === 'deleted' && !c.summary || v.k === 'noanswer' && !c.file)) return '';
+    var v = cover(c); if (v && (v.k === 'none' || v.k === 'inside' || v.k === 'failure' || v.k === 'deleted' && !c.summary || v.k === 'noanswer' && !c.file)) return '';
     var done = c.crm === 'added', can = c.summary && !done;
     return (can ? '<button class="btn pri" data-a="add"' + (g.lead ? '' : ' disabled title="' + esc(g.why) + '"') + '>Add to timeline</button>' : done && g.lead ? '<button class="btn" data-a="open">Open lead</button>' : '') +
       (!done && c.status !== 'recording' ? '<button class="btn" data-a="edit">Edit</button>' : '') + (c.status !== 'recording' ? '<span class="cl-m"><button class="btn" data-a="more" aria-expanded="' + C.menu + '">More</button>' + (C.menu ? '<span class="cl-mm">' + (c.pc ? '<button data-a="again">' + (c.status === 'error' ? 'Try again' : 'Write summary again') + '</button><button data-a="show">Show recording file</button>' : '') + (can && g.lead ? '<button data-a="open">Open lead</button>' : '') + '<button data-a="del">' + (c.pc ? 'Delete call and recording' : 'Delete summary') + '</button></span>' : '') + '</span>' : '');

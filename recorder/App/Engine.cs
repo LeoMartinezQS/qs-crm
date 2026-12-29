@@ -177,6 +177,7 @@ sealed class Engine : Api.IHost, IDisposable
         {
             x.Seconds = seconds;
             x.QuoId = session.Crm?.QuoId ?? "";
+            x.EndTold = session.Crm is { Ended: true };
             x.Phone = phone;
             x.Consent = session.ConsentGiven;
             x.Leads = session.Leads;
@@ -193,7 +194,7 @@ sealed class Engine : Api.IHost, IDisposable
         })!;
         if (session.ConsentGiven == "agreed" && phone != "" && Config.S.Agreed.TryAdd(Consent.Digits(phone), DateTimeOffset.Now)) Config.Save();
         if (r == null) { Log.Write($"Call {id} was not recorded. {c.Error}"); return; }
-        Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}");
+        Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}{(c.EndTold ? ", Quo said so" : "")}");
         Pipeline.Add(c.Id);
         Saved?.Invoke(c.Id, c.Seconds);
     }

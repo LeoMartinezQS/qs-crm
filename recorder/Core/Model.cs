@@ -51,7 +51,7 @@ public sealed class CallRecord
     public string Who { get; set; } = "";
     /// <summary>"agreed" = they said yes before it started, "told" = the box was ticked, "yourside" = their side was never recorded, "" = none of these.</summary>
     public string Consent { get; set; } = "";
-    /// <summary>recording, waiting, transcript, summary, done, nospeech or error. Without a sound file: failed (Error says why), missing (Quo had the call, this computer did not), noanswer or deleted.</summary>
+    /// <summary>recording, waiting, transcript, summary, done, nospeech or error. Without a sound file: failed (Error says why), missing (Quo had the call, this computer did not), inside (it is in the recording of the call before it), noanswer or deleted.</summary>
     public string Status { get; set; } = "recording";
     public int Progress { get; set; }
     public string Error { get; set; } = "";
@@ -61,14 +61,17 @@ public sealed class CallRecord
     public double ThemFrom { get; set; } = -1;
     /// <summary>Compared with the times in Quo's own call list.</summary>
     public bool Checked { get; set; }
+    /// <summary>The recording stopped after Quo told that the call was over.</summary>
+    public bool EndTold { get; set; }
     /// <summary>Quo says nobody picked up.</summary>
     public bool NoAnswer { get; set; }
-    /// <summary>What there is of this call: recording, full, partial, consent (only your side, theirs needs a yes), failure, none, noanswer or deleted.</summary>
+    /// <summary>What there is of this call: recording, full, partial, consent (only your side, theirs needs a yes), failure, none, inside, noanswer or deleted.</summary>
     public string Coverage => Status switch
     {
         "recording" or "deleted" => Status,
         "failed" => "failure",
         "missing" => "none",
+        "inside" => "inside",
         "noanswer" => "noanswer",
         _ => NoAnswer ? "noanswer" : Note != "" || Consent == Session.YourSide && ThemFrom >= 0 ? "partial" : Consent == Session.YourSide ? "consent" : "full",
     };
