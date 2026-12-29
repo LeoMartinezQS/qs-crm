@@ -488,9 +488,31 @@ static class Rules
         File.Delete(held);
         T.Is(Seller.Read(L("S: It is not vacant.", "S: I don't have to sell.")).All(x => x.Value is not ("Vacant" or "High")), "a no stays a no");
         Note();
+        Docks();
     }
 
     /// <summary>The follow-up note: what it says, and that a press can be taken back and goes out once.</summary>
+    static void Docks()
+    {
+        Console.WriteLine("\nWhere the notes lie on the screen");
+        var area = new System.Drawing.Rectangle(0, 0, 1920, 1020);
+        var size = new System.Drawing.Size(122, 60);
+        System.Drawing.Rectangle R(int x, int y, int w = 122, int h = 60) => new(x, y, w, h);
+        T.Eq((Places.Edge(new(1700, 500), area), Places.Edge(new(200, 500), area), Places.Edge(new(900, 100), area), Places.Edge(new(1000, 900), area)), ("right", "left", "top", "right"), "a dropped tab goes to the nearest edge, never to the bottom");
+        T.Eq(Places.Tab("right", 300, size, 15, area, []), R(1798, 300), "alone, a tab lies where he put it");
+        T.Eq(Places.Tab("right", 300, size, 15, area, [R(1798, 320)]), R(1798, 245), "near another one it gives way to the nearer side, with the gap");
+        T.Eq(Places.Tab("right", 300, size, 15, area, [R(1798, 320), R(1798, 180)]), R(1798, 395), "never onto a third one");
+        T.Eq(Places.Tab("right", 300, size, 15, area, [R(1798, 375)]), R(1798, 300), "exactly the gap is far enough");
+        T.Eq(Places.Tab("right", 0, size, 15, area, [R(1798, 10)]), R(1798, 85), "at the top of the screen it goes down");
+        T.Eq(Places.Tab("top", 900, size, 15, area, [R(950, 0)]), R(813, 0), "on the top edge they lie side by side");
+        T.Eq(Places.Tab("left", 300, size, 15, area, [R(1798, 300)]), R(0, 300), "one on the other side of the screen is no reason to move");
+        var tabs = new[] { R(1798, 187), R(1798, 262) };
+        T.Eq(Places.Note(R(1490, 112, 430, 675), 15, area, tabs), R(1353, 112, 430, 675), "an open note leaves the tabs free");
+        var both = Places.Note(R(1353, 112, 430, 675), 15, area, [.. tabs, R(1340, 300, 440, 700)]);
+        T.Is(tabs.Append(R(1340, 300, 440, 700)).All(o => !both.IntersectsWith(System.Drawing.Rectangle.Inflate(o, 14, 14))), "and an open note of another program too");
+        T.Is(area.Contains(Places.Note(R(0, 0, 430, 675), 15, area, [area])), "no room anywhere: it still stays on the screen");
+    }
+
     static void Note()
     {
         var now = new DateTimeOffset(2026, 12, 28, 17, 0, 0, TimeSpan.Zero);

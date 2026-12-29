@@ -45,6 +45,8 @@ public sealed class Settings
     public int NoteX { get; set; } = int.MinValue;
     public int NoteY { get; set; }
     public int NoteHigh { get; set; } = 540;
+    /// <summary>The folded tab: at which edge of the screen (right, left or top), and how far along it.</summary>
+    public string NoteEdge { get; set; } = "right";
     public int NoteTab { get; set; } = int.MinValue;
     /// <summary>The newest reply the note has shown.</summary>
     public long NoteSeen { get; set; }

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace QuickSell.Recorder.App;
 
 /// <summary>
-/// The follow-up note: who wrote back, who did not answer, the starred homes and what was sent. Most of the time it is a small yellow tab at the
+/// The follow-up note: who wrote back, who did not answer, the starred homes and what was sent. Most of the time it is a small dark tab at the
 /// edge of the screen. It opens by itself when somebody writes back and after a call, never takes the keyboard by itself, and folds again when he
 /// goes on working somewhere else, unless it is pinned.
 /// Everything is drawn from the copy on this computer. The CRM is asked beside it, so the note never waits for the internet.
@@ -35,6 +35,8 @@ sealed class NoteWindow : Form
     (string Text, NoteDo? Undo, DateTime Until)? toast;
     DateTime foldAt = DateTime.MaxValue, askAt, goodAt;
     bool asking, again, ready, shown, leaving, sizing;
+    /* Somebody wrote back and he has not looked yet: the tab shows a bell in place of the logo. */
+    bool bell;
     int failed;
     string line = "";
     Font small = null!, normal = null!, bold = null!, title = null!, count = null!;
@@ -93,6 +95,7 @@ sealed class NoteWindow : Form
         box.TextChanged += (_, _) => { if (opened != "" && box.Visible) { book.Drafts[opened] = box.Text; list.Invalidate(); } foldAt = DateTime.MaxValue; };
         box.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (book.Feed.Rows!.FirstOrDefault(r => r.Id == opened) is { } r) Do(r, "text"); } };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = true; Fold(); } };
+        Activated += (_, _) => bell = false;
         Deactivate += (_, _) => { if (!Config.S.NotePin && !sizing) Fold(); };
         top.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && e.Y < U(38) && !top.OnButton(e.Location)) Move(2); else if (e.Button == MouseButtons.Left && e.Y >= Height - U(6)) Move(15); };
         ResizeEnd += (_, _) => { sizing = false; Keep(); };
@@ -117,7 +120,7 @@ sealed class NoteWindow : Form
     void Fonts()
     {
         Font F(string name, int px) => new(name, U(px), GraphicsUnit.Pixel);
-        (small, normal, bold, title, count) = (F("Segoe UI", 12), F("Segoe UI", 13), F("Segoe UI Semibold", 13), F("Segoe UI Semibold", 15), F("Segoe UI Semibold", 17));
+        (small, normal, bold, title, count) = (F("Segoe UI", 12), F("Segoe UI", 13), F("Segoe UI Semibold", 13), F("Segoe UI Semibold", 15), new("Segoe UI", U(17), FontStyle.Bold, GraphicsUnit.Pixel));
         box.Font = normal;
     }
     void Restyle()
@@ -174,6 +177,8 @@ sealed class NoteWindow : Form
         if (Config.S.NoteSeen != book.Seen) { Config.S.NoteSeen = book.Seen; Config.Save(); }
         /* A lead that is open and gone from the list closes, unless he is writing there. */
         if (opened != "" && !Now().Any(r => KeyOf(r) == opened)) Shut();
+        if (news) bell = !Focused && !ContainsFocus;
+        if (book.Turn.Count == 0) bell = false;
         if (news) { if (!box.Focused) { view = "turn"; scroll = 0; if (opened != "") Shut(); } Unfold(false); }
         else if (first && !Visible && book.Turn.Count + book.Asks.Count > 0) Unfold(false);
         Arrange();
@@ -281,6 +286,7 @@ sealed class NoteWindow : Form
         Hide();
         tab.Place();
         if (!tab.Visible) tab.Show();
+        if (bell) tab.Swing();
         Told();
     }
     /// <param name="asked">He pressed the tab. Then it takes the keyboard and stays until he goes on somewhere else.</param>
@@ -291,16 +297,17 @@ sealed class NoteWindow : Form
         {
             var area = Screen.FromPoint(new Point(Config.S.NoteX + U(170), Config.S.NoteY + U(20))).WorkingArea;
             if (Config.S.NoteX == int.MinValue) area = Screen.PrimaryScreen!.WorkingArea;
+            List<Rectangle> others = Others();
             int w = U(344), h = Math.Clamp(U(Config.S.NoteHigh), U(300), area.Height - U(24));
-            var at = Config.S.NoteX == int.MinValue ? new Point(area.Right - w - U(16), area.Top + U(90)) : new Point(Config.S.NoteX, Config.S.NoteY);
-            Bounds = new Rectangle(Math.Clamp(at.X, area.Left, area.Right - w), Math.Clamp(at.Y, area.Top, area.Bottom - h), w, h);
+            var at = Config.S.NoteX == int.MinValue ? new Point(area.Right - w - U(98 + Gap), area.Top + U(90)) : new Point(Config.S.NoteX, Config.S.NoteY);
+            Bounds = Places.Note(new Rectangle(at.X, at.Y, w, h), U(Gap), area, others);
             Arrange();
             Show();
             tab.Hide();
             foldAt = asked ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(seconds);
         }
         else if (!asked && foldAt != DateTime.MaxValue) foldAt = DateTime.UtcNow.AddSeconds(seconds);
-        if (asked) Activate();
+        if (asked) { bell = false; Activate(); }
         Redraw();
     }
     void Pin()
@@ -310,8 +317,26 @@ sealed class NoteWindow : Form
         if (!Config.S.NotePin) foldAt = DateTime.MaxValue;
         top.Invalidate();
     }
+    /* The Slack note and the Wi-Fi note, folded or open, by the names of their windows. Two notes never lie closer than this. */
+    const int Gap = 12;
+    static readonly string[] Neighbors = ["Slack Note", "Slack Note, folded", "Wi-Fi Panel", "Wi-Fi Panel, folded"];
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string? kind, string title);
+    [DllImport("user32")] static extern bool IsWindowVisible(nint w);
+    [DllImport("user32")] static extern bool IsIconic(nint w);
+    [DllImport("user32")] static extern bool GetWindowRect(nint w, out Edges r);
+    struct Edges { public int Left, Top, Right, Bottom; }
+    static List<Rectangle> Others()
+    {
+        var all = new List<Rectangle>();
+        foreach (var title in Neighbors)
+            for (nint w = 0; (w = FindWindowEx(0, w, null, title)) != 0;)
+                if (IsWindowVisible(w) && !IsIconic(w) && GetWindowRect(w, out var r) && r.Right > r.Left && r.Bottom > r.Top) all.Add(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
+        return all;
+    }
     void Keep()
     {
+        var free = Places.Note(Bounds, U(Gap), Screen.FromControl(this).WorkingArea, Others());
+        if (free != Bounds) Bounds = free;
         (Config.S.NoteX, Config.S.NoteY, Config.S.NoteHigh) = (Left, Top, Height * 96 / DeviceDpi);
         Config.Save();
         Arrange();
@@ -581,7 +606,7 @@ sealed class NoteWindow : Form
         if (Visible) Add("note", Bounds);
         if (Visible && box.Visible) Add("box", box.RectangleToScreen(box.ClientRectangle));
         if (tab.Visible) Add("folded", tab.Bounds);
-        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "" })); } catch (IOException) { }
+        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell })); } catch (IOException) { }
     }
 
     /// <summary>A plain area that draws itself in one go and knows what was drawn where. No child windows, so nothing flickers.</summary>
@@ -625,8 +650,12 @@ sealed class NoteWindow : Form
     sealed class Tab : Form
     {
         readonly NoteWindow note;
-        int from = -1, start;
+        Point? from;
+        Point start;
         bool moved, over;
+        readonly System.Windows.Forms.Timer swing = new() { Interval = 33 };
+        readonly Bitmap? logo = Logo();
+        DateTime rung;
         public Tab(NoteWindow note)
         {
             this.note = note;
@@ -637,19 +666,32 @@ sealed class NoteWindow : Form
             DoubleBuffered = true;
             Text = "Follow-ups, folded";
             Cursor = Cursors.Hand;
+            swing.Tick += (_, _) => { if (!note.bell || !Visible || (DateTime.UtcNow - rung).TotalSeconds > 1.8) swing.Stop(); Invalidate(); };
             MouseEnter += (_, _) => { over = true; Invalidate(); };
             MouseLeave += (_, _) => { over = false; Invalidate(); };
-            MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) (from, start, moved) = (Cursor.Position.Y, Top, false); };
+            MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) (from, start, moved) = (Cursor.Position, Location, false); };
             MouseMove += (_, _) =>
             {
-                if (from < 0) return;
-                var by = Cursor.Position.Y - from;
-                if (!moved && Math.Abs(by) < note.U(4)) return;
+                if (from is not { } f) return;
+                int x = Cursor.Position.X - f.X, y = Cursor.Position.Y - f.Y;
+                if (!moved && Math.Max(Math.Abs(x), Math.Abs(y)) < note.U(4)) return;
                 moved = true;
                 var a = Screen.PrimaryScreen!.WorkingArea;
-                Top = Math.Clamp(start + by, a.Top, a.Bottom - Height);
+                Location = new Point(Math.Clamp(start.X + x, a.Left, a.Right - Width), Math.Clamp(start.Y + y, a.Top, a.Bottom - Height));
             };
-            MouseUp += (_, _) => { if (from < 0) return; from = -1; if (moved) { Config.S.NoteTab = Top; Config.Save(); } else note.Unfold(true); };
+            /* Dropped, it goes to the nearest edge and gives way to the other notes there. */
+            MouseUp += (_, _) =>
+            {
+                if (from == null) return;
+                from = null;
+                if (!moved) { note.Unfold(true); return; }
+                Config.S.NoteEdge = Places.Edge(new Point(Left + Width / 2, Top + Height / 2), Screen.PrimaryScreen!.WorkingArea);
+                Config.S.NoteTab = Config.S.NoteEdge == "top" ? Left : Top;
+                Place();
+                Config.S.NoteTab = Config.S.NoteEdge == "top" ? Left : Top;
+                Config.Save();
+                note.Told();
+            };
         }
         /* It never takes the keyboard away from what he is doing. */
         protected override bool ShowWithoutActivation => true;
@@ -657,21 +699,77 @@ sealed class NoteWindow : Form
         public void Place()
         {
             var a = Screen.PrimaryScreen!.WorkingArea;
-            var w = note.U(98);
-            var h = note.U(48);
-            Bounds = new Rectangle(a.Right - w, Math.Clamp(Config.S.NoteTab == int.MinValue ? a.Top + note.U(150) : Config.S.NoteTab, a.Top, a.Bottom - h), w, h);
+            Bounds = Places.Tab(Config.S.NoteEdge, Config.S.NoteTab == int.MinValue ? a.Top + note.U(150) : Config.S.NoteTab, new Size(note.U(98), note.U(48)), note.U(Gap), a, Others());
+            Invalidate();
         }
+        /// <summary>The bell swings for under 2 seconds and then hangs still until he looks.</summary>
+        public void Swing() { rung = DateTime.UtcNow; swing.Start(); Invalidate(); }
+
+        [DllImport("user32", CharSet = CharSet.Unicode)] static extern uint PrivateExtractIcons(string file, int first, int w, int h, nint[] icons, uint[]? ids, uint n, uint flags);
+        [DllImport("user32")] static extern bool DestroyIcon(nint icon);
+        /* Quo's own logo, from the Quo that is installed here: the program that opens its call links. */
+        static Bitmap? Logo()
+        {
+            try
+            {
+                using var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"openphone\shell\open\command");
+                var command = (k?.GetValue("") as string ?? "").Trim();
+                var end = command.StartsWith('"') ? command.IndexOf('"', 1) : command.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) + 4;
+                var file = end > 4 ? command[..end].Trim('"') : "";
+                var icons = new nint[1];
+                if (!File.Exists(file) || PrivateExtractIcons(file, 0, 256, 256, icons, null, 1, 0) is 0 or uint.MaxValue || icons[0] == 0) return null;
+                try { using var icon = Icon.FromHandle(icons[0]); return icon.ToBitmap(); } finally { DestroyIcon(icons[0]); }
+            }
+            catch (Exception e) { Log.Write("Quo's logo could not be read, the tab draws its own: " + e.Message); return null; }
+        }
+
+        /* The same size, lines and places as the folded Slack and Wi-Fi notes: the logo in the first 36, the words from 38. */
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(over ? Rgb(0xFFD65C) : Yellow);
+            int w = ClientSize.Width, h = ClientSize.Height;
+            g.Clear(Rgb(over ? 0x171B1E : 0x0B0E10));
+            using (var pen = new Pen(Rgb(0x47525A))) 
+            {
+                /* No line on the side that touches the edge of the screen. */
+                if (Config.S.NoteEdge != "top") g.DrawLine(pen, 0, 0, w, 0);
+                if (Config.S.NoteEdge != "left") g.DrawLine(pen, 0, 0, 0, h);
+                if (Config.S.NoteEdge != "right") g.DrawLine(pen, w - 1, 0, w - 1, h);
+                g.DrawLine(pen, 0, h - 1, w, h - 1);
+            }
             if (note.count == null) return;
-            var turn = note.book.Turn.Count;
-            var n = Wide(g, turn.ToString(), note.count);
-            int m = note.U(9), mid = Height / 2;
-            TextRenderer.DrawText(g, turn.ToString(), note.count, new Rectangle(m, note.U(3), n + 2, mid - note.U(1)), OnYellow, One);
-            TextRenderer.DrawText(g, "your turn", note.small, new Rectangle(m + n + note.U(4), note.U(4), Width, mid), OnYellow, One);
-            TextRenderer.DrawText(g, note.book.Asks.Count + " no answer", note.small, new Rectangle(m, mid - note.U(1), Width - m, mid - note.U(2)), OnYellow, One);
+            (g.SmoothingMode, g.InterpolationMode, g.PixelOffsetMode) = (SmoothingMode.AntiAlias, InterpolationMode.HighQualityBicubic, PixelOffsetMode.HighQuality);
+            var at = new Rectangle(note.U(7), note.U(13), note.U(22), note.U(22));
+            if (note.bell) Bell(g, note.U(18), note.U(14), note.U(10), (DateTime.UtcNow - rung).TotalSeconds);
+            else if (logo != null) g.DrawImage(logo, at);
+            else
+            {
+                using var tile = Round(at, note.U(6));
+                using var fill = new SolidBrush(Rgb(0xEDFC47));
+                g.FillPath(fill, tile);
+                using var pen = new Pen(Rgb(0x0A0A0C), note.U(3));
+                g.DrawEllipse(pen, at.X + note.U(6), at.Y + note.U(6), note.U(10), note.U(10));
+                g.DrawLine(pen, at.X + note.U(12), at.Y + note.U(12), at.X + note.U(17), at.Y + note.U(17));
+            }
+            TextRenderer.DrawText(g, note.book.Turn.Count.ToString(), note.count, new Rectangle(note.U(38), note.U(5), w - note.U(38), note.U(22)), Rgb(0xF3F4F6), One);
+            TextRenderer.DrawText(g, "your turn", note.small, new Rectangle(note.U(38), note.U(25), w - note.U(38), note.U(18)), Rgb(0xCBD3D8), One);
+        }
+        /* The Slack note's bell. */
+        static void Bell(Graphics g, float x, float top, float r, double t)
+        {
+            var angle = t < 1.8 ? (float)(34 * Math.Exp(-1.5 * t) * Math.Sin(t * 22)) : 0;
+            var was = g.Save();
+            g.TranslateTransform(x, top);
+            g.RotateTransform(angle);
+            using var b = new SolidBrush(Rgb(0xECB22E));
+            using var p = new GraphicsPath();
+            p.AddBezier(-r * .95f, r * 1.45f, -r * .5f, r * 1.1f, -r * .85f, r * .15f, 0, r * .1f);
+            p.AddBezier(0, r * .1f, r * .85f, r * .15f, r * .5f, r * 1.1f, r * .95f, r * 1.45f);
+            p.CloseFigure();
+            g.FillPath(b, p);
+            g.FillEllipse(b, -r * .18f, -r * .1f, r * .36f, r * .4f);
+            g.FillEllipse(b, -r * .28f - angle / 90 * r, r * 1.5f, r * .56f, r * .45f);
+            g.Restore(was);
         }
     }
 }
