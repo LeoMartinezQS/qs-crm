@@ -16,12 +16,14 @@ public sealed class QuoCall
 /// <summary>Holds the recordings against Quo's own call list, so a call without a recording cannot go unseen.</summary>
 public static class CallLog
 {
+    const double Slow = 20;
     /// <summary>Which part of the call the recording does not have. A few seconds of difference are only two clocks.</summary>
     static string Gap(CallRecord c, QuoCall q)
     {
         const double fine = 5;
+        /* Quo writes the end down up to about 15 seconds after the hang-up. When Quo itself told that the call was over, nothing is missing. */
         double from = c.StartedAt.ToUnixTimeMilliseconds(), late = (from - q.Answered) / 1000, early = (q.Ended - from) / 1000 - c.Seconds, them = c.ThemFrom < 0 ? 0 : late + c.ThemFrom;
-        return late > fine ? $"The first {late:0} seconds are missing." : early > fine ? $"The last {early:0} seconds are missing." : them > fine ? $"Their side starts {them:0} seconds into the call." : "";
+        return late > fine ? $"The first {late:0} seconds are missing." : !c.EndTold && early > Slow ? $"The last {early:0} seconds are missing." : them > fine ? $"Their side starts {them:0} seconds into the call." : "";
     }
 
     public const string Never = "Quo has no such call in its own list. It probably never went out.";
@@ -52,8 +54,24 @@ public static class CallLog
                 && c.StartedAt > at.AddMinutes(-1) && c.StartedAt < ended.AddSeconds(5)).ToList();
             foreach (var c in mine.Where(c => c.QuoId == "" || c.Mine == "" || c.Direction == ""))
                 store.Update(c.Id, x => { (x.QuoId, x.Mine, x.Direction) = (q.Id, q.Mine, q.Direction); if (x.Phone == "") x.Phone = q.Phone; if (x.Note == Never) x.Note = ""; });
-            foreach (var c in mine.Where(c => !c.Checked && c.Status is not ("recording" or "failed" or "missing" or "noanswer" or "deleted")))
+            /* An older version was too strict about the end. */
+            foreach (var c in mine.Where(c => c.Checked && c.Note.StartsWith("The last ") && Gap(c, q) != c.Note)) store.Update(c.Id, x => x.Note = Gap(x, q));
+            foreach (var c in mine.Where(c => !c.Checked && c.Status is not ("recording" or "failed" or "missing" or "inside" or "noanswer" or "deleted")))
                 store.Update(c.Id, x => { x.Checked = true; x.NoAnswer = q.Answered <= 0; if (q.Answered > 0 && x.Note == "") x.Note = Gap(x, q); });
+            /* They called back, or a second person called, while the first call was open. Quo kept the microphone, so both are in one recording. */
+            var holds = q.Answered <= 0 ? null : store.All().FirstOrDefault(c => c.App == "Quo" && c.QuoId != q.Id && c.Status is not ("recording" or "failed" or "missing" or "inside" or "noanswer" or "deleted")
+                && c.StartedAt.ToUnixTimeMilliseconds() <= q.Answered + 5000 && c.StartedAt.AddSeconds(c.Seconds).ToUnixTimeMilliseconds() is var end && end > q.Answered && end >= q.Ended - Slow * 1000);
+            if (holds != null && mine.All(c => c.QuoId == q.Id && c.Status == "missing"))
+            {
+                var n0 = mine.FirstOrDefault() ?? store.New("Quo", at);
+                store.Update(n0.Id, x =>
+                {
+                    (x.QuoId, x.Mine, x.Direction, x.Phone, x.Seconds, x.Status) = (q.Id, q.Mine, q.Direction, q.Phone, q.Seconds, "inside");
+                    x.Error = $"This call came while the one before it was open. Both are in the recording of {holds.StartedAt.ToLocalTime().ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}.";
+                });
+                QuickSell.Recorder.Log.Write($"Call {n0.Id} is in the recording of call {holds.Id}");
+                continue;
+            }
             if (mine.Count > 0) continue;
             var n = store.New("Quo", at);
             n = store.Update(n.Id, x =>

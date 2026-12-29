@@ -131,6 +131,16 @@ static class Rules
         T.Eq((CallLog.NeverPlaced(store, quo, DateTimeOffset.Now), store.Get(ghost.Id)!.Note, store.Get(fresh.Id)!.Note), (1, CallLog.Never, ""), "a recorded call that Quo does not know is marked, a fresh one waits");
         T.Eq(CallLog.NeverPlaced(store, quo, DateTimeOffset.Now), 0, "and told once");
         CallLog.Match(store, [Q("Z", 3999, 8, "+13305550142")], t0, DateTimeOffset.Now); T.Eq((store.Get(ghost.Id)!.QuoId, store.Get(ghost.Id)!.Note), ("Z", ""), "when Quo writes it down late, the mark goes");
+        var end = Rec(4501, 46, "3305550142"); var told = Rec(4601, 20, "3305550142", x => x.EndTold = true); QuoCall late15 = Q("V", 4500, 57, "+13305550142"), toldBefore = Q("U", 4600, 57, "+13305550142");
+        store.Update(end.Id, x => (x.QuoId, x.Checked, x.Note) = ("V", true, "The last 15 seconds are missing."));
+        CallLog.Match(store, [late15, toldBefore], t0, DateTimeOffset.Now);
+        T.Eq((store.Get(end.Id)!.Coverage, store.Get(told.Id)!.Coverage), ("full", "full"), "Quo writes the end down late: nothing is missing, also on one that was marked before");
+        /* They call back during the call: one recording, two calls at Quo. */
+        var pair = Rec(5001, 280, "3305550142"); var back = Q("Y", 5053, 230, "+13305550142"); back.Direction = "incoming"; var firstOne = Q("X", 5000, 45, "+13305550142");
+        T.Eq(CallLog.Match(store, [firstOne, back], t0, DateTimeOffset.Now).Count, 0, "a call that came during another one is not called missing");
+        T.Eq(string.Join(" ", store.All().Where(c => c.QuoId is "X" or "Y").OrderBy(c => c.StartedAt).Select(c => c.QuoId + c.Coverage)), "Xfull Yinside", "it says which recording holds it: " + store.All().First(c => c.QuoId == "Y").Error);
+        store.Update(store.All().First(c => c.QuoId == "Y").Id, x => (x.Status, x.Error) = ("missing", "x")); CallLog.Match(store, [firstOne, back], t0, DateTimeOffset.Now);
+        T.Eq(store.All().Single(c => c.QuoId == "Y").Coverage, "inside", "one that an older version called missing is put right");
         store.Delete(full.Id); CallLog.Match(store, quo, t0, DateTimeOffset.Now); T.Eq(store.All().Count(c => c.QuoId == "A"), 1, "a deleted one does not come back as missing");
         T.Eq(store.Update(store.New("Quo").Id, x => (x.Status, x.Error) = ("failed", "x"))!.Coverage, "failure", "a failed one stays in the log");
     }
@@ -331,12 +341,14 @@ static class Rules
         var run = Task.Run(() => p.Run(stop.Token));
         p.Add(id, true);
         T.Is(await Until(() => chats == 1), "the summary is being written");
+        p.Add(id, true); p.Add(id, true);
         p.Call(true);
         T.Is(await Until(() => unloads == 1), "a new call starts: the summary model leaves the memory");
         await Task.Delay(1200);
         T.Eq((chats, p.Working), (1, true), "nothing is written during the call");
         p.Call(false);
         T.Is(await Until(() => store.Get(id)!.Status == "done"), "after the call the summary is written");
+        var chatted = chats; await Task.Delay(700); T.Eq((chats, p.Working), (chatted, false), "and not a second time, though it was asked for again meanwhile");
         T.Is(store.Get(id)!.Summary.Contains("furnace"), "and it is there");
         says = """{"summary":"The furnace is not working.","interest":"yes","important":[6,99999999999,2.5]}""";
         store.Update(id, c => { c.Status = "error"; c.Error = "The summary could not be written. The transcript is ready. Press Try again."; c.Summary = ""; c.Report = null; });

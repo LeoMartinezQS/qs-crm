@@ -180,6 +180,7 @@ sealed class QuoWindow : IDisposable
             }
         var big = Find();
         if (big == 0 || !IsIconic(big)) return;
+        Log.Write("Quo's windows: " + string.Join(", ", All().Select(w => (IsIconic(w) ? "minimized" : "open") + ((GetWindowLong(w, -16) & 0x40000) != 0 ? " big" : " small"))));
         Log.Write($"Quo showed no call card, so its window is {(open ? "back" : "opened")}");
         ShowWindowAsync(big, 4);
     }
@@ -213,6 +214,7 @@ sealed class QuoWindow : IDisposable
                 {
                     if (!Consent.IsCallButton(b.Current.Name, ten) || !b.Current.IsEnabled || !b.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) continue;
                     pressed = true;
+                    Log.Write($"Quo's Call button came after {t.ElapsedMilliseconds} ms");
                     ((InvokePattern)press).Invoke();
                     break;
                 }

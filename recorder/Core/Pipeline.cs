@@ -27,7 +27,9 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         _ = Task.Run(() => summarizer().Unload());
     }
 
-    public void Add(string id, bool summaryOnly = false) => queue.Writer.TryWrite((id, summaryOnly));
+    /* What is waiting or being written now. The same call is not written a second time on top of that. */
+    readonly HashSet<string> busy = new();
+    public void Add(string id, bool summaryOnly = false) { lock (busy) if (busy.Add(id)) queue.Writer.TryWrite((id, summaryOnly)); }
 
     const string NoSummary = "The summary could not be written. The transcript is ready. Press Try again.";
 
@@ -76,7 +78,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                 store.Update(id, c => { c.Status = "error"; c.Error = "The transcript could not be written. The recording is safe. Press Try again."; });
                 Log.Error($"The transcript of call {id} could not be written. The recording is safe", e);
             }
-            finally { working = false; }
+            finally { lock (busy) busy.Remove(id); working = false; }
         }
         await telling;
     }
