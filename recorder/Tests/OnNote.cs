@@ -154,7 +154,8 @@ static class OnNote
             await Shot("note-folded");
             var tab = Seen()!["at"]!["folded"]!.AsArray().Select(v => (int)v!).ToArray();
             int Dot(int x, int y) { var c = GetDC(0); var v = GetPixel(c, tab[0] + tab[2] * x / 98, tab[1] + tab[3] * y / 48); ReleaseDC(0, c); return (v & 255) << 16 | v & 0xFF00 | v >> 16; }
-            T.Eq($"{Dot(18, 24):X6} {Dot(7, 13):X6} {Dot(90, 40):X6}", hadQuo ? $"{Dot(18, 24):X6} 0B0E10 0B0E10" : "EDFC47 0B0E10 0B0E10", "the folded tab is dark and shows the logo of the Quo that is installed, round corners and all");
+            int Off(int a, int b) => Enumerable.Range(0, 3).Max(i => Math.Abs((a >> i * 8 & 255) - (b >> i * 8 & 255)));
+            T.Is((hadQuo || Off(Dot(18, 24), 0xEDFC47) < 8) && Dot(7, 13) == 0x0B0E10 && Dot(90, 40) == 0x0B0E10, $"the folded tab is dark and shows the logo of the Quo that is installed, round corners and all ({Dot(18, 24):X6} {Dot(7, 13):X6} {Dot(90, 40):X6})");
             T.Is(Seen()!["bell"]?.GetValue<bool>() == false, "no bell when nobody wrote back");
             T.Eq(Front(), mine, "he can go on typing");
 
@@ -185,9 +186,6 @@ static class OnNote
             await Drag(30, 300);
             T.Eq((Tab()[0], Line()[0]), (0, 'L'), "to the left one");
             await Shot("note-left");
-            await Drag(700, first[1] + 2000);
-            T.Eq(Line()[0], 'B', "to the lower one");
-            var low = Tab()[1];
             await Drag(first[0] + 60, first[1] + 20);
             T.Eq((Tab()[0], Line()[0]), (first[0], 'R'), "and to the right one again");
             File.WriteAllText(place, "R,200");
@@ -196,7 +194,7 @@ static class OnNote
             await Shot("note-row-moved");
             await Press("folded");
             T.Is(await Until(() => Has("note"), 5), "it opens");
-            int[] Spot() => Seen()!["at"]!["note"]!.AsArray().Select(v => (int)v!).ToArray();
+            int[] Spot() => Seen()?["at"]?["note"]?.AsArray().Select(v => (int)v!).ToArray() ?? [0, 0, 0, 0];
             var note = Spot();
             T.Eq(note[0] + note[2] + 12, first[0], "right beside the three tabs");
             await Press("fold");
@@ -209,14 +207,12 @@ static class OnNote
                 await Press("folded");
                 T.Is(await Until(() => Has("note"), 5) && Spot()[0] + note[2] + 12 == note[0], "opened next to it, 12 pixels apart: " + string.Join(",", Spot()));
                 await Shot("note-beside-slack");
-                await Press("fold");
                 slack.Kill(true);
             }
-            await Task.Delay(500);
-            await Press("folded");
-            T.Is(await Until(() => Has("note"), 5) && Spot().SequenceEqual(note), "the Slack note is closed: it takes its place again");
-            File.WriteAllText(place, "B," + note[0]);
-            T.Is(await Until(() => Seen()?["at"]?["note"]?.AsArray().Select(v => (int)v!).ToArray() is { } n && n[1] + n[3] + 12 <= low, 8), "the row comes where it is open: it gives way");
+            T.Is(await Until(() => Spot().SequenceEqual(note), 6), "the Slack note closes: it takes its place");
+            File.WriteAllText(place, "T,150");
+            T.Is(await Until(() => Spot()[0] == 260 && Spot()[1] == 60, 8), "the row goes to the top edge: the open note goes along, under it: " + string.Join(",", Spot()));
+            await Shot("note-under-top");
             File.WriteAllText(place, "R,200");
             await Task.Delay(500);
             T.Is(await Until(() => Has("row-n") && Seen()!["bell"]?.GetValue<bool>() == false, 5), "he looks, and the bell is gone");

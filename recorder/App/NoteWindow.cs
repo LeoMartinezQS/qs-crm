@@ -95,8 +95,8 @@ sealed class NoteWindow : Form
         box.TextChanged += (_, _) => { if (opened != "" && box.Visible) { book.Drafts[opened] = box.Text; list.Invalidate(); } foldAt = DateTime.MaxValue; };
         box.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (book.Feed.Rows!.FirstOrDefault(r => r.Id == opened) is { } r) Do(r, "text"); } };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = true; Fold(); } };
-        Activated += (_, _) => bell = false;
-        Deactivate += (_, _) => { if (!Config.S.NotePin && !sizing) Fold(); };
+        Activated += (_, _) => bell = away = false;
+        Deactivate += (_, _) => { if (!Config.S.NotePin && !sizing) BeginInvoke(() => { if (!Visible || ContainsFocus) return; if (NotesDock.InUse()) away = true; else Fold(); }); };
         top.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && e.Y < U(38) && !top.OnButton(e.Location)) Move(2); else if (e.Button == MouseButtons.Left && e.Y >= Height - U(6)) Move(15); };
         ResizeEnd += (_, _) => { sizing = false; Keep(); };
         _ = Handle;
@@ -302,7 +302,8 @@ sealed class NoteWindow : Form
             /* Always where the Slack note opens, beside the row. When another note is open there, right next to it. */
             var area = Screen.PrimaryScreen!.WorkingArea;
             var size = new Size(U(344), Math.Clamp(U(Config.S.NoteHigh), U(300), area.Height - U(24)));
-            Bounds = NotesDock.Free(NotesDock.Beside(NotesDock.Slack, size, area, Scaled), size, area, Scaled, Handle);
+            Bounds = NotesDock.Open(size, area, Scaled, Handle);
+            (dragged, away, waits) = (false, false, 0);
             Arrange();
             Show();
             tab.Hide();
@@ -321,24 +322,33 @@ sealed class NoteWindow : Form
     }
     /* The three notes on his screen (Wi-Fi, Slack, this one) share one layout: NotesDock.cs is the same file in all three. */
     float Scaled => DeviceDpi / 96f;
-    int looks, close;
+    int looks, waits;
+    /* He put the open note somewhere: it stays there until it folds. */
+    bool dragged;
+    /* It lost the keyboard to one of the other notes. It folds when he goes on outside the three. */
+    bool away;
     void Together()
     {
         if (leaving || tab.Held) return;
+        var edge = NotesDock.Edge;
         var moved = NotesDock.Load();
+        if (NotesDock.Edge != edge) dragged = false;
         if (tab.Visible) tab.Place();
         if (moved) Told();
-        if (!Visible || sizing || ++looks % 5 != 0) return;
-        var area = Screen.FromControl(this).WorkingArea;
-        close = NotesDock.MustMove(NotesDock.Quo, Bounds, area, Scaled, Handle) ? close + 1 : 0;
-        if (close < 2) return;
-        close = 0;
-        Bounds = NotesDock.Free(Location, Size, area, Scaled, Handle);
+        if (!Visible || sizing) return;
+        if (away && !Config.S.NotePin && NotesDock.ClickedAway()) { Fold(); return; }
+        if (++looks % 5 != 0) return;
+        var to = NotesDock.Keep(Bounds, dragged, Screen.PrimaryScreen!.WorkingArea, Scaled, Handle, ref waits);
+        if (to == Bounds) return;
+        if (to.IsEmpty) { Fold(); return; }
+        Bounds = to;
         Told();
     }
+    /* Dropped, or made higher or lower. */
     void Keep()
     {
-        Bounds = NotesDock.Free(Location, Size, Screen.FromControl(this).WorkingArea, Scaled, Handle);
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        Bounds = dragged ? NotesDock.Free(Location, Size, area, Scaled, Handle) : NotesDock.Open(Size, area, Scaled, Handle);
         Config.S.NoteHigh = Height * 96 / DeviceDpi;
         Config.Save();
         Arrange();
@@ -346,7 +356,7 @@ sealed class NoteWindow : Form
     [DllImport("user32")] static extern bool ReleaseCapture();
     [DllImport("user32")] static extern nint SendMessage(nint w, int m, nint a, nint b);
     /* 2 moves the window, 15 moves its lower edge. Windows does the rest. */
-    new void Move(int part) { sizing = true; ReleaseCapture(); SendMessage(Handle, 0xA1, part, 0); sizing = false; }
+    new void Move(int part) { sizing = true; if (part == 2) dragged = true; ReleaseCapture(); SendMessage(Handle, 0xA1, part, 0); sizing = false; }
 
     protected override void OnResize(EventArgs e)
     {
@@ -729,7 +739,7 @@ sealed class NoteWindow : Form
                 if (NotesDock.Edge != 'T') g.DrawLine(pen, 0, 0, w, 0);
                 if (NotesDock.Edge != 'L') g.DrawLine(pen, 0, 0, 0, h);
                 if (NotesDock.Edge != 'R') g.DrawLine(pen, w - 1, 0, w - 1, h);
-                if (NotesDock.Edge != 'B') g.DrawLine(pen, 0, h - 1, w, h - 1);
+                g.DrawLine(pen, 0, h - 1, w, h - 1);
             }
             if (note.count == null) return;
             (g.SmoothingMode, g.InterpolationMode, g.PixelOffsetMode) = (SmoothingMode.AntiAlias, InterpolationMode.HighQualityBicubic, PixelOffsetMode.HighQuality);
