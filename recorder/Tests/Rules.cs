@@ -517,6 +517,12 @@ static class Rules
         T.Is(!b.Take(Feed(back, ask), now), "note: a reply is news only once");
         var late = Row("3", "dispo", "back", "Call me", 0);
         T.Is(b.Take(Feed(late, back, ask), now) && b.Fresh.SetEquals(["3"]), "note: a new reply is news");
+        T.Is(!b.Take(Feed(Row("4", "dispo", "back", "Liked \u201CI just sent it\u201D", -0.1), late, back, ask), now), "note: a reaction is not news");
+        foreach (var x in new[] { "Loved \"See you then\"", "Liked an image", "Laughed at \u201Cok\u201D", "Emphasized \u201Cok\u201D", "Removed a heart from \u201Cok\u201D", "Reacted \U0001F44D to \u201Cok\u201D", "\U0001F44D to \u201Cok\u201D", "\U0001F44D", "\u2764\uFE0F" })
+            T.Is(NoteWords.Reaction(x), "note: only a reaction: " + x);
+        foreach (var x in new[] { "Liked the house, send your offer", "Loved it! Call me", "Yes", "?", "$95,000", "Is \u201C2 Sample Ave\u201D still yours?", "\U0001F44D sounds good", "" })
+            T.Is(!NoteWords.Reaction(x), "note: a real text: " + x);
+        b.Take(Feed(late, back, ask), now);
         var d = b.Do(late, "text", now, "Will do");
         T.Is(b.Turn.All(r => r.Id != "3") && b.Waiting, "note: a press takes the lead off the list at once");
         T.Eq(b.Due(now.AddSeconds(7)).Count, 0, "note: nothing goes out for 8 seconds");

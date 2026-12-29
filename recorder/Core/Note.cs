@@ -167,6 +167,11 @@ public static class NoteWords
         return r.Say is { Length: > 0 and <= 220 } ? r.Say.Contains(r.Address, StringComparison.OrdinalIgnoreCase) ? r.Say : $"Hi, following up on {r.Address}. {r.Say}" : "";
     }
 
+    /// <summary>Only a reaction to a text (Liked "...", a thumbs up), no words of their own. It is never news.</summary>
+    public static bool Reaction(string say) => Regex.IsMatch(say.Trim(),
+        @"^(?:(?:Liked|Loved|Disliked|Laughed at|Emphasi[sz]ed|Questioned|Reacted\s\S+\sto)\s+(?:[""\u201C\u201D]|(?:an?|the) (?:image|photo|picture|video|movie|attachment|audio message|voice message|sticker|link)\b)|Removed\s.{1,30}?\sfrom\s+[""\u201C\u201D]|[^\p{L}\p{N}""\u201C\u201D]+\s(?:to|from)\s+[""\u201C\u201D])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        || say.Trim() is { Length: > 0 } s && !Regex.IsMatch(s, @"[\p{L}\p{N}\p{P}$]");
+
     /// <summary>The same check as in the CRM (texts.js): offers go by email, never by text.</summary>
     public static bool HasPrice(string s) => Regex.IsMatch(s, @"\$\s*\d|\b\d{1,3}(?:,\d{3})+\b|\b\d+(?:\.\d+)?\s?k\b", RegexOptions.IgnoreCase);
 
@@ -226,7 +231,7 @@ public sealed class NoteBook
         asked = askedAt;
         doing.RemoveAll(d => d.Done && d.DoneAt < askedAt);
         var back = Feed.Rows.Where(r => r.Why == "back").ToList();
-        var news = Seen == 0 ? [] : back.Where(r => r.At > Seen).ToList();
+        var news = Seen == 0 ? [] : back.Where(r => r.At > Seen && !NoteWords.Reaction(r.Say)).ToList();
         News = news.OrderByDescending(r => r.At).ToList();
         foreach (var r in news) Fresh.Add(r.Id);
         Fresh.IntersectWith(back.Select(r => r.Id));
