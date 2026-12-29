@@ -1,6 +1,6 @@
-// One shared layout for Leo's three notes: Wi-Fi, Slack and Quo. All three programs compile this same file, unchanged.
-// Folded, the tabs stand in a row on one edge of the screen: always the same order, always the same gap. Drag one and all three move, to any edge.
-// Open, all three use the same place next to the tabs. The first one gets it, the next one stands right beside it, and when one closes the others move up.
+// One shared layout for Leo's four notes: Wi-Fi, Slack, Quo and Discord. All four programs compile this same file, unchanged.
+// Folded, the tabs stand in a row on one edge of the screen: always the same order, always the same gap. Drag one and all of them move, to any edge.
+// Open, they all use the same place next to the tabs. The first one gets it, the next one stands right beside it, and when one closes the others move up.
 // A note Leo drags stays where it was dropped until it folds. Nothing ever covers a tab or another open note.
 // All numbers are real screen pixels. "s" is the screen scale (1.25 on Leo's laptop). C# 5, no other files needed.
 using System;
@@ -12,7 +12,7 @@ using System.Text;
 
 static class NotesDock
 {
-    public const int WiFi = 0, Slack = 1, Quo = 2;  // the order: top to bottom, or left to right
+    public const int WiFi = 0, Slack = 1, Quo = 2, Discord = 3, Count = 4;  // the order: top to bottom, or left to right
     public const int TabW = 98, TabH = 48, Space = 12; // before scaling
     public static char Edge = 'R';                  // R, L or T. Never the bottom: the taskbar and the live captions are there
     public static int Start = -1;                   // where the first tab begins, counted from the top or left end of the edge; -1 is the usual place
@@ -36,7 +36,7 @@ static class NotesDock
     static int Step(float s) { return R((Upright ? TabH : TabW) * s) + R(Space * s); }
     static int From(Rectangle w, float s)
     {
-        int len = Upright ? w.Height : w.Width, row = 3 * Step(s) - R(Space * s);
+        int len = Upright ? w.Height : w.Width, row = Count * Step(s) - R(Space * s);
         return Math.Max(0, Math.Min(Start < 0 ? len * 42 / 100 : Start, len - row));
     }
     // Where the folded tab of note i stands. w is the working area of the main screen.
@@ -86,7 +86,7 @@ static class NotesDock
     // The free spot closest to where the note wants to be. own is the note's own window, also is anything else to stay clear of.
     public static Rectangle Free(Point want, Size z, Rectangle w, float s, IntPtr own, IEnumerable<Rectangle> also = null, int upright = 1) // upright: how much worse up and down is than sideways
     {
-        int g = R(Space * s); var no = new List<Rectangle>(); for (int i = 0; i < 3; i++) no.Add(Slot(i, w, s));
+        int g = R(Space * s); var no = new List<Rectangle>(); for (int i = 0; i < Count; i++) no.Add(Slot(i, w, s));
         foreach (var o in Others(own)) no.Add(o.Key); if (also != null) no.AddRange(also);
         for (int i = 0; i < no.Count; i++) no[i] = Rectangle.Inflate(no[i], g, g);
         int maxX = Math.Max(w.Left, w.Right - z.Width), maxY = Math.Max(w.Top, w.Bottom - z.Height);
@@ -96,7 +96,7 @@ static class NotesDock
         foreach (int x0 in xs) foreach (int y0 in ys)
         {
             int x = Math.Max(w.Left, Math.Min(x0, maxX)), y = Math.Max(w.Top, Math.Min(y0, maxY)); var q = new Rectangle(x, y, z.Width, z.Height); double cost = 0;
-            for (int i = 0; i < no.Count; i++) { var c = Rectangle.Intersect(q, no[i]); if (c.Width > 0 && c.Height > 0) cost += 1e9 + (double)c.Width * c.Height * (i < 3 ? 1e6 : 1e3); } // only when the screen is truly full
+            for (int i = 0; i < no.Count; i++) { var c = Rectangle.Intersect(q, no[i]); if (c.Width > 0 && c.Height > 0) cost += 1e9 + (double)c.Width * c.Height * (i < Count ? 1e6 : 1e3); } // only when the screen is truly full
             cost += Math.Abs(x - want.X) + upright * Math.Abs(y - want.Y); if (cost < low) { low = cost; best = q; }
         }
         return best;
@@ -104,14 +104,14 @@ static class NotesDock
     // True when this note is the one that must give way: it touches a tab, or an open note that was brought up later. Only one of two ever gives way, so they never chase each other.
     static bool MustMove(Rectangle me, Rectangle w, float s, IntPtr own)
     {
-        var near = Near(me, s); for (int k = 0; k < 3; k++) if (near.IntersectsWith(Slot(k, w, s))) return true;
+        var near = Near(me, s); for (int k = 0; k < Count; k++) if (near.IntersectsWith(Slot(k, w, s))) return true;
         foreach (var o in Others(own)) if (o.Value && near.IntersectsWith(o.Key)) return true;
         return false;
     }
     // True when nothing is closer than the set gap.
     static bool Clear(Rectangle me, Rectangle w, float s, IntPtr own)
     {
-        var near = Near(me, s); for (int k = 0; k < 3; k++) if (near.IntersectsWith(Slot(k, w, s))) return false;
+        var near = Near(me, s); for (int k = 0; k < Count; k++) if (near.IntersectsWith(Slot(k, w, s))) return false;
         foreach (var o in Others(own)) if (near.IntersectsWith(o.Key)) return false;
         return true;
     }
@@ -124,7 +124,7 @@ static class NotesDock
         bool above = true; EnumWindows(delegate(IntPtr h, IntPtr p) // front to back
         {
             if (h == own) { above = false; return true; } if (!IsWindowVisible(h)) return true; var t = new StringBuilder(80); GetWindowText(h, t, 80); string n = t.ToString();
-            if (n != "Wi-Fi Panel" && n != "Slack Note" && n != "Follow-ups") return true;
+            if (n != "Wi-Fi Panel" && n != "Slack Note" && n != "Follow-ups" && n != "Discord Note") return true;
             var c = new StringBuilder(80); GetClassName(h, c, 80); if (!c.ToString().StartsWith("WindowsForms10", StringComparison.Ordinal)) return true;
             RECT r; if (!GetWindowRect(h, out r)) return true; var q = Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
             if (q.Height > 90 && q.Width > 0) l.Add(new KeyValuePair<Rectangle, bool>(q, above)); return true; // a tab is about 60 high, an open note far more
@@ -146,7 +146,7 @@ static class NotesDock
     }
     static bool IsNote(IntPtr h)
     {
-        var t = new StringBuilder(80); GetWindowText(h, t, 80); string n = t.ToString(); foreach (var a in new[] { "Wi-Fi Panel", "Slack Note", "Follow-ups" }) if (n == a || n == a + ", folded" || n == a + ", alert") return true;
+        var t = new StringBuilder(80); GetWindowText(h, t, 80); string n = t.ToString(); foreach (var a in new[] { "Wi-Fi Panel", "Slack Note", "Follow-ups", "Discord Note" }) if (n == a || n == a + ", folded" || n == a + ", alert") return true;
         return false;
     }
 

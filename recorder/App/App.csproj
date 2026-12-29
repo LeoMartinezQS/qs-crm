@@ -3,11 +3,15 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- NoteFiles.cs shows videos and iPhone photos with it. -->
+    <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- NoteFiles.cs is one file for several programs and cannot carry marks for the form designer. -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>QuickSell.Recorder.App</RootNamespace>
     <AssemblyName>QuickSellRecorder</AssemblyName>
@@ -17,6 +21,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
     <ProjectReference Include="../Core/Core.csproj" />
     <!-- UI Automation, to find Quo's call card and its call button. -->
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />

@@ -10,7 +10,7 @@ namespace QuickSell.Recorder.App;
 /// goes on working somewhere else, unless it is pinned.
 /// Everything is drawn from the copy on this computer. The CRM is asked beside it, so the note never waits for the internet.
 /// </summary>
-sealed class NoteWindow : Form
+sealed partial class NoteWindow : Form
 {
     static readonly Color Yellow = Rgb(0xF6C945), OnYellow = Rgb(0x231C05), Press = Rgb(0x2F5FD0);
     static Color Rgb(int c) => Color.FromArgb(255, Color.FromArgb(c));
@@ -71,7 +71,7 @@ sealed class NoteWindow : Form
     {
         if (only is not { IsHandleCreated: true } n) return;
         List<NoteDo> rest = [];
-        try { n.Invoke(() => { n.leaving = true; n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
+        try { n.Invoke(() => { n.leaving = true; n.sound.Stop(); n.viewer?.Close(); n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
         if (rest.Count > 0) Task.WaitAll(rest.Select(d => Task.Run(() => n.Send(d)).ContinueWith(t => { if (t.Exception != null) Log.Write("Not saved while closing: " + t.Exception.InnerException?.Message); })).ToArray(), 8000);
     }
 
@@ -91,7 +91,7 @@ sealed class NoteWindow : Form
         Controls.Add(list);
         Controls.Add(top);
         list.BringToFront();
-        list.MouseWheel += (_, e) => ScrollTo(scroll - e.Delta * U(60) / 120);
+        list.MouseWheel += (_, e) => { settle = false; ScrollTo(scroll - e.Delta * U(60) / 120); };
         box.TextChanged += (_, _) => { if (opened != "" && box.Visible) { book.Drafts[opened] = box.Text; list.Invalidate(); } foldAt = DateTime.MaxValue; };
         box.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (book.Feed.Rows!.FirstOrDefault(r => r.Id == opened) is { } r) Do(r, "text"); } };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = true; Fold(); } };
@@ -183,7 +183,7 @@ sealed class NoteWindow : Form
         if (book.Turn.Count == 0) bell = false;
         if (news)
         {
-            if (!box.Focused) { view = "turn"; scroll = 0; if (opened != "") Shut(); }
+            if (!box.Focused) { view = "turn"; Shut(); scroll = 0; }
             /* Open, the list shows it. Folded, a card tells him and the note stays folded. */
             if (Visible || first) Unfold(false); else foreach (var r in book.News.Take(3)) Tell(r);
         }
@@ -268,14 +268,21 @@ sealed class NoteWindow : Form
     }
     void Show(NoteRow r)
     {
+        if (opened == "") was = scroll;
         opened = KeyOf(r);
         book.Fresh.Remove(r.Id);
         box.Visible = false;
         box.Text = book.Drafts.GetValueOrDefault(r.Id) ?? NoteWords.Suggest(r);
         foldAt = DateTime.MaxValue;
+        settle = true;
         list.Invalidate();
     }
-    void Shut() { opened = ""; box.Visible = false; list.Invalidate(); }
+    /* A lead that was just opened is shown down to its buttons: the newest message and the box to write in are in sight, older ones a turn of the wheel up. */
+    bool settle;
+    int fieldAt;
+    /* Where the list stood before a lead was opened, so it stands there again when the lead closes. */
+    int was;
+    void Shut() { if (opened != "") scroll = was; settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
     void Call(NoteRow r)
     {
         var said = engine.Dial(r.Phone, new Lead { Id = r.Id, Address = r.Address, City = r.City, State = r.State, Name = r.Name });
@@ -354,7 +361,10 @@ sealed class NoteWindow : Form
     bool away;
     void Together()
     {
-        if (leaving || tab.Held) return;
+        if (leaving) return;
+        Playing();
+        if (Config.Testing && viewer != null) Told();
+        if (tab.Held) return;
         var edge = NotesDock.Edge;
         var moved = NotesDock.Load();
         if (NotesDock.Edge != edge) dragged = false;
@@ -489,7 +499,7 @@ sealed class NoteWindow : Form
             TextRenderer.DrawText(g, text, on ? bold : normal, new Rectangle(from, r.Y, wide[i].W + 1, r.Height), on ? C.Ink : C.Soft, One);
             TextRenderer.DrawText(g, n.ToString(), bold, new Rectangle(from + wide[i].W + U(4), r.Y, wide[i].N + 1, r.Height), key == "turn" && n > 0 ? C.Red : on ? C.Ink : C.Soft, One);
             if (on) using (var b = new SolidBrush(C.Ink)) g.FillRectangle(b, from, r.Bottom - U(2), wide[i].W + wide[i].N + U(4), U(2));
-            top.Hit(r, "tab-" + key, () => { if (view != key) { view = key; scroll = 0; Shut(); } foldAt = DateTime.MaxValue; Redraw(); });
+            top.Hit(r, "tab-" + key, () => { if (view != key) { view = key; Shut(); scroll = 0; } foldAt = DateTime.MaxValue; Redraw(); });
             x = r.Right;
         }
         using (var pen = new Pen(C.Line)) { g.DrawLine(pen, 0, y + U(36), s.Width, y + U(36)); g.DrawLine(pen, 0, s.Height - U(28), s.Width, s.Height - U(28)); }
@@ -538,11 +548,28 @@ sealed class NoteWindow : Form
             /* Rows out of sight are only counted, so a long list costs nothing. */
             if (!open && (y > s.Height || y + U(56) < 0)) { y += U(56); continue; }
             var words = NoteWords.Line(r, day);
+            var talk = open && r is not NoteSent ? Said(r) : null;
+            var chat = talk != null && (talk.Items != null || talk.Wrong == "");
             var fresh = book.Fresh.Contains(r.Id) && r is not NoteSent;
             var wrong = r is NoteSent ? null : book.Wrong.GetValueOrDefault(r.Id);
             var head = new Rectangle(0, y, s.Width, U(56));
-            var tall = open ? Math.Min(U(160), TextRenderer.MeasureText(g, words, normal, new Size(wide, 9999), Many).Height) : U(20);
-            if (open) head.Height = U(32) + tall + U(4);
+            var tall = open && !chat ? Math.Min(U(160), TextRenderer.MeasureText(g, words, normal, new Size(wide, 9999), Many).Height) : U(20);
+            if (open && !chat) head.Height = U(32) + tall + U(4);
+            var end = y + head.Height;
+            if (open)
+            {
+                (end, typed) = Inside(g, r, end, m, s, wrong, chat ? talk : null);
+                if (settle)
+                {
+                    var by = end - y > s.Height ? end - s.Height : y < 0 ? y : Math.Max(0, Math.Min(y, end - s.Height));
+                    if (by != 0) { var to = scroll + by; BeginInvoke(() => { if (settle) ScrollTo(to); }); }
+                }
+                /* The address stays on top while the messages under it go by. */
+                if (y < 0 && chat) y = Math.Min(0, (typed ? fieldAt : end) - head.Height - U(4));
+                head.Y = y;
+                using var plain = new SolidBrush(C.Back);
+                g.FillRectangle(plain, head);
+            }
             if (fresh) using (var b = new SolidBrush(C.New)) g.FillRectangle(b, head);
             else if (list.Over(head)) using (var b = new SolidBrush(C.Over)) g.FillRectangle(b, head);
             var (tag, tone) = NoteWords.Tag(r, day, now);
@@ -556,10 +583,10 @@ sealed class NoteWindow : Form
             if (r.Star && view != "star") { Star(g, new Rectangle(m, y + U(12), U(13), U(13))); from += U(18); }
             TextRenderer.DrawText(g, r.Address, bold, new Rectangle(from, y + U(8), box1.X - from - U(8), U(21)), C.Ink, One);
             var say = r is NoteSent sent && !open ? $"{Time(sent.At)}: {words}" : words;
-            TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open ? Many : One);
+            TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open && !chat ? Many : One);
             list.Hit(head, "row-" + r.Id, () => { if (opened == key) Shut(); else Show(r); });
-            y += head.Height;
-            if (open) (y, typed) = Inside(g, r, y, m, s, wrong);
+            if (open && y == 0 && scroll > 0) using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, head.Bottom - 1, s.Width, head.Bottom - 1);
+            y = end;
             using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, y - 1, s.Width, y - 1);
         }
         high = y + scroll;
@@ -573,7 +600,7 @@ sealed class NoteWindow : Form
         if (scroll > Math.Max(0, high - s.Height)) BeginInvoke(() => ScrollTo(scroll));
     }
 
-    (int Y, bool Typed) Inside(Graphics g, NoteRow r, int y, int m, Size s, string? wrong)
+    (int Y, bool Typed) Inside(Graphics g, NoteRow r, int y, int m, Size s, string? wrong, Talk? talk)
     {
         var wide = s.Width - 2 * m;
         void Say(string text, Color c)
@@ -584,7 +611,8 @@ sealed class NoteWindow : Form
         }
         var sent = r is NoteSent;
         if (wrong != null) Say(wrong + ".", C.Red);
-        var wrote = sent ? "" : NoteWords.Mine(r, Time(r.MineAt));
+        if (talk != null) y = PaintTalk(g, r, talk, y, m, wide);
+        var wrote = sent || talk != null ? "" : NoteWords.Mine(r, Time(r.MineAt));
         /* In "No answer" the line above is that text already */
         if (wrote != "" && !(r.Kind == "ask" && r.Mine != "" && r.Mine == r.Say)) Say(wrote, C.Soft);
         if (r.Kind == "ask" && r.Asked > 1) Say($"Asked {r.Asked} times since {Time(r.At)}", C.Soft);
@@ -593,6 +621,7 @@ sealed class NoteWindow : Form
         if (text)
         {
             var field = new Rectangle(m, y, wide, U(66));
+            fieldAt = y;
             Fill(g, field, C.Field, U(5));
             using (var pen = new Pen(box.Focused ? Press : C.Line)) using (var p = Round(field, U(5))) { g.SmoothingMode = SmoothingMode.AntiAlias; g.DrawPath(pen, p); g.SmoothingMode = SmoothingMode.None; }
             var at = Rectangle.Inflate(field, -U(8), -U(6));
@@ -643,8 +672,9 @@ sealed class NoteWindow : Form
         if (Visible) Add("note", Bounds);
         if (Visible && box.Visible) Add("box", box.RectangleToScreen(box.ClientRectangle));
         if (tab.Visible) Add("folded", tab.Bounds);
+        if (viewer is { Gone: false }) Add("viewer", viewer.Bounds);
         foreach (var c in cards.Where(c => !c.Leaving)) foreach (var (name, r) in c.Places) Add(name, r);
-        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell })); } catch (IOException) { }
+        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell, plays = sound.Id, played = sound.At, fault, photos = photos.Values.Count(p => p != null), shows = viewer is { Gone: false } v ? v.Saying ?? v.Body.GetType().Name : "" })); } catch (IOException) { }
     }
 
     /// <summary>A plain area that draws itself in one go and knows what was drawn where. No child windows, so nothing flickers.</summary>
