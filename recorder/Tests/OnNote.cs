@@ -167,7 +167,7 @@ static class OnNote
             await Shot("note-card");
             T.Is(Has("folded") && !Has("note"), "and the note stays folded");
             var reply = Seen()!["at"]!["card-reply"]!.AsArray().Select(v => (int)v!).ToArray();
-            T.Is(Off(Pixel(reply[0] + reply[2] / 2, reply[1]), 0x26F096) < 60 && Off(Pixel(reply[0] + 12, reply[1] + 12), 0x060709) < 8, $"the card is where its buttons are ({Pixel(reply[0] + reply[2] / 2, reply[1]):X6} {Pixel(reply[0] + 12, reply[1] + 12):X6})");
+            T.Is(Off(Pixel(reply[0] + reply[2] / 2, reply[1]), 0x36CDFF) < 60 && Off(Pixel(reply[0] + 12, reply[1] + 12), 0x060709) < 8, $"the card is where its buttons are ({Pixel(reply[0] + reply[2] / 2, reply[1]):X6} {Pixel(reply[0] + 12, reply[1] + 12):X6})");
             T.Is(await Until(() => !Has("card-reply"), 16), "nobody touched it, so it leaves");
             await Shot("note-bell");
             T.Eq($"{Dot(18, 24):X6} {Seen()!["bell"]?.GetValue<bool>()}", "ECB22E True", "the tab keeps a bell in place of the logo");

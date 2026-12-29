@@ -11,8 +11,8 @@ namespace QuickSell.Recorder.App;
 sealed class NoteCard : Form
 {
     static Color Rgb(int c) => Color.FromArgb(255, Color.FromArgb(c));
-/* The Slack note's neon on black. The edge has Quo's own yellow-green, so he sees at a glance which note calls him. */
-    static readonly Color Back = Rgb(0x060709), Quo = Rgb(0xEDFC47), Green = Rgb(0x26F096), Blue = Rgb(0x36CDFF), Pink = Rgb(0xFF2D6E), Ink = Rgb(0xF3F4F6), Soft = Rgb(0xA3ABB3);
+/* Black, white, grey and one neon blue, like the Slack note. Only Quo's logo has a color of its own. */
+    static readonly Color Back = Rgb(0x060709), Blue = Rgb(0x36CDFF), Grey = Rgb(0x3A4148), Ink = Rgb(0xF3F4F6), Soft = Rgb(0xA3ABB3);
     const TextFormatFlags One = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter,
         Wrap = TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.TextBoxControl;
     const double In = .38, Out = .2, Stay = 12;
@@ -57,7 +57,7 @@ sealed class NoteCard : Form
         bodyHigh = Math.Min(3 * row, TextRenderer.MeasureText(say, text, new Size(U(252), 9999), Wrap & ~TextFormatFlags.EndEllipsis).Height);
         int y = U(60) + bodyHigh + U(14), wide = (U(344) - 2 * U(16) - 2 * U(8)) / 3;
         Rectangle At(int i) => new(U(16) + i * (wide + U(8)), y, wide, U(34));
-        buttons = [("Reply", "card-reply", reply, Green, At(0)), ("Open lead", "card-lead", open, Blue, At(1)), ("Not now", "card-close", null, Pink, At(2))];
+        buttons = [("Reply", "card-reply", reply, Blue, At(0)), ("Open lead", "card-lead", open, Grey, At(1)), ("Not now", "card-close", null, Grey, At(2))];
         Size = new Size(U(344), y + U(34) + U(16));
         int round = 2, edge = unchecked((int)0xFFFFFFFE);
         /* Windows 11 rounds the corners, its own thin edge is off. Older ones do not know this and leave it square. */
@@ -138,9 +138,9 @@ sealed class NoteCard : Form
         g.Clear(Back);
         (g.SmoothingMode, g.InterpolationMode, g.PixelOffsetMode) = (SmoothingMode.AntiAlias, InterpolationMode.HighQualityBicubic, PixelOffsetMode.HighQuality);
         var tile = new Rectangle(U(16), U(16), U(46), U(46));
-        Tube(g, Rectangle.Inflate(ClientRectangle, -U(1), -U(1)), U(14), Quo, 3);
-        Tube(g, tile, U(20), Blue, 2);
-        TextRenderer.DrawText(g, letters == "" ? "\uE77B" : letters, face, tile, Blue, One | TextFormatFlags.HorizontalCenter);
+        Tube(g, Rectangle.Inflate(ClientRectangle, -U(1), -U(1)), U(14), Blue, 3);
+        Tube(g, tile, U(20), Grey, 0);
+        TextRenderer.DrawText(g, letters == "" ? "\uE77B" : letters, face, tile, Ink, One | TextFormatFlags.HorizontalCenter);
         if (logo != null)
         {
             var small = new Rectangle(tile.Right - U(14), tile.Bottom - U(14), U(20), U(20));
@@ -154,8 +154,8 @@ sealed class NoteCard : Form
         for (var i = 0; i < buttons.Length; i++)
         {
             var (label, _, _, neon, at) = buttons[i];
-            if (over == i) Fill(g, at, U(12), neon); else Tube(g, at, U(12), neon, 1);
-            TextRenderer.DrawText(g, label, press, at, over == i ? Back : neon, One | TextFormatFlags.HorizontalCenter);
+            if (over == i) Fill(g, at, U(12), neon); else Tube(g, at, U(12), neon, i == 0 ? 1 : 0);
+            TextRenderer.DrawText(g, label, press, at, neon == Grey ? Ink : over == i ? Back : neon, One | TextFormatFlags.HorizontalCenter);
         }
     }
 
