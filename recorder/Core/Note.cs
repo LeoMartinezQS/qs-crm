@@ -164,6 +164,9 @@ public sealed class NoteBook
     /// <summary>The newest reply the note knows about. 0: the note is new, nothing is news yet.</summary>
     public long Seen;
 
+    /// <summary>Who wrote back in the list that came last, the newest first.</summary>
+    public List<NoteRow> News { get; private set; } = [];
+
     /// <returns>True when somebody wrote back since the last time.</returns>
     public bool Take(NoteFeed feed, DateTimeOffset askedAt)
     {
@@ -173,6 +176,7 @@ public sealed class NoteBook
         doing.RemoveAll(d => d.Done && d.DoneAt < askedAt);
         var back = Feed.Rows.Where(r => r.Why == "back").ToList();
         var news = Seen == 0 ? [] : back.Where(r => r.At > Seen).ToList();
+        News = news.OrderByDescending(r => r.At).ToList();
         foreach (var r in news) Fresh.Add(r.Id);
         Fresh.IntersectWith(back.Select(r => r.Id));
         Seen = Math.Max(Seen, back.Count == 0 ? 1 : back.Max(r => r.At));

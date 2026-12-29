@@ -61,7 +61,7 @@ static class OnNote
         /* The pretend CRM: a list that can change, and everything it was told. */
         var told = new List<(string Fn, string Args)>();
         var gone = new HashSet<string>();
-        var (mark, news, refuse, down) = (1, false, false, false);
+        var (mark, news, more, refuse, down) = (1, false, false, false, false);
         var born = DateTimeOffset.UtcNow;
         long Ago(double hours) => born.AddHours(-hours).ToUnixTimeMilliseconds();
         object Row(string id, string address, string name, string kind, string why, string say, double hours, int days = 0, bool star = false, string mine = "", string phone = "3305550142", string due = "", string status = "Contacted", int asked = 1) =>
@@ -71,6 +71,7 @@ static class OnNote
         {
             var rows = new List<object>();
             if (news) rows.Add(Row("n", "77 Fresh Reply Rd", "Dana Sample", "dispo", "back", "Yes, still available. What are you thinking?", 0.01, mine: "Is 77 Fresh Reply Rd still available?"));
+            if (more) rows.Add(Row("n2", "8 Second Reply St", "Max Sample", "dispo", "back", "Seller wants to know when you can close", 0.005, mine: "Is 8 Second Reply St still available?"));
             rows.AddRange([
                 Row("a", "318 Sample Ave", "Pat Example", "dispo", "back", "Yes it is, price is firm, upper unit occupied. 950 a month until next July", 3, star: true, mine: "Is 318 Sample Ave still available?"),
                 Row("b", "2566 Example Dr NW", "Sam Tester", "dispo", "due", "", 60, due: DateTime.Today.ToString("yyyy-MM-dd")),
@@ -153,20 +154,23 @@ static class OnNote
             T.Is(await Until(() => Has("folded"), 40), "nobody touched it, so it folds");
             await Shot("note-folded");
             var tab = Seen()!["at"]!["folded"]!.AsArray().Select(v => (int)v!).ToArray();
-            int Dot(int x, int y) { var c = GetDC(0); var v = GetPixel(c, tab[0] + tab[2] * x / 98, tab[1] + tab[3] * y / 48); ReleaseDC(0, c); return (v & 255) << 16 | v & 0xFF00 | v >> 16; }
+            int Pixel(int x, int y) { var c = GetDC(0); var v = GetPixel(c, x, y); ReleaseDC(0, c); return (v & 255) << 16 | v & 0xFF00 | v >> 16; }
+            int Dot(int x, int y) => Pixel(tab[0] + tab[2] * x / 98, tab[1] + tab[3] * y / 48);
             int Off(int a, int b) => Enumerable.Range(0, 3).Max(i => Math.Abs((a >> i * 8 & 255) - (b >> i * 8 & 255)));
             T.Is((hadQuo || Off(Dot(18, 24), 0xEDFC47) < 8) && Dot(7, 13) == 0x0B0E10 && Dot(90, 40) == 0x0B0E10, $"the folded tab is dark and shows the logo of the Quo that is installed, round corners and all ({Dot(18, 24):X6} {Dot(7, 13):X6} {Dot(90, 40):X6})");
             T.Is(Seen()!["bell"]?.GetValue<bool>() == false, "no bell when nobody wrote back");
             T.Eq(Front(), mine, "he can go on typing");
 
             lock (told) { news = true; mark++; }
-            T.Is(await Until(() => Has("row-n"), 8), "somebody wrote back: it opens");
-            T.Eq(Front(), mine, "again without taking the keyboard");
-            await Shot("note-reply");
-            T.Is(await Until(() => Has("folded"), 40), "he did not look, so it folds again");
-            await Task.Delay(2500);
+            T.Is(await Until(() => Has("card-reply"), 8), "somebody wrote back: a card comes in");
+            T.Eq(Front(), mine, "without taking the keyboard");
+            await Shot("note-card");
+            T.Is(Has("folded") && !Has("note"), "and the note stays folded");
+            var reply = Seen()!["at"]!["card-reply"]!.AsArray().Select(v => (int)v!).ToArray();
+            T.Is(Off(Pixel(reply[0] + reply[2] / 2, reply[1]), 0x26F096) < 60 && Off(Pixel(reply[0] + 12, reply[1] + 12), 0x060709) < 8, $"the card is where its buttons are ({Pixel(reply[0] + reply[2] / 2, reply[1]):X6} {Pixel(reply[0] + 12, reply[1] + 12):X6})");
+            T.Is(await Until(() => !Has("card-reply"), 16), "nobody touched it, so it leaves");
             await Shot("note-bell");
-            T.Eq($"{Dot(18, 24):X6} {Seen()!["bell"]?.GetValue<bool>()}", "ECB22E True", "with a bell in place of the logo");
+            T.Eq($"{Dot(18, 24):X6} {Seen()!["bell"]?.GetValue<bool>()}", "ECB22E True", "the tab keeps a bell in place of the logo");
 
             /* Three notes share one layout. He drags this one's tab to other edges; then another note moves the row. */
             int[] Tab() => Seen()!["at"]!["folded"]!.AsArray().Select(v => (int)v!).ToArray();
@@ -223,6 +227,12 @@ static class OnNote
             /* He goes on in his own window. */
             SetForegroundWindow(mine);
             T.Is(await Until(() => Has("folded"), 5), "it folds when he goes on somewhere else");
+            lock (told) { more = true; mark++; }
+            await Press("card-reply");
+            T.Is(await Until(() => Has("box") && Seen()!["opened"]!.ToString() == "n2", 5), "Reply on a card opens that lead with the box to write in");
+            lock (told) { gone.Add("n2"); mark++; }
+            SetForegroundWindow(mine);
+            T.Is(await Until(() => Has("folded"), 5), "and it folds again");
             await Press("folded");
             T.Is(await Until(() => Has("pin"), 5), "a press on the tab opens it");
             await Press("pin");

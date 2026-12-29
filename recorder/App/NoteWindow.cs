@@ -6,7 +6,7 @@ namespace QuickSell.Recorder.App;
 
 /// <summary>
 /// The follow-up note: who wrote back, who did not answer, the starred homes and what was sent. Most of the time it is a small dark tab at the
-/// edge of the screen. It opens by itself when somebody writes back and after a call, never takes the keyboard by itself, and folds again when he
+/// edge of the screen. A card comes in when somebody writes back. It opens by itself after a call, never takes the keyboard by itself, and folds again when he
 /// goes on working somewhere else, unless it is pinned.
 /// Everything is drawn from the copy on this computer. The CRM is asked beside it, so the note never waits for the internet.
 /// </summary>
@@ -181,9 +181,34 @@ sealed class NoteWindow : Form
         if (opened != "" && !Now().Any(r => KeyOf(r) == opened)) Shut();
         if (news) bell = !Focused && !ContainsFocus;
         if (book.Turn.Count == 0) bell = false;
-        if (news) { if (!box.Focused) { view = "turn"; scroll = 0; if (opened != "") Shut(); } Unfold(false); }
+        if (news)
+        {
+            if (!box.Focused) { view = "turn"; scroll = 0; if (opened != "") Shut(); }
+            /* Open, the list shows it. Folded, a card tells him and the note stays folded. */
+            if (Visible || first) Unfold(false); else foreach (var r in book.News.Take(3)) Tell(r);
+        }
         else if (first && !Visible && book.Turn.Count + book.Asks.Count > 0) Unfold(false);
         Arrange();
+        Redraw();
+    }
+
+    readonly List<NoteCard> cards = [];
+    void Tell(NoteRow r)
+    {
+        foreach (var old in cards.Where(c => c.Lead == r.Id).ToList()) old.Close();
+        var card = new NoteCard(r, tab.Mark, () => Reply(r.Id), () => { book.Fresh.Remove(r.Id); bell = false; tab.Invalidate(); OpenLead(r.Id); });
+        cards.Add(card);
+        card.FormClosed += (_, _) => { cards.Remove(card); card.Dispose(); Told(); };
+        card.Come();
+        if (tab.Visible) tab.Swing();
+        Told();
+    }
+    /* The note opens at this lead, ready to write. */
+    void Reply(string id)
+    {
+        (view, scroll) = ("turn", 0);
+        Unfold(true);
+        if (book.Turn.FirstOrDefault(r => r.Id == id) is { } row) Show(row);
         Redraw();
     }
 
@@ -279,7 +304,7 @@ sealed class NoteWindow : Form
 
     /* ---------------------------------------------------------------- open, folded, where */
 
-    void Vanish() { Hide(); tab.Hide(); }
+    void Vanish() { Hide(); tab.Hide(); foreach (var c in cards.ToList()) c.Close(); }
     void Fold()
     {
         foldAt = DateTime.MaxValue;
@@ -618,6 +643,7 @@ sealed class NoteWindow : Form
         if (Visible) Add("note", Bounds);
         if (Visible && box.Visible) Add("box", box.RectangleToScreen(box.ClientRectangle));
         if (tab.Visible) Add("folded", tab.Bounds);
+        foreach (var c in cards.Where(c => !c.Leaving)) foreach (var (name, r) in c.Places) Add(name, r);
         try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell })); } catch (IOException) { }
     }
 
@@ -667,6 +693,7 @@ sealed class NoteWindow : Form
         bool moved, over;
         readonly System.Windows.Forms.Timer swing = new() { Interval = 33 };
         readonly Bitmap? logo = Logo();
+        public Image? Mark => logo;
         DateTime rung;
         public bool Held => from != null;
         public Tab(NoteWindow note)
