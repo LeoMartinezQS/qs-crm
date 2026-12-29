@@ -53,6 +53,15 @@ assert.ok(c.tkLine(see({ c: 'r' })).includes('% at asking') && c.tkLine(see({ c:
 const home = o => Object.assign({ zpid: 'a', address: '1 Main St', city: 'Toledo', state: 'OH', zip: '43609', county: 'Lucas', beds: 4, baths: 2, sqft: 1800, type: 'multi_family', price: 90000, units: 2, hoa: 0, lease: 0 }, o);
 const plain = score.final(home()), rec = score.final(home({ record: { val: 60000, src: 'Lucas County, OH auditor' } })); assert.ok(!plain.taxed && rec.taxed === 1 && rec.tax !== plain.tax && Math.abs(rec.coc5 - own) < .06);
 assert.strictEqual(score.final(home()).tax, plain.tax, 'one home\'s record does not stay for the next');
+// The tax that the listing gives counts where the county has no record of the home. A county record wins, a figure far off the usual tax is no reason to count on it, and where a sale sets a new
+// value it never counts. The bot hands it to the calculator, and the page finds the same return with it
+const told = score.final(home({ bill: 2700 })), note = b => ({ Math: JSON.stringify({ tax_src: 'bill', tax_mo: b / 12 }) }); assert.ok(told.taxed === 1 && told.bill === 2700 && told.tax === 225 && told.coc5 < plain.coc5);
+c.TK = { a: { d: day(45), c: 't', u: 2 } }; c.TKC = new WeakMap(); const paidBy = c.tkOf(lead(note(2700))).at[0].coc; assert.ok(Math.abs(paidBy - told.coc5) < .06 && Math.abs(c.tkOf(see({ t: told.tax })).at[0].coc - paidBy) < .06, 'the same with the note as with the file');
+const both = score.final(home({ bill: 2700, record: { val: 60000, src: 'Lucas County, OH auditor' } })); assert.ok(both.bill === 0 && both.tax === rec.tax && both.taxed === 1, 'the county wins');
+const year = 12 * plain.tax, kept = o => score.final(home(o)).bill; assert.ok(kept({ bill: year * .6 }) && !kept({ bill: year * .4 }) && !kept({ bill: year * 5 }) && kept({ bill: 2700, record: { none: 'no-match' } }) === 2700);
+for (const [o, low, high] of [[{ city: 'Wilmington', state: 'DE', zip: '19801', county: 'New Castle' }, false, true], [{ city: 'Birmingham', state: 'AL', zip: '35208', county: 'Jefferson' }, false, true], [{ city: 'Saint Louis', state: 'MO', zip: '63116', county: 'Saint Louis City' }, true, true],
+  [{ city: 'Detroit', state: 'MI', zip: '48205', county: 'Wayne' }, false, false], [{ city: 'Jacksonville', state: 'FL', zip: '32209', county: 'Duval' }, false, false], [{ city: 'Atlanta', state: 'GA', zip: '30310', county: 'Fulton' }, false, false]]) {
+  const y = 12 * score.final(home(o)).tax; assert.deepStrictEqual([kept(Object.assign({ bill: y * .7 }, o)) > 0, kept(Object.assign({ bill: y * 1.3 }, o)) > 0], [low, high], o.state); }
 // Florida sets a new value after the sale, so the higher of the record and the average counts
 const fl = o => home(Object.assign({ city: 'Jacksonville', state: 'FL', zip: '32209', county: 'Duval', price: 150000 }, o)), flat = score.final(fl()).tax; assert.ok(score.final(fl({ record: { val: 20000 } })).tax === flat && score.final(fl({ record: { val: 400000 } })).tax > flat);
 // Georgia: the tax follows the price, so the list gives the tax at the offer, and the page finds the same offer and keeps the home. No size here: both insure it for its two units
