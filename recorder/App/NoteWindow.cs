@@ -71,7 +71,7 @@ sealed partial class NoteWindow : Form
     {
         if (only is not { IsHandleCreated: true } n) return;
         List<NoteDo> rest = [];
-        try { n.Invoke(() => { n.leaving = true; n.sound.Stop(); n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
+        try { n.Invoke(() => { n.leaving = true; n.sound.Stop(); n.viewer?.Close(); n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
         if (rest.Count > 0) Task.WaitAll(rest.Select(d => Task.Run(() => n.Send(d)).ContinueWith(t => { if (t.Exception != null) Log.Write("Not saved while closing: " + t.Exception.InnerException?.Message); })).ToArray(), 8000);
     }
 
@@ -91,7 +91,7 @@ sealed partial class NoteWindow : Form
         Controls.Add(list);
         Controls.Add(top);
         list.BringToFront();
-        list.MouseWheel += (_, e) => ScrollTo(scroll - e.Delta * U(60) / 120);
+        list.MouseWheel += (_, e) => { settle = false; ScrollTo(scroll - e.Delta * U(60) / 120); };
         box.TextChanged += (_, _) => { if (opened != "" && box.Visible) { book.Drafts[opened] = box.Text; list.Invalidate(); } foldAt = DateTime.MaxValue; };
         box.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (book.Feed.Rows!.FirstOrDefault(r => r.Id == opened) is { } r) Do(r, "text"); } };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = true; Fold(); } };
@@ -273,9 +273,12 @@ sealed partial class NoteWindow : Form
         box.Visible = false;
         box.Text = book.Drafts.GetValueOrDefault(r.Id) ?? NoteWords.Suggest(r);
         foldAt = DateTime.MaxValue;
+        settle = true;
         list.Invalidate();
     }
-    void Shut() { opened = ""; box.Visible = false; list.Invalidate(); }
+    /* A lead that was just opened is shown down to its buttons: the newest message and the box to write in are in sight, older ones a turn of the wheel up. */
+    bool settle;
+    void Shut() { settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
     void Call(NoteRow r)
     {
         var said = engine.Dial(r.Phone, new Lead { Id = r.Id, Address = r.Address, City = r.City, State = r.State, Name = r.Name });
@@ -356,6 +359,7 @@ sealed partial class NoteWindow : Form
     {
         if (leaving) return;
         Playing();
+        if (Config.Testing && viewer != null) Told();
         if (tab.Held) return;
         var edge = NotesDock.Edge;
         var moved = NotesDock.Load();
@@ -563,7 +567,13 @@ sealed partial class NoteWindow : Form
             TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open && !chat ? Many : One);
             list.Hit(head, "row-" + r.Id, () => { if (opened == key) Shut(); else Show(r); });
             y += head.Height;
+            var headAt = y - head.Height;
             if (open) (y, typed) = Inside(g, r, y, m, s, wrong, chat ? talk : null);
+            if (open && settle)
+            {
+                var to = headAt < 0 || y > s.Height ? scroll + Math.Min(headAt, y - s.Height) : scroll;
+                if (Math.Max(0, to) != scroll) BeginInvoke(() => { if (settle) ScrollTo(to); });
+            }
             using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, y - 1, s.Width, y - 1);
         }
         high = y + scroll;
@@ -648,8 +658,9 @@ sealed partial class NoteWindow : Form
         if (Visible) Add("note", Bounds);
         if (Visible && box.Visible) Add("box", box.RectangleToScreen(box.ClientRectangle));
         if (tab.Visible) Add("folded", tab.Bounds);
+        if (viewer is { Gone: false }) Add("viewer", viewer.Bounds);
         foreach (var c in cards.Where(c => !c.Leaving)) foreach (var (name, r) in c.Places) Add(name, r);
-        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell, plays = sound.Id, played = sound.At, fault, photos = photos.Values.Count(p => p != null) })); } catch (IOException) { }
+        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell, plays = sound.Id, played = sound.At, fault, photos = photos.Values.Count(p => p != null), shows = viewer is { Gone: false } v ? v.Saying ?? v.Body.GetType().Name : "" })); } catch (IOException) { }
     }
 
     /// <summary>A plain area that draws itself in one go and knows what was drawn where. No child windows, so nothing flickers.</summary>

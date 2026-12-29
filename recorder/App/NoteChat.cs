@@ -61,7 +61,7 @@ sealed partial class NoteWindow
             }
             var n = 0;
             foreach (var link in i.Links) y = Strip(g, $"link-{i.Id}-{n++}", new Uri(link).Host, "Open", m, y, wide, () => Open(link));
-            y = Attached(g, i, m, y, wide);
+            y = Attached(g, i, i.Mine ? "you" : them, m, y, wide);
             if (i.Kind == "call" && engine.Store.All().FirstOrDefault(c => c.QuoId == i.Id) is { } c && !engine.Busy(c.Id) && File.Exists(engine.Store.Both(c.Id)))
                 y = Player(g, "call-" + i.Id, "Recording", c.Seconds, m, y, wide, () => Task.FromResult(engine.Store.Both(c.Id)));
             if (fault != "" && faultAt.StartsWith(i.Id)) { TextRenderer.DrawText(g, fault, small, new Rectangle(m, y, wide, U(18)), C.Red, One); y += U(20); }
@@ -71,7 +71,7 @@ sealed partial class NoteWindow
         return y + U(9);
     }
 
-    int Attached(Graphics g, ChatItem i, int m, int y, int wide)
+    int Attached(Graphics g, ChatItem i, string who, int m, int y, int wide)
     {
         int x = m, tall = 0, n = 0;
         foreach (var f in i.Files)
@@ -86,13 +86,13 @@ sealed partial class NoteWindow
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(p, at);
                 if (list.Over(at)) using (var pen = new Pen(Press, U(2))) g.DrawRectangle(pen, at);
-                list.Hit(at, "photo-" + id, () => See(id, f));
+                list.Hit(at, "photo-" + id, () => See(id, f, who));
                 (x, tall) = (at.Right + U(6), Math.Max(tall, at.Height));
                 continue;
             }
             if (tall > 0) { y += tall + U(6); (x, tall) = (m, 0); }
             y = f.Sound ? Player(g, "sound-" + id, i.Kind == "voicemail" ? "Voicemail" : "Sound", i.Kind == "voicemail" ? i.Seconds : 0, m, y, wide, () => Get(id, f))
-                : Strip(g, "file-" + id, f.Name, busy == id ? "Opening" : "Open", m, y, wide, () => See(id, f));
+                : Strip(g, "file-" + id, f.Name, "Open", m, y, wide, () => See(id, f, who));
         }
         return tall > 0 ? y + tall + U(6) : y;
     }
@@ -162,18 +162,22 @@ sealed partial class NoteWindow
         list.Invalidate();
     }
 
-    async void See(string id, ChatFile f)
+    NoteViewer? viewer;
+    /* The file opens in a window beside the note, the same one the Slack note has (NoteFiles.cs). */
+    async void See(string id, ChatFile f, string who)
     {
         /* A kind that is not known goes to the browser, which has its own guard against bad files. */
         if (f.End == "") { Open(f.Url); return; }
-        if (busy == id) return;
-        (busy, fault, faultAt) = (id, "", id);
-        list.Invalidate();
-        try { var file = await Get(id, f); if (!leaving) Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); }
-        catch (Exception e) { fault = "This file could not be opened."; Log.Write("The follow-up note could not open a file: " + e.Message); }
-        if (busy == id) busy = "";
-        list.Invalidate();
+        if (viewer is { Gone: false }) viewer.Close();
+        var v = viewer = new NoteViewer("Follow-ups", $"{f.Name} from {who}{f.End}", f.Type, Neon);
+        v.FormClosed += (_, _) => { if (viewer == v) viewer = null; Told(); };
+        v.Beside(Bounds, Screen.PrimaryScreen!.WorkingArea);
+        v.Show();
+        try { var file = await Get(id, f); if (!v.Gone) v.Open(file); }
+        catch (Exception e) { if (!v.Gone) v.Fail("This file could not be fetched. Check the internet and try again."); Log.Write("The follow-up note could not open a file: " + e.Message); }
+        Told();
     }
+    static readonly Color Neon = Color.FromArgb(54, 205, 255);
     static void Open(string url) { if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http") Process.Start(new ProcessStartInfo(u!.AbsoluteUri) { UseShellExecute = true }); }
 
     Image? Photo(string id, ChatFile f)
@@ -194,12 +198,9 @@ sealed partial class NoteWindow
             if (!leaving) list.Invalidate();
         }
     }
-    /* A small copy, the right way up: a phone writes in the photo how it was held. */
     static Bitmap Small(string file, int most)
     {
-        using var all = Image.FromFile(file);
-        if (all.PropertyIdList.Contains(0x112))
-            all.RotateFlip(BitConverter.ToUInt16(all.GetPropertyItem(0x112)!.Value!) switch { 3 => RotateFlipType.Rotate180FlipNone, 6 => RotateFlipType.Rotate90FlipNone, 8 => RotateFlipType.Rotate270FlipNone, _ => RotateFlipType.RotateNoneFlipNone });
+        using var all = NoteFiles.Picture(File.ReadAllBytes(file));
         var k = Math.Min(1f, most / (float)Math.Max(all.Width, all.Height));
         return new Bitmap(all, Math.Max(1, (int)(all.Width * k)), Math.Max(1, (int)(all.Height * k)));
     }
@@ -225,7 +226,7 @@ sealed partial class NoteWindow
             }
             File.Move(part, to, true);
             /* Marked as coming from the internet, so Word and Excel open it protected. */
-            try { File.WriteAllText(to + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); } catch (IOException) { }
+            NoteFiles.Mark(to);
         }
         finally { File.Delete(part); }
         return to;
