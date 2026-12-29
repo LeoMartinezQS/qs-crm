@@ -25,7 +25,7 @@ sealed class NoteWindow : Form
     readonly Tab tab;
     readonly Pane list, top;
     readonly TextBox box = new() { Multiline = true, BorderStyle = BorderStyle.None, Visible = false, MaxLength = 1600, AcceptsReturn = true };
-    readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 250 }, together = new() { Interval = 100 };
     static NoteWindow? only;
 
     string view = "turn", opened = "", footer = "";
@@ -71,7 +71,7 @@ sealed class NoteWindow : Form
     {
         if (only is not { IsHandleCreated: true } n) return;
         List<NoteDo> rest = [];
-        try { n.Invoke(() => { n.leaving = true; n.timer.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
+        try { n.Invoke(() => { n.leaving = true; n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
         if (rest.Count > 0) Task.WaitAll(rest.Select(d => Task.Run(() => n.Send(d)).ContinueWith(t => { if (t.Exception != null) Log.Write("Not saved while closing: " + t.Exception.InnerException?.Message); })).ToArray(), 8000);
     }
 
@@ -108,6 +108,8 @@ sealed class NoteWindow : Form
         engine.Saved += (id, seconds) => { if (engine.Store.Get(id) is { LeadId: not "" } c && seconds >= 20) BeginInvoke(() => AfterCall(c)); };
         timer.Tick += (_, _) => Tick();
         timer.Start();
+        together.Tick += (_, _) => Together();
+        together.Start();
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -284,6 +286,7 @@ sealed class NoteWindow : Form
         if (!Config.S.Note || leaving) return;
         if (Visible) Config.Keep("drafts", book.Drafts);
         Hide();
+        NotesDock.Load();
         tab.Place();
         if (!tab.Visible) tab.Show();
         if (bell) tab.Swing();
@@ -295,12 +298,11 @@ sealed class NoteWindow : Form
         if (!Config.S.Note || leaving) return;
         if (!Visible)
         {
-            var area = Screen.FromPoint(new Point(Config.S.NoteX + U(170), Config.S.NoteY + U(20))).WorkingArea;
-            if (Config.S.NoteX == int.MinValue) area = Screen.PrimaryScreen!.WorkingArea;
-            List<Rectangle> others = Others();
-            int w = U(344), h = Math.Clamp(U(Config.S.NoteHigh), U(300), area.Height - U(24));
-            var at = Config.S.NoteX == int.MinValue ? new Point(area.Right - w - U(98 + Gap), area.Top + U(90)) : new Point(Config.S.NoteX, Config.S.NoteY);
-            Bounds = Places.Note(new Rectangle(at.X, at.Y, w, h), U(Gap), area, others);
+            NotesDock.Load();
+            var put = Config.S.NoteX != int.MinValue && Config.S.NoteEdge == NotesDock.Edge.ToString();
+            var area = put ? Screen.FromPoint(new Point(Config.S.NoteX + U(170), Config.S.NoteY + U(20))).WorkingArea : Screen.PrimaryScreen!.WorkingArea;
+            var size = new Size(U(344), Math.Clamp(U(Config.S.NoteHigh), U(300), area.Height - U(24)));
+            Bounds = NotesDock.Free(put ? new Point(Config.S.NoteX, Config.S.NoteY) : NotesDock.Beside(NotesDock.Quo, size, area, Scaled), size, area, Scaled, Handle);
             Arrange();
             Show();
             tab.Hide();
@@ -317,26 +319,27 @@ sealed class NoteWindow : Form
         if (!Config.S.NotePin) foldAt = DateTime.MaxValue;
         top.Invalidate();
     }
-    /* The Slack note and the Wi-Fi note, folded or open, by the names of their windows. Two notes never lie closer than this. */
-    const int Gap = 12;
-    static readonly string[] Neighbors = ["Slack Note", "Slack Note, folded", "Wi-Fi Panel", "Wi-Fi Panel, folded"];
-    [DllImport("user32", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string? kind, string title);
-    [DllImport("user32")] static extern bool IsWindowVisible(nint w);
-    [DllImport("user32")] static extern bool IsIconic(nint w);
-    [DllImport("user32")] static extern bool GetWindowRect(nint w, out Edges r);
-    struct Edges { public int Left, Top, Right, Bottom; }
-    static List<Rectangle> Others()
+    /* The three notes on his screen (Wi-Fi, Slack, this one) share one layout: NotesDock.cs is the same file in all three. */
+    float Scaled => DeviceDpi / 96f;
+    int looks, close;
+    void Together()
     {
-        var all = new List<Rectangle>();
-        foreach (var title in Neighbors)
-            for (nint w = 0; (w = FindWindowEx(0, w, null, title)) != 0;)
-                if (IsWindowVisible(w) && !IsIconic(w) && GetWindowRect(w, out var r) && r.Right > r.Left && r.Bottom > r.Top) all.Add(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
-        return all;
+        if (leaving || tab.Held) return;
+        var moved = NotesDock.Load();
+        if (tab.Visible) tab.Place();
+        if (moved) Told();
+        if (!Visible || sizing || ++looks % 5 != 0) return;
+        var area = Screen.FromControl(this).WorkingArea;
+        close = NotesDock.MustMove(NotesDock.Quo, Bounds, area, Scaled, Handle) ? close + 1 : 0;
+        if (close < 2) return;
+        close = 0;
+        Bounds = NotesDock.Free(Location, Size, area, Scaled, Handle);
+        Told();
     }
     void Keep()
     {
-        var free = Places.Note(Bounds, U(Gap), Screen.FromControl(this).WorkingArea, Others());
-        if (free != Bounds) Bounds = free;
+        Bounds = NotesDock.Free(Location, Size, Screen.FromControl(this).WorkingArea, Scaled, Handle);
+        Config.S.NoteEdge = NotesDock.Edge.ToString();
         (Config.S.NoteX, Config.S.NoteY, Config.S.NoteHigh) = (Left, Top, Height * 96 / DeviceDpi);
         Config.Save();
         Arrange();
@@ -656,6 +659,7 @@ sealed class NoteWindow : Form
         readonly System.Windows.Forms.Timer swing = new() { Interval = 33 };
         readonly Bitmap? logo = Logo();
         DateTime rung;
+        public bool Held => from != null;
         public Tab(NoteWindow note)
         {
             this.note = note;
@@ -669,37 +673,28 @@ sealed class NoteWindow : Form
             swing.Tick += (_, _) => { if (!note.bell || !Visible || (DateTime.UtcNow - rung).TotalSeconds > 1.8) swing.Stop(); Invalidate(); };
             MouseEnter += (_, _) => { over = true; Invalidate(); };
             MouseLeave += (_, _) => { over = false; Invalidate(); };
-            MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) (from, start, moved) = (Cursor.Position, Location, false); };
+            MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) (from, start, moved) = (Cursor.Position, e.Location, false); };
             MouseMove += (_, _) =>
             {
                 if (from is not { } f) return;
                 int x = Cursor.Position.X - f.X, y = Cursor.Position.Y - f.Y;
                 if (!moved && Math.Max(Math.Abs(x), Math.Abs(y)) < note.U(4)) return;
                 moved = true;
-                var a = Screen.PrimaryScreen!.WorkingArea;
-                Location = new Point(Math.Clamp(start.X + x, a.Left, a.Right - Width), Math.Clamp(start.Y + y, a.Top, a.Bottom - Height));
-            };
-            /* Dropped, it goes to the nearest edge and gives way to the other notes there. */
-            MouseUp += (_, _) =>
-            {
-                if (from == null) return;
-                from = null;
-                if (!moved) { note.Unfold(true); return; }
-                Config.S.NoteEdge = Places.Edge(new Point(Left + Width / 2, Top + Height / 2), Screen.PrimaryScreen!.WorkingArea);
-                Config.S.NoteTab = Config.S.NoteEdge == "top" ? Left : Top;
+                /* The other two follow it, to any edge. */
+                NotesDock.Drag(NotesDock.Quo, Cursor.Position, start, Screen.PrimaryScreen!.WorkingArea, note.Scaled);
+                NotesDock.Save();
                 Place();
-                Config.S.NoteTab = Config.S.NoteEdge == "top" ? Left : Top;
-                Config.Save();
-                note.Told();
             };
+            MouseUp += (_, _) => { if (from == null) return; from = null; if (moved) note.Told(); else note.Unfold(true); };
         }
         /* It never takes the keyboard away from what he is doing. */
         protected override bool ShowWithoutActivation => true;
         protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x88 | 0x8000000; p.ClassStyle |= 0x20000; return p; } }
         public void Place()
         {
-            var a = Screen.PrimaryScreen!.WorkingArea;
-            Bounds = Places.Tab(Config.S.NoteEdge, Config.S.NoteTab == int.MinValue ? a.Top + note.U(150) : Config.S.NoteTab, new Size(note.U(98), note.U(48)), note.U(Gap), a, Others());
+            var at = NotesDock.Slot(NotesDock.Quo, Screen.PrimaryScreen!.WorkingArea, note.Scaled);
+            if (at == Bounds) return;
+            Bounds = at;
             Invalidate();
         }
         /// <summary>The bell swings for under 2 seconds and then hangs still until he looks.</summary>
@@ -732,10 +727,10 @@ sealed class NoteWindow : Form
             using (var pen = new Pen(Rgb(0x47525A))) 
             {
                 /* No line on the side that touches the edge of the screen. */
-                if (Config.S.NoteEdge != "top") g.DrawLine(pen, 0, 0, w, 0);
-                if (Config.S.NoteEdge != "left") g.DrawLine(pen, 0, 0, 0, h);
-                if (Config.S.NoteEdge != "right") g.DrawLine(pen, w - 1, 0, w - 1, h);
-                g.DrawLine(pen, 0, h - 1, w, h - 1);
+                if (NotesDock.Edge != 'T') g.DrawLine(pen, 0, 0, w, 0);
+                if (NotesDock.Edge != 'L') g.DrawLine(pen, 0, 0, 0, h);
+                if (NotesDock.Edge != 'R') g.DrawLine(pen, w - 1, 0, w - 1, h);
+                if (NotesDock.Edge != 'B') g.DrawLine(pen, 0, h - 1, w, h - 1);
             }
             if (note.count == null) return;
             (g.SmoothingMode, g.InterpolationMode, g.PixelOffsetMode) = (SmoothingMode.AntiAlias, InterpolationMode.HighQualityBicubic, PixelOffsetMode.HighQuality);

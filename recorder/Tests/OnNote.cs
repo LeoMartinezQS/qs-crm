@@ -18,8 +18,6 @@ static class OnNote
     [DllImport("user32", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)] static extern int GetWindowText(nint w, StringBuilder t, int max);
     [DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(nint w, int what);
 
-    [DllImport("user32", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode)] static extern nint CreateWindowEx(uint more, string kind, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint program, nint data);
-    [DllImport("user32")] static extern bool DestroyWindow(nint w);
     [DllImport("user32")] static extern nint GetDC(nint w);
     [DllImport("user32")] static extern int ReleaseDC(nint w, nint c);
     [DllImport("gdi32")] static extern int GetPixel(nint c, int x, int y);
@@ -35,6 +33,8 @@ static class OnNote
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home, "settings.json"), """{"welcomed":true}""");
 
+        var place = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Notes Layout", "place.txt");
+        if (File.Exists(place)) File.Delete(place);
         /* A pretend Quo that is installed, with a logo of its own: a yellow-green circle. The tab takes the logo from there. */
         const string links = @"Software\Classes\openphone";
         var hadQuo = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(links) != null;
@@ -167,34 +167,41 @@ static class OnNote
             await Shot("note-bell");
             T.Eq($"{Dot(18, 24):X6} {Seen()!["bell"]?.GetValue<bool>()}", "ECB22E True", "with a bell in place of the logo");
 
-            /* The Slack note lies just above it, too near. He drags his tab a little, then to the top edge, to the left one and back. */
+            /* Three notes share one layout. He drags this one's tab to other edges; then another note moves the row. */
             int[] Tab() => Seen()!["at"]!["folded"]!.AsArray().Select(v => (int)v!).ToArray();
             async Task Drag(int x, int y)
             {
                 var t = Tab();
                 SetCursorPos(t[0] + 50, t[1] + 20); await Task.Delay(80);
                 mouse_event(2, 0, 0, 0, 0); await Task.Delay(80);
-                for (var i = 1; i <= 10; i++) { SetCursorPos(t[0] + 50 + (x - t[0]) * i / 10, t[1] + 20 + (y - t[1]) * i / 10); await Task.Delay(30); }
+                for (var i = 1; i <= 10; i++) { SetCursorPos(t[0] + 50 + (x - t[0] - 50) * i / 10, t[1] + 20 + (y - t[1] - 20) * i / 10); await Task.Delay(30); }
                 mouse_event(4, 0, 0, 0, 0); await Task.Delay(500);
             }
-            var home0 = Tab();
-            var slack = CreateWindowEx(0x88, "Static", "Slack Note", 0x90000000, home0[0], home0[1] - 50, home0[2], home0[3], 0, 0, 0, 0);
-            await Drag(home0[0], home0[1] + 5);
-            T.Eq((Tab()[0], Tab()[1]), (home0[0], home0[1] - 50 + home0[3] + 12), "dropped next to the Slack tab, it keeps 12 pixels away");
-            await Shot("note-two-tabs");
-            await Drag(300, 30);
-            T.Eq((Tab()[0], Tab()[1]), (300, 0), "it can lie on the top edge");
+            var first = Tab();
+            string Line() => File.ReadAllText(place).Trim();
+            await Drag(420, 30);
+            T.Eq(($"{Tab()[0]},{Tab()[1]}", Line()), ("370,0", "T,150"), "dragged to the top edge, the row of three stands there");
             await Shot("note-top");
-            await Drag(40, 200);
-            T.Eq((Tab()[0], Tab()[1]), (0, 200), "and on the left one");
+            await Drag(30, 300);
+            T.Eq((Tab()[0], Line()[0]), (0, 'L'), "to the left one");
             await Shot("note-left");
-            await Drag(home0[0] - 30, home0[1]);
-            T.Eq(Tab()[0], home0[0], "and on the right one again");
+            await Drag(700, first[1] + 2000);
+            T.Eq(Line()[0], 'B', "to the lower one");
+            var low = Tab()[1];
+            await Drag(first[0] + 60, first[1] + 20);
+            T.Eq((Tab()[0], Line()[0]), (first[0], 'R'), "and to the right one again");
+            File.WriteAllText(place, "R,200");
+            await Task.Delay(1000);
+            T.Eq((Tab()[0], Tab()[1]), (first[0], 320), "another note moves the row: this tab goes with it, in the third place");
+            await Shot("note-row-moved");
             await Press("folded");
             T.Is(await Until(() => Has("note"), 5), "it opens");
             var note = Seen()!["at"]!["note"]!.AsArray().Select(v => (int)v!).ToArray();
-            T.Is(note[0] + note[2] + 12 <= home0[0], "and the open note leaves the Slack tab free");
-            DestroyWindow(slack);
+            T.Is(note[0] + note[2] + 12 <= first[0], "and leaves the place of the three tabs free");
+            File.WriteAllText(place, "B," + note[0]);
+            T.Is(await Until(() => Seen()?["at"]?["note"]?.AsArray().Select(v => (int)v!).ToArray() is { } n && n[1] + n[3] + 12 <= low, 8), "the row comes where it is open: it gives way");
+            File.WriteAllText(place, "R,200");
+            await Task.Delay(500);
             T.Is(await Until(() => Has("row-n") && Seen()!["bell"]?.GetValue<bool>() == false, 5), "he looks, and the bell is gone");
             await Press("row-n");
             T.Is(await Until(() => Has("box"), 5), "a press on it opens the lead with a box to write in");
