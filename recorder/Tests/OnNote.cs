@@ -196,8 +196,25 @@ static class OnNote
             await Shot("note-row-moved");
             await Press("folded");
             T.Is(await Until(() => Has("note"), 5), "it opens");
-            var note = Seen()!["at"]!["note"]!.AsArray().Select(v => (int)v!).ToArray();
-            T.Is(note[0] + note[2] + 12 <= first[0], "and leaves the place of the three tabs free");
+            int[] Spot() => Seen()!["at"]!["note"]!.AsArray().Select(v => (int)v!).ToArray();
+            var note = Spot();
+            T.Eq(note[0] + note[2] + 12, first[0], "right beside the three tabs");
+            await Press("fold");
+            /* A window like the open Slack note, in the same spot. */
+            using (var slack = Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command",
+                $"Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.Form; $f.Text='Slack Note'; $f.FormBorderStyle='None'; $f.StartPosition='Manual'; $f.SetBounds({note[0]},{note[1]},{note[2]},{note[3]}); $f.TopMost=$true; $f.ShowDialog()"]) { UseShellExecute = false, CreateNoWindow = true })!)
+            {
+                T.Is(await Until(() => FindWindow(null, "Slack Note") != 0, 30), "the Slack note is open");
+                await Task.Delay(500);
+                await Press("folded");
+                T.Is(await Until(() => Has("note"), 5) && Spot()[0] + note[2] + 12 == note[0], "opened next to it, 12 pixels apart: " + string.Join(",", Spot()));
+                await Shot("note-beside-slack");
+                await Press("fold");
+                slack.Kill(true);
+            }
+            await Task.Delay(500);
+            await Press("folded");
+            T.Is(await Until(() => Has("note"), 5) && Spot().SequenceEqual(note), "the Slack note is closed: it takes its place again");
             File.WriteAllText(place, "B," + note[0]);
             T.Is(await Until(() => Seen()?["at"]?["note"]?.AsArray().Select(v => (int)v!).ToArray() is { } n && n[1] + n[3] + 12 <= low, 8), "the row comes where it is open: it gives way");
             File.WriteAllText(place, "R,200");

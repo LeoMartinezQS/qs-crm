@@ -38,15 +38,11 @@ public sealed class Settings
     /// <summary>The panel at Quo's call card is open, with the conversation and the seller facts. Else it is one small line.</summary>
     public bool Details { get; set; }
     public bool Welcomed { get; set; }
-    /// <summary>The follow-up note: on or off, its colors, pinned open, and where it was put (from the upper left of the screens).</summary>
+    /// <summary>The follow-up note: on or off, its colors, pinned open, and how high it is.</summary>
     public bool Note { get; set; } = true;
     public bool NoteDark { get; set; } = true;
     public bool NotePin { get; set; }
-    public int NoteX { get; set; } = int.MinValue;
-    public int NoteY { get; set; }
     public int NoteHigh { get; set; } = 540;
-    /// <summary>At which edge the tabs were when he put the open note there. When they move to another edge, the note opens beside them again.</summary>
-    public string NoteEdge { get; set; } = "R";
     /// <summary>The newest reply the note has shown.</summary>
     public long NoteSeen { get; set; }
     /// <summary>What was finished in the note on this day.</summary>

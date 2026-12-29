@@ -299,10 +299,10 @@ sealed class NoteWindow : Form
         if (!Visible)
         {
             NotesDock.Load();
-            var put = Config.S.NoteX != int.MinValue && Config.S.NoteEdge == NotesDock.Edge.ToString();
-            var area = put ? Screen.FromPoint(new Point(Config.S.NoteX + U(170), Config.S.NoteY + U(20))).WorkingArea : Screen.PrimaryScreen!.WorkingArea;
+            /* Always where the Slack note opens, beside the row. When another note is open there, right next to it. */
+            var area = Screen.PrimaryScreen!.WorkingArea;
             var size = new Size(U(344), Math.Clamp(U(Config.S.NoteHigh), U(300), area.Height - U(24)));
-            Bounds = NotesDock.Free(put ? new Point(Config.S.NoteX, Config.S.NoteY) : NotesDock.Beside(NotesDock.Quo, size, area, Scaled), size, area, Scaled, Handle);
+            Bounds = NotesDock.Free(NotesDock.Beside(NotesDock.Slack, size, area, Scaled), size, area, Scaled, Handle);
             Arrange();
             Show();
             tab.Hide();
@@ -339,8 +339,7 @@ sealed class NoteWindow : Form
     void Keep()
     {
         Bounds = NotesDock.Free(Location, Size, Screen.FromControl(this).WorkingArea, Scaled, Handle);
-        Config.S.NoteEdge = NotesDock.Edge.ToString();
-        (Config.S.NoteX, Config.S.NoteY, Config.S.NoteHigh) = (Left, Top, Height * 96 / DeviceDpi);
+        Config.S.NoteHigh = Height * 96 / DeviceDpi;
         Config.Save();
         Arrange();
     }
