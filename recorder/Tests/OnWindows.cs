@@ -17,6 +17,8 @@ static class OnWindows
     [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(nint w, int what);
 
     struct Box { public int L, T, R, B; }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern void mouse_event(uint what, int x, int y, int data, nint extra);
     [System.Runtime.InteropServices.DllImport("user32")] static extern nint GetForegroundWindow();
     [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "GetWindowTextW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(nint w, System.Text.StringBuilder t, int max);
     [System.Runtime.InteropServices.DllImport("user32")] static extern uint GetWindowThreadProcessId(nint w, out uint id);
@@ -125,9 +127,22 @@ static class OnWindows
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "it stops by itself");
                 T.Is(ended.Elapsed.TotalSeconds is > 3 and < 9, $"about 5 seconds after the call ({ended.Elapsed.TotalSeconds:0.0})");
                 string Note() { try { return File.ReadAllText(Path.Combine(home, "note.json")); } catch (IOException) { return ""; } }
-                for (var t0 = Stopwatch.StartNew(); t0.Elapsed.TotalSeconds < 5 && !Note().Contains("call-tomorrow"); await Task.Delay(200)) { }
-                T.Is(Note().Contains("call-tomorrow"), "the follow-up note asks what happened");
+                async Task<bool> Shows(string name, double seconds) { for (var t0 = Stopwatch.StartNew(); t0.Elapsed.TotalSeconds < seconds; await Task.Delay(200)) if (Note().Contains($"\"{name}\"")) return true; return false; }
+                async Task Press(string name)
+                {
+                    if (!await Shows(name, 10)) { Console.WriteLine($"      no {name}: {Note()}"); return; }
+                    await Task.Delay(500);
+                    var r = JsonNode.Parse(Note())!["at"]![name]!.AsArray().Select(v => (int)v!).ToArray();
+                    SetCursorPos(r[0] + r[2] / 2, r[1] + r[3] / 2);
+                    await Task.Delay(60);
+                    mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
+                }
+                await Task.Delay(2000);
+                T.Is(!Note().Contains("call-tomorrow"), "the follow-up note does not open by itself after a call");
+                await Press("folded");
+                T.Is(await Shows("call-tomorrow", 5), "he opens it, and it asks what happened");
                 Picture("saved");
+                await Press("fold");
                 var c = await Finished(id, 120);
                 string t = Side(c, "them"), y = Side(c, "you");
                 Console.WriteLine("THEM: " + t + "\nYOU: " + y);
