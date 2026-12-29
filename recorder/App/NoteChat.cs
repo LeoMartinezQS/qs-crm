@@ -150,7 +150,7 @@ sealed partial class NoteWindow
         if (engine.IsRecording) { fault = "A call is going on. Play it after the call."; return; }
         busy = name;
         try { var from = await file(); if (busy == name && !leaving) sound.Play(name, from); }
-        catch (Exception e) { fault = "This could not be played."; Log.Write("The follow-up note could not play a sound: " + e.Message); }
+        catch (Exception e) { fault = e.HResult == unchecked((int)0x80070490) ? "There is no speaker or headset to play this on." : "This could not be played."; Log.Write("The follow-up note could not play a sound: " + e.Message); }
         if (busy == name) busy = "";
         list.Invalidate();
     }

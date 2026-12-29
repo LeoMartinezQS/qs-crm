@@ -174,7 +174,7 @@ static class OnNote
                 int[] Of(string n) => at?[n]?.AsArray().Select(v => (int)v!).ToArray() ?? [];
                 var (r, n) = (Of(name), Of("note"));
                 if (n.Length == 0) return false;
-                if (r.Length > 0 && r[1] >= n[1] + 90 && r[1] + r[3] <= n[1] + n[3] - 40) return true;
+                if (r.Length > 0 && r[1] >= n[1] + 136 && r[1] + r[3] <= n[1] + n[3] - 40) return true;
                 SetCursorPos(n[0] + 12, n[1] + n[3] / 2);
                 mouse_event(0x800, 0, 0, i < 15 ? 120 : -120, 0);
                 await Task.Delay(150);

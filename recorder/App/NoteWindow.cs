@@ -278,6 +278,7 @@ sealed partial class NoteWindow : Form
     }
     /* A lead that was just opened is shown down to its buttons: the newest message and the box to write in are in sight, older ones a turn of the wheel up. */
     bool settle;
+    int fieldAt;
     void Shut() { settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
     void Call(NoteRow r)
     {
@@ -551,6 +552,21 @@ sealed partial class NoteWindow : Form
             var head = new Rectangle(0, y, s.Width, U(56));
             var tall = open && !chat ? Math.Min(U(160), TextRenderer.MeasureText(g, words, normal, new Size(wide, 9999), Many).Height) : U(20);
             if (open && !chat) head.Height = U(32) + tall + U(4);
+            var end = y + head.Height;
+            if (open)
+            {
+                (end, typed) = Inside(g, r, end, m, s, wrong, chat ? talk : null);
+                if (settle)
+                {
+                    var by = end - y > s.Height ? end - s.Height : y < 0 ? y : Math.Max(0, Math.Min(y, end - s.Height));
+                    if (by != 0) { var to = scroll + by; BeginInvoke(() => { if (settle) ScrollTo(to); }); }
+                }
+                /* The address stays on top while the messages under it go by. */
+                if (y < 0 && chat) y = Math.Min(0, (typed ? fieldAt : end) - head.Height - U(4));
+                head.Y = y;
+                using var plain = new SolidBrush(C.Back);
+                g.FillRectangle(plain, head);
+            }
             if (fresh) using (var b = new SolidBrush(C.New)) g.FillRectangle(b, head);
             else if (list.Over(head)) using (var b = new SolidBrush(C.Over)) g.FillRectangle(b, head);
             var (tag, tone) = NoteWords.Tag(r, day, now);
@@ -566,14 +582,8 @@ sealed partial class NoteWindow : Form
             var say = r is NoteSent sent && !open ? $"{Time(sent.At)}: {words}" : words;
             TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open && !chat ? Many : One);
             list.Hit(head, "row-" + r.Id, () => { if (opened == key) Shut(); else Show(r); });
-            y += head.Height;
-            var headAt = y - head.Height;
-            if (open) (y, typed) = Inside(g, r, y, m, s, wrong, chat ? talk : null);
-            if (open && settle)
-            {
-                var to = headAt < 0 || y > s.Height ? scroll + Math.Min(headAt, y - s.Height) : scroll;
-                if (Math.Max(0, to) != scroll) BeginInvoke(() => { if (settle) ScrollTo(to); });
-            }
+            if (open && y == 0 && scroll > 0) using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, head.Bottom - 1, s.Width, head.Bottom - 1);
+            y = end;
             using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, y - 1, s.Width, y - 1);
         }
         high = y + scroll;
@@ -608,6 +618,7 @@ sealed partial class NoteWindow : Form
         if (text)
         {
             var field = new Rectangle(m, y, wide, U(66));
+            fieldAt = y;
             Fill(g, field, C.Field, U(5));
             using (var pen = new Pen(box.Focused ? Press : C.Line)) using (var p = Round(field, U(5))) { g.SmoothingMode = SmoothingMode.AntiAlias; g.DrawPath(pen, p); g.SmoothingMode = SmoothingMode.None; }
             var at = Rectangle.Inflate(field, -U(8), -U(6));
