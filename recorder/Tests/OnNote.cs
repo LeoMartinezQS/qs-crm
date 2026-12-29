@@ -85,6 +85,23 @@ static class OnNote
                 sent = new[] { Sent("a", "318 Sample Ave", "Pat Example", 6, "text", "Is 318 Sample Ave still available?", "answer"), Sent("e", "1104 Quiet Ln", "Alex Silent", 20, "text", "Is 1104 Quiet Ln still available?", ""), Sent("f", "52 Waiting Rd", "Jo Patient", 50, "offer", "", "") } };
         }
         const string at = "http://127.0.0.1:47998/";
+        var oldCrm = false;
+        /* The newest message and the 5 before it: a call with a recording on this laptop, a voicemail, a photo, a PDF, a link. */
+        object[] Chat()
+        {
+            object One(string id, string kind, bool mine, double hours, string text, double seconds = 0, bool answered = false, params (string, string)[] files) => new { id, kind, mine, at = Ago(hours), text, failed = false, seconds, answered, files = files.Select(f => new { url = f.Item1, type = f.Item2 }).ToArray() };
+            return [One("T1", "text", true, 50, "Is 77 Fresh Reply Rd still available?"), One("C1", "call", true, 49, "", 6, true), One("V1", "voicemail", false, 30, "Hi, call me back about the house", 3, false, (at + "voice", "audio/wav")),
+                One("T2", "text", false, 29, "Here is the roof", 0, false, (at + "photo", "image/bmp"), (at + "photo", "application/pdf")), One("T3", "text", true, 28, "Thanks, more here: https://example.com/listing."), One("T4", "text", false, 0.01, "Yes, still available. What are you thinking?")];
+        }
+        static byte[] Beep()
+        {
+            var m = new MemoryStream();
+            using var w = new BinaryWriter(m);
+            const int rate = 16000, n = rate * 6;
+            w.Write("RIFF"u8); w.Write(36 + n * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(n * 2);
+            for (var i = 0; i < n; i++) w.Write((short)(3000 * Math.Sin(i * 0.17)));
+            return m.ToArray();
+        }
         using var crm = new HttpListener { Prefixes = { at } };
         crm.Start();
         _ = Task.Run(async () =>
@@ -93,6 +110,12 @@ static class OnNote
             {
                 var x = await crm.GetContextAsync();
                 /* The program also looks for updates here. There are none. */
+                if (x.Request.Url!.AbsolutePath is "/photo" or "/voice")
+                {
+                    var file = x.Request.Url.AbsolutePath == "/photo" ? Circle() : Beep();
+                    try { await x.Response.OutputStream.WriteAsync(file); x.Response.Close(); } catch (HttpListenerException) { }
+                    continue;
+                }
                 if (x.Request.HttpMethod != "POST") { x.Response.StatusCode = 404; x.Response.Close(); continue; }
                 var ask = JsonNode.Parse(await new StreamReader(x.Request.InputStream, Encoding.UTF8).ReadToEndAsync())!;
                 var fn = ask["fn"]!.ToString();
@@ -101,6 +124,7 @@ static class OnNote
                 {
                     if (fn == "notes") answer = new { ok = true, data = ask["args"]![0]!.ToString() == "m" + mark ? new { mark = "m" + mark } : Feed() };
                     else if (fn == "textSetup") answer = new { ok = true, data = new { lines = new[] { new { id = "LINE1", name = "Test" } } } };
+                    else if (fn == "quoChat") answer = oldCrm ? new { ok = false, error = "No such function" } : new { ok = true, data = Chat() };
                     else
                     {
                         told.Add((fn, ask["args"]!.ToJsonString()));
@@ -133,6 +157,12 @@ static class OnNote
         }
         async Task Shot(string name) { SetCursorPos(5, 5); await Task.Delay(400); Picture(Path.Combine(pictures, name + ".png")); }
         async Task Setting(string name, string value) { var f = Path.Combine(home, "settings.json"); var s = JsonNode.Parse(File.ReadAllText(f))!; s[name] = JsonNode.Parse(value); File.WriteAllText(f, s.ToJsonString()); await Task.CompletedTask; }
+
+        /* A call that the recorder kept, which Quo knows as C1. */
+        var kept = Path.Combine(home, "calls", "20261227-100000");
+        Directory.CreateDirectory(kept);
+        File.WriteAllBytes(Path.Combine(kept, "call.wav"), Beep());
+        File.WriteAllText(Path.Combine(kept, "call.json"), Json.To(new CallRecord { Id = "20261227-100000", StartedAt = DateTimeOffset.Now.AddHours(-49), Seconds = 6, App = "Quo", QuoId = "C1", Status = "done" }));
 
         SetCursorPos(5, 5);
         /* A plain window he is working in. */
@@ -222,7 +252,16 @@ static class OnNote
             T.Is(await Until(() => Has("row-n") && Seen()!["bell"]?.GetValue<bool>() == false, 5), "he looks, and the bell is gone");
             await Press("row-n");
             T.Is(await Until(() => Has("box"), 5), "a press on it opens the lead with a box to write in");
+            T.Is(await Until(() => Has("sound-V1-0") && Has("file-T2-1") && Has("link-T3-0") && (int)Seen()!["photos"]! == 1, 8), "over it the last 6 messages: a voicemail, a photo, a PDF and a link");
+            T.Is(Has("call-C1"), "and the recording of the call from this laptop");
             await Shot("note-open");
+            await Press("sound-V1-0");
+            T.Is(await Until(() => Seen()!["plays"]!.ToString() == "sound-V1-0" && (double)Seen()!["played"]! > 0.5, 6), $"the voicemail plays ({Seen()!["fault"]})");
+            await Shot("note-plays");
+            await Press("call-C1");
+            T.Is(await Until(() => Seen()!["plays"]!.ToString() == "call-C1", 5), "the recording plays, and the voicemail stops");
+            await Press("call-C1");
+            T.Eq(Seen()!["plays"]!.ToString(), "", "a second press stops it");
 
             /* He goes on in his own window. */
             SetForegroundWindow(mine);

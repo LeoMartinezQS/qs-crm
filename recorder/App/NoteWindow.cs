@@ -10,7 +10,7 @@ namespace QuickSell.Recorder.App;
 /// goes on working somewhere else, unless it is pinned.
 /// Everything is drawn from the copy on this computer. The CRM is asked beside it, so the note never waits for the internet.
 /// </summary>
-sealed class NoteWindow : Form
+sealed partial class NoteWindow : Form
 {
     static readonly Color Yellow = Rgb(0xF6C945), OnYellow = Rgb(0x231C05), Press = Rgb(0x2F5FD0);
     static Color Rgb(int c) => Color.FromArgb(255, Color.FromArgb(c));
@@ -71,7 +71,7 @@ sealed class NoteWindow : Form
     {
         if (only is not { IsHandleCreated: true } n) return;
         List<NoteDo> rest = [];
-        try { n.Invoke(() => { n.leaving = true; n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
+        try { n.Invoke(() => { n.leaving = true; n.sound.Stop(); n.timer.Stop(); n.together.Stop(); n.Vanish(); var due = n.book.Due(DateTimeOffset.MaxValue); foreach (var d in due.Where(d => d.Kind == "text")) n.book.Drafts[d.Row.Id] = d.Text; rest = due.Where(d => d.Kind != "text").ToList(); Config.Keep("drafts", n.book.Drafts); }); } catch (InvalidOperationException) { return; }
         if (rest.Count > 0) Task.WaitAll(rest.Select(d => Task.Run(() => n.Send(d)).ContinueWith(t => { if (t.Exception != null) Log.Write("Not saved while closing: " + t.Exception.InnerException?.Message); })).ToArray(), 8000);
     }
 
@@ -354,7 +354,9 @@ sealed class NoteWindow : Form
     bool away;
     void Together()
     {
-        if (leaving || tab.Held) return;
+        if (leaving) return;
+        Playing();
+        if (tab.Held) return;
         var edge = NotesDock.Edge;
         var moved = NotesDock.Load();
         if (NotesDock.Edge != edge) dragged = false;
@@ -538,11 +540,13 @@ sealed class NoteWindow : Form
             /* Rows out of sight are only counted, so a long list costs nothing. */
             if (!open && (y > s.Height || y + U(56) < 0)) { y += U(56); continue; }
             var words = NoteWords.Line(r, day);
+            var talk = open && r is not NoteSent ? Said(r) : null;
+            var chat = talk != null && (talk.Items != null || talk.Wrong == "");
             var fresh = book.Fresh.Contains(r.Id) && r is not NoteSent;
             var wrong = r is NoteSent ? null : book.Wrong.GetValueOrDefault(r.Id);
             var head = new Rectangle(0, y, s.Width, U(56));
-            var tall = open ? Math.Min(U(160), TextRenderer.MeasureText(g, words, normal, new Size(wide, 9999), Many).Height) : U(20);
-            if (open) head.Height = U(32) + tall + U(4);
+            var tall = open && !chat ? Math.Min(U(160), TextRenderer.MeasureText(g, words, normal, new Size(wide, 9999), Many).Height) : U(20);
+            if (open && !chat) head.Height = U(32) + tall + U(4);
             if (fresh) using (var b = new SolidBrush(C.New)) g.FillRectangle(b, head);
             else if (list.Over(head)) using (var b = new SolidBrush(C.Over)) g.FillRectangle(b, head);
             var (tag, tone) = NoteWords.Tag(r, day, now);
@@ -556,10 +560,10 @@ sealed class NoteWindow : Form
             if (r.Star && view != "star") { Star(g, new Rectangle(m, y + U(12), U(13), U(13))); from += U(18); }
             TextRenderer.DrawText(g, r.Address, bold, new Rectangle(from, y + U(8), box1.X - from - U(8), U(21)), C.Ink, One);
             var say = r is NoteSent sent && !open ? $"{Time(sent.At)}: {words}" : words;
-            TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open ? Many : One);
+            TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open && !chat ? Many : One);
             list.Hit(head, "row-" + r.Id, () => { if (opened == key) Shut(); else Show(r); });
             y += head.Height;
-            if (open) (y, typed) = Inside(g, r, y, m, s, wrong);
+            if (open) (y, typed) = Inside(g, r, y, m, s, wrong, chat ? talk : null);
             using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, y - 1, s.Width, y - 1);
         }
         high = y + scroll;
@@ -573,7 +577,7 @@ sealed class NoteWindow : Form
         if (scroll > Math.Max(0, high - s.Height)) BeginInvoke(() => ScrollTo(scroll));
     }
 
-    (int Y, bool Typed) Inside(Graphics g, NoteRow r, int y, int m, Size s, string? wrong)
+    (int Y, bool Typed) Inside(Graphics g, NoteRow r, int y, int m, Size s, string? wrong, Talk? talk)
     {
         var wide = s.Width - 2 * m;
         void Say(string text, Color c)
@@ -584,7 +588,8 @@ sealed class NoteWindow : Form
         }
         var sent = r is NoteSent;
         if (wrong != null) Say(wrong + ".", C.Red);
-        var wrote = sent ? "" : NoteWords.Mine(r, Time(r.MineAt));
+        if (talk != null) y = PaintTalk(g, r, talk, y, m, wide);
+        var wrote = sent || talk != null ? "" : NoteWords.Mine(r, Time(r.MineAt));
         /* In "No answer" the line above is that text already */
         if (wrote != "" && !(r.Kind == "ask" && r.Mine != "" && r.Mine == r.Say)) Say(wrote, C.Soft);
         if (r.Kind == "ask" && r.Asked > 1) Say($"Asked {r.Asked} times since {Time(r.At)}", C.Soft);
@@ -644,7 +649,7 @@ sealed class NoteWindow : Form
         if (Visible && box.Visible) Add("box", box.RectangleToScreen(box.ClientRectangle));
         if (tab.Visible) Add("folded", tab.Bounds);
         foreach (var c in cards.Where(c => !c.Leaving)) foreach (var (name, r) in c.Places) Add(name, r);
-        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell })); } catch (IOException) { }
+        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell, plays = sound.Id, played = sound.At, fault, photos = photos.Values.Count(p => p != null) })); } catch (IOException) { }
     }
 
     /// <summary>A plain area that draws itself in one go and knows what was drawn where. No child windows, so nothing flickers.</summary>

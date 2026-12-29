@@ -47,6 +47,57 @@ public sealed class NoteFeed
     public List<NoteSent>? Sent { get; set; }
 }
 
+/// <summary>One text or call with a number, from Quo's own list (apps-script/CRM-backend-chat.gs).</summary>
+public sealed class ChatItem
+{
+    public string Id { get; set; } = "";
+    /// <summary>text, call or voicemail.</summary>
+    public string Kind { get; set; } = "";
+    public bool Mine { get; set; }
+    public long At { get; set; }
+    public string Text { get; set; } = "";
+    public bool Failed { get; set; }
+    public double Seconds { get; set; }
+    public bool Answered { get; set; }
+    public List<ChatFile> Files { get; set; } = [];
+
+    /// <summary>What it says when there are no words.</summary>
+    public string Say => Kind switch
+    {
+        "voicemail" => Text == "" ? "Left a voicemail" : "Voicemail: " + Text,
+        "call" => Answered ? $"{(Mine ? "You called" : "Called you")}, {Length(Seconds)}" : Mine ? "You called, no answer" : "Called you, you did not pick up",
+        _ => Text + (Failed ? (Text == "" ? "" : " ") + "(not delivered)" : ""),
+    };
+    public static string Length(double s) => s < 60 ? $"{Math.Round(s)} seconds" : $"{(int)s / 60}:{(int)s % 60:00} minutes";
+
+    /// <summary>The web addresses in the words, without the full stop after them.</summary>
+    public IEnumerable<string> Links => Kind != "text" ? [] : Regex.Matches(Text, @"\bhttps?://[^\s<>""]+", RegexOptions.IgnoreCase).Select(m => m.Value.TrimEnd('.', ',', ')', ';', '!', '?')).Distinct().Where(u => Uri.TryCreate(u, UriKind.Absolute, out _));
+}
+
+public sealed class ChatFile
+{
+    public string Url { get; set; } = "";
+    public string Type { get; set; } = "";
+
+    /* Only kinds that show something. A program is never saved or opened, whatever somebody texts. */
+    static readonly Dictionary<string, (string End, string Name)> kinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["image/jpeg"] = (".jpg", "Photo"), ["image/jpg"] = (".jpg", "Photo"), ["image/png"] = (".png", "Photo"), ["image/gif"] = (".gif", "Photo"), ["image/bmp"] = (".bmp", "Photo"), ["image/webp"] = (".webp", "Photo"), ["image/heic"] = (".heic", "Photo"), ["image/tiff"] = (".tif", "Photo"),
+        ["audio/mpeg"] = (".mp3", "Sound"), ["audio/mp3"] = (".mp3", "Sound"), ["audio/mp4"] = (".m4a", "Sound"), ["audio/m4a"] = (".m4a", "Sound"), ["audio/x-m4a"] = (".m4a", "Sound"), ["audio/aac"] = (".aac", "Sound"), ["audio/wav"] = (".wav", "Sound"), ["audio/x-wav"] = (".wav", "Sound"), ["audio/ogg"] = (".ogg", "Sound"), ["audio/amr"] = (".amr", "Sound"), ["audio/3gpp"] = (".3gp", "Sound"),
+        ["video/mp4"] = (".mp4", "Video"), ["video/quicktime"] = (".mov", "Video"), ["video/3gpp"] = (".3gp", "Video"), ["video/webm"] = (".webm", "Video"),
+        ["application/pdf"] = (".pdf", "PDF"), ["text/plain"] = (".txt", "Text file"), ["text/csv"] = (".csv", "Table"), ["text/vcard"] = (".vcf", "Contact"), ["text/x-vcard"] = (".vcf", "Contact"), ["text/calendar"] = (".ics", "Date"),
+        ["application/msword"] = (".doc", "Word document"), ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = (".docx", "Word document"),
+        ["application/vnd.ms-excel"] = (".xls", "Excel file"), ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = (".xlsx", "Excel file"),
+        ["application/vnd.ms-powerpoint"] = (".ppt", "Slides"), ["application/vnd.openxmlformats-officedocument.presentationml.presentation"] = (".pptx", "Slides"), ["application/rtf"] = (".rtf", "Document"), ["application/zip"] = (".zip", "Zip file"),
+    };
+    string Plain => Type.Split(';')[0].Trim();
+    /// <summary>".pdf". Empty when this kind is not opened here.</summary>
+    public string End => kinds.GetValueOrDefault(Plain).End ?? "";
+    public string Name => kinds.GetValueOrDefault(Plain).Name ?? "File";
+    public bool Photo => Name == "Photo";
+    public bool Sound => Name == "Sound";
+}
+
 public enum Tone { None, Red, Amber, Green }
 
 /// <summary>What stands in the note, in words. No Windows code in here, so all of it can be tested.</summary>

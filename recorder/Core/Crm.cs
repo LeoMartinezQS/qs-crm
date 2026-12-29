@@ -41,6 +41,9 @@ public sealed class Crm(Func<(string Api, string Key)> link)
     /// <summary>The follow-up note. Null when nothing was written since the mark.</summary>
     public async Task<NoteFeed?> Notes(string mark) => (await Ask(Slow, "notes", mark))?.Deserialize<NoteFeed>(Json.Options) is { Rows: not null } f ? f : null;
 
+    /// <summary>The newest 6 texts and calls with this number, the oldest first.</summary>
+    public async Task<List<ChatItem>> Chat(string phone) => (await Call("quoChat", phone))?.Deserialize<List<ChatItem>>(Json.Options) ?? [];
+
     /// <summary>The Quo numbers that can text.</summary>
     public async Task<string> TextLine() => (await Call("textSetup"))?["lines"]?.AsArray().FirstOrDefault()?["id"]?.ToString() ?? throw new InvalidOperationException("Quo has no number to text from");
     /// <summary>One text to a number that is saved on the lead. The CRM never sends the same text to the same number twice in 10 minutes.</summary>
