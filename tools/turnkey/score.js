@@ -8,14 +8,15 @@
               need     it does with this many units (never more than it has beds, and up to MOST when the listing does not show its beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
               leaseUnits  it does with this many units when each of them is let at the likely rent
-     final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all) and record (taxes.js) when they are known */
+     final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all), record (taxes.js) and bill (the tax a year
+              that the listing gives) when they are known */
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000], MOST = 60;
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
 
 function multi(h) { return !h.half && (h.type === 'multi_family' || h.type === 'apartment'); }
 function lead(h, units) {
   return { 'Lead ID': h.zpid, Tier: 'K', Address: h.address, City: h.city, State: h.state, ZIP: h.zip, County: h.county || '', Beds: h.beds || '', Baths: h.baths || '', SqFt: h.sqft || '', Type: multi(h) ? 'multi_family' : h.half ? 'townhomes' : h.type,
-    'Listing Status': 'Active', 'List Price': h.price, 'Rent Source': 'Safe rent', Description: units ? units + ' units.' : '' };
+    'Listing Status': 'Active', 'List Price': h.price, 'Rent Source': 'Safe rent', Description: units ? units + ' units.' : '', Math: h.bill ? JSON.stringify({ tax_src: 'bill', tax_mo: h.bill / 12 }) : '' };
 }
 /* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do.
    h.record = what the county says about it (taxes.js), so the tax is the one the CRM shows. Florida sets a new value the January after a sale, so there a
@@ -65,8 +66,18 @@ function paper(h) {
   if (h.byLease) { var a = v.rent, b = v.likely; for (var k = 0; k < 16; k++) { var m = (a + b) / 2; if (coc(v, low, FEES[0], m) >= GOAL) b = m; else a = m; } h.needRent = Math.ceil(b); }
   return money(h, all);
 }
-/* taxed = 1 when the tax is the county's own: its record of the home, or the official rate where it stands */
-function final(h) { var n = multi(h) ? h.units || 2 : 0, v = numbers(h, n), t = c.COSTS.of(lead(h, n)).tax; h.taxed = +(t.kind === 'record' || !!t.local); return money(h, v); }
+/* The tax that the listing gives counts where the county has no open record of the home, when it is at least this share of the usual tax and not over 4 times of it.
+   A low one often does not hold: in Alabama an owner who lives there pays less, in Delaware and Tennessee the city sends a bill of its own that listings leave out, and
+   Nevada holds bills down for a while. In the other states a sale sets a new value, so there it never counts. */
+var LEAST = { OH: .5, KS: .5, MO: .5, AL: .8, DE: 1, TN: 1, NV: 1 };
+/* taxed = 1 when the tax is the home's own: the county's record, the official rate where it stands, or the listing's figure. bill stays only when that one is counted. */
+function final(h) {
+  var n = multi(h) ? h.units || 2 : 0, said = +h.bill || 0, v, t; h.bill = 0;
+  v = numbers(h, n); t = c.COSTS.of(lead(h, n)).tax;
+  if (said && t.kind !== 'record' && said >= LEAST[h.state] * t.yr && said <= 4 * t.yr) { h.bill = said; v = numbers(h, n); }
+  h.taxed = +(t.kind === 'record' || !!t.local || h.bill > 0);
+  return money(h, v);
+}
 
 module.exports = { paper: paper, final: final, numbers: numbers, coc: coc, offer: offer, lead: lead };
 if (require.main === module) {
