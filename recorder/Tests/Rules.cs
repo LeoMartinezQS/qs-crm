@@ -335,7 +335,7 @@ static class Rules
         var store = new Store(Directory.CreateTempSubdirectory("phone").FullName);
         var id = store.New("Quo").Id;
         store.Update(id, c => { c.Status = "summary"; c.Lines = Speech.Call.Select((x, i) => new Line { T = i, Who = x.Who, Text = x.Text }).ToList(); });
-        var p = new Pipeline(store, new Crm(() => ("", "")), () => new Summarizer("x", $"http://127.0.0.1:{port}"), "");
+        var p = new Pipeline(store, new Crm(() => ("", "")), () => new Summarizer("x", $"http://127.0.0.1:{port}"), "") { Rest = TimeSpan.FromSeconds(2) };
         using var stop = new CancellationTokenSource();
         async Task<bool> Until(Func<bool> ok) { for (var i = 0; i < 100 && !ok(); i++) await Task.Delay(50); return ok(); }
         var run = Task.Run(() => p.Run(stop.Token));
@@ -347,6 +347,8 @@ static class Rules
         await Task.Delay(1200);
         T.Eq((chats, p.Working), (1, true), "nothing is written during the call");
         p.Call(false);
+        await Task.Delay(1200);
+        T.Eq((chats, p.Working), (1, true), "nor right after it, because the next call often comes soon");
         T.Is(await Until(() => store.Get(id)!.Status == "done"), "after the call the summary is written");
         var chatted = chats; await Task.Delay(700); T.Eq((chats, p.Working), (chatted, false), "and not a second time, though it was asked for again meanwhile");
         T.Is(store.Get(id)!.Summary.Contains("furnace"), "and it is there");

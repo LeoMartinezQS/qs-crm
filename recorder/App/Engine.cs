@@ -41,7 +41,7 @@ sealed class Engine : Api.IHost, IDisposable
 
     public Engine()
     {
-        Pipeline = new Pipeline(Store, crm, () => new Summarizer(Config.S.Model), Config.Models);
+        Pipeline = new Pipeline(Store, crm, () => new Summarizer(Config.S.Model), Config.Models) { Rest = Config.Testing ? TimeSpan.Zero : TimeSpan.FromMinutes(3) };
         session.StartRecording += Begin;
         session.StopRecording += End;
         session.AddThem += () => { rec?.AddThem(); Store.Update(open, x => { x.Consent = session.ConsentGiven; if (x.ThemFrom < 0) x.ThemFrom = rec?.Seconds ?? 0; }); Log.Write("Their side is recorded too"); };
@@ -279,7 +279,12 @@ sealed class Engine : Api.IHost, IDisposable
                 await Task.Delay(session.Phase == Phase.Idle ? 250 : 1500, quit.Token);
                 if (session.Phase == Phase.Idle) { said = false; continue; }
                 if (!crm.Linked) continue;
-                if (await crm.Now() is { } c) Do(() => session.Know(c));
+                if (await crm.Now() is { } c) Do(() =>
+                {
+                    var unknown = session.Phone == "";
+                    session.Know(c);
+                    if (unknown && session.Phone != "" && session.Phase == Phase.Recording) Log.Write("The number came from the CRM");
+                });
             }
             catch (OperationCanceledException) when (quit.IsCancellationRequested) { return; }
             catch (Exception e)
@@ -353,7 +358,9 @@ sealed class Engine : Api.IHost, IDisposable
                 await Task.Delay(300, quit.Token);
                 if (session.Phase != Phase.Recording || session.Phone != "" || call?.App?.Name != "Quo" || book is not { } b || DateTimeOffset.Now - session.StartedAt > TimeSpan.FromSeconds(30)) continue;
                 var id = Now.Id;
+                var look = Stopwatch.StartNew();
                 var on = QuoWindow.Number(Config.S.MyNumbers.Select(Consent.Digits).ToHashSet(), names);
+                if (look.Elapsed.TotalSeconds > 2) Log.Write($"Quo took {look.Elapsed.TotalSeconds:0.0} seconds to show its call card");
                 if (on.Phone == "")
                 {
                     if (missed == id || DateTimeOffset.Now - session.StartedAt < TimeSpan.FromSeconds(3)) continue;
@@ -514,7 +521,7 @@ sealed class Engine : Api.IHost, IDisposable
     }
 
     /* Buttons */
-    public void Agreed() => Do(session.Agreed);
+    public void Agreed() => Do(() => { if (session.OnlyYou) Log.Write("They said yes was pressed"); session.Agreed(); });
     public void Told(bool yes) => Do(() => session.Told(yes));
     public void SetAddress(string a) => Do(() => address = a);
     public void Refused() => Do(session.Refused);

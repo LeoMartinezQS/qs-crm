@@ -16,13 +16,16 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
     public bool Working => working || queue.Reader.Count > 0;
 
     volatile bool onCall;
+    DateTime off;
+    /// <summary>A summary starts only this long after the last call. Its model fills the memory, and the next call often comes within a minute or two: Quo then answers so slowly that the number is found late.</summary>
+    public TimeSpan Rest { get; init; }
     volatile CancellationTokenSource? job;
     /// <summary>During a call the computer belongs to the call. What was being written starts again after it, and the summary model leaves the memory.</summary>
     public void Call(bool on)
     {
         if (onCall == on) return;
         onCall = on;
-        if (!on) return;
+        if (!on) { off = DateTime.UtcNow; return; }
         try { job?.Cancel(); } catch (ObjectDisposedException) { }
         _ = Task.Run(() => summarizer().Unload());
     }
@@ -65,6 +68,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                         if (onCall) continue;
                         if (!written) await Transcript(id, now.Token, stop);
                         written = true;
+                        if (off + Rest - DateTime.UtcNow is { Ticks: > 0 } left) await Task.Delay(left, now.Token);
                         await Summary(id, summaryOnly, now.Token);
                         done = true;
                     }
