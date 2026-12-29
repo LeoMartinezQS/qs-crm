@@ -183,7 +183,7 @@ sealed partial class NoteWindow : Form
         if (book.Turn.Count == 0) bell = false;
         if (news)
         {
-            if (!box.Focused) { view = "turn"; scroll = 0; if (opened != "") Shut(); }
+            if (!box.Focused) { view = "turn"; Shut(); scroll = 0; }
             /* Open, the list shows it. Folded, a card tells him and the note stays folded. */
             if (Visible || first) Unfold(false); else foreach (var r in book.News.Take(3)) Tell(r);
         }
@@ -268,6 +268,7 @@ sealed partial class NoteWindow : Form
     }
     void Show(NoteRow r)
     {
+        if (opened == "") was = scroll;
         opened = KeyOf(r);
         book.Fresh.Remove(r.Id);
         box.Visible = false;
@@ -279,7 +280,9 @@ sealed partial class NoteWindow : Form
     /* A lead that was just opened is shown down to its buttons: the newest message and the box to write in are in sight, older ones a turn of the wheel up. */
     bool settle;
     int fieldAt;
-    void Shut() { settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
+    /* Where the list stood before a lead was opened, so it stands there again when the lead closes. */
+    int was;
+    void Shut() { if (opened != "") scroll = was; settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
     void Call(NoteRow r)
     {
         var said = engine.Dial(r.Phone, new Lead { Id = r.Id, Address = r.Address, City = r.City, State = r.State, Name = r.Name });
@@ -496,7 +499,7 @@ sealed partial class NoteWindow : Form
             TextRenderer.DrawText(g, text, on ? bold : normal, new Rectangle(from, r.Y, wide[i].W + 1, r.Height), on ? C.Ink : C.Soft, One);
             TextRenderer.DrawText(g, n.ToString(), bold, new Rectangle(from + wide[i].W + U(4), r.Y, wide[i].N + 1, r.Height), key == "turn" && n > 0 ? C.Red : on ? C.Ink : C.Soft, One);
             if (on) using (var b = new SolidBrush(C.Ink)) g.FillRectangle(b, from, r.Bottom - U(2), wide[i].W + wide[i].N + U(4), U(2));
-            top.Hit(r, "tab-" + key, () => { if (view != key) { view = key; scroll = 0; Shut(); } foldAt = DateTime.MaxValue; Redraw(); });
+            top.Hit(r, "tab-" + key, () => { if (view != key) { view = key; Shut(); scroll = 0; } foldAt = DateTime.MaxValue; Redraw(); });
             x = r.Right;
         }
         using (var pen = new Pen(C.Line)) { g.DrawLine(pen, 0, y + U(36), s.Width, y + U(36)); g.DrawLine(pen, 0, s.Height - U(28), s.Width, s.Height - U(28)); }
