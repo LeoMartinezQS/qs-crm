@@ -39,9 +39,9 @@ function lead(x) {
     Math: x.math_note, Description: x.text, HOA: x.hoa_fee, Reason: x.reason };
 }
 
-/* rows = the bot's report (its column names). Returns what goes in rental-leads.json. */
-function build(rows, day) {
-  var c = page(), units = {}, leads = {}, near = {};
+/* rows = the bot's report (its column names), turnkey = the homes of turnkey-leads.json, with the units, leases and rents somebody read. Returns what goes in rental-leads.json. */
+function build(rows, day, turnkey) {
+  var c = page(), units = {}, leads = {}, near = {}; c.TK = turnkey || {};
   rows.forEach(function (x) {
     if ((x.listing_status || 'Active') !== 'Active') return;
     var L = lead(x);
@@ -68,7 +68,7 @@ function build(rows, day) {
 module.exports = { page: page, lead: lead, build: build, parse: parse };
 if (require.main === module) {
   var src = process.argv[2]; if (!src) { console.error('usage: node tools/rentals/build.js path/to/latest.csv'); process.exit(1); }
-  var out = build(parse(fs.readFileSync(src, 'utf8'))), was = null, same = function (a, b) { return JSON.stringify([a.units, a.leads, a.near]) === JSON.stringify([b.units, b.leads, b.near]); };
+  var out = build(parse(fs.readFileSync(src, 'utf8')), '', JSON.parse(fs.readFileSync(Q + 'turnkey-leads.json', 'utf8')).leads), was = null, same = function (a, b) { return JSON.stringify([a.units, a.leads, a.near]) === JSON.stringify([b.units, b.leads, b.near]); };
   try { was = JSON.parse(fs.readFileSync(Q + 'rental-leads.json', 'utf8')); } catch (e) {}
   if (was && same(was, out)) console.log('rental-leads.json: nothing changed, file kept');
   else { out.at = new Date().toISOString(); fs.writeFileSync(Q + 'rental-leads.json', JSON.stringify(out) + '\n'); } /* `at` makes the page pull the feed in by itself */

@@ -62,8 +62,10 @@
   /* A multi-family home is rented by the unit: the safe rent of one unit (its share of the beds and of the price) times the units.
      n = the number of units when the caller knows it (rental-leads.json, turnkey-leads.json), else it is read from the listing text, which can say up to 12.
      paid = what the home is rented for today, when someone read that in its listing (turnkey-leads.json). It counts like any lease.
-     rented = how many of the units pay that together, when it is not all of them. The other units count the safe rent. */
-  function of(L, n, paid, rented) {
+     rented = how many of the units pay that together, when it is not all of them. The other units count the safe rent.
+     each = the careful rent of one unit, when it was worked out before from buildings with known rents (turnkey-leads.json). It counts instead of this ZIP's safe rent, and
+     the middle figure is 7% above it. */
+  function of(L, n, paid, rented, each) {
     var o = one(L); if (!o) return o; paid = num(paid); rented = Math.round(num(rented));
     function leased() { if (paid > 0 && !o.lease) { o.lease = { v: paid, s: '' }; o.use = Math.min(paid, o.likely); o.from = 'lease'; } return o; }
     if (!o.multi) return leased();
@@ -71,6 +73,7 @@
     n = Math.round(num(n)) || units(L.Description); if (!(n >= 2 && (n <= 12 || n <= 99 && price >= 10000 * n))) n = 2; /* over 12 units only at a price that can be one of a building */
     var u = one({ ZIP: L.ZIP, State: L.State, Type: 'single_family', Beds: Math.max(1, Math.round((beds || n * 2) / n)), 'List Price': price / n });
     if (!u) return o;
+    each = Math.min(r5(num(each)), u.likely); if (each > 0) { u.safe = each; o.known = true; if (!(paid > 0)) u.likely = Math.min(u.likely, r5(each * 1.07)); }
     o.units = n; o.unitBeds = u.beds; o.unitSafe = u.safe; o.likely = u.likely * n; o.safe = u.safe * n; o.cut = u.cut; o.cheap = u.cheap; o.use = o.safe; o.from = 'safe';
     if (!(paid > 0 && rented > 0 && rented < n)) return leased();
     o.lease = { v: paid, s: '', n: rented }; o.use = Math.min(paid, u.likely * rented) + u.safe * (n - rented); o.from = 'lease'; return o;

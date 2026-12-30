@@ -33,6 +33,9 @@ assert.strictEqual(out.units['1'], 4); assert.ok(!out.units['2'] && !out.units['
 assert.ok(out.leads['1'] && out.leads['1'].c >= 8 && out.leads['1'].o === 70000 && out.leads['1'].h === 0, 'a cheap fourplex pays');
 assert.ok(!T.build([row({ condition: 'heavy (listing mentions major repairs)' })], '2026-12-24').leads['1'], 'a home that needs real work is left out');
 assert.ok(!out.leads['2'] && !out.leads['3']);
+// what somebody read about a turnkey home counts here too: its units, its lease, or the careful rent of its units
+const by = tk => T.build([row({})], '2026-12-24', { 1: Object.assign({ d: '2026-11-01', c: 't', u: 4 }, tk) }).leads['1'];
+assert.ok(by({ l: 1700 }).c < by({}).c && by({ l: 1700 }).l === 1700 && by({ s: 300 }).c < by({}).c && by({ s: 100 }) === undefined && by({ u: 2 }).c < by({}).c);
 
 // the file the page reads, and the page's wiring
 const j = JSON.parse(fs.readFileSync(__dirname + '/../rental-leads.json', 'utf8'));

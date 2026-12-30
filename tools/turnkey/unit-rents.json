@@ -1,0 +1,22 @@
+{
+ "how": "The careful rent of one unit in a building whose listing does not name its rents, for the turnkey boxes (score.js). Fitted on the buildings of the bot's data/turnkey_read.csv whose listings name their rents: 2 in 3 of them rent for this figure or more, also in ZIPs left out of the fit.",
+ "fitted": "2026-12-30",
+ "buildings": 754,
+ "base": 119.3,
+ "area": 0.3,
+ "price": 0.388,
+ "floor": 40000,
+ "beds": 0.127,
+ "states": {
+  "OH": 1,
+  "FL": 1.01,
+  "MO": 0.97,
+  "MI": 1.04,
+  "GA": 0.93,
+  "TN": 0.89,
+  "KS": 0.96,
+  "NV": 0.86,
+  "AL": 1.0,
+  "DE": 0.97
+ }
+}

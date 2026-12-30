@@ -9,23 +9,32 @@
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
               leaseUnits  it does with this many units when each of them is let at the likely rent
      final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all), record (taxes.js) and bill (the tax a year
-              that the listing gives) when they are known */
+              that the listing gives) when they are known. Comes back with rent, and each = the careful rent of one unit in a building, which the CRM uses too */
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000], MOST = 60;
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
+var FIT = require('./unit-rents.json');
 
 function multi(h) { return !h.half && (h.type === 'multi_family' || h.type === 'apartment'); }
 function lead(h, units) {
   return { 'Lead ID': h.zpid, Tier: 'K', Address: h.address, City: h.city, State: h.state, ZIP: h.zip, County: h.county || '', Beds: h.beds || '', Baths: h.baths || '', SqFt: h.sqft || '', Type: multi(h) ? 'multi_family' : h.half ? 'townhomes' : h.type,
     'Listing Status': 'Active', 'List Price': h.price, 'Rent Source': 'Safe rent', Description: units ? units + ' units.' : '', Math: h.bill ? JSON.stringify({ tax_src: 'bill', tax_mo: h.bill / 12 }) : '' };
 }
+/* The careful rent of one unit in a building whose listing does not name its rents. The safe rent of a ZIP (rents.js) was tested on houses. Against 754 buildings in
+   these ten states with known rents it was too high for 1 in 4 in Ohio, for half of them in Florida, Georgia and Tennessee, and for 4 in 5 in Nevada. What a unit
+   costs says more about its rent than its ZIP does, so this goes by the price of one unit, by the ZIP, the beds and the state (unit-rents.json). */
+function each(h, ro) {
+  var n = ro.units, usual = ro.likely / n, k = FIT.states[h.state];
+  return k ? Math.min(usual, Math.floor(FIT.base * k * Math.pow(usual, FIT.area) * Math.pow(Math.max(h.price / n, FIT.floor) / 1e5, FIT.price) * Math.pow(ro.unitBeds / 2, FIT.beds) / 5) * 5) : 0;
+}
 /* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do.
    h.record = what the county says about it (taxes.js), so the tax is the one the CRM shows. Florida sets a new value the January after a sale, so there a
    county value far under the price is no reason to count on a low tax. */
 function numbers(h, units) {
   c.TK = {}; c.TK[h.zpid] = { l: +h.lease || 0, n: +h.rented || 0, u: units };
-  var L = lead(h, units), ro = c.rentOf(L), v, usual; c.COSTS.forget(L); v = c.calcDefaults(L); usual = v.tax;
+  var L = lead(h, units), ro = c.rentOf(L), one = multi(h) && ro && ro.units ? each(h, ro) : 0, v, usual;
+  c.TK[h.zpid].s = one; c.COSTS.forget(L); v = c.calcDefaults(L); usual = v.tax;
   if (h.record) { c.COSTS.put(L, h.record); v = c.calcDefaults(L); if (h.state === 'FL') v.tax = Math.max(v.tax, usual); }
-  v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = ro ? ro.likely : v.rent;
+  v.repairs = 0; v.hoa = +h.hoa || 0; v.likely = ro ? ro.likely : v.rent; v.each = one;
   return v;
 }
 function coc(v, offer, fee, rent) { return c.cCashAt(Object.assign({}, v, { fee: fee, rent: rent || v.rent }), offer).coc; }
@@ -40,7 +49,7 @@ function offer(v, fee) {
 /* In Georgia the tax follows the price, so the tax that goes to the page is the one at the offer that makes 5%, and the page finds the same offer. */
 function money(h, v) {
   var o = offer(v, FEES[0]);
-  return Object.assign(h, { rent: Math.round(v.rent), likely: Math.round(v.likely), tax: Math.round(c.atBuy(v, o || v.asking).tax), ins: Math.round(v.ins),
+  return Object.assign(h, { rent: Math.round(v.rent), each: v.each, likely: Math.round(v.likely), tax: Math.round(c.atBuy(v, o || v.asking).tax), ins: Math.round(v.ins),
     coc5: Math.round(coc(v, v.asking, FEES[0]) * 1000) / 10, coc10: Math.round(coc(v, v.asking, FEES[1]) * 1000) / 10, offer5: o, offer10: offer(v, FEES[1]) });
 }
 

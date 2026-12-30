@@ -312,7 +312,7 @@ def counties():
 
 def score(homes):
     """The homes that can reach 5% cash on cash, by the CRM's own calculator (score.js). Takes them one by one: the sandbox is short of memory."""
-    for p in ("index.html", "rent-rates.js", "rents.js", "cost-rates.js", "tax-places.js", "costs.js", "tools/rentals/build.js", "tools/turnkey/score.js"):
+    for p in ("index.html", "rent-rates.js", "rents.js", "cost-rates.js", "tax-places.js", "costs.js", "tools/rentals/build.js", "tools/turnkey/score.js", "tools/turnkey/unit-rents.json"):
         if not os.path.exists(f"{LOCAL}/crm/{p}"):
             fetch(REPO + BRANCH + "/" + p, f"{LOCAL}/crm/{p}")
     out, homes = [], iter(homes)
