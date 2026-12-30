@@ -8,7 +8,7 @@ sealed class Engine : Api.IHost, IDisposable
     public readonly Store Store = new(Config.Calls);
     public readonly Pipeline Pipeline;
     readonly Crm crm = new(() => (Config.S.Api, Config.Key));
-    readonly Session session = new() { AgreedBefore = p => Config.S.Agreed.ContainsKey(Consent.Digits(p)) };
+    readonly Session session = new() { };
     readonly CancellationTokenSource quit = new();
     readonly Queue<Action> asks = new();
     readonly Thread thread;
@@ -41,6 +41,7 @@ sealed class Engine : Api.IHost, IDisposable
 
     public Engine()
     {
+        session.AgreedBefore = SaidYes;
         Pipeline = new Pipeline(Store, crm, () => new Summarizer(Config.S.Model), Config.Models) { Rest = Config.Testing ? TimeSpan.Zero : TimeSpan.FromMinutes(3) };
         session.StartRecording += Begin;
         session.StopRecording += End;
@@ -81,6 +82,7 @@ sealed class Engine : Api.IHost, IDisposable
             {
                 watch ??= new MicWatch();
                 var uses = watch.Poll();
+                if (clock.Elapsed.TotalSeconds > 2) Log.Write($"Windows took {clock.Elapsed.TotalSeconds:0.0} seconds to say who uses the microphone");
                 if (session.Phase == Phase.Idle) call = uses.FirstOrDefault(u => u.App != null);
                 /* While a call runs, only the same app keeps it going. */
                 var mic = call == null ? session.Phase == Phase.Idle ? null : uses.FirstOrDefault(u => u.App != null) : uses.FirstOrDefault(u => u.App?.Name == call.App?.Name);
@@ -173,6 +175,7 @@ sealed class Engine : Api.IHost, IDisposable
         if (r?.Live is { } live) try { File.WriteAllText(Store.PathOf(id, "live.json"), Json.To(live.Lines())); } catch (IOException e) { Log.Write("The live captions were not kept: " + e.Message); }
         var mine = Config.S.MyNumbers.Select(Consent.Digits).ToHashSet();
         var phone = mine.Contains(Consent.Digits(session.Phone)) ? "" : session.Phone;
+        var before = address == "" ? Store.CalledAbout(phone, session.StartedAt, session.Leads) : null;
         var c = Store.Update(id, x =>
         {
             x.Seconds = seconds;
@@ -182,7 +185,7 @@ sealed class Engine : Api.IHost, IDisposable
             x.Consent = session.ConsentGiven;
             x.Leads = session.Leads;
             /* The address box decides. Text that is not one of the leads stays as typed. */
-            var lead = session.Leads.FirstOrDefault(l => l.Full == address) ?? (address == "" && session.Leads.Count == 1 ? session.Leads[0] : null);
+            var lead = session.Leads.FirstOrDefault(l => l.Full == address) ?? (address == "" && session.Leads.Count == 1 ? session.Leads[0] : null) ?? before;
             if (lead != null) 
             {
                 (x.LeadId, x.Address, x.City, x.State, x.Name) = (lead.Id, lead.Address, lead.City, lead.State, lead.Name);
@@ -192,7 +195,7 @@ sealed class Engine : Api.IHost, IDisposable
             else x.Address = address;
             if (r != null) x.Status = "transcript";
         })!;
-        if (session.ConsentGiven == "agreed" && phone != "" && Config.S.Agreed.TryAdd(Consent.Digits(phone), DateTimeOffset.Now)) Config.Save();
+        if (session.ConsentGiven == "agreed" && phone != "" && !SaidYes(phone)) { Config.S.Agreed[Consent.Digits(phone)] = DateTimeOffset.Now; Config.Save(); }
         if (r == null) { Log.Write($"Call {id} was not recorded. {c.Error}"); return; }
         Log.Write($"Recording saved ({c.Id}), {c.Seconds:0} seconds. {why}{(c.EndTold ? ", Quo said so" : "")}");
         Pipeline.Add(c.Id);
@@ -503,6 +506,7 @@ sealed class Engine : Api.IHost, IDisposable
         });
     }
 
+    bool SaidYes(string phone) => Config.S.Agreed.TryGetValue(Consent.Digits(phone), out var at) && Store.YesCounts(phone, at);
     static void Forget(string phone) { if (Config.S.Agreed.Remove(Consent.Digits(phone))) Config.Save(); }
 
     async Task WatchSummaries()

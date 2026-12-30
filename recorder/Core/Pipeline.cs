@@ -34,6 +34,9 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
     readonly HashSet<string> busy = new();
     public void Add(string id, bool summaryOnly = false) { lock (busy) if (busy.Add(id)) queue.Writer.TryWrite((id, summaryOnly)); }
 
+    /// <summary>What is already known about a call when the next call stops the writing. Without it a busy evening starts every summary from the beginning again.</summary>
+    sealed class Half { public bool Person; public Summarizer.Raw? Short; }
+
     const string NoSummary = "The summary could not be written. The transcript is ready. Press Try again.";
 
     /// <summary>Finishes what a restart or a crash left open.</summary>
@@ -57,6 +60,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
             try
             {
                 var written = summaryOnly;
+                var half = new Half();
                 for (var done = false; !done; )
                 {
                     while (onCall) await Task.Delay(500, stop);
@@ -69,7 +73,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                         if (!written) await Transcript(id, now.Token, stop);
                         written = true;
                         if (off + Rest - DateTime.UtcNow is { Ticks: > 0 } left) await Task.Delay(left, now.Token);
-                        await Summary(id, summaryOnly, now.Token);
+                        await Summary(id, summaryOnly, half, now.Token);
                         done = true;
                     }
                     catch (Exception) when (now.IsCancellationRequested && !stop.IsCancellationRequested) { Log.Write($"Call {id}: waiting until you are off the phone"); }
@@ -132,7 +136,7 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
         Log.Write($"Call {id}: transcript written, {lines.Count} lines");
     }
 
-    async Task Summary(string id, bool byHand, CancellationToken stop)
+    async Task Summary(string id, bool byHand, Half half, CancellationToken stop)
     {
         var c = store.Get(id)!;
         if (c.Lines.Count == 0) return;
@@ -158,8 +162,9 @@ public sealed class Pipeline(Store store, Crm crm, Func<Summarizer> summarizer, 
                 /* When memory is full Ollama can fail once and work a minute later. */
                 try
                 {
-                    if (await s.NoPerson(c.Lines, stop)) break;
-                    raw = await s.Ask(c.Lines, Summarizer.Known(c), stop);
+                    if (!half.Person && await s.NoPerson(c.Lines, stop)) break;
+                    half.Person = true;
+                    raw = half.Short ??= await s.Ask(c.Lines, Summarizer.Known(c), stop);
                     if (!Summarizer.Alone(c.Lines))
                         try { more = await s.AskReport(c.Lines, Summarizer.Known(c), stop); }
                         catch (System.Text.Json.JsonException e) { Log.Error($"The full report of call {id} could not be read. The short summary is there", e); }

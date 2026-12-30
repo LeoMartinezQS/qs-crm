@@ -46,7 +46,7 @@ public sealed class Session
     /// <summary>They changed their mind: from now on only your side again.</summary>
     public event Action? DropThem;
     /// <summary>True when they said yes on an earlier call.</summary>
-    public Func<string, bool> AgreedBefore { get; init; } = _ => false;
+    public Func<string, bool> AgreedBefore { get; set; } = _ => false;
 
     /* endedSeen is this computer's own clock, so a small difference with the CRM's clock does not matter. */
     DateTimeOffset? micSince, lastBusy, endedSeen, tickedAt;

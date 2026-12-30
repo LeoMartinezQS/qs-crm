@@ -114,7 +114,8 @@ sealed class Side : IDisposable
         var heard = (qpc - zero * (10_000_000.0 / Stopwatch.Frequency)) / 1e7 + n / 48000.0;
         if (hush?.Invoke() == true) Array.Clear(mono, 0, n);
         var pcm = d.Process(mono.AsSpan(0, n));
-        var end = Math.Abs(heard - now) < Keeps / 1000.0 + 1 ? heard : now;
+        /* Also when it is handed over seconds late, on a busy computer: written down at that later moment, this side would stay behind the other for the rest of the call. */
+        var end = heard > last - 1 && heard < now + Keeps / 1000.0 + 1 ? heard : now;
         /* Windows marks sound that came after a piece was thrown away. */
         if ((flags & AudioClientBufferFlags.DataDiscontinuity) != 0 && last > 0 && end - n / 48000.0 - last is > 0.02 and var hole) { gaps++; lost += hole; }
         last = end;
@@ -126,7 +127,11 @@ sealed class Side : IDisposable
         if (peak > 0.012f) Interlocked.Exchange(ref talkedAt, t);
     }
 
-    public void PadTo(double seconds) => file.PadTo(seconds);
+    public void PadTo(double seconds)
+    {
+        if (file.Seconds - seconds > 1) Log.Write($"The sound of {name} is {file.Seconds - seconds:0.0} seconds longer than the call");
+        file.PadTo(seconds);
+    }
 
     public void Dispose()
     {

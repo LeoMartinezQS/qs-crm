@@ -193,7 +193,7 @@ sealed class QuoWindow : IDisposable
         try { if (InCall()) return "Quo is already on a call."; }
         catch (Exception e) when (e is COMException or ElementNotAvailableException or InvalidOperationException or TimeoutException) { }
         /* A closed Quo needs a while to open. */
-        var limit = Find() != 0 ? 15 : 40;
+        double limit = Find() != 0 ? 15 : 40;
         using var behind = new Behind();
         void Give() => Process.Start(new ProcessStartInfo($"openphone://dial?number=%2B1{ten}&action=call") { UseShellExecute = true })?.Dispose();
         try { Give(); }
@@ -214,6 +214,8 @@ sealed class QuoWindow : IDisposable
                 {
                     if (!Consent.IsCallButton(b.Current.Name, ten) || !b.Current.IsEnabled || !b.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) continue;
                     pressed = true;
+                    /* A busy computer: Quo was seen to need up to 20 seconds from its button to the call (Dec 30). */
+                    limit = Math.Max(limit, t.Elapsed.TotalSeconds + 22);
                     Log.Write($"Quo's Call button came after {t.ElapsedMilliseconds} ms");
                     ((InvokePattern)press).Invoke();
                     break;
