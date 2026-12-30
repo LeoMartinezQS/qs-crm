@@ -56,7 +56,8 @@ sealed partial class NoteWindow
             if (i.Say != "")
             {
                 var h = Math.Min(U(230), TextRenderer.MeasureText(g, i.Say, normal, new Size(wide, 9999), Many).Height);
-                TextRenderer.DrawText(g, i.Say, normal, new Rectangle(m, y, wide, h), C.Ink, Many);
+                /* What is out of sight is only measured, so gliding along stays smooth. */
+                if (y + h > 0 && y < list.Height) TextRenderer.DrawText(g, i.Say, normal, new Rectangle(m, y, wide, h), C.Ink, Many);
                 y += h + U(4);
             }
             var n = 0;
@@ -83,6 +84,7 @@ sealed partial class NoteWindow
                 var k = Math.Min(1f, Math.Min(U(170) / (float)p.Width, U(130) / (float)p.Height));
                 var at = new Rectangle(x, y, Math.Max(1, (int)(p.Width * k)), Math.Max(1, (int)(p.Height * k)));
                 if (x > m && at.Right > m + wide) { y += tall + U(6); tall = 0; at.Location = new(x = m, y); }
+                if (at.Bottom < 0 || at.Y > list.Height) { (x, tall) = (at.Right + U(6), Math.Max(tall, at.Height)); continue; }
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.DrawImage(p, at);
                 if (list.Over(at)) using (var pen = new Pen(Press, U(2))) g.DrawRectangle(pen, at);

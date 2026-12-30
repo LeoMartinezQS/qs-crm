@@ -29,7 +29,8 @@ sealed partial class NoteWindow : Form
     static NoteWindow? only;
 
     string view = "turn", opened = "", footer = "";
-    int scroll, high;
+    /* The same scrolling in all the notes: NoteScroll.cs, shared with the Slack note and never changed here. */
+    NoteScroll scroll = null!;
     /* The call that just ended and is not decided yet. */
     CallRecord? call;
     (string Text, NoteDo? Undo, DateTime Until)? toast;
@@ -91,7 +92,7 @@ sealed partial class NoteWindow : Form
         Controls.Add(list);
         Controls.Add(top);
         list.BringToFront();
-        list.MouseWheel += (_, e) => { settle = false; ScrollTo(scroll - e.Delta * U(60) / 120); };
+        list.MouseWheel += (_, e) => scroll.Wheel(e.Delta);
         box.TextChanged += (_, _) => { if (opened != "" && box.Visible) { book.Drafts[opened] = box.Text; list.Invalidate(); } foldAt = DateTime.MaxValue; };
         box.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (book.Feed.Rows!.FirstOrDefault(r => r.Id == opened) is { } r) Do(r, "text"); } };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = true; Fold(); } };
@@ -100,6 +101,7 @@ sealed partial class NoteWindow : Form
         top.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && e.Y < U(38) && !top.OnButton(e.Location)) Move(2); else if (e.Button == MouseButtons.Left && e.Y >= Height - U(6)) Move(15); };
         ResizeEnd += (_, _) => { sizing = false; Keep(); };
         _ = Handle;
+        list.Scroll = scroll = new NoteScroll(list, DeviceDpi / 96f);
         Fonts();
         Restyle();
         if (Config.Kept<NoteFeed>("note") is { Rows: not null } kept) { book.Seen = Config.S.NoteSeen; book.Take(kept, DateTimeOffset.MinValue); book.Fresh.Clear(); ready = true; }
@@ -129,6 +131,7 @@ sealed partial class NoteWindow : Form
     {
         BackColor = top.BackColor = list.BackColor = C.Back;
         (box.BackColor, box.ForeColor) = (C.Field, C.Ink);
+        (scroll.Bar, scroll.BarOver) = (C.Soft, C.Ink);
         Redraw();
     }
     void Redraw() { top.Invalidate(); list.Invalidate(); tab.Invalidate(); }
@@ -185,7 +188,7 @@ sealed partial class NoteWindow : Form
         if (book.Turn.Count == 0) bell = false;
         if (news)
         {
-            if (!box.Focused) { view = "turn"; Shut(); scroll = 0; }
+            if (!box.Focused) { view = "turn"; Shut(); scroll.Reset(); }
             /* Open, the list shows it. Folded, a card tells him. The note never opens by itself. */
             if (Visible) Unfold(false); else foreach (var r in book.News.Take(3)) Tell(r);
         }
@@ -209,7 +212,8 @@ sealed partial class NoteWindow : Form
     /* The note opens at this lead, ready to write. */
     void Reply(string id)
     {
-        (view, scroll) = ("turn", 0);
+        view = "turn";
+        scroll.Reset();
         Unfold(true);
         if (book.Turn.FirstOrDefault(r => r.Id == id) is { } row) Show(row);
         Redraw();
@@ -272,21 +276,23 @@ sealed partial class NoteWindow : Form
     }
     void Show(NoteRow r)
     {
-        if (opened == "") was = scroll;
+        if (opened == "") was = scroll.Pos;
         opened = KeyOf(r);
         book.Fresh.Remove(r.Id);
         box.Visible = false;
         box.Text = book.Drafts.GetValueOrDefault(r.Id) ?? NoteWords.Suggest(r);
         foldAt = DateTime.MaxValue;
-        settle = true;
+        (settle, put) = (true, -1);
         list.Invalidate();
     }
     /* A lead that was just opened is shown down to its buttons: the newest message and the box to write in are in sight, older ones a turn of the wheel up. */
     bool settle;
     int fieldAt;
+    /* Where that was. He scrolled away from it: then it stays where he put it. */
+    int put;
     /* Where the list stood before a lead was opened, so it stands there again when the lead closes. */
     int was;
-    void Shut() { if (opened != "") scroll = was; settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
+    void Shut() { if (opened != "") scroll.To(was, false); settle = false; opened = ""; box.Visible = false; list.Invalidate(); }
     void Call(NoteRow r)
     {
         var said = engine.Dial(r.Phone, new Lead { Id = r.Id, Address = r.Address, City = r.City, State = r.State, Name = r.Name });
@@ -503,7 +509,7 @@ sealed partial class NoteWindow : Form
             TextRenderer.DrawText(g, text, on ? bold : normal, new Rectangle(from, r.Y, wide[i].W + 1, r.Height), on ? C.Ink : C.Soft, One);
             TextRenderer.DrawText(g, n.ToString(), bold, new Rectangle(from + wide[i].W + U(4), r.Y, wide[i].N + 1, r.Height), key == "turn" && n > 0 ? C.Red : on ? C.Ink : C.Soft, One);
             if (on) using (var b = new SolidBrush(C.Ink)) g.FillRectangle(b, from, r.Bottom - U(2), wide[i].W + wide[i].N + U(4), U(2));
-            top.Hit(r, "tab-" + key, () => { if (view != key) { view = key; Shut(); scroll = 0; } foldAt = DateTime.MaxValue; Redraw(); });
+            top.Hit(r, "tab-" + key, () => { if (view != key) { view = key; Shut(); scroll.Reset(); } foldAt = DateTime.MaxValue; Redraw(); });
             x = r.Right;
         }
         using (var pen = new Pen(C.Line)) { g.DrawLine(pen, 0, y + U(36), s.Width, y + U(36)); g.DrawLine(pen, 0, s.Height - U(28), s.Width, s.Height - U(28)); }
@@ -523,19 +529,12 @@ sealed partial class NoteWindow : Form
         TextRenderer.DrawText(g, foot[0], small, low, C.Soft, One | TextFormatFlags.Right);
     }
 
-    void ScrollTo(int y)
-    {
-        y = Math.Clamp(y, 0, Math.Max(0, high - list.Height));
-        foldAt = foldAt == DateTime.MaxValue ? foldAt : DateTime.UtcNow.AddSeconds(20);
-        if (y == scroll) return;
-        scroll = y;
-        list.Invalidate();
-    }
+    protected override bool ProcessCmdKey(ref Message m, Keys k) => scroll.Key(k) || base.ProcessCmdKey(ref m, k);
 
     void PaintList(Graphics g, Size s)
     {
         var rows = Now();
-        int m = U(12), y = -scroll, wide = s.Width - 2 * m;
+        int from0 = scroll.Pos, m = U(12), y = -from0, wide = s.Width - 2 * m;
         var now = DateTimeOffset.Now;
         var day = book.Feed.Day;
         var typed = false;
@@ -563,10 +562,12 @@ sealed partial class NoteWindow : Form
             if (open)
             {
                 (end, typed) = Inside(g, r, end, m, s, wrong, chat ? talk : null);
+                if (settle && put >= 0 && put != from0) settle = false;
                 if (settle)
                 {
+                    put = from0;
                     var by = end - y > s.Height ? end - s.Height : y < 0 ? y : Math.Max(0, Math.Min(y, end - s.Height));
-                    if (by != 0) { var to = scroll + by; BeginInvoke(() => { if (settle) ScrollTo(to); }); }
+                    if (by != 0) { var to = from0 + by; BeginInvoke(() => { if (!settle || scroll.Pos != from0 || Math.Clamp(to, 0, scroll.Most) == from0) return; scroll.To(to, false); put = scroll.Pos; }); }
                 }
                 /* The address stays on top while the messages under it go by. */
                 if (y < 0 && chat) y = Math.Min(0, (typed ? fieldAt : end) - head.Height - U(4));
@@ -589,19 +590,13 @@ sealed partial class NoteWindow : Form
             var say = r is NoteSent sent && !open ? $"{Time(sent.At)}: {words}" : words;
             TextRenderer.DrawText(g, say, fresh ? bold : normal, new Rectangle(m, y + U(29), wide, tall), fresh ? C.Ink : C.Soft, open && !chat ? Many : One);
             list.Hit(head, "row-" + r.Id, () => { if (opened == key) Shut(); else Show(r); });
-            if (open && y == 0 && scroll > 0) using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, head.Bottom - 1, s.Width, head.Bottom - 1);
+            if (open && y == 0 && from0 > 0) using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, head.Bottom - 1, s.Width, head.Bottom - 1);
             y = end;
             using (var pen = new Pen(C.Line)) g.DrawLine(pen, 0, y - 1, s.Width, y - 1);
         }
-        high = y + scroll;
         if (!typed && box.Visible) box.Visible = false;
-        if (high > s.Height)
-        {
-            var bar = Math.Max(U(24), s.Height * s.Height / high);
-            Fill(g, new Rectangle(s.Width - U(5), scroll * (s.Height - bar) / (high - s.Height), U(3), bar), C.Soft, U(1));
-        }
-        else if (scroll > 0) BeginInvoke(() => ScrollTo(0));
-        if (scroll > Math.Max(0, high - s.Height)) BeginInvoke(() => ScrollTo(scroll));
+        scroll.Layout(new Rectangle(Point.Empty, s), y + from0);
+        scroll.Paint(g);
     }
 
     (int Y, bool Typed) Inside(Graphics g, NoteRow r, int y, int m, Size s, string? wrong, Talk? talk)
@@ -678,7 +673,7 @@ sealed partial class NoteWindow : Form
         if (tab.Visible) Add("folded", tab.Bounds);
         if (viewer is { Gone: false }) Add("viewer", viewer.Bounds);
         foreach (var c in cards.Where(c => !c.Leaving)) foreach (var (name, r) in c.Places) Add(name, r);
-        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell, plays = sound.Id, played = sound.At, fault, photos = photos.Values.Count(p => p != null), shows = viewer is { Gone: false } v ? v.Saying ?? v.Body.GetType().Name : "" })); } catch (IOException) { }
+        try { File.WriteAllText(Path.Combine(Config.Folder, "note.json"), Json.To(new { at = all, text = box.Text, opened, view, toast = toast?.Text ?? "", bell, plays = sound.Id, played = sound.At, fault, pos = scroll.Pos, slow = list.Slow, photos = photos.Values.Count(p => p != null), shows = viewer is { Gone: false } v ? v.Saying ?? v.Body.GetType().Name : "" })); } catch (IOException) { }
     }
 
     /// <summary>A plain area that draws itself in one go and knows what was drawn where. No child windows, so nothing flickers.</summary>
@@ -688,27 +683,33 @@ sealed partial class NoteWindow : Form
         readonly List<(Rectangle At, string Name, Action Go)> hits = [];
         Point mouse = new(-1, -1);
         int over = -1, down = -1;
+        /// <summary>A drag along the list or on its bar is not a press on what is there.</summary>
+        public NoteScroll? Scroll;
+        /// <summary>How long the slowest drawing took, for the test.</summary>
+        public double Slow;
         public Pane(Action<Graphics, Size> draw) { this.draw = draw; SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
         public void Hit(Rectangle r, string name, Action go) => hits.Add((r, name, go));
         public IEnumerable<(Rectangle, string)> All() => hits.Where(h => h.At.IntersectsWith(ClientRectangle)).Select(h => (h.At, h.Name));
         public bool Over(Rectangle r) => r.Contains(mouse);
         public bool OnButton(Point p) => Find(p) >= 0;
         int Find(Point p) => hits.FindLastIndex(h => h.At.Contains(p));
-        protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(BackColor); hits.Clear(); draw(e.Graphics, ClientSize); over = Find(mouse); only?.Told(); }
+        protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(BackColor); hits.Clear(); var t = Stopwatch.GetTimestamp(); draw(e.Graphics, ClientSize); Slow = Math.Max(Slow, Stopwatch.GetElapsedTime(t).TotalMilliseconds); over = Find(mouse); only?.Told(); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
             mouse = e.Location;
+            if (Scroll?.Move(e) == true) return;
             var now = Find(mouse);
             if (now != over) { over = now; Cursor = now < 0 ? Cursors.Default : Cursors.Hand; Invalidate(); }
         }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); mouse = new(-1, -1); if (over >= 0) { over = -1; Invalidate(); } }
-        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); down = e.Button == MouseButtons.Left ? Find(e.Location) : -1; }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Scroll?.Leave(); mouse = new(-1, -1); if (over >= 0) { over = -1; Invalidate(); } }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); down = Scroll?.Down(e) != true && e.Button == MouseButtons.Left ? Find(e.Location) : -1; }
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
             var (was, now) = (down, Find(e.Location));
             down = -1;
+            if (Scroll?.Up(e) == true) return;
             /* A double press does one thing: what moved up under the mouse is not pressed. */
             if (now < 0 || was != now || e.Clicks > 1 || DateTime.UtcNow < calm) return;
             var name = hits[now].Name;

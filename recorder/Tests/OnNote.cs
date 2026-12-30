@@ -178,7 +178,7 @@ static class OnNote
                 if (r.Length > 0 && r[1] >= n[1] + 136 && r[1] + r[3] <= n[1] + n[3] - 40) return true;
                 SetCursorPos(n[0] + 12, n[1] + n[3] / 2);
                 mouse_event(0x800, 0, 0, i < 15 ? 120 : -120, 0);
-                await Task.Delay(150);
+                await Task.Delay(400);
             }
             Console.WriteLine($"      not in sight: {name}");
             return false;
@@ -192,6 +192,14 @@ static class OnNote
         File.WriteAllBytes(Path.Combine(kept, "call.wav"), Beep());
         File.WriteAllText(Path.Combine(kept, "call.json"), Json.To(new CallRecord { Id = "20261227-100000", StartedAt = DateTimeOffset.Now.AddHours(-49), Seconds = 6, App = "Quo", QuoId = "C1", Status = "done" }));
 
+        var proof = Path.Combine(home, "scroll.txt");
+        using (var check = Process.Start(new ProcessStartInfo(app, ["--scroll-test", proof]) { UseShellExecute = false })!)
+        {
+            Console.WriteLine("\nThe scrolling all notes share");
+            var ended = check.WaitForExit(60000);
+            Console.WriteLine(File.Exists(proof) ? File.ReadAllText(proof) : "      nothing written");
+            T.Is(ended && check.ExitCode == 0, "it passes its own test");
+        }
         SetCursorPos(5, 5);
         /* A plain window he is working in. */
         using var work = Process.Start(new ProcessStartInfo("notepad") { UseShellExecute = false })!;
@@ -290,6 +298,14 @@ static class OnNote
             T.Is(await Until(() => Has("box"), 5), "a press on it opens the lead with a box to write in");
             T.Is(await Until(() => Has("send") && Has("box") && Has("link-T3-0") && (int)Seen()!["photos"]! == 1, 8), "the newest messages stand over it, and the box and the buttons are in sight");
             await Shot("note-open");
+            int Pos() => (int)Seen()!["pos"]!;
+            var low = Pos();
+            var field = Seen()!["at"]!["box"]!.AsArray().Select(v => (int)v!).ToArray();
+            SetCursorPos(field[0] + 40, field[1] + 20); await Task.Delay(100);
+            mouse_event(0x800, 0, 0, 120, 0); await Task.Delay(60);
+            var half = Pos();
+            await Task.Delay(700);
+            T.Is(Pos() < low && half >= Pos(), $"the wheel glides, also over the box he writes in, and stays there ({low}, {half}, {Pos()})");
             T.Is(await Find("file-T2-1") && await Find("photo-T2-0") && await Find("sound-V1-0") && await Find("call-C1"), "further up a PDF, a photo, a voicemail and the recording of the call from this laptop");
             await Find("sound-V1-0");
             await Shot("note-further-up");
@@ -333,6 +349,30 @@ static class OnNote
 
             await Press("tab-ask");
             await Shot("note-no-answer");
+            /* The bar at the right edge, dragging the list, and the keyboard. */
+            var pane = Seen()!["at"]!["note"]!.AsArray().Select(v => (int)v!).ToArray();
+            async Task Pull(int x, int y0, int y1)
+            {
+                SetCursorPos(x, y0); await Task.Delay(80);
+                mouse_event(2, 0, 0, 0, 0); await Task.Delay(80);
+                for (var i = 1; i <= 10; i++) { SetCursorPos(x, y0 + (y1 - y0) * i / 10); await Task.Delay(20); }
+                await Task.Delay(200);
+                mouse_event(4, 0, 0, 0, 0); await Task.Delay(500);
+            }
+            async Task Hit(byte key) { keybd_event(key, 0, 1, 0); keybd_event(key, 0, 3, 0); await Task.Delay(700); }
+            var right = pane[0] + pane[2] - 6;
+            await Pull(right, pane[1] + 90, pane[1] + 400);
+            var bottom = Pos();
+            await Shot("note-bar");
+            T.Is(bottom > 200, "the bar can be pulled down: " + bottom);
+            await Pull(pane[0] + 150, pane[1] + 200, pane[1] + 300);
+            T.Is(Pos() < bottom - 60 && Seen()!["opened"]!.ToString() == "", $"the list itself can be pulled, and no lead opens by it: {Pos()}");
+            await Hit(0x24);
+            T.Eq(Pos(), 0, "Home goes to the top");
+            await Hit(0x22);
+            T.Is(Pos() > 100, "Page Down goes down: " + Pos());
+            await Hit(0x24);
+            Console.WriteLine($"      the slowest drawing of the list took {Seen()!["slow"]} ms");
             if (!Has("box")) await Press("row-e");
             T.Eq(Seen()!["text"]!.ToString(), "Is 1104 Quiet Ln still available?", "the question stands ready to be asked again");
             await Shot("note-ask-open");
