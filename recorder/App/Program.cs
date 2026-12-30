@@ -16,6 +16,8 @@ static class Program
             Updater.Install(args[1], int.Parse(args[2]), args[3]);
             return;
         }
+        /* The shared scrolling checks itself, off the screen (only in the build). */
+        if (args.FirstOrDefault() == "--scroll-test") { var said = ""; var ok = NoteScroll.Test(s => said += s); File.WriteAllText(args[1], said); Environment.Exit(ok ? 0 : 1); }
         using var only = new Mutex(true, @"Local\QuickSellCallRecorder" + (Config.Testing ? "Test" : ""), out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\QuickSellCallRecorderShow" + (Config.Testing ? "Test" : ""));
         if (!first && args.Contains("--again")) try { first = only.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
