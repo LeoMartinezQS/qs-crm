@@ -97,4 +97,18 @@ lost = set()
 day(0, homes, None)
 assert not day(0, homes, None, goes_on=True)[3]
 assert set(day(0, homes, {**asked, "lists": {**asked["lists"], "good": 1}})[3]) == {"good"}
+
+# The sandbox starts empty, so the files that score() fetches must be all that the calculator needs.
+box, c = Path(tempfile.mkdtemp()), {"TK_START": False}
+exec(compile(SOURCE, "collect.py", "exec"), c)
+sys.stdout = sys.stdout.out
+
+
+def copied(url, path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(Path(__file__).resolve().parents[2] / url.split("/main/")[1], path)
+
+
+c.update(LOCAL=str(box), fetch=copied)
+assert [h["pays"] for h in c["score"]([home("1", 41.6, -82.4)])] == [True]
 print("collect: ok")
