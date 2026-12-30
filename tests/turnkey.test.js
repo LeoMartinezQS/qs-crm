@@ -94,8 +94,9 @@ assert.ok(c.fitsRoyall(lead(Object.assign({ Tier: 'R' }, big))) && !c.fitsRoyall
 // the file: ids, numbers and codes only, because this repository is public
 const j = JSON.parse(fs.readFileSync(__dirname + '/../turnkey-leads.json', 'utf8')), ids = Object.keys(j.leads);
 assert.ok(/^\d{4}-\d\d-\d\d$/.test(j.updated) && Date.parse(j.at) && ids.length);
-assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].d) && /^[tur]$/.test(j.leads[i].c) && Object.keys(j.leads[i]).every(k => 'dcuhlnrt'.includes(k)) && ['u', 'h', 'l', 'n', 'r', 't'].every(k => j.leads[i][k] === undefined || Number.isInteger(j.leads[i][k]))));
+assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].d) && /^[tur]$/.test(j.leads[i].c) && Object.keys(j.leads[i]).every(k => 'dcuhlnrst'.includes(k)) && ['u', 'h', 'l', 'n', 'r', 's', 't'].every(k => j.leads[i][k] === undefined || Number.isInteger(j.leads[i][k]))));
 assert.ok(ids.every(i => { const e = j.leads[i]; return e.n === undefined || e.l > 0 && e.n > 0 && e.n < e.u; }), 'rented units are fewer than all of them');
+assert.ok(ids.every(i => { const e = j.leads[i]; return e.s === undefined || e.s > 0 && e.u > 1; }), 'only a building has a careful rent of one unit');
 
 // the page's wiring
 for (const s of ["tk:''", "K:'Turnkey rental'", "if(f.tk&&!fitsTK(l,f.tk))return false;", "'coc','tk','newOnly']", "fetch('turnkey-leads.json?d='", "&&!S.f.tk&&S.f.tier!=='Y'", ".lt-K", "main .lt-K"]) assert.ok(html.includes(s), s);
