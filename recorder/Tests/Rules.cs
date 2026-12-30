@@ -265,6 +265,7 @@ static class Rules
         Summarizer.Apply(c, new Summarizer.Raw { Next = "Email Pat a cash offer today." }); T.Eq(c.Next, "Email Pat a cash offer today.", "one that was promised stays");
         List<Line> work = [new() { T = 1, Who = "you", Text = "Does it need any work?" }, new() { T = 5, Who = "them", Text = "The kitchen is old. I want 125,000." }];
         SellerCalls();
+        CallBack();
         foreach (var (lead, house, sure) in new[] { ("7", "", true), ("7", "123 Sample Ave", true), ("7", "45 Maple Drive", false), ("", "", false) })
         {
             c = new CallRecord { LeadId = lead, Address = "123 Sample Ave", Lines = [new() { Who = "them", Text = "It is 45 Maple Drive, and I also have 123 Sample Avenue." }] };
@@ -317,7 +318,7 @@ static class Rules
         var port = Random.Shared.Next(20000, 40000);
         using var web = new System.Net.HttpListener { Prefixes = { $"http://127.0.0.1:{port}/" } };
         web.Start();
-        int chats = 0, unloads = 0;
+        int chats = 0, hang = 0, unloads = 0;
         var says = """{"summary":"The furnace is not working."}""";
         _ = Task.Run(async () =>
         {
@@ -325,7 +326,7 @@ static class Rules
             {
                 var x = await web.GetContextAsync();
                 var path = x.Request.Url!.AbsolutePath;
-                if (path == "/api/chat" && Interlocked.Increment(ref chats) == 1) continue;
+                if (path == "/api/chat" && Interlocked.Increment(ref chats) is var n && (n == 1 || n == hang)) continue;
                 if (path == "/api/generate") unloads++;
                 var answer = path == "/api/chat" ? Json.To(new { message = new { content = says } }) : "{\"models\":[{\"name\":\"x\"}]}";
                 x.Response.ContentType = "application/json";
@@ -356,6 +357,13 @@ static class Rules
         store.Update(id, c => { c.Status = "error"; c.Error = "The summary could not be written. The transcript is ready. Press Try again."; c.Summary = ""; c.Report = null; });
         p.Resume();
         T.Is(await Until(() => store.Get(id)!.Status == "done") && store.Get(id)!.Summary != "" && store.Get(id)!.Report != null, "a summary that failed is written after a restart, a number that is no line does not stop it");
+        store.Update(id, c => { c.Status = "error"; c.Error = "The summary could not be written. The transcript is ready. Press Try again."; c.Summary = ""; c.Report = null; });
+        var from = chats; hang = from + 2;
+        p.Resume();
+        T.Is(await Until(() => chats == hang), "the short summary is there and the full report is being written");
+        p.Call(true); await Task.Delay(700); p.Call(false);
+        T.Is(await Until(() => store.Get(id)!.Status == "done") && store.Get(id)!.Report != null, "a call comes in between, and it is finished after that call");
+        T.Eq(chats - from, 3, "without writing the first part a second time");
         says = """{"summary":"The furnace is not working.","important":"cut o""";
         store.Update(id, c => { c.Status = "error"; c.Error = "The summary could not be written. The transcript is ready. Press Try again."; });
         var before = chats;
@@ -363,6 +371,34 @@ static class Rules
         T.Is(await Until(() => chats > before && !p.Working) && store.Get(id)!.Status == "error", "an answer that was cut off ends in an error, not in a hang");
         stop.Cancel();
         try { await run; } catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Which home a call back is about, and a yes that nobody gave.</summary>
+    static void CallBack()
+    {
+        var store = new Store(Directory.CreateTempSubdirectory("back").FullName);
+        var at = new DateTimeOffset(2026, 12, 30, 18, 0, 0, TimeSpan.Zero);
+        const string pat = "+13305550142";
+        Lead a = new() { Id = "7", Address = "123 Sample Ave" }, b = new() { Id = "8", Address = "45 Maple Drive" };
+        T.Eq(store.CalledAbout(pat, at, [a, b]), null, "a first call with a number that is on two homes: not known which");
+        var first = store.New("Quo", at).Id;
+        store.Update(first, c => { c.Phone = pat; c.LeadId = "7"; c.Address = "123 Sample Ave"; c.Seconds = 100; c.Consent = "agreed"; c.Status = "transcript"; });
+        T.Eq(store.CalledAbout("(330) 555-0142", at.AddMinutes(12), [b, a])?.Id, "7", "they call back 12 minutes later: about the same home");
+        T.Eq(store.CalledAbout(pat, at.AddMinutes(12), [])?.Address, "123 Sample Ave", "also when the number itself is on no home");
+        T.Eq((store.CalledAbout(pat, at.AddMinutes(12), [b]), store.CalledAbout(pat, at.AddDays(2), [a, b]), store.CalledAbout("", at.AddMinutes(12), [a, b])), (null, null, null), "not when the number is on another home now, not two days later, not without a number");
+        var yes = at.AddSeconds(101);
+        T.Is(!store.YesCounts(pat, yes), "a yes does not count for the next call while it is not known if a person was there");
+        store.Update(first, c => { c.Status = "summary"; c.Lines = [new() { Who = "them", Text = "Yes, that is fine." }]; });
+        T.Is(store.YesCounts(pat, yes), "it does once a person was heard");
+        store.Update(first, c => c.Lines = [new() { Who = "them", Text = "Press one for a showing." }]);
+        T.Is(!store.YesCounts(pat, yes), "not when it may have been a phone menu");
+        store.Update(first, Summarizer.Blank);
+        T.Is(!store.YesCounts(pat, yes), "and not when it was one");
+        T.Is(store.YesCounts(pat, at.AddDays(-3)), "a yes from another day still counts");
+        store.Update(store.New("Quo", at.AddMinutes(30)).Id, c => { c.Phone = pat; c.Status = "noanswer"; });
+        T.Eq(store.CalledAbout(pat, at.AddMinutes(35), [a, b])?.Id, "7", "a call nobody answered in between changes nothing");
+        store.Update(store.New("Quo", at.AddMinutes(36)).Id, c => { c.Phone = pat; c.Status = "done"; });
+        T.Eq(store.CalledAbout(pat, at.AddMinutes(40), [a, b]), null, "a call without a home in between: he picks it");
     }
 
     static async Task Web()

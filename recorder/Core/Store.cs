@@ -49,6 +49,33 @@ public sealed class Store
     public CallRecord? Get(string id) { lock (gate) return calls.GetValueOrDefault(id); }
     public List<CallRecord> All() { lock (gate) return calls.Values.OrderByDescending(c => c.StartedAt).ToList(); }
 
+    /// <summary>
+    /// The home that the last call with this number was about, when that was in the last day: they are calling back. Null when that
+    /// call had none, or when the number is now known to be on other homes only.
+    /// </summary>
+    public Lead? CalledAbout(string phone, DateTimeOffset at, List<Lead> on)
+    {
+        var d = Consent.Digits(phone);
+        if (d.Length != 10) return null;
+        var c = All().FirstOrDefault(c => c.StartedAt < at && at - c.StartedAt < TimeSpan.FromDays(1) && c.Status is not ("deleted" or "noanswer") && Consent.Digits(c.Phone) == d);
+        if (c == null || c.LeadId == "") return null;
+        return on.FirstOrDefault(l => l.Id == c.LeadId) ?? (on.Count > 0 ? null : new Lead { Id = c.LeadId, Address = c.Address, City = c.City, State = c.State, Name = c.Name });
+    }
+
+    /// <summary>
+    /// Whether the yes that was given for this number at that time still counts for later calls. Not when a recorded message or a phone menu
+    /// answered that call, because then nobody said it, and not while it may have been one and that is still being looked at.
+    /// </summary>
+    public bool YesCounts(string phone, DateTimeOffset at)
+    {
+        var d = Consent.Digits(phone);
+        lock (gate)
+        {
+            var c = calls.Values.FirstOrDefault(c => c.Consent == "agreed" && c.StartedAt <= at && at <= c.StartedAt.AddSeconds(c.Seconds + 60) && Consent.Digits(c.Phone) == d);
+            return c == null || c.Error != Summarizer.Machine && !(c.Status is "summary" or "transcript" && (c.Lines.Count == 0 || Summarizer.MaybeMachine(c.Lines)));
+        }
+    }
+
     /// <summary>Changes a call and saves it, so two threads never write over each other.</summary>
     public CallRecord? Update(string id, Action<CallRecord> change)
     {
