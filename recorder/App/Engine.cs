@@ -47,7 +47,7 @@ sealed class Engine : Api.IHost, IDisposable
         session.StopRecording += End;
         session.AddThem += () => { rec?.AddThem(); Store.Update(open, x => { x.Consent = session.ConsentGiven; if (x.ThemFrom < 0) x.ThemFrom = rec?.Seconds ?? 0; }); Log.Write("Their side is recorded too"); };
         session.DropThem += () => { rec?.DropThem(); Store.Update(open, x => x.Consent = Session.YourSide); if (session.No) Forget(session.Phone); Log.Write("Only your side is recorded from here. " + session.Why); };
-        thread = new Thread(Loop) { IsBackground = true, Name = "calls" };
+        thread = new Thread(Loop) { IsBackground = true, Name = "calls", Priority = ThreadPriority.AboveNormal };
         thread.SetApartmentState(ApartmentState.MTA);
     }
 
@@ -513,6 +513,7 @@ sealed class Engine : Api.IHost, IDisposable
     {
         while (!quit.IsCancellationRequested)
         {
+            Ollama.Behind();
             if (summarySetup == "")
             {
                 var was = summaries;

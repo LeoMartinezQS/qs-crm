@@ -73,10 +73,12 @@ public static class CallLog
                 continue;
             }
             if (mine.Count > 0) continue;
+            var about = store.CalledAbout(q.Phone, at, []);
             var n = store.New("Quo", at);
             n = store.Update(n.Id, x =>
             {
                 (x.QuoId, x.Mine, x.Direction, x.Phone, x.Seconds) = (q.Id, q.Mine, q.Direction, q.Phone, q.Seconds);
+                if (about != null) (x.LeadId, x.Address, x.City, x.State, x.Name) = (about.Id, about.Address, about.City, about.State, about.Name);
                 x.Status = q.Answered > 0 ? "missing" : "noanswer";
                 if (q.Answered > 0) x.Error = at < running ? "The recorder was not open on this computer." : "Quo on this computer did not use the microphone. The call was probably on another device.";
             })!;

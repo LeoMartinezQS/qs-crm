@@ -14,6 +14,18 @@ static class Ollama
         }
     }
 
+    /// <summary>
+    /// Writing a summary takes every part of the processor for minutes, and Windows then needed up to 9 seconds to say who uses the microphone (Dec 31).
+    /// Below the other programs it only gets what they leave over. What Ollama starts later gets the same from it.
+    /// </summary>
+    public static void Behind()
+    {
+        foreach (var p in Process.GetProcessesByName("ollama"))
+            using (p)
+                try { if (p.PriorityClass is ProcessPriorityClass.Normal or ProcessPriorityClass.AboveNormal) { p.PriorityClass = ProcessPriorityClass.BelowNormal; Log.Write("Ollama now works behind the other programs"); } }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
     static DateTime started;
     public static void Start(string exe)
     {
