@@ -386,6 +386,9 @@ static class Rules
         T.Eq(store.CalledAbout("(330) 555-0142", at.AddMinutes(12), [b, a])?.Id, "7", "they call back 12 minutes later: about the same home");
         T.Eq(store.CalledAbout(pat, at.AddMinutes(12), [])?.Address, "123 Sample Ave", "also when the number itself is on no home");
         T.Eq((store.CalledAbout(pat, at.AddMinutes(12), [b]), store.CalledAbout(pat, at.AddDays(2), [a, b]), store.CalledAbout("", at.AddMinutes(12), [a, b])), (null, null, null), "not when the number is on another home now, not two days later, not without a number");
+        double Ms(int minutes) => at.AddMinutes(minutes).ToUnixTimeMilliseconds();
+        CallLog.Match(store, [new() { Id = "MISS", Direction = "incoming", Phone = pat, At = Ms(20), Ended = Ms(21) }], at, at.AddHours(1));
+        T.Eq(store.All()[0] is { Status: "noanswer" } m ? m.LeadId : "", "7", "a call of theirs that nobody answered shows the same home");
         var yes = at.AddSeconds(101);
         T.Is(!store.YesCounts(pat, yes), "a yes does not count for the next call while it is not known if a person was there");
         store.Update(first, c => { c.Status = "summary"; c.Lines = [new() { Who = "them", Text = "Yes, that is fine." }]; });
