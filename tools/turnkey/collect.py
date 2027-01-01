@@ -12,7 +12,8 @@ Zillow's own search connector, which is free and needs no account; it never open
              (worked out with score.js for every ZIP code).
   2. score   the CRM's own calculator (score.js) says which homes can reach 5%, and what they would need for it: more units than two, or
              a lease in the listing that is above the careful rent. Where the bot can ask the county for the home's own tax (taxes.js), a home
-             is kept when the lowest tax that is likely would do; the bot leaves it out again when the real one is higher.
+             is kept when the lowest tax that is likely would do; the bot leaves it out again when the real one is higher. A home whose lease somebody has
+             read (leases.json, next to this file, the bot writes it) is also kept when it pays with that lease in full, above the usual rent of its ZIP.
   3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, or when
              it does not say how many and has the baths for them (the bot has those opened first). One that needs a lease is kept when it
              says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and Kansas: one_side()
@@ -328,6 +329,16 @@ def counties():
     return {z: v[1] for z, v in best.items()}
 
 
+def leases():
+    """{zpid: [the lease a month, how many units pay it (0 = all), the units]} of the homes whose listing somebody has read."""
+    try:
+        fetch(REPO + BRANCH + "/tools/turnkey/leases.json", f"{LOCAL}/leases.json")
+        with open(f"{LOCAL}/leases.json") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def score(homes):
     """The homes that can reach 5% cash on cash, by the CRM's own calculator (score.js). Takes them one by one: the sandbox is short of memory."""
     for p in ("index.html", "rent-rates.js", "rents.js", "cost-rates.js", "tax-places.js", "costs.js", "tools/rentals/build.js", "tools/turnkey/score.js", "tools/turnkey/unit-rents.json"):
@@ -558,8 +569,8 @@ def run():
     if homes is None:
         give_back()
         note(step="score")
-        where = counties()
-        homes = score({**h, "county": where.get(h["zip"], "")} for h in pulled())
+        where, known = counties(), leases()
+        homes = score({**h, "county": where.get(h["zip"], ""), "known": known.get(h["zpid"])} for h in pulled())
         save("paper", homes)
         give_back()
     on_paper, memo, now, failed = {h["zpid"] for h in homes}, remembered(), today.toordinal(), []

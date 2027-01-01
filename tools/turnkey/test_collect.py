@@ -38,6 +38,8 @@ def day(n, homes, asked, goes_on=False):
         return {w: [h["zpid"] for h in some if w in h["text"] and (w, h["zpid"]) not in missed] for w in words}, [[words[0], [h["zpid"] for h in some if h["zpid"] in lost]]]
 
     def fetch(url, path):
+        if url.endswith("/main/tools/turnkey/leases.json"):
+            return Path(path).write_text('{"2":[900,0,2]}')
         assert url.endswith("/main/tools/turnkey/asked.json")
         if asked is None:
             raise OSError("not there yet")
@@ -69,6 +71,7 @@ summary, got, asked, calls, c = day(0, homes, None)
 assert sorted(got) == ["1", "2", "3", "4"] and got["1"]["words"] == ["fourplex", "4 units"] and got["1"]["units"] == 4 and got["4"]["units"] == 3, got
 assert {z: h["words"] for z, h in summary["rest"].items()} == {"5": [], "6": ["three units"], "7": []} and calls["good"] == 4, summary  # these wait for somebody to read them
 assert all(h["days"] == 31 and h["county"] == "Lucas" for h in summary["rest"].values()), summary
+assert got["2"]["known"] == [900, 0, 2] and got["1"]["known"] is None  # the lease somebody read goes to the calculator
 assert got["2"]["days"] == 31 and got["2"]["county"] == "Lucas" and summary["knew"] == 0 and summary["can_pay"] == 7 and set(asked) == {h["zpid"] for h in homes} | {"lists"}, summary
 
 # The next days only a new home is asked about, and the part of the map whose turn it is, all of it within a week. The word that was missed on the first day is found then.
@@ -142,4 +145,8 @@ def copied(url, path):
 
 c.update(LOCAL=str(box), fetch=copied)
 assert [h["pays"] for h in c["score"]([home("1", 41.6, -82.4)])] == [True]
+
+# A home that pays with nothing but its real lease, above the usual rent, stays when somebody has read that lease.
+dear = home("1", 41.6, -82.4, type="single_family", beds=3, price=150_000)
+assert c["score"]([dear]) == c["score"]([{**dear, "known": [1100, 0, 0]}]) == [] and [(h["pays"], h["rent"]) for h in c["score"]([{**dear, "known": [1700, 0, 0]}])] == [(True, 1700)]
 print("collect: ok")
