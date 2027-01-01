@@ -69,6 +69,33 @@ TOP = {  # the highest price worth asking for: houses, townhouses and condos (mu
     "MI": ("Michigan", 280_000), "FL": ("Florida", 640_000), "AL": ("Alabama", 255_000), "TN": ("Tennessee", 340_000), "OH": ("Ohio", 300_000),
     "KS": ("Kansas", 240_000), "MO": ("Missouri", 260_000), "DE": ("Delaware", 285_000), "GA": ("Georgia", 325_000), "NV": ("Nevada", 460_000)}
 NO_TOP = 60_000_000
+NAMES_DOWN = "Query Understanding"                  # in Zillow's answer when it cannot look up a state by its name
+# That happened twice on Jan 1, 2027, for half an hour and more, while searches by map went on. So the pull can ask by map too. BANDS: the southern edge of a state
+# and the western and eastern edge of every quarter of a degree from there up, from the Census bureau's state lines and 2 km wider, so that no border town is lost.
+BANDS = {
+    "MI": (41.5, "-87.23,-83.35 -87.23,-83.09 -87.17,-83.09 -87.11,-82.66 -87.08,-82.45 -87.11,-82.39 -87.15,-82.27 -87.17,-82.14 -87.16,-82.1 -87.13,-82.13 "
+           "-87.07,-82.19 -86.99,-82.24 -86.88,-82.3 -86.77,-82.36 -87.76,-82.42 -87.91,-82.48 -88.01,-82.82 -88.8,-83.37 -89.79,-83.41 -90.34,-84.08 "
+           "-90.44,-84.09 -90.33,-84.78 -90.17,-85.06 -90.01,-85.65 -89.85,-86.24 -89.69,-86.88 -89.53,-87.51 -88.73,-88.15"),
+    "FL": (24.25, "-83.09,-81.5 -83.13,-80.75 -83.07,-80.38 -81.36,-80.21 -81.42,-80.07 -81.85,-80.05 -81.97,-80.04 -82.02,-80 -82.39,-79.97 -82.47,-79.95 -82.63,-79.95 "
+           "-82.78,-80 -82.94,-80.1 -83.01,-80.21 -83.04,-80.3 -83.04,-80.43 -83.04,-80.45 -82.94,-80.45 -83.24,-80.6 -83.37,-80.77 -85.44,-80.93 -85.6,-81.04 "
+           "-85.88,-81.15 -87.54,-81.23 -87.54,-81.29 -87.56,-81.33 -87.65,-81.6 -87.62,-84.98"),
+    "AL": (30.0, "-88.41,-87.5 -88.42,-87.35 -88.43,-87.37 -88.45,-84.98 -88.46,-84.98 -88.47,-85.02 -88.49,-85.02 -88.49,-85.03 -88.48,-84.87 -88.45,-84.87 "
+           "-88.42,-84.97 -88.39,-85.09 -88.36,-85.19 -88.33,-85.24 -88.3,-85.28 -88.27,-85.33 -88.24,-85.38 -88.21,-85.43 -88.17,-85.48 -88.22,-85.54 "
+           "-88.22,-85.58"),
+    "TN": (34.75, "-90.33,-84.3 -90.33,-84.03 -90.2,-83.83 -90.07,-83.1 -89.97,-82.43 -89.75,-81.91 -89.73,-81.67 -89.56,-81.63"),
+    "OH": (38.25, "-82.7,-82.28 -83.94,-82.15 -84.34,-81.74 -84.84,-81.55 -84.84,-81.04 -84.84,-80.81 -84.83,-80.72 -84.83,-80.6 -84.83,-80.58 -84.82,-80.5 -84.82,-80.5 "
+           "-84.82,-80.5 -84.83,-80.5 -84.83,-80.5 -83.57,-80.5 -81.77,-80.5 -81.18,-80.5"),
+    "KS": (36.75, "-102.06,-94.6 -102.06,-94.6 -102.06,-94.6 -102.06,-94.6 -102.06,-94.59 -102.06,-94.59 -102.07,-94.59 -102.07,-94.59 -102.07,-94.59 -102.07,-94.57 "
+           "-102.07,-94.81 -102.07,-94.84 -102.07,-94.84 -102.07,-95.27"),
+    "MO": (35.75, "-90.4,-89.67 -90.4,-89.51 -94.64,-89.39 -94.64,-89.1 -94.64,-89.08 -94.64,-89.09 -94.64,-89.4 -94.64,-89.46 -94.64,-89.58 -94.63,-90 -94.63,-90.24 "
+           "-94.63,-90.15 -94.63,-90.09 -94.87,-90.66 -95.11,-90.7 -95.13,-91.04 -95.36,-91.34 -95.58,-91.44 -95.72,-91.4 -95.79,-91.56"),
+    "DE": (38.25, "-75.72,-74.96 -75.74,-74.96 -75.76,-74.99 -75.78,-75.1 -75.8,-75.28 -75.81,-75.43 -75.79,-75.39"),
+    "GA": (30.25, "-82.25,-81.99 -84.94,-81.33 -85.03,-81.28 -85.13,-81.16 -85.13,-81.08 -85.15,-80.97 -85.16,-80.76 -85.09,-80.76 -85.03,-81.1 -85.16,-81.19 "
+           "-85.23,-81.38 -85.28,-81.47 -85.33,-81.81 -85.38,-81.95 -85.43,-82.22 -85.48,-82.56 -85.53,-82.72 -85.59,-82.87 -85.63,-83.08 -85.63,-83.08"),
+    "NV": (34.75, "-114.68,-114.61 -114.99,-114.55 -115.3,-114.56 -115.62,-114.63 -115.94,-114.17 -116.26,-114.02 -116.59,-114.02 -116.92,-114.02 -117.25,-114.03 "
+           "-117.59,-114.03 -117.93,-114.03 -118.27,-114.03 -118.62,-114.03 -118.97,-114.03 -119.33,-114.03 -119.69,-114.03 -120.02,-114.03 -120.03,-114.03 "
+           "-120.03,-114.03 -120.02,-114.03 -120.02,-114.03 -120.02,-114.03 -120.02,-114.03 -120.02,-114.02 -120.02,-114.02 -120.02,-114.02 -120.02,-114.02 "
+           "-120.02,-114.02 -120.02,-114.02 -120.02,-114.02"),}
 STATE_NUMBER = {"MI": "26", "FL": "12", "AL": "01", "TN": "47", "OH": "39", "KS": "20", "MO": "29", "DE": "10", "GA": "13", "NV": "32"}
 OUTLINES = ("https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query?where=STATE%3D%27{}%27"
             "&outFields=BASENAME&returnGeometry=true&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0002&f=geojson")
@@ -201,6 +228,18 @@ def ask(filters, region):
     raise RuntimeError(f"Zillow search: {str(e or r)[:300]}")
 
 
+def outline(*states):
+    """These states as one shape for a search by map: their bands on top of each other like stairs, with a little of the neighbors in it."""
+    band = {}
+    for s in states:
+        for i, edges in enumerate(BANDS[s][1].split()):
+            (w, e), y = map(float, edges.split(",")), BANDS[s][0] + i / 4
+            band[y] = min(w, band.get(y, (w, e))[0]), max(e, band.get(y, (w, e))[1])
+    up = [(band[y][1], n) for y in sorted(band) for n in (y, y + .25)]
+    down = [(band[y][0], n) for y in sorted(band, reverse=True) for n in (y + .25, y)]
+    return "((" + ",".join(f"{x:g} {y:g}" for (x, y), _ in itertools.groupby([down[-1], *up, *down])) + "))"
+
+
 def zpid_of(home):
     m = re.search(r"/(\d+)_zpid", home.get("homeDetailsPageUrl", ""))
     return m.group(1) if m else ""
@@ -233,9 +272,11 @@ def smaller(job, n):
 def pull():
     """Every home, one a line in pulled.jsonl.gz, and Zillow's own totals next to what was found. The homes themselves are too much for the memory,
     and /tmp is memory too. Zillow takes homes off while this runs (on the first day of a year whole groups end), so a group that comes out short
-    is asked once more, with a fresh total: what is missing then was really missed."""
+    is asked once more, with a fresh total: what is missing then was really missed. When Zillow stops finding states by their name the rest is asked by map. Homes of
+    the neighbor states that are in such a shape are in Zillow's total too, so they are counted (beside), not kept."""
     everything = [(s, k, g, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True) for g in GROUPS]
     found, total, count, calls, start = set(), {}, {}, 0, time.time()
+    by_map, drawn, beside, mixed = threading.Event(), {}, {}, set()
     note(step="pull", calls=0)
 
     def group(job):
@@ -248,7 +289,15 @@ def pull():
              "daysOnZillow": {"min": days[0], **({"max": days[1]} if days[1] is not None else {})}}
         if kind not in MULTI:
             f.update(bedrooms={"min": 3}, bathrooms={"min": 1})
-        return ask(f, {"propertySearchRegions": [{"name": TOP[state][0], "regionDisplayName": TOP[state][0]}]})
+        if not by_map.is_set():
+            try:
+                return False, *ask(f, {"propertySearchRegions": [{"name": TOP[state][0], "regionDisplayName": TOP[state][0]}]})
+            except RuntimeError as e:
+                if NAMES_DOWN not in str(e):
+                    raise
+                by_map.set()
+                note(by_map=True)
+        return True, *ask(f, {"customPolygonWKT": f"MULTIPOLYGON({outline(state)})"})
 
     def go(jobs, seen):
         """Asks these groups, in parts until each part fits in one answer. `seen` holds the homes that are counted, so that none counts twice."""
@@ -258,12 +307,17 @@ def pull():
         first_round = True
         while jobs:
             again = []
-            for job, (n, homes) in zip(jobs, pool.map(one, jobs)):
+            for job, (mapped, n, homes) in zip(jobs, pool.map(one, jobs)):
                 state, kind, days, _, new = job
                 calls += 1
                 if first_round:
-                    total[group(job)] = n
-                for r in (row(h, state, kind, days, new) for h in homes):
+                    total[group(job)], drawn[group(job)], beside[group(job)] = n, mapped, set()
+                elif mapped != drawn[group(job)]:
+                    mixed.add(group(job))
+                for h in homes:
+                    r = row(h, state, kind, days, new)
+                    if mapped and not r:
+                        beside[group(job)].add(zpid_of(h))
                     if r and int(r[0]) not in seen:
                         if seen is found or int(r[0]) not in found:
                             f.write(json.dumps(r, separators=(",", ":")) + "\n")
@@ -278,15 +332,17 @@ def pull():
             give_back()
 
     def missing():
-        return {k: [n, count[k]] for k, n in total.items() if n - count[k] > max(2, .005 * n)}
+        ours = {k: n - len(beside[k]) for k, n in total.items()}
+        return {k: [n, count[k]] for k, n in ours.items() if n - count[k] > max(2, .005 * n) or k in mixed}
     with ThreadPoolExecutor(THREADS, OURS) as pool, gzip.open(f"{LOCAL}/pulled.jsonl.gz", "wt") as f:
         go(everything, found)
         once = missing()
+        mixed.clear()
         go([job for job in everything if group(job) in once], set())
     shutil.copyfile(f"{LOCAL}/pulled.jsonl.gz", f"{DIR}/pulled.jsonl.gz")  # DIR refuses files over about 20 MB
     os.remove(f"{LOCAL}/pulled.jsonl.gz")
-    out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "homes": len(found),
-           "asked_again": once, "short": missing()}
+    out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()) - sum(map(len, beside.values())),
+           "homes": len(found), "asked_again": once, "short": missing(), "by_map": by_map.is_set()}
     save("pull", out)
     return out
 
@@ -637,7 +693,8 @@ def run():
         h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)] if h["zpid"] in kept else said(h, "units"), hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "asked_again": p.get("asked_again", {}), "can_pay": len(on_paper),
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "asked_again": p.get("asked_again", {}), "by_map": p.get("by_map", False),
+               "can_pay": len(on_paper),
                "knew": knew, "kept": len(homes), "rest": len(rest), "failed_searches": len(failed), "seconds": round(time.time() - start)}
     save("homes", {"summary": summary, "homes": homes, "rest": rest, "asked": {"lists": LISTS, **{z: m for z, m in memo.items() if z in on_paper}}})
     return summary
