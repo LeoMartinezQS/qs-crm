@@ -149,4 +149,9 @@ assert [h["pays"] for h in c["score"]([home("1", 41.6, -82.4)])] == [True]
 # A home that pays with nothing but its real lease, above the usual rent, stays when somebody has read that lease.
 dear = home("1", 41.6, -82.4, type="single_family", beds=3, price=150_000)
 assert c["score"]([dear]) == c["score"]([{**dear, "known": [1100, 0, 0]}]) == [] and [(h["pays"], h["rent"]) for h in c["score"]([{**dear, "known": [1700, 0, 0]}])] == [(True, 1700)]
+
+# A duplex that Zillow calls a single house is a duplex once somebody has read how many units it has: it pays with the careful rent of both.
+both = c["score"]([{**dear, "beds": 6, "baths": 2, "type": "townhomes", "known": [0, 0, 2]}])
+assert [(h["pays"], h["type"]) for h in both] == [(True, "multi_family")] and c["score"]([{**dear, "beds": 6, "baths": 2, "known": [0, 0, 1]}]) == [], both
+assert [(h["pays"], h["rent"], h["type"]) for h in c["score"]([{**dear, "known": [1700, 0, 2]}])] == [(True, 1700, "multi_family")]
 print("collect: ok")

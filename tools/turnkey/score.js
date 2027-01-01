@@ -8,7 +8,8 @@
               need     it does with this many units (never more than it has beds, and up to MOST when the listing does not show its beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
               leaseUnits  it does with this many units when each of them is let at the likely rent
-              known = [lease, how many units pay it (0 = all), units] as somebody read them in the listing (leases.json): what its tenants pay today counts in full
+              known = [lease, how many units pay it (0 = all), units] as somebody read them in the listing (leases.json): what its tenants pay today counts in full,
+              and a house with two units or more, which Zillow calls a single family or a townhouse, is the duplex it is
      final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all), record (taxes.js) and bill (the tax a year
               that the listing gives) when they are known. Comes back with rent, and each = the careful rent of one unit in a building, which the CRM uses too.
               over = the usual rent of its ZIP, when the home pays only with its whole lease, which is above that (Leo, Jan 1 2027: "Add them, marked"), else 0 */
@@ -63,11 +64,13 @@ function lowest(v, h, L) {
 }
 function paper(h) {
   if (!h.zip || /undisclosed|^(0+|tbd|lot)\b|\blot \d+$/i.test(h.address)) return null; /* no address, or a piece of land */
-  var n = multi(h) ? 2 : 0, all = numbers(h, n), v = lowest(all, h, lead(h, n)), low;
+  var read = h.known || [0, 0, 0];
+  if (read[2] > 1 && !multi(h)) { h.type = 'multi_family'; h.half = 0; } /* Zillow calls some duplexes a house, until somebody has read how many units there are */
+  var n = multi(h) ? Math.max(2, read[2]) : 0, all = numbers(h, n), v = lowest(all, h, lead(h, n)), low;
   if (!(v.asking > 0) || !(v.rent > 0)) return null;
   low = (1 - CUT) * v.asking;
-  if (h.known) { /* without this a home that pays with nothing but its real lease would be gone again the next morning */
-    var real = numbers(Object.assign({}, h, { lease: h.known[0], rented: h.known[1], over: 1 }), multi(h) ? Math.max(2, h.known[2]) : 0);
+  if (read[0]) { /* without this a home that pays with nothing but its real lease would be gone again the next morning */
+    var real = numbers(Object.assign({}, h, { lease: read[0], rented: read[1], over: 1 }), n);
     if (coc(lowest(real, h, lead(h, n)), low, FEES[0]) >= GOAL) { h.pays = true; h.need = h.leaseUnits = 0; h.byLease = false; return money(h, real); }
   }
   h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
