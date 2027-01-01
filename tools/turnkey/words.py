@@ -4,13 +4,17 @@ It sits in a module of its own (turnkey_words) and uses no shared name, because 
 
     import sys, types, requests
     _w = sys.modules.get("turnkey_words")
-    if not _w:
+    if not _w or not hasattr(_w, "Words"):                                         # a first try that failed leaves an empty module
         _w = types.ModuleType("turnkey_words"); sys.modules["turnkey_words"] = _w
         exec(requests.get("https://raw.githubusercontent.com/LeoMartinezQS/qs-crm/main/tools/turnkey/words.py", timeout=30).text, _w.__dict__); _w.g = _w.load(run_composio_tool)
     _w.g["run_composio_tool"] = run_composio_tool                                  # in every call
     _w.p = _w.Words(_w.g, [("granite", "granite"), ...], "name", houses=True).go()  # (key, words)
     ans = _w.p.wait(42)                                                            # again and again until it says done
-    raise RuntimeError(str(ans)[:1500])                                            # print() shows nothing when another task has taken it over"""
+    raise RuntimeError(str(ans)[:1500])                                            # print() shows nothing when another task has taken it over
+
+`full` is the number of homes above which a word says nothing and is left alone (it then stands in `big` with its count). 400 is right for a rent; for a word like "granite"
+ask with full=200_000, and with low and top around the prices that can pay: 17 words over 27,800 houses took 2,083 searches and 6 and a half minutes on Jan 1, 2027. Words
+with more than one part are not matched as a phrase: "currently rented" finds 18,673 houses, "tenant" 2,063."""
 import gzip, json, math, os, sys, threading, time, types, requests
 from collections import deque
 REPO, KEEP = "https://raw.githubusercontent.com/LeoMartinezQS/qs-crm/main/tools/turnkey/collect.py", "/mnt/files/tk"
