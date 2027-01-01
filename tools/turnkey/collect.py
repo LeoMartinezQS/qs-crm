@@ -14,6 +14,7 @@ Zillow's own search connector, which is free and needs no account; it never open
              a lease in the listing that is above the careful rent. Where the bot can ask the county for the home's own tax (taxes.js), a home
              is kept when the lowest tax that is likely would do; the bot leaves it out again when the real one is higher. A home whose lease somebody has
              read (leases.json, next to this file, the bot writes it) is also kept when it pays with that lease in full, above the usual rent of its ZIP.
+             A duplex that Zillow calls a single family or a townhouse counts as a duplex once somebody has read how many units it has (same file).
   3. look    the search also looks through the listing text. A home that needs more units is kept when its listing says it has them, or when
              it does not say how many and has the baths for them (the bot has those opened first). One that needs a lease is kept when it
              says it is rented. One side of a duplex is listed as "multi-family" like a whole one, mostly in Florida and Kansas: one_side()

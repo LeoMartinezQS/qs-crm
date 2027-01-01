@@ -111,8 +111,8 @@ assert.ok(ids.every(i => /^\w+$/.test(i) && /^\d{4}-\d\d-\d\d$/.test(j.leads[i].
 assert.ok(ids.every(i => { const e = j.leads[i]; return e.n === undefined || e.l > 0 && e.n > 0 && e.n < e.u; }), 'rented units are fewer than all of them');
 assert.ok(ids.every(i => { const e = j.leads[i]; return e.s === undefined || e.s > 0 && e.u > 1; }), 'only a building has a careful rent of one unit');
 assert.ok(ids.every(i => { const e = j.leads[i]; return e.o === undefined || e.o === 1 && e.l > 0 && e.r === 1; }), 'only a lease that somebody read counts in full');
-// leases.json: the leases somebody read, which the morning's pull goes by
-const read = JSON.parse(fs.readFileSync(__dirname + '/../tools/turnkey/leases.json', 'utf8')); assert.ok(Object.keys(read).every(z => /^\d+$/.test(z) && read[z].length === 3 && read[z].every(Number.isInteger) && read[z][0] > 0));
+// leases.json: the leases somebody read, and how many units a home has, which the morning's pull goes by
+const read = JSON.parse(fs.readFileSync(__dirname + '/../tools/turnkey/leases.json', 'utf8')); assert.ok(Object.keys(read).every(z => /^\d+$/.test(z) && read[z].length === 3 && read[z].every(Number.isInteger) && (read[z][0] > 0 || read[z][1] === 0 && read[z][2] > 1)));
 
 // the page's wiring
 for (const s of ["tk:''", "K:'Turnkey rental'", "if(f.tk&&!fitsTK(l,f.tk))return false;", "'coc','tk','newOnly']", "fetch('turnkey-leads.json?d='", "&&!S.f.tk&&S.f.tier!=='Y'", ".lt-K", "main .lt-K"]) assert.ok(html.includes(s), s);
