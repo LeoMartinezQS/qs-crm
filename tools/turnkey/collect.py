@@ -231,10 +231,15 @@ def smaller(job, n):
 
 def pull():
     """Every home, one a line in pulled.jsonl.gz, and Zillow's own totals next to what was found. The homes themselves are too much for the memory,
-    and /tmp is memory too."""
-    jobs = [(s, k, g, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True) for g in GROUPS]
-    found, total, count, calls, start, first_round = set(), {}, {}, 0, time.time(), True
+    and /tmp is memory too. Zillow takes homes off while this runs (on the first day of a year whole groups end), so a group that comes out short
+    is asked once more, with a fresh total: what is missing then was really missed."""
+    everything = [(s, k, g, (LOW, NO_TOP if k in MULTI else TOP[s][1]), new) for s in TOP for k in TYPES for new in (False, True) for g in GROUPS]
+    found, total, count, calls, start = set(), {}, {}, 0, time.time()
     note(step="pull", calls=0)
+
+    def group(job):
+        state, kind, days, _, new = job
+        return f"{state} {TYPES[kind]}{' new' if new else ''} {max(g[0] for g in GROUPS if g[0] <= days[0])}+"
 
     def one(job):
         state, kind, days, price, new = job
@@ -243,31 +248,44 @@ def pull():
         if kind not in MULTI:
             f.update(bedrooms={"min": 3}, bathrooms={"min": 1})
         return ask(f, {"propertySearchRegions": [{"name": TOP[state][0], "regionDisplayName": TOP[state][0]}]})
-    with ThreadPoolExecutor(THREADS, OURS) as pool, gzip.open(f"{LOCAL}/pulled.jsonl.gz", "wt") as f:
+
+    def go(jobs, seen):
+        """Asks these groups, in parts until each part fits in one answer. `seen` holds the homes that are counted, so that none counts twice."""
+        nonlocal calls
+        for job in jobs:
+            count[group(job)] = 0
+        first_round = True
         while jobs:
             again = []
             for job, (n, homes) in zip(jobs, pool.map(one, jobs)):
                 state, kind, days, _, new = job
                 calls += 1
                 if first_round:
-                    total[f"{state} {TYPES[kind]}{' new' if new else ''} {days[0]}+"] = n
-                for h in homes:
-                    r = row(h, state, kind, days, new)
-                    if r and int(r[0]) not in found:
-                        found.add(int(r[0]))
-                        f.write(json.dumps(r, separators=(",", ":")) + "\n")
-                        k = f"{state} {TYPES[kind]}{' new' if new else ''} {max(g[0] for g in GROUPS if g[0] <= days[0])}+"
-                        count[k] = count.get(k, 0) + 1
+                    total[group(job)] = n
+                for r in (row(h, state, kind, days, new) for h in homes):
+                    if r and int(r[0]) not in seen:
+                        if seen is found or int(r[0]) not in found:
+                            f.write(json.dumps(r, separators=(",", ":")) + "\n")
+                            found.add(int(r[0]))
+                        seen.add(int(r[0]))
+                        count[group(job)] += 1
                 if n > len(homes):
                     again += smaller(job, n) or []
                 if calls % 25 == 0:
                     note(step="pull", calls=calls, homes=len(found), of=sum(total.values()), seconds=round(time.time() - start))
             jobs, first_round = again, False
             give_back()
+
+    def missing():
+        return {k: [n, count[k]] for k, n in total.items() if n - count[k] > max(2, .005 * n)}
+    with ThreadPoolExecutor(THREADS, OURS) as pool, gzip.open(f"{LOCAL}/pulled.jsonl.gz", "wt") as f:
+        go(everything, found)
+        once = missing()
+        go([job for job in everything if group(job) in once], set())
     shutil.copyfile(f"{LOCAL}/pulled.jsonl.gz", f"{DIR}/pulled.jsonl.gz")  # DIR refuses files over about 20 MB
     os.remove(f"{LOCAL}/pulled.jsonl.gz")
     out = {"checked": dt.datetime.now(dt.timezone.utc).date().isoformat(), "calls": calls, "zillow": sum(total.values()), "homes": len(found),
-           "short": {k: [n, count.get(k, 0)] for k, n in total.items() if n - count.get(k, 0) > max(2, .005 * n)}}
+           "asked_again": once, "short": missing()}
     save("pull", out)
     return out
 
@@ -608,8 +626,8 @@ def run():
         h.update(words=[w for g in (*ASKED, "park", "units") for w in said(h, g)] if h["zpid"] in kept else said(h, "units"), hoa=said(h, "hoa", None),
                  half=int(h["zpid"] in half),
                  days=since(h) if said(h, "listed") else h["days"], county=said(h, "county") or h["county"], county_exact=bool(said(h, "county")))
-    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "can_pay": len(on_paper), "knew": knew, "kept": len(homes), "rest": len(rest),
-               "failed_searches": len(failed), "seconds": round(time.time() - start)}
+    summary = {"checked": p["checked"], "zillow": p["zillow"], "pulled": p["homes"], "short": p["short"], "asked_again": p.get("asked_again", {}), "can_pay": len(on_paper),
+               "knew": knew, "kept": len(homes), "rest": len(rest), "failed_searches": len(failed), "seconds": round(time.time() - start)}
     save("homes", {"summary": summary, "homes": homes, "rest": rest, "asked": {"lists": LISTS, **{z: m for z, m in memo.items() if z in on_paper}}})
     return summary
 
