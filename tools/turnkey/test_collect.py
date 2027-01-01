@@ -98,6 +98,37 @@ day(0, homes, None)
 assert not day(0, homes, None, goes_on=True)[3]
 assert set(day(0, homes, {**asked, "lists": {**asked["lists"], "good": 1}})[3]) == {"good"}
 
+# The pull: 500 condos in Ohio, 100 to a search. A group that comes out short is asked once more, because Zillow takes homes off while the pull runs.
+# The homes the first round did not see come in, and only what the second round does not see either is short.
+def pull(off=(), hidden=(), for_good=False):
+    """`off` are taken off Zillow after the first search, `hidden` are counted but not shown, in the second round too when it is for good."""
+    c, asked = {"TK_START": False}, Counter()
+    exec(compile(SOURCE, "collect.py", "exec"), c)
+    sys.stdout = sys.stdout.out
+
+    def ask(f, region):
+        if f["homeTypes"] != ["condo"] or f["homeStatuses"] == ["newConstruction"] or f["daysOnZillow"]["min"] < 91:
+            return 0, []
+        low, high = f["salePrice"]["min"], f["salePrice"]["max"]
+        asked["all"] += low == c["LOW"] and high == c["TOP"]["OH"][1]
+        there = [i for i in range(500) if low <= 80_000 + 300 * i <= high and not (i in off and sum(asked.values()) > 1)]
+        asked["parts"] += 1
+        show = [i for i in there if i not in hidden or asked["all"] > 1 and not for_good]
+        return len(there), [{"formattedAddress": {"line1": f"{i} Main St", "city": "Toledo", "stateOrProvince": "OH", "postalCode": "43609"}, "price": {"filteredPrice": 80_000 + 300 * i},
+                             "homeDetailsPageUrl": f"https://www.zillow.com/homedetails/x/{i + 1}_zpid/"} for i in show[:100]]
+    c.update(DIR=str(WORK / "files"), LOCAL=str(WORK), ask=ask, TOP={"OH": c["TOP"]["OH"]})
+    out = c["pull"]()
+    with gzip.open(WORK / "files" / "pulled.jsonl.gz", "rt") as f:
+        ids = [json.loads(line)[0] for line in f]
+    assert len(ids) == len(set(ids)) == out["homes"]
+    return out["zillow"], out["homes"], out["asked_again"], out["short"]
+
+
+assert pull() == (500, 500, {}, {})
+assert pull(off=range(200, 240)) == (460, 460, {"OH condos 91+": [500, 460]}, {})
+assert pull(hidden=range(200, 230)) == (500, 500, {"OH condos 91+": [500, 470]}, {})
+assert pull(hidden=range(200, 230), for_good=True) == (500, 470, {"OH condos 91+": [500, 470]}, {"OH condos 91+": [500, 470]})
+
 # The sandbox starts empty, so the files that score() fetches must be all that the calculator needs.
 box, c = Path(tempfile.mkdtemp()), {"TK_START": False}
 exec(compile(SOURCE, "collect.py", "exec"), c)
