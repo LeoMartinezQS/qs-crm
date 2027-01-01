@@ -22,10 +22,12 @@ static class Ollama
     {
         foreach (var p in Process.GetProcessesByName("ollama"))
             using (p)
-                try { if (p.PriorityClass is ProcessPriorityClass.Normal or ProcessPriorityClass.AboveNormal) { p.PriorityClass = ProcessPriorityClass.BelowNormal; Log.Write("Ollama now works behind the other programs"); } }
+                try { if (p.PriorityClass is ProcessPriorityClass.Normal or ProcessPriorityClass.AboveNormal) { p.PriorityClass = ProcessPriorityClass.BelowNormal; if (!told) Log.Write("Ollama now works behind the other programs"); told = true; } }
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
+    /* Ollama starts small helpers all day long, and each of them would get its own line in the log. */
+    static bool told;
     static DateTime started;
     public static void Start(string exe)
     {
