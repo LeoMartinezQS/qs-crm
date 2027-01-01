@@ -8,8 +8,10 @@
               need     it does with this many units (never more than it has beds, and up to MOST when the listing does not show its beds)
               byLease  it does if the listing states a lease at or above needRent (the CRM uses the lower of the lease and the likely rent)
               leaseUnits  it does with this many units when each of them is let at the likely rent
+              known = [lease, how many units pay it (0 = all), units] as somebody read them in the listing (leases.json): what its tenants pay today counts in full
      final  the homes that are left, with units, hoa, lease, rented (how many of the units pay that lease, when not all), record (taxes.js) and bill (the tax a year
-              that the listing gives) when they are known. Comes back with rent, and each = the careful rent of one unit in a building, which the CRM uses too */
+              that the listing gives) when they are known. Comes back with rent, and each = the careful rent of one unit in a building, which the CRM uses too.
+              over = the usual rent of its ZIP, when the home pays only with its whole lease, which is above that (Leo, Jan 1 2027: "Add them, marked"), else 0 */
 var path = require('path'), fs = require('fs'), GOAL = .05, CUT = .15, FEES = [5000, 10000], MOST = 60;
 var c = require(path.join(__dirname, '..', 'rentals', 'build.js')).page();
 var FIT = require('./unit-rents.json');
@@ -26,11 +28,11 @@ function each(h, ro) {
   var n = ro.units, usual = ro.likely / n, k = FIT.states[h.state];
   return k ? Math.min(usual, Math.floor(FIT.base * k * Math.pow(usual, FIT.area) * Math.pow(Math.max(h.price / n, FIT.floor) / 1e5, FIT.price) * Math.pow(ro.unitBeds / 2, FIT.beds) / 5) * 5) : 0;
 }
-/* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do.
+/* The calculator's numbers for a home. A lease counts up to the likely rent, as most DSCR lenders do, and in full only when h.over is set.
    h.record = what the county says about it (taxes.js), so the tax is the one the CRM shows. Florida sets a new value the January after a sale, so there a
    county value far under the price is no reason to count on a low tax. */
 function numbers(h, units) {
-  c.TK = {}; c.TK[h.zpid] = { l: +h.lease || 0, n: +h.rented || 0, u: units };
+  c.TK = {}; c.TK[h.zpid] = { l: +h.lease || 0, n: +h.rented || 0, u: units, o: +(h.over > 0) };
   var L = lead(h, units), ro = c.rentOf(L), one = multi(h) && ro && ro.units ? each(h, ro) : 0, v, usual;
   c.TK[h.zpid].s = one; c.COSTS.forget(L); v = c.calcDefaults(L); usual = v.tax;
   if (h.record) { c.COSTS.put(L, h.record); v = c.calcDefaults(L); if (h.state === 'FL') v.tax = Math.max(v.tax, usual); }
@@ -64,6 +66,10 @@ function paper(h) {
   var n = multi(h) ? 2 : 0, all = numbers(h, n), v = lowest(all, h, lead(h, n)), low;
   if (!(v.asking > 0) || !(v.rent > 0)) return null;
   low = (1 - CUT) * v.asking;
+  if (h.known) { /* without this a home that pays with nothing but its real lease would be gone again the next morning */
+    var real = numbers(Object.assign({}, h, { lease: h.known[0], rented: h.known[1], over: 1 }), multi(h) ? Math.max(2, h.known[2]) : 0);
+    if (coc(lowest(real, h, lead(h, n)), low, FEES[0]) >= GOAL) { h.pays = true; h.need = h.leaseUnits = 0; h.byLease = false; return money(h, real); }
+  }
   h.pays = coc(v, low, FEES[0]) >= GOAL; h.need = 0;
   h.byLease = !h.pays && coc(v, low, FEES[0], v.likely) >= GOAL; h.leaseUnits = 0;
   if (multi(h) && !h.pays) for (var u = 3; u <= Math.min(MOST, h.beds || MOST) && !h.need; u++) {
@@ -81,10 +87,14 @@ function paper(h) {
 var LEAST = { OH: .5, KS: .5, MO: .5, AL: .8, DE: 1, TN: 1, NV: 1 };
 /* taxed = 1 when the tax is the home's own: the county's record, the official rate where it stands, or the listing's figure. bill stays only when that one is counted. */
 function final(h) {
-  var n = multi(h) ? h.units || 2 : 0, said = +h.bill || 0, v, t; h.bill = 0;
+  var n = multi(h) ? h.units || 2 : 0, said = +h.bill || 0, v, t; h.bill = h.over = 0;
   v = numbers(h, n); t = c.COSTS.of(lead(h, n)).tax;
   if (said && t.kind !== 'record' && said >= LEAST[h.state] * t.yr && said <= 4 * t.yr) { h.bill = said; v = numbers(h, n); }
   h.taxed = +(t.kind === 'record' || !!t.local || h.bill > 0);
+  if (+h.lease && offer(v, FEES[0]) < (1 - CUT) * v.asking) { /* what its tenants pay today, when nothing less is enough */
+    h.over = Math.round(v.rent); t = numbers(h, n);
+    if (t.rent > v.rent && offer(t, FEES[0]) >= (1 - CUT) * t.asking) v = t; else h.over = 0;
+  }
   return money(h, v);
 }
 

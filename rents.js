@@ -1,7 +1,8 @@
 /* Rent for every lead, on the careful side.
    likely = the middle figure for this ZIP and number of beds (Census + Zillow), lowered when the asking price is low for that rent.
    safe   = likely cut so that 9 in 10 of the real rents it was tested on came out at or above it (tests/rents.json).
-   When the listing states the home's own lease, the lower of that lease and the likely rent is used, as most DSCR lenders do.
+   When the listing states the home's own lease, the lower of that lease and the likely rent is used, as most DSCR lenders do. Only the turnkey homes that
+   pay with nothing but their real lease count it in full, and the page marks them (Leo, Jan 1 2027).
    A multi-family home counts every unit: one unit's safe rent times the number of units.
    A Zillow rent on the lead can only bring the figure down. The numbers live in rent-rates.js (tools/rent). */
 (function (root) {
@@ -64,10 +65,12 @@
      paid = what the home is rented for today, when someone read that in its listing (turnkey-leads.json). It counts like any lease.
      rented = how many of the units pay that together, when it is not all of them. The other units count the safe rent.
      each = the careful rent of one unit, when it was worked out before from buildings with known rents (turnkey-leads.json). It counts instead of this ZIP's safe rent, and
-     the middle figure is 7% above it. */
-  function of(L, n, paid, rented, each) {
+     the middle figure is 7% above it.
+     whole = count that lease in full, also above the likely rent (turnkey-leads.json). Then over = the rent that would count without this, for the mark on the page. */
+  function of(L, n, paid, rented, each, whole) {
     var o = one(L); if (!o) return o; paid = num(paid); rented = Math.round(num(rented));
-    function leased() { if (paid > 0 && !o.lease) { o.lease = { v: paid, s: '' }; o.use = Math.min(paid, o.likely); o.from = 'lease'; } return o; }
+    function count(usual, rest) { var low = Math.min(paid, usual) + rest; o.use = low; o.from = 'lease'; if (whole && paid > usual) { o.use = paid + rest; o.over = low; } return o; }
+    function leased() { if (!(paid > 0) || o.lease && !whole) return o; o.lease = { v: paid, s: '' }; return count(o.likely, 0); }
     if (!o.multi) return leased();
     var beds = Math.round(num(L.Beds)), price = num(L['List Price']) || num(L['Value Est']);
     n = Math.round(num(n)) || units(L.Description); if (!(n >= 2 && (n <= 12 || n <= 99 && price >= 10000 * n))) n = 2; /* over 12 units only at a price that can be one of a building */
@@ -76,7 +79,7 @@
     each = Math.min(r5(num(each)), u.likely); if (each > 0) { u.safe = each; o.known = true; if (!(paid > 0)) u.likely = Math.min(u.likely, r5(each * 1.07)); }
     o.units = n; o.unitBeds = u.beds; o.unitSafe = u.safe; o.likely = u.likely * n; o.safe = u.safe * n; o.cut = u.cut; o.cheap = u.cheap; o.use = o.safe; o.from = 'safe';
     if (!(paid > 0 && rented > 0 && rented < n)) return leased();
-    o.lease = { v: paid, s: '', n: rented }; o.use = Math.min(paid, u.likely * rented) + u.safe * (n - rented); o.from = 'lease'; return o;
+    o.lease = { v: paid, s: '', n: rented }; return count(u.likely * rented, u.safe * (n - rented));
   }
   root.RENTS = { of: of, lease: lease, units: units, rates: R };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.RENTS;
