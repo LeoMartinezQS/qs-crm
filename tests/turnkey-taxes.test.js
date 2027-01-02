@@ -16,6 +16,8 @@ async function run(homes, answers, minutes) {
   const cle = { par_addr_all: '2254 THURMAN ST, CLEVELAND, OH', parcel_zip: '44113', cur_tax_year: 2026, certified_tax_total: 339600, net_tax_total: 7951.6, effective_rate: 72.1, total_net_delq_balance: 1200, parcel_id: 'p1', parcel_owner: 'JOHN DOE', lender: 'SOME BANK', last_transfer_date: '2020-01-01', last_sales_amount: 5 };
   let r = await run([home('1', '2254 Thurman St', 'Cleveland', 'OH', 'Cuyahoga', '44113'), home('2', '9 Other St', 'Cleveland', 'OH', 'Cuyahoga', '44113')], [['cuyahogacounty.gov', rows([cle])]]);
   assert.strictEqual(r.out['1'].bill, 7951.6); assert.ok(!/DOE|BANK|1200|2020|p1/.test(JSON.stringify(r.out))); assert.strictEqual(r.out['2'].none, 'no-match'); assert.strictEqual(r.told.length, 0);
+  // the second look goes by the place Zillow gives, so the Census is not asked for it
+  assert.strictEqual(r.asked.length, 3); assert.strictEqual(r.asked.filter(u => /9 %/.test(u) && u.includes('geometry=-81.703375,41.397500,-81.696625,41.402500')).length, 1); assert.strictEqual(r.out['1'].biz, undefined);
   // Michigan and Georgia have no record to read, only the place, and Memphis the same. A home in a state without either is not asked about at all.
   r = await run([home('3', '10 Oak St', 'Grand Rapids', 'MI', 'Kent', '49507'), home('4', '11 Oak St', 'Memphis', 'TN', 'Shelby', '38107'), home('5', '12 Oak St', 'Wichita', 'KS', 'Sedgwick', '67203')],
     [['geocoding.geo.census.gov', town('Kent', 'Grand Rapids', 'Grand Rapids city', ['Grand Rapids Public Schools'])]]);

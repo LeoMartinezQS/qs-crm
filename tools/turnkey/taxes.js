@@ -37,7 +37,7 @@ function lookup(homes, get, end, tell) {
   var c = require('../rentals/build.js').page(), C = c.COSTS, out = {}, seats = {};
   var home = {}; homes.forEach(function (h) { home[h.zpid] = h; });
   function ask(url) { return get(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message || 'refused'); return j; }); }
-  c.fetch = get; C.api.geo = function (L) { return place(ask, home[L['Lead ID']]); };
+  c.fetch = get; C.api.geo = function (L) { return place(ask, home[L['Lead ID']]); }; C.api.spot = function (L) { var h = home[L['Lead ID']]; return Promise.resolve({ lat: h.lat, lon: h.lng }); };
   C.api.file = function (f) { return Promise.resolve().then(function () { f = path.join(CRM, f); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { d: {} }; }); };
   homes.forEach(function (h) {
     var L = score.lead(h, h.units), src = C.source(L), k = h.state === 'FL' ? 'Florida' : src ? src.name : C.placed(L) ? h.state : ''; if (!k || !h.lat) return;
