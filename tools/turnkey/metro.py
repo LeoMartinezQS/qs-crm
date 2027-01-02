@@ -14,7 +14,7 @@ house number 14087 answers too: compare it). Each search leaves out about 1 matc
         exec(requests.get("https://raw.githubusercontent.com/LeoMartinezQS/qs-crm/main/tools/turnkey/metro.py", timeout=30).text, m.__dict__)
         m.begin(run_composio_tool, ["jacksonville", "memphis", "detroit"])
     m.g["run_composio_tool"] = run_composio_tool                                    # in every call
-    raise RuntimeError(str(m.run.wait(44)))                                         # again and again, back to back, until it says done: 2 to 3 minutes a city
+    raise RuntimeError(str(m.run.wait(44)))                                         # again and again, back to back, until it says done: about 2 minutes a city
 
 It saves by itself: then upload_local_file("/mnt/files/tk/metro.json.gz"). For every city: home (zpid -> the pull's row; its days are the real ones under 30, else 30), word (word -> zpids), num (the
 number as it was asked -> zpids). tools/city.py of the shared folder works with that file."""
@@ -25,9 +25,8 @@ CITIES = {"jacksonville": ("FL", ["Duval County, FL", "Clay County, FL"]), "memp
 KINDS = ["singleFamily", "townhome", "multiFamily", "apartment"]
 LOW, TOP = 75_000, 450_000                                                          # above that only buildings can pay, and the pull has all of those
 GROUPS = ("rented", "good", "bad", "legal", "package", "hidden", "rules", "doubt", "repairs", "sides")
-MORE = ("tenant", "tenant in place", "tenants in place", "tenant occupied", "currently rented", "rented", "leased", "section 8", "voucher", "month to month", "long term tenant", "occupied",
-        "rental income", "gross rent", "cash flow", "income producing", "per month", "portfolio", "package", "certificate of compliance", "new roof", "fresh paint", "new flooring", "new kitchen")
-SHAPES = ("units",)                                                                 # unit words: only buildings answer usefully
+MORE = ("tenant", "rented", "leased", "voucher", "month to month", "occupied", "rental income", "gross rent", "cash flow", "income producing", "per month", "portfolio")
+NOISE = ("neighboring", "patio home", "attached villa", "twin home", "villa")       # these find hundreds of homes that do not say it ("currently rented" too) and cost a minute
 
 
 def load(run):                                                                      # the functions of the daily pull, without starting it
@@ -38,7 +37,7 @@ def load(run):                                                                  
 
 def jobs(g, only=None):
     """(what, name, filters). only = the newest days: a daily look at new homes alone"""
-    words = list(dict.fromkeys([w for k in GROUPS for w in g["WORDS"][k]] + list(MORE) + [w for k in SHAPES for w in g["WORDS"][k]]))
+    words = [w for w in dict.fromkeys([w for k in GROUPS + ("units",) for w in g["WORDS"][k]] + list(MORE)) if w not in NOISE]
     near = {} if only is None else {"daysOnZillow": {"min": 0, "max": only}}
     yield from (("day", d, {"daysOnZillow": {"min": d, "max": d}}) for d in range(30 if only is None else only + 1))
     yield from (("word", w, {"keywords": w, **near}) for w in words)
@@ -47,7 +46,7 @@ def jobs(g, only=None):
 
 
 class City:
-    def __init__(s, g, names, only=None, threads=12):
+    def __init__(s, g, names, only=None, threads=24):
         s.g, s.names, s.threads, s.lock, s.start, s.calls, s.busy, s.done, s.error, s.lost, s.saved = g, names, threads, threading.Lock(), time.time(), 0, 0, False, "", [], 0
         s.out = {c: {"home": {}, "day": {}, "word": {}, "num": {}} for c in names}; s.sec = {}
         s.todo = deque((c, what, name, f, LOW, TOP, 0) for c in names for what, name, f in jobs(g, only)); s.first = len(s.todo)
