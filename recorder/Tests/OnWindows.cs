@@ -110,9 +110,21 @@ static class OnWindows
         try
         {
             Console.WriteLine("\nA normal call, other program with the microphone open");
-            using (Go(other, "mic", "20"))
+            string Logbook() => Busy.Wait(() => { using var f = new StreamReader(new FileStream(Path.Combine(home, "log.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); return f.ReadToEnd(); });
+            /* This test computer's pretend sound card drops sound now and then, up to 4.5 seconds of one call. The recorder writes down how much never reached it. */
+            double Lost(string call)
             {
-                await Task.Delay(4000);
+                var b = Logbook();
+                int from = b.IndexOf($"Recording started ({call})"), to = b.IndexOf($"Recording saved ({call})");
+                return from < 0 || to < from ? 0 : System.Text.RegularExpressions.Regex.Matches(b[from..to], @"had \d+ gaps, ([\d.,]+) seconds").Sum(m => double.Parse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture));
+            }
+            using (var discord = Go(other, "mic", "120"))
+            {
+                /* Right after the sound card was put in, Windows can need 13 seconds to say who uses it. Before the recorder has seen Discord, "not a call" proves nothing. */
+                var saw = Stopwatch.StartNew();
+                while (saw.Elapsed.TotalSeconds < 50 && !Logbook().Contains("opened by Discord")) await Task.Delay(200);
+                T.Is(Logbook().Contains("opened by Discord"), $"the recorder sees that Discord has the microphone open ({saw.Elapsed.TotalSeconds:0.0} s)");
+                await Task.Delay(1500);
                 T.Eq((await Status())["phase"]!.ToString(), "idle", "Discord with the microphone open is not a call");
                 await Expect("3305550142", "OH");
                 using var call = Go(quo, "call", them, (length + 1).ToString("0"));
@@ -123,9 +135,10 @@ static class OnWindows
                 T.Eq((await http!.PostAsync("stop", null)).StatusCode, System.Net.HttpStatusCode.Conflict, "nobody can stop it halfway");
                 var id = (await Status())["callId"]!.ToString();
                 call.WaitForExit();
+                discord.Kill();
                 var ended = Stopwatch.StartNew();
                 T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "it stops by itself");
-                T.Is(ended.Elapsed.TotalSeconds is > 3 and < 9, $"about 5 seconds after the call ({ended.Elapsed.TotalSeconds:0.0})");
+                var late = ended.Elapsed.TotalSeconds;
                 string Note() { try { return File.ReadAllText(Path.Combine(home, "note.json")); } catch (IOException) { return ""; } }
                 async Task<bool> Shows(string name, double seconds) { for (var t0 = Stopwatch.StartNew(); t0.Elapsed.TotalSeconds < seconds; await Task.Delay(200)) if (Note().Contains($"\"{name}\"")) return true; return false; }
                 async Task Press(string name)
@@ -144,6 +157,21 @@ static class OnWindows
                 Picture("saved");
                 await Press("fold");
                 var c = await Finished(id, 120);
+                for (var more = 0; more < 2 && Lost(id) > 0.5; more++)
+                {
+                    Console.WriteLine($"      the test computer lost {Lost(id):0.0} seconds of sound in this call, so its words prove nothing. Calling once more");
+                    await Expect("3305550142", "OH");
+                    using var call2 = Go(quo, "call", them, (length + 1).ToString("0"));
+                    using var me2 = Go(other, "play", you, length.ToString("0"));
+                    T.Is(await Until(s => s["phase"]!.ToString() == "recording" && !(bool)s["onlyYou"]!, 10), "this one is recorded too");
+                    id = (await Status())["callId"]!.ToString();
+                    call2.WaitForExit();
+                    ended.Restart();
+                    T.Is(await Until(s => s["phase"]!.ToString() == "idle", 12), "and stops by itself");
+                    late = ended.Elapsed.TotalSeconds;
+                    c = await Finished(id, 120);
+                }
+                T.Is(late is > 3 and < 9, $"about 5 seconds after the call ({late:0.0})");
                 string t = Side(c, "them"), y = Side(c, "you");
                 Console.WriteLine("THEM: " + t + "\nYOU: " + y);
                 T.Eq((bool)c!["wholePc"]!, false, "only Quo's sound was recorded, not the whole computer");
