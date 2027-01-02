@@ -56,10 +56,11 @@ function money(h, v) {
     coc5: Math.round(coc(v, v.asking, FEES[0]) * 1000) / 10, coc10: Math.round(coc(v, v.asking, FEES[1]) * 1000) / 10, offer5: o, offer10: offer(v, FEES[1]) });
 }
 
-/* Before anyone has asked the county, a home passes on paper with the lowest tax that is likely: 1 bill in 20 is under half of the average that
-   calcDefaults starts from, and in Georgia, where only the rate is looked up, under 70% of it. */
+/* Before anyone has asked the county, a home passes on paper with the lowest tax that is likely. Where the county's record of a home can be looked up, that is a
+   fifth of the average that calcDefaults starts from: 85 of 1,041 homes had a bill under half of it, most of them in Detroit, and 6 under a fifth (Jan 2 2027).
+   In Georgia, where only the rate is looked up, it is 70%. In the rest of Michigan the rate of the place is hardly ever lower than the average. */
 function lowest(v, h, L) {
-  var k = h.record || h.state === 'FL' || h.state === 'MI' ? 1 : c.COSTS.source(L) ? .5 : c.COSTS.placed(L) ? .7 : 1;
+  var k = h.record || h.state === 'FL' ? 1 : c.COSTS.source(L) ? .2 : c.COSTS.placed(L) && h.state !== 'MI' ? .7 : 1;
   return k === 1 ? v : Object.assign({}, v, { tax: v.tax * k, tb: v.tb && { per: v.tb.per * k, cap: v.tb.cap, add: v.tb.add * k } });
 }
 function paper(h) {

@@ -81,6 +81,9 @@ const mem = score.final(home({ city: 'Memphis', state: 'TN', zip: '38107', count
 const edge = (o, r) => { for (let p = 80000; p < 400000; p += 1000) if (!score.paper(home(Object.assign({ price: p, beds: 2 }, o, r)))) return p; };
 const cle = { city: 'Cleveland', zip: '44109', county: 'Cuyahoga' }, usual = { record: { none: 'no-match' } }; assert.ok(edge(cle) > edge(cle, usual) + 5000, 'room for a low bill');
 assert.strictEqual(edge(cle, { record: { val: 200000, bill: 9000, year: 2026 } }) < edge(cle, usual), true, 'a high bill takes it out'); assert.strictEqual(edge(fl()), edge(fl(), usual));
+// Detroit's own records are often far under the average too, so its homes get the same room. Elsewhere in Michigan only the rate is known, and that is hardly ever lower
+const town = (city, zip, county) => ({ city, state: 'MI', zip, county }), det = town('Detroit', '48224', 'Wayne'), flint = town('Flint', '48504', 'Genesee');
+assert.ok(edge(det) > edge(det, usual) + 5000, 'room for a low bill in Detroit'); assert.strictEqual(edge(flint), edge(flint, usual));
 assert.strictEqual(score.paper(home(Object.assign({ price: 100000 }, cle))).tax, score.final(home(Object.assign({ price: 100000 }, cle))).tax, 'the figures it shows stay on the usual tax');
 
 // a building whose listing does not name its rents: the careful rent of one unit comes from buildings with known rents. It goes up with the price of a unit, it is lower in Nevada than in Ohio
