@@ -147,6 +147,11 @@ def indiana():
 
 
 # ---------------------------------------------------------------- Ohio
+def lived_in(cls, use):
+    """Homes, and apartment buildings with 4 to 19, 20 to 39 and 40 or more rentals, which Ohio taxes as a business (codes 401 to 403)."""
+    return cls == "R" or cls == "C" and use[:3] in ("401", "402", "403")
+
+
 DAYTON = "https://go.mcohio.org/applications/treasurer/search/"
 
 
@@ -165,7 +170,7 @@ def dayton():
     owe, value = {}, {}
     for r in roll(newest):
         k, d = key(r("PARCELID")), float(r("NETDELQ") or 0)
-        if r("CLS") == "R":
+        if lived_in(r("CLS"), r("LUC")):
             value[k] = int(float(r("ASMTTOTAL") or 0))
         if d >= 1:
             owe[k] = money(d)
@@ -179,10 +184,10 @@ def dayton():
         return
     rows = {}
     for r in roll(spring[0]):
-        if r("CLS") != "R":
+        if not lived_in(r("CLS"), r("LUC")):
             continue
         f = lambda c: float(r(c) or 0)
-        # charges after the state's reductions and the 10% credit every home gets; the live-in owner's credits are left out
+        # charges after the state's reductions and the 10% credit every home gets (an apartment building gets none); the live-in owner's credits are left out
         bill = f("HLF1ADJ") + f("HLF2ADJ") + f("HLF1RLBK") + f("HLF2RLBK")
         if bill <= 0:
             continue
@@ -223,7 +228,7 @@ def akron():
             fees[k] += v
     value = collections.defaultdict(int)
     for r in akron_file("SC703_ASMT"):
-        if r("CLASS") == "R" and not r("DEACTIVATE"):
+        if lived_in(r("CLASS"), r("LUC")) and not r("DEACTIVATE"):
             value[key(r("PARCEL"))] += int(float(r("APRLAND") or 0) + float(r("APRBLDG") or 0))
     # The last time each home changed hands. A price of 0 is a move between names (family, trust, own company).
     last, paid = {}, {}

@@ -19,6 +19,17 @@ var row = function (id, zip, v) { return { attributes: { ADDR_APR: '8300 4TH AVE
 assert.strictEqual(C.choose(s, [row('A', '35206', 50000), row('B', '35206', 90000)], P(al.Address), al), null);
 assert.strictEqual(C.choose(s, [row('A', '35206', 50000), row('B', '35211', 90000)], P(al.Address), al).val, 50000, 'the ZIP settles it');
 
+// The yard next door and the parking lot carry the home's address too. Two buildings at one address are still no match.
+var src = function (id) { return C.SRC.filter(function (x) { return x.id === id && x.st === 'OH'; })[0]; }, cu8 = lead({ Address: '6100 Baxter Ave', City: 'Cleveland', County: 'Cuyahoga', ZIP: '44105' });
+var cp = function (addr, code, id, v) { return { attributes: { par_addr_all: addr + ', CLEVELAND, OH, 44105', parcel_zip: '44105', tax_luc: code, certified_tax_total: v, parcel_id: id } }; }, find8 = function (l, near) { return C.choose(src('cuyahoga'), l, P(cu8.Address), cu8, near); };
+var got = find8([cp('6100 BAXTER AVE', '5000', 'yard', 900), cp('6100 BAXTER AVE', '5200', 'home', 76300)]); assert.strictEqual(got.id, 'home'); assert.ok(!('yard' in got)); assert.strictEqual(got.biz, false);
+assert.strictEqual(find8([cp('6100 BAXTER AVE', '4010', 'a', 76300), cp('6100 BAXTER AVE', '5200', 'b', 76300)]), null); assert.strictEqual(find8([cp('6100 BAXTER AVE', '4560', 'lot', 900), cp('6100 BAXTER AVE', '4010', 'flats', 76300)]).id, 'flats'); assert.strictEqual(find8([cp('6100 BAXTER AVE', '5000', 'yard', 900)]).id, 'yard');
+// Close to the home the county may call the street something else, or spell it with one letter more, less or other. The number has to be the same.
+assert.strictEqual(find8([cp('6100 BAXTER ST', '5200', 'st', 76300)]), null); assert.strictEqual(find8([cp('6100 BAXTER ST', '5200', 'st', 76300), cp('6096 BAXTER ST', '5100', 'no', 1)], true).id, 'st'); assert.strictEqual(find8([cp('6100 BAXTER ST', '5200', 'st', 1), cp('6100 BAXTER CT', '5200', 'ct', 1)], true), null);
+[['10100 Kimberley Ave', '10100 KIMBERLY AVE', 1], ['7200 Laumer Ave', '7200 LAUMAR AVE', 1], ['1900 Preston Ave', '1898& 1900 PRESTON AVE', 1], ['400 E 146th St', '400 E 147 ST', 0], ['12 N Oakland St', '12 S OAKLAND ST', 0], ['7200 Laumer Ave', '7200 LAUMAR RD', 0], ['7200 Laumer Ave', '7200 LAMAR AVE', 0]].forEach(function (x) {
+  assert.strictEqual(!!C.choose(src('cuyahoga'), [cp(x[1], '5200', 'x', 1)], P(x[0]), lead({ ZIP: '44105' }), true), !!x[2], x[0] + ' / ' + x[1]); });
+assert.ok(same('3000 Westwood Northern Blvd', '3000 WESTWOOD NORTHERN BV'));
+
 // Each state's rule, worked out by hand.
 var t = C.tax(al, { val: 50000, src: 'x' }); near(t.yr, 50000 * .2 * .0725, 1); assert.strictEqual(t.kind, 'record');
 // Real 2025 bills, to the dollar: Akron 6722641, Canton 204103 and 225319, Dayton R72 16103 0048 and R72 12111 0094.
@@ -67,6 +78,22 @@ var flat = function (o) { return C.ins(lead(Object.assign({ Type: 'multi_family'
   var none = flat(Object.assign({}, x[0], { SqFt: '' })), one = as(800, x[0]); assert.strictEqual(none.size, x[1]); assert.strictEqual(none.sqft, false); assert.strictEqual(none.yr, as(x[1], x[0]).yr);
   if (x[1] > 2000) { assert.strictEqual(one.size, x[1], 'the size of one unit is not the size of the building'); assert.strictEqual(one.sqft, false); } });
 assert.strictEqual(as(3000, { 'Lead ID': 'big' }).size, 3000); assert.strictEqual(as(3000, { 'Lead ID': 'big' }).sqft, true); assert.strictEqual(C.ins(lead({ SqFt: '' })).size, 1400); assert.strictEqual(C.ins(lead({ SqFt: 640 })).size, 640);
+// Ohio taxes four or more rentals as a business: a higher rate and no state credit. Real 2025 rates and bills. The county's own kind of building goes before the units of the listing.
+var oh = function (n, o) { return lead(Object.assign({ Type: 'multi_family', Beds: 2 * n, Description: n + ' units.', 'List Price': 200000, 'Value Est': 200000 }, o)); }, tx4 = function (n, o, rec) { return C.tax(oh(n, o), rec); }, ak = { val: 86686, mills: 68.880355, nbc: .07766 }, more = function (r, o) { return Object.assign({}, r, o); };
+near(tx4(4, {}, ak).yr, 86686 * .35 * .092921204 + 80, 1); near(tx4(3, {}, ak).yr, 86686 * .35 * .068880355 * (1 - .07766) + 80, 1); near(tx4(4, {}, more(ak, { biz: false })).yr, tx4(3, {}, ak).yr, 0); near(tx4(2, {}, more(ak, { biz: true })).yr, tx4(4, {}, ak).yr, 0);
+assert.ok(/92\.9 mills, the business rate Ohio charges on four or more units/.test(tx4(4, {}, ak).how)); assert.ok(/has it on file as one/.test(tx4(2, {}, more(ak, { biz: true })).how)); assert.ok(/less the 7\.77% state credit/.test(tx4(3, {}, ak).how));
+var tl = { County: 'Lucas', City: 'Toledo' }; near(tx4(4, tl, { val: 100000 }).yr, 2970.5, 1); near(tx4(2, tl, { val: 100000 }).yr, 2013.8, 1); near(tx4(4, { County: 'Lucas', City: 'Ottawa Hills' }, { val: 100000 }).yr, 4898.6, 1);
+// Cincinnati: a bill at the business rate is the bill, not one with extra charges in it. A bill of $7 is a mistake at either rate.
+var ci = { County: 'Hamilton', City: 'Cincinnati' }; near(tx4(5, ci, { val: 115000, bill: 3528.21, biz: true }).yr, 3528, 0); near(tx4(2, ci, { val: 115000, bill: 3528.21 }).yr, 115000 * .0215, 1); near(tx4(4, ci, { val: 173180, bill: 7.06, biz: true }).yr, 173180 * .0291, 1); near(tx4(4, ci, { val: 173180, bill: 7.06, biz: false }).yr, 173180 * .0215, 1);
+// Cleveland: the full rate on the map, without the 10% credit. Lorain and Canton have no better figure than the usual gap between the two rates.
+near(tx4(4, { County: 'Cuyahoga', City: 'Cleveland' }, { val: 100000, bill: 500, eff: 103.439, biz: true }).yr, 3620, 1); near(tx4(4, { County: 'Lorain', City: 'Lorain' }, { val: 100000, biz: true }).yr, 1570 * 1.47, 1); near(tx4(4, { County: 'Stark', City: 'Canton' }, { val: 100000, net: 45.132, biz: true }).yr, 1579.6 * 1.47, 1);
+// Dayton: the building's own bill. Flat fees grow with the building, so $570 on $16,603 is no special charge and $4,000 is. The note is about business values, not homes.
+var dt = { County: 'Montgomery', City: 'Dayton', 'List Price': 995000, 'Value Est': 995000 }, db = { val: 364010, net: 97.627, biz: true, land: 16603.32, fees: 569.84, credit: 0, bill: 17173.16, year: 2025, next: 541330 }, dx = tx4(12, dt, db);
+near(dx.yr, 17173, 0); assert.ok(/plus \$570 of flat fees\. A sale/.test(dx.how)); assert.ok(/up 49% \(business property there rose about 18%\)/.test(dx.note)); dx = tx4(12, dt, more(db, { fees: 4000 })); near(dx.yr, 16603 * 1.02, 1); assert.ok(/unpaid water\)\. A sale/.test(dx.how));
+near(tx4(12, dt, { val: 364010, net: 97.627, biz: true }).yr, 364010 * .35 * .097627 + 22, 1); assert.strictEqual(C.tax(lead({ County: 'Montgomery', City: 'Dayton' }), { val: 23520, land: 480.5, fees: 310, credit: 0, src: 'x' }).yr, 503, 'for a home $310 is a special charge');
+// Without a county record: what such buildings really pay there. With an older rate file everything is as it was.
+near(tx4(4, tl, null).yr, 3800, 1); near(tx4(4, { County: 'Franklin', City: 'Columbus' }, null).yr / tx4(3, { County: 'Franklin', City: 'Columbus' }, null).yr, 1.15, .01); near(tx4(4, { State: 'MI', County: 'Kent', City: 'X' }, null).yr, tx4(3, { State: 'MI', County: 'Kent', City: 'X' }, null).yr, 0);
+var RT = globalThis.COST_RATES, kept = RT.ohBiz; delete RT.ohBiz; near(tx4(4, {}, ak).yr, tx4(3, {}, ak).yr, 0); near(tx4(4, tl, null).yr, 1960, 1); RT.ohBiz = kept;
 globalThis.RENTS = RENTS; delete globalThis.TK; delete globalThis.RL;
 // Leo's minimum: never under $70 a month, in the figure or its range. Higher figures are left alone, also Steadily's.
 var tiny = C.of(lead({ 'Lead ID': 'tiny', State: 'HI', County: 'Honolulu', City: 'Honolulu', SqFt: 500 })); assert.strictEqual(tiny.insMo, 70); assert.strictEqual(tiny.ins.yr, 840); assert.ok(tiny.ins.min && tiny.ins.lo === 840 && tiny.ins.hi >= 840);
@@ -172,6 +199,17 @@ var ch = lead({ 'Lead ID': 'ch', Address: '4134 E 142nd St', City: 'Cleveland', 
   C.api.via = function () { return Promise.reject(new Error('Unknown action')); };
   await assert.rejects(C.lookup(L)); await assert.rejects(C.lookup(Object.assign({}, L, { County: 'Summit' })), /down/);
   C.api.via = null; global.fetch = old; console.log('county fallback checks passed');
+})().catch(function (e) { console.error(e); process.exit(1); });
+// An address the county does not know: what carries its number near the home is asked for next, and a building is looked up whatever unit its listing names.
+(async function () {
+  await new Promise(function (r) { setTimeout(r, 600); });
+  var old = global.fetch, asked = [], L = lead({ 'Lead ID': 'rng', Address: '1900 Preston Ave #2', Type: 'multi_family', ZIP: '44305', 'List Price': 215000 });
+  global.fetch = function (u) { u = decodeURIComponent(u); asked.push(u); return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ features: /esriGeometryEnvelope/.test(u) ? [{ attributes: { SITEADDRESS: '1898& 1900  PRESTON AVE', CVTTXCD: '530', CNTASSDVAL: 32680, USECD: '520', PARCELID: '1' } }] : [] }); } }); };
+  C.api.file = function () { return Promise.resolve({ d: {} }); }; C.api.spot = function () { return Promise.resolve({ lat: 41.06, lon: -81.46 }); };
+  var x = await C.lookup(L); assert.strictEqual(x.val, 93371); assert.strictEqual(x.biz, false); assert.strictEqual(asked.length, 2); assert.ok(asked[1].includes("where=SITEADDRESS LIKE '%1900 %'") && asked[1].includes('geometry=-81.463375,41.057500,-81.456625,41.062500'));
+  assert.strictEqual((await C.lookup(Object.assign({}, L, { Type: 'condo' }))).none, 'unit'); assert.strictEqual(asked.length, 2);
+  C.api.spot = function () { return Promise.reject(new Error('no answer')); }; assert.strictEqual((await C.lookup(L)).none, 'no-match', 'no place, no second look');
+  delete C.api.spot; C.api.file = null; global.fetch = old; console.log('second look checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });
 // Tax files (tools/tax/build_data.py), the DeKalb bill page and the three rows Leo asked for: last full bill, back taxes, tax after the sale.
 (async function () {
